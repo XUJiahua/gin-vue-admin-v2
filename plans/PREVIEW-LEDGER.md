@@ -296,3 +296,6 @@ Permission fixture correction passes22/22 under both umask077 and022 (separate p
 
 
 Concrete artifact admission counterexample reproduced against frozen9c9b63d0: a synthetic malformed manifest with modes[../outside]=0777 made verify-artifact --restore-modes change an owned marker outside release from0600 to0777, despite that path not being in files. No product binary was built/run and no other resource was touched; marker restored0600. Raw/result proof at artifact-mode-counterexample-85fb56db-d10f-477b-9936-4f7eb021d57a. Fixed loadArtifact to require modes keys exactly equal file inventory and reject symlink-resolved manifest paths before mutation. Real CLI regression proves outside stays0600 and valid finite restoration still works;23/23 under022 and077. Current9c9b63d0 full chain remains separately pinned diagnostic evidence; next head must include this fix and rerun final checks.
+
+
+Exact-absence clarification from the user's constraint: Docker error words may vary in case, but the allocated selector itself must match byte-for-byte. absentInspect now normalizes only its finite error prefix/type, not the resource name/ID; a case-different selector is explicitly refused. Existing daemon/network/permission/extra-message refusals stay unchanged;23/23 Node tests pass.

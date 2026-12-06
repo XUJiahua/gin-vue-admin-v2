@@ -134,7 +134,7 @@ test('exact Docker absence never swallows daemon, permission, network or differe
  const {absentInspect}=await import('./runtime-env/containers.mjs'),selector='starter-browser-allocated-id',error=cause=>({exitCode:1,stdout:Buffer.from('[]\n'),cause})
  assert.equal(absentInspect(error('error: no such object: '+selector),selector),true)
  assert.equal(absentInspect(error('Error response from daemon: No such container: '+selector),selector),true)
- for(const cause of ['error: no such object: other','permission denied','network failed: no such object: '+selector,'error: no such object: '+selector+'\ndaemon disconnected'])assert.equal(absentInspect(error(cause),selector),false)
+ for(const cause of ['ERROR: NO SUCH OBJECT: '+selector.toUpperCase(),'error: no such object: other','permission denied','network failed: no such object: '+selector,'error: no such object: '+selector+'\ndaemon disconnected'])assert.equal(absentInspect(error(cause),selector),false)
  assert.equal(absentInspect({...error('error: no such object: '+selector),stdout:Buffer.from('network partial response')},selector),false)
 })
 

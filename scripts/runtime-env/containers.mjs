@@ -2,8 +2,8 @@ import { run, fail, write } from './core.mjs'
 // Accept only Docker's exact absent-selector response, never daemon/network/permission failures.
 export function absentInspect(error,selector,kind='container'){
  if(error.exitCode!==1||error.stdout?.toString().trim()!=='[]'||typeof selector!=='string')return false
- const message=String(error.cause).trim().toLowerCase(),names=kind==='image'?[selector,...(!selector.includes(':')?[selector+':latest']:[])]:[selector]
- return names.some(name=>[...(kind==='image'?['image']:['object','container'])].some(type=>['error: ','error response from daemon: '].some(prefix=>message===(prefix+'no such '+type+': '+name).toLowerCase())))
+ const message=String(error.cause).trim(),names=kind==='image'?[selector,...(!selector.includes(':')?[selector+':latest']:[])]:[selector]
+ return names.some(name=>[...(kind==='image'?['image']:['object','container'])].some(type=>['error: ','error response from daemon: '].some(prefix=>message.slice(0,(prefix+'no such '+type+': ').length).toLowerCase()===prefix+'no such '+type+': '&&message.slice((prefix+'no such '+type+': ').length)===name)))
 }
 // All container mutations re-check full ID + independent manager/allocation labels.
 export async function inspectOwned(resource,{allowAbsent=false}={}) {
