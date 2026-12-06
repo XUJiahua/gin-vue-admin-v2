@@ -293,3 +293,6 @@ Final validation attempt1 on clean4b92bc954697d2590bb82b67b92e67f82d1fb4f4/Sourc
 
 
 Permission fixture correction passes22/22 under both umask077 and022 (separate private logs node-umask077-4b92-fix1.log / node-umask022-4b92-fix1.log); all original22 assertions remain, explicit chmod merely ensures the tested unsafe directory is actually0755. Next attempt uses a new frozen Source and new final-validation directory.
+
+
+Concrete artifact admission counterexample reproduced against frozen9c9b63d0: a synthetic malformed manifest with modes[../outside]=0777 made verify-artifact --restore-modes change an owned marker outside release from0600 to0777, despite that path not being in files. No product binary was built/run and no other resource was touched; marker restored0600. Raw/result proof at artifact-mode-counterexample-85fb56db-d10f-477b-9936-4f7eb021d57a. Fixed loadArtifact to require modes keys exactly equal file inventory and reject symlink-resolved manifest paths before mutation. Real CLI regression proves outside stays0600 and valid finite restoration still works;23/23 under022 and077. Current9c9b63d0 full chain remains separately pinned diagnostic evidence; next head must include this fix and rerun final checks.

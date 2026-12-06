@@ -3,7 +3,9 @@ import { dirname,basename,join,resolve } from 'node:path'
 import { hash,json,fail } from './core.mjs'
 export async function loadArtifact(path,{sourceCommit,allowDirty=false,ignoreModes=false}={}){
  path=resolve(path)
+ if(await fs.realpath(path)!==path)fail('artifact symlink path refused')
  const manifest=await json(path),release=dirname(path),source=await json(join(release,'source.json'))
+ if(manifest.modes&&JSON.stringify(Object.keys(manifest.modes).sort())!==JSON.stringify(Object.keys(manifest.files||{}).sort()))fail('artifact mode inventory must exactly match files')
  if(manifest.format!=='starter-release/v1'||source.format!=='starter-source/v1')fail('unknown artifact/source format')
  if(!/^[a-f0-9-]{36}$/.test(manifest.buildId)||!/^[a-f0-9]{64}$/.test(manifest.sourceHash))fail('artifact requires immutable build identity')
  if(hash(JSON.stringify(source.files))!==source.sourceHash||source.sourceDateEpoch!==manifest.sourceDateEpoch)fail('artifact source inventory hash/epoch mismatch')

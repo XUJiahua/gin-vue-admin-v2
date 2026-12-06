@@ -207,3 +207,14 @@ test('a real concurrent source edit after copy begins rejects the entire snapsho
  await assert.rejects(snapshot(repo,destination),/source changed during snapshot/)
  assert.equal(await fs.readFile(join(repo,'z-last'),'utf8'),'concurrent edit');assert.equal(await fs.stat(join(p,'source.json')).then(()=>true,()=>false),false)
 })
+
+test('artifact mode restoration refuses an extra parent path before touching outside files',async t=>{
+ const {loadArtifact}=await import('./runtime-env/artifact.mjs'),{write}=await import('./runtime-env/core.mjs'),p=await temp(t),release=join(p,'release'),outside=join(p,'outside');await fs.mkdir(release);await fs.writeFile(outside,'outside marker',{mode:0o600});await fs.chmod(outside,0o600)
+ const source={format:'starter-source/v1',commit:'a'.repeat(40),dirty:false,sourceDateEpoch:1,files:[],sourceHash:hash('[]')},manifest={format:'starter-release/v1',revision:source.commit,sourceDateEpoch:1,buildId:'11111111-1111-1111-1111-111111111111',sourceHash:source.sourceHash,files:{},modes:{}}
+ for(const name of ['starterd','starterctl','assets.json','runtime-grants.sql','source.json','e2e-fixture.py','starter_fixture.py']){const bytes=name==='source.json'?JSON.stringify(source):'fixture bytes';await fs.writeFile(join(release,name),bytes);manifest.files[name]=hash(bytes);manifest.modes[name]=['starterd','starterctl'].includes(name)?0o755:0o644}
+ manifest.modes['../outside']=0o777;const path=join(release,'manifest.json');await write(path,manifest)
+ await assert.rejects(loadArtifact(path,{ignoreModes:true}),/mode inventory/)
+ await assert.rejects(run(process.execPath,['scripts/verify-artifact.mjs','--restore-modes',path]));assert.equal((await fs.stat(outside)).mode&0o777,0o600)
+ delete manifest.modes['../outside'];await write(path,manifest);await run(process.execPath,['scripts/verify-artifact.mjs','--restore-modes',path]);assert.equal((await fs.stat(join(release,'starterd'))).mode&0o777,0o755)
+ await fs.symlink(release,join(p,'alias'));await assert.rejects(loadArtifact(join(p,'alias/manifest.json')),/symlink/)
+})
