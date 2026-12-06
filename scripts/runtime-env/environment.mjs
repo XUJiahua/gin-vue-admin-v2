@@ -1,3 +1,4 @@
+import {collectBuilds} from './retention.mjs'
 import {suites} from './suites.mjs'
 import {startDocumented,probeDocumented} from './documented-dev.mjs'
 import {inspectOwned,removeOwned} from './containers.mjs'
@@ -72,7 +73,8 @@ export class Environment {
    await budget(buildHome());await privateRoot(buildHome());await stateBudget(this.root)
    const instanceId=uuid(),root=join(this.root,'instances',instanceId)
    await fs.mkdir(root,{recursive:true,mode:0o700})
-   const d={format:'starter-environment/v1',instanceId,allocationId:uuid(),managerId:r.managerId,task:r.task||'starter-preview',root,worktree,slot:port,mode:request.mode||'preview',targetKind:'artifact',runId:request.runId||null,state:'allocated',fixture:request.fixture,origins:{local:`http://127.0.0.1:${port}`,public:null},readiness:{local:'not-ready',public:'not-configured'},activeBuildId:null}
+   if(request.build)await loadArtifact(releasePath(request.build,'manifest.json'),{allowDirty:request.mode!=='test'})
+   const d={...(request.build?{build:request.build}:{}),format:'starter-environment/v1',instanceId,allocationId:uuid(),managerId:r.managerId,task:r.task||'starter-preview',root,worktree,slot:port,mode:request.mode||'preview',targetKind:'artifact',runId:request.runId||null,state:'allocated',fixture:request.fixture,origins:{local:`http://127.0.0.1:${port}`,public:null},readiness:{local:'not-ready',public:'not-configured'},activeBuildId:null}
    await this.save(d);r.instances.push({instanceId,allocationId:d.allocationId,worktree,slot:port,mode:d.mode});await write(join(this.root,'registry.json'),r)
    return d
   })
@@ -229,7 +231,8 @@ export class Environment {
    d.pendingBuild={state:'building'};await this.save(d)
    try{
     await fs.mkdir(join(d.root,'builds'),{recursive:true,mode:0o700})
-    const candidate=request.build?await loadArtifact(releasePath(request.build,'manifest.json'),{allowDirty:false}):request.buildId?await candidateBuild(d,request.buildId):await build(this.root,d.worktree,join(d.root,'builds'),request)
+    const built=(!request.build&&!request.buildId)?await build(this.root,d.worktree,join(d.root,'builds'),request):null
+    const candidate=await this.registryLock(async()=>{const selected=request.build?await loadArtifact(releasePath(request.build,'manifest.json'),{allowDirty:false}):request.buildId?await candidateBuild(d,request.buildId):built;d.pendingBuild={buildId:selected.buildId,directory:selected.directory,releaseDirectory:selected.releaseDirectory,artifactSHA256:selected.artifactSHA256,state:'checking'};await this.save(d);return selected})
     d.pendingBuild={buildId:candidate.buildId,directory:candidate.directory,releaseDirectory:candidate.releaseDirectory,artifactSHA256:candidate.artifactSHA256,state:'checking'};await this.save(d)
     await checkDataset(d.dataset,candidate)
     await ensureImage(this,d,candidate)
@@ -316,7 +319,15 @@ export class Environment {
   await portFree(d.slot)
   if(d.tls){if(await alive(d.tls.gatewayProcess))fail('GC refuses a live TLS gateway');await portFree(d.tls.port)}
  }
- async gc({dryRun=true}={}){const cutoff=Date.now()-7*86400000;const candidates=[];for(const d of (await this.status()).filter(d=>d.state==='stopped'&&Date.parse(d.updatedAt)<cutoff)){try{await this.assertNoLiveRuntime(d);candidates.push(d)}catch{}}return dryRun?candidates.map(d=>({instanceId:d.instanceId,allocationId:d.allocationId,updatedAt:d.updatedAt})):Promise.all(candidates.map(d=>this.destroy(d.instanceId,d.allocationId,cutoff)))}
+ async gc({dryRun=true}={}){
+  const cutoff=Date.now()-7*86400000,candidates=[],builds=[]
+  for(const item of await this.status()){
+   await this.operation(item.instanceId,async d=>this.registryLock(async()=>{const descriptors=await Promise.all((await this.registry()).instances.filter(e=>!e.destroyed).map(e=>this.select(e.instanceId)));builds.push(...await collectBuilds(this,d,descriptors,{dryRun}))}))
+   if(item.state==='stopped'&&Date.parse(item.updatedAt)<cutoff){try{await this.assertNoLiveRuntime(item);candidates.push(item)}catch{}}
+  }
+  const instances=dryRun?candidates.map(d=>({kind:'stopped-instance',instanceId:d.instanceId,allocationId:d.allocationId,updatedAt:d.updatedAt})):await Promise.all(candidates.map(d=>this.destroy(d.instanceId,d.allocationId,cutoff)))
+  return [...builds,...instances]
+ }
  async releaseDevSource(ref,runId){return withCleanup(async()=>{
   if(ref.managerId!==(await this.registry()).managerId||ref.runId!==runId||ref.directory!==join(buildHome(),ref.id))fail('dev source release identity mismatch')
   for(const entry of (await this.registry()).instances.filter(d=>!d.destroyed)){const active=await this.select(entry.instanceId);if(active.devSourceRef?.id===ref.id)fail('dev source still referenced by a live allocation')}

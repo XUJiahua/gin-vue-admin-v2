@@ -54,14 +54,20 @@ HTML and same-origin executable asset hashes. Public status remains
 an identity proof or a business test pass.
 
 Keep private build/runtime logs and evidence for diagnosis. Failed attempts remain
-separate. `gc --execute` only considers stopped registered allocations older than
-seven days, rechecks their state under the instance lock, then uses exact ownership
-cleanup. It does not scan prefixes or remove shared images/caches.
+separate. `gc --dry-run` also lists per-instance build payloads outside the current,
+previous and all registered candidate/reset/shared references. Execution holds the
+instance and registry locks, checks exact image labels and container use, and never
+forces an image removal. Failed build/runtime payloads stay at least seven days.
+Collection removes only owned source/release payloads; source inventories, original
+raw logs, failure records and a hashed collection journal remain. Imported global
+artifacts and shared caches are retained. Stopped registered allocations older than
+seven days are rechecked under the instance lock before exact ownership cleanup.
+An unknown live listener blocks instance cleanup.
 
 Offline Dataset actions print a bounded plan and require its exact SHA on execution:
 
 ```bash
-node scripts/preview.mjs migrate-plan --instance INSTANCE_UUID
+node scripts/preview.mjs migrate-plan --instance INSTANCE_UUID # optional --build REVIEWED_COMPATIBLE_BUILD_UUID
 node scripts/preview.mjs migrate --instance INSTANCE_UUID --plan-sha REVIEWED_SHA256
 node scripts/preview.mjs fixture-plan --instance INSTANCE_UUID
 node scripts/preview.mjs fixture-accept --instance INSTANCE_UUID --plan-sha REVIEWED_SHA256

@@ -160,3 +160,20 @@ test('Dataset secrets can be removed without deleting retained diagnostics',asyn
  assert.equal((await fs.stat(datasetPrivate(d))).mode&0o777,0o600);await fs.mkdir(join(p,'runtime'),{mode:0o700});await fs.writeFile(join(p,'runtime/postgres.log'),'diagnostic bytes',{mode:0o600});await fs.rm(d.privatePath,{recursive:true})
  assert.equal(await fs.readFile(join(p,'runtime/postgres.log'),'utf8'),'diagnostic bytes');assert.throws(()=>datasetPrivate({...d,privatePath:join(p,'foreign')}),/directory identity/)
 })
+
+test('build retention preserves current/previous/shared references and failed evidence, collects only old payload',async t=>{
+ const {collectBuilds}=await import('./runtime-env/retention.mjs'),{write}=await import('./runtime-env/core.mjs'),root=await temp(t),manager={root},d={root:join(root,'instance'),instanceId:'test-instance',allocationId:'test-allocation',managerId:'test-manager'}
+ const ids=Array.from({length:5},(_,n)=>'00000000-0000-0000-0000-'+String(n+1).padStart(12,'0')),now=Date.now()
+ d.build={buildId:ids[0]};d.previousBuild={buildId:ids[1]}
+ for(const [index,id]of ids.entries()){
+  const path=join(d.root,'builds',id);await fs.mkdir(join(path,'source'),{recursive:true,mode:0o700});await fs.mkdir(join(path,'release'),{mode:0o700});await fs.writeFile(join(path,'source/file'),'source bytes');await fs.writeFile(join(path,'release/starterd'),'artifact bytes');await write(join(path,'state.json'),{buildId:id,state:index===3?'building':'built',source:{sourceHash:hash('source bytes')}})
+  await fs.writeFile(join(path,'original.log'),'original failed diagnostic',{mode:0o600})
+  if(index===3)await write(join(path,'failure-00000000-0000-0000-0000-000000000006.json'),{state:'failed'})
+ }
+ const shared={pendingBuild:{buildId:ids[2]}},plan=await collectBuilds(manager,d,[d,shared],{now});assert.deepEqual(plan.map(x=>x.buildId),[ids[4]])
+ const path=join(d.root,'builds',ids[3]);for(const file of ['state.json','failure-00000000-0000-0000-0000-000000000006.json'])await fs.utimes(join(path,file),(now-8*86400000)/1000,(now-8*86400000)/1000)
+ const collected=await collectBuilds(manager,d,[d,shared],{dryRun:false,now});assert.deepEqual(collected.map(x=>x.buildId).sort(),[ids[3],ids[4]].sort())
+ assert.equal(await fs.readFile(join(path,'original.log'),'utf8'),'original failed diagnostic');assert.equal((await fs.stat(join(path,'state.json'))).isFile(),true);await assert.rejects(fs.stat(join(path,'release')))
+ for(const id of ids.slice(0,3))assert.equal((await fs.stat(join(d.root,'builds',id,'release/starterd'))).isFile(),true)
+ assert.deepEqual(await collectBuilds(manager,d,[d,shared],{dryRun:false,now}),[])
+})

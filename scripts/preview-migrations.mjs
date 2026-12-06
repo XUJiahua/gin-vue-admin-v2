@@ -19,7 +19,7 @@ const {values}=parseArgs({options:{artifact:{type:'string'}}}),base=await loadAr
 const runId=uuid(),root=join(manager.root,'migration-controls',runId);await fs.mkdir(root,{recursive:true,mode:0o700})
 const worktrees=[],checks=[],variants=[],result={format:'starter-preview-migrations/v1',runId,source:base.source,buildId:base.buildId,artifactSHA256:base.artifactSHA256,managerSource:{commit:(await run('git',['rev-parse','HEAD'])).toString().trim(),...await fingerprint(process.cwd())},status:'failed',checks,variants}
 let d
-async function checkout(commit){const path=join(root,'source-'+uuid());await checkoutSource(process.cwd(),path,commit);worktrees.push(path);return path}
+async function checkout(commit,source){const path=join(root,'source-'+uuid());await checkoutSource(process.cwd(),path,commit,source);worktrees.push(path);return path}
 async function variant(parent,name,edit){
  const path=await checkout(parent),before=(await run('git',['rev-parse','HEAD'],{cwd:path})).toString().trim();await edit(path)
  await run('git',['add','.'],{cwd:path});const diff=await run('git',['diff','--cached','--binary'],{cwd:path});await fs.writeFile(join(root,name+'.patch'),diff,{mode:0o600})
@@ -35,7 +35,7 @@ async function http(path,{token,method='GET',data,status=200}={}){const response
 async function sourcePatch(path,file,change){const full=join(path,file),before=await fs.readFile(full,'utf8'),after=change(before);assert.notEqual(after,before,'variant anchor changed');await fs.writeFile(full,after)}
 async function appendMigration(path){const directory=join(path,'server/internal/starter/migrate/sql'),names=(await fs.readdir(directory)).filter(name=>/^\d{4}_/.test(name));const sequence=Math.max(...names.map(name=>Number(name.slice(0,4))))+1;await fs.writeFile(join(directory,String(sequence).padStart(4,'0')+'_preview_control.sql'),'-- Private acceptance variant; no business schema change.\nSELECT 1;\n')}
 try{
- const initial=await checkout(base.source.commit);d=await manager.prepareRun(base,'roles-basic',{worktree:initial,clean:true,build:base,runId});await fs.mkdir(join(d.root,'builds'),{recursive:true,mode:0o700})
+ const initial=await checkout(base.source.commit,base.source);d=await manager.prepareRun(base,'roles-basic',{worktree:initial,clean:true,build:base,runId});await fs.mkdir(join(d.root,'builds'),{recursive:true,mode:0o700})
  const personas=await json(datasetPrivate(d.dataset,'personas.json')),login=async name=>(await http('/api/base/login',{method:'POST',data:{username:personas.usernames[name],password:personas.password}})).data.token
  const alice=await login('alice'),reader=await login('reader'),operator=await login('operator'),project=(await http('/api/starter/tenants/alpha/projects',{method:'POST',token:alice,data:{title:'Offline continuity'}})).data
  const bindings=(await http('/api/starter/tenants/alpha/access/bindings?subject='+encodeURIComponent(personas.subjects.reader),{token:operator})).data
