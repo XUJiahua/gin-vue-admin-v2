@@ -3,7 +3,7 @@ import { join,basename } from 'node:path'
 import { hash,uuid,fail } from './core.mjs'
 export function secretValues(environment){
  const values=[]
- for(const [key,value] of Object.entries(environment))if(/PASSWORD|SECRET|KEY|TOKEN|DSN/.test(key)&&typeof value==='string'&&value.length>=16){values.push(value);if(key.endsWith('DSN')){try{const password=new URL(value).password;if(password.length>=16)values.push(password)}catch{}}}
+ for(const [key,value] of Object.entries(environment))if(/(?:^|_)(?:PASSWORD|SECRET|KEY|TOKEN|DSN)(?:_|$)/.test(key)&&typeof value==='string'&&value.length>=16){values.push(value);if(key.endsWith('DSN')){try{const password=new URL(value).password;if(password.length>=16)values.push(password)}catch{}}}
  return values
 }
 export async function publishServiceLogs(d,evidence,secrets){

@@ -28,6 +28,8 @@ try{
  const evidence=join(runRoot,attempts[0]),inner=await json(join(evidence,'result.json'))
  assert.equal(inner.status,'failed');assert.equal(inner.cleanup,'success');assert.equal(inner.caseCount,1);assert.equal(inner.cases[0].attempts[0].status,'failed')
  const raw=await fs.readFile(join(evidence,'raw-result.json'));assert.equal(hash(raw),inner.rawSHA256);assert.ok(raw.includes('diagnostic-retention-marker'))
+ assert.equal(inner.evidenceStatus,'passed',inner.evidenceError)
+ assert.ok(Array.isArray(inner.rawLogs))
  assert.ok(inner.rawLogs.some(log=>log.bytes>0),'real IdP/service startup bytes must survive cleanup')
  for(const log of inner.rawLogs)assert.equal(hash(await fs.readFile(join(evidence,log.file))),log.sha256)
  const traces=[]

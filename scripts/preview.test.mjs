@@ -111,3 +111,8 @@ test('invalid/conflicting CLI selection creates no registry or resources',async 
  }
  assert.equal(await fs.stat(state).then(()=>true,()=>false),false)
 })
+test('service log secret detection treats key names as words, not the public Keycloak issuer/name',async()=>{
+ const {secretValues}=await import('./runtime-env/evidence.mjs')
+ const values=secretValues({STARTER_E2E_KEYCLOAK_ISSUER:'http://127.0.0.1:33333/realms/public-id',STARTER_E2E_KEYCLOAK_ADMIN_USERNAME:'public-test-admin',STARTER_E2E_KEYCLOAK_ADMIN_PASSWORD:'private-password-value',STARTER_E2E_OIDC_KEY:'private-session-key-value'})
+ assert.deepEqual(values,['private-password-value','private-session-key-value'])
+})
