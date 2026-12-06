@@ -177,3 +177,13 @@ test('build retention preserves current/previous/shared references and failed ev
  for(const id of ids.slice(0,3))assert.equal((await fs.stat(join(d.root,'builds',id,'release/starterd'))).isFile(),true)
  assert.deepEqual(await collectBuilds(manager,d,[d,shared],{dryRun:false,now}),[])
 })
+
+test('owned process identity survives shell exec and stops its real listener group',async t=>{
+ const {startProcess,waitReady}=await import('./runtime-env/process.mjs'),{createServer}=await import('node:net'),p=await temp(t),probe=createServer()
+ await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r))
+ const file=join(p,'listener.mjs');await fs.writeFile(file,`import {createServer} from 'node:net';createServer(s=>s.end()).listen(${port},'127.0.0.1')`)
+ const owned=await startProcess('bash',['-c','exec "$1" "$2"','owned',process.execPath,file],{env:process.env,cwd:p,log:join(p,'raw.log')});t.after(async()=>{if(await alive(owned))await stopProcess(owned)})
+ await waitReady(owned,async()=>{const net=await import('node:net');await new Promise((yes,no)=>{const c=net.connect(port,'127.0.0.1');c.once('connect',()=>{c.destroy();yes()});c.once('error',no)})})
+ assert.equal(await alive(owned),true);await stopProcess(owned)
+ await new Promise((yes,no)=>{probe.once('error',no);probe.listen(port,'127.0.0.1',()=>probe.close(yes))});assert.equal(await alive(owned),false)
+})
