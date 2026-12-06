@@ -49,11 +49,20 @@ python3 scripts/verify-snapshot-mutant.py --out /absolute/new-external-report-di
 执行前显式设置STARTER_TEST_POSTGRES_DSN；PG双连接barrier无sleep，验证单快照与split-key mutant，
 以及last-admin竞争。未设DSN不能用SQLite结果宣称PG通过。SQLite真入口还验证每连接FK、连接回收/事务孤儿拒绝。
 
-浏览器后端精确命令 `cd ../server && go run -tags=starter_e2e ./internal/starter/e2e`，127.0.0.1:18888/health；
-前端 `corepack pnpm exec vite --host 127.0.0.1 --port PORT --strictPort --mode test`，探测 http://127.0.0.1:PORT/。
-默认PORT18080，可设置STARTER_E2E_WEB_PORT选择空闲端口；不结束别的workspace服务、不复用未知fixture。
-`STARTER_E2E_SUITE=frontend-integration` 验共享布局/响应式/unknown-auth；`STARTER_E2E_SUITE=roles` 验角色真实UI。
-真实Keycloak按CI相同fixture启动，discovery200后设置STARTER_E2E_KEYCLOAK_ISSUER执行浏览器：同Principal本地role、撤权、Origin、live账号/introspection，不实现外部同步。
+浏览器使用同一 Environment/Process 生命周期；先按根 README 预置专属持久 state
+和最多8GiB的 private build tmpfs，再从干净 linked worktree 执行：
+
+```bash
+node scripts/preview-setup.mjs --json
+node scripts/test-e2e.mjs --suite app,frontend-integration,roles --source "$(git rev-parse HEAD)"
+node scripts/test-e2e.mjs --suite oidc --source "$(git rev-parse HEAD)"
+```
+
+默认 app-only，完整门禁仍使用 `bash scripts/verify.sh`。每个 live case 独立 Dataset、
+persona 与进程，fixture 入口只在私有 snapshot 编译，监听端口/身份来自 descriptor；
+不自行启动另一套 Vite/Go supervisor、不复用未知服务、不传外部 issuer。
+`frontend-integration` 是 mock/fault UI 证据；真实开发 OIDC 和 production embedded 严格 TLS
+分别报告。严格 TLS、下游模块与 artifact 命令见[测试说明](testing.md)。
 
 README全新副本用verify-readme.py；当前下游用verify-fresh-application.py与verify-fresh-runtime.py；
 真实嵌入最小PG/整库备份恢复用verify-delivery.py；当前两应用业务/permission/追加schema迭代用verify-evolution.py。
