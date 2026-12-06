@@ -119,17 +119,18 @@ async function main(){
       console.log(JSON.stringify({suite,caseId:result.selectedCase,status:result.status,cleanup:result.cleanup,evidence}))
      }
     }
-   }catch(e){failed=true;await write(join(suiteRoot,'environment-failure.json'),{format:'starter-test-result/v1',status:'environment-failed',suite,sourceCommit,error:e.message})}
+   }catch(e){failed=true;if(e.stdout?.length)await fs.writeFile(join(suiteRoot,'failed-inventory.json'),e.stdout,{mode:0o600});const raw=String(e.cause||e.stack);await fs.writeFile(join(suiteRoot,'environment-failure.log'),raw,{mode:0o600});await write(join(suiteRoot,'environment-failure.json'),{format:'starter-test-result/v1',status:'environment-failed',suite,sourceCommit,error:e.message,rawLogSHA256:hash(raw),inventorySHA256:e.stdout?.length?hash(e.stdout):null})}
    finally{if(first)await close(first)}
   }
- }finally{
+ }catch(error){failed=true;const raw=String(error.cause||error.stack);await fs.writeFile(join(root,'environment-failure.log'),raw,{mode:0o600});await write(join(root,'environment-failure.json'),{status:'environment-failed',sourceCommit,error:error.message,rawLogSHA256:hash(raw)})}finally{
   await withCleanup(async()=>{
    for(const d of (await manager.status()).filter(d=>d.worktree===worktree&&d.mode==='test')){if(!devSourceRef&&d.devSourceRef)devSourceRef=d.devSourceRef;try{await close(d)}catch(e){failed=true;await write(join(root,'cleanup-'+d.instanceId+'.json'),{status:'failed',error:e.message})}}
    if(browserSourceRef){try{await releaseBrowserSource(manager,browserSourceRef)}catch(e){failed=true;await write(join(root,'browser-source-cleanup.json'),{status:'failed',error:e.message})}}
    if(devSourceRef){try{await manager.releaseDevSource(devSourceRef,runId)}catch(e){failed=true;await write(join(root,'source-cleanup.json'),{status:'failed',error:e.message})}}
-   await run('git',['worktree','remove','--force',worktree])
+   try{await run('git',['worktree','remove','--force',worktree])}catch(error){failed=true;const raw=String(error.cause||error.stack);await fs.writeFile(join(root,'worktree-cleanup.log'),raw,{mode:0o600});await write(join(root,'worktree-cleanup.json'),{status:'cleanup-failed',sourceCommit,error:error.message,rawLogSHA256:hash(raw)})}
   })
-  await write(join(root,'index.json'),{format:'starter-test-index/v1',runId,sourceCommit,scope:values.case?'explicit-case':'full-suites',status:failed?'failed':'passed',results:results.map(r=>({suite:r.suite,caseId:r.selectedCase,status:r.status,source:r.source,buildId:r.buildId,artifactSHA256:r.artifactSHA256,datasetId:r.datasetId,rawSHA256:r.rawSHA256,cleanup:r.cleanup}))})
+  failed||=!results.length
+  await write(join(root,'index.json'),{format:'starter-test-index/v1',runId,sourceCommit,scope:values.case?'explicit-case':'full-suites',status:failed||!results.length?'failed':'passed',results:results.map(r=>({suite:r.suite,caseId:r.selectedCase,status:r.status,source:r.source,buildId:r.buildId,artifactSHA256:r.artifactSHA256,datasetId:r.datasetId,rawSHA256:r.rawSHA256,cleanup:r.cleanup}))})
  }
  process.exitCode=failed?1:0
 }

@@ -10,8 +10,8 @@ const baseline=(await run('git',['rev-parse','HEAD'])).toString().trim()
 const root=join(home(),'retention-controls',uuid()),worktree=join(root,'variant');await fs.mkdir(root,{recursive:true,mode:0o700})
 const title='external-only Keycloak browser login, scoped CRUD, CSRF rejection and logout'
 let result={format:'starter-retention-control/v1',scope:'deliberate-failure-control',baselineSourceCommit:baseline,status:'failed'}
-await checkoutSource(process.cwd(),worktree,baseline)
 try{
+ await checkoutSource(process.cwd(),worktree,baseline)
  const file=join(worktree,'web/tests/oidc.spec.js'),original=await fs.readFile(file,'utf8')
  const trigger="  await oidcSignIn(page, 'oidc-alice')"
  assert.ok(original.includes(trigger))
@@ -44,4 +44,7 @@ try{
  for(const log of d.idp.logEvidence)assert.equal(hash(await fs.readFile(log.path)),log.sha256)
  result={...result,status:'passed',innerCaseStatus:inner.status,innerCleanup:inner.cleanup,sourceHash:inner.source.sourceHash,instanceId:inner.instanceId,datasetId:inner.datasetId,rawResultSHA256:inner.rawSHA256,traces,serviceLogs:inner.rawLogs,evidence}
 }catch(e){result.error=e.message;await fs.writeFile(join(root,'failure.log'),String(e.cause||e.stack),{mode:0o600});throw e}
-finally{await run('git',['worktree','remove','--force',worktree]);await write(join(root,'retention-control-result.json'),result);console.log(JSON.stringify({status:result.status,scope:result.scope,evidence:root}))}
+finally{
+ try{if(await exists(worktree))await run('git',['worktree','remove','--force',worktree]);result.outerCleanup={status:'success'}}catch(error){const raw=String(error.cause||error.stack),file=join(root,'outer-cleanup-failure-'+uuid()+'.log');await fs.writeFile(file,raw,{mode:0o600});result.outerCleanup={status:'failed',error:error.message,rawLog:file,sha256:hash(raw)};process.exitCode=1}
+ await write(join(root,'retention-control-result.json'),result);console.log(JSON.stringify({status:result.status,scope:result.scope,cleanup:result.outerCleanup.status,evidence:root}))
+}

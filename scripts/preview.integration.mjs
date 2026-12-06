@@ -114,7 +114,7 @@ finally{
  if(browserSource)try{await withCleanup(()=>releaseBrowserSource(manager,browserSource))}catch(e){cleanup.push({browserSource:browserSource.id,error:e.message})}
  const candidates=(await manager.status()).filter(d=>worktrees.includes(d.worktree)&&d.mode==='test'&&d.state!=='destroyed')
  for(const d of candidates){try{await manager.closeRun(d.instanceId,d.allocationId)}catch(e){cleanup.push({instanceId:d.instanceId,error:e.message})}}
- for(const worktree of worktrees){try{await fs.access(worktree);await run('git',['worktree','remove','--force',worktree])}catch{}}
+ for(const worktree of worktrees){try{if(await fs.lstat(worktree).then(()=>true,error=>{if(error.code==='ENOENT')return false;throw error}))await run('git',['worktree','remove','--force',worktree])}catch(error){cleanup.push({worktree,error:error.message})}}
  result.cleanup={status:cleanup.length?'failed':'success',errors:cleanup};await write(join(root,'result.json'),result)
- console.log(JSON.stringify({status:result.status,cleanup:result.cleanup.status,evidence:root}))
+ console.log(JSON.stringify({status:result.status,cleanup:result.cleanup.status,evidence:root}));if(result.status!=='passed'||cleanup.length)process.exitCode=1
 }
