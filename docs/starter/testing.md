@@ -35,7 +35,10 @@ unchanged. Public DNS not configured is reported honestly and does not prevent
 local PR verification. An HTTP development OIDC pass does not satisfy strict TLS.
 
 The exact original case/title/source-line migration inventory is in
-[the ledger](../../plans/PREVIEW-LEDGER.md). Existing unit, Go race, PG barriers,
+[the ledger](../../plans/PREVIEW-LEDGER.md), with the exact69 original case IDs,
+explicit new projects and coverage correction in [the case map](../../plans/PREVIEW-CASE-MAP.json).
+`node scripts/preview-case-map.mjs` regenerates discovery-only inventories without
+starting any service; discovery does not count as execution. Existing unit, Go race, PG barriers,
 independent generated28+14, behavioral mutants, delivery/restore, downstream,
 evolution and dependency gates remain required. The manager tests join
 `starter-gate`; they do not replace any of those gates.

@@ -123,7 +123,7 @@ def snapshot(db):
 def main():
     REPORT.mkdir(parents=True,exist_ok=True,mode=0o700)
     artifact=json.loads((OUT/'manifest.json').read_text());source=artifact['revision']
-    worktree=manager.linked(ROOT,source)
+    worktree=manager.linked(ROOT,source,OUT/'manifest.json')
     target=manager.call('allocate',artifact=str(OUT/'manifest.json'),worktree=worktree,fixture='none',runId=manager.run_id)
     targets['starter_delivery']=target;datasets['starter_delivery']=manager.control(target)['dataset']
     # Existing-role collision setup is replaced by exact registered cluster/role/database OID ownership.
@@ -216,7 +216,7 @@ def main():
     before = snapshot('starter_delivery')
     backup=manager.call('backup',targets['starter_delivery'])
     backup_manifest=json.loads(Path(backup['manifestPath']).read_text());dump=Path(backup_manifest['path']).read_bytes()
-    restored_target=manager.call('restore',targets['starter_delivery'],backup=backup['manifestPath'],worktree=manager.linked(ROOT,source))
+    restored_target=manager.call('restore',targets['starter_delivery'],backup=backup['manifestPath'],worktree=manager.linked(ROOT,source,OUT/'manifest.json'))
     targets['starter_restored']=restored_target;datasets['starter_restored']=manager.control(restored_target)['dataset']
     after=snapshot('starter_restored')
     assert before==after,'restored data digests differ'
@@ -236,7 +236,7 @@ def main():
     checks.append('pg_dump/restore full-row digests for '+str(len(before))+' stores including roles/profile/bindings/generation/audit details, offline checks, original credentials, local role revocation and exact blob download')
     # A positive control proves shared issuer/key acceptance BEFORE logout, so401 is not an issuer mismatch.
     manager.call('destroy',targets['starter_restored'])
-    replica=manager.call('replica',targets['starter_delivery'],worktree=manager.linked(ROOT,source))
+    replica=manager.call('replica',targets['starter_delivery'],worktree=manager.linked(ROOT,source,OUT/'manifest.json'))
     second=replica['origins']['local'];containers.append(manager.control(replica)['artifactContainer']['id'])
     revoked_token=login()
     http('/api/starter/me',token=revoked_token,base=second)

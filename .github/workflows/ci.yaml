@@ -74,6 +74,7 @@ jobs:
           path: ${{ runner.temp }}/shared-release
       - run: node scripts/verify-artifact.mjs --restore-modes "$RUNNER_TEMP/shared-release/manifest.json"
       - run: node --test scripts/preview.test.mjs
+      - run: node scripts/preview-case-map.mjs
       - run: node scripts/preview.integration.mjs --artifact "$RUNNER_TEMP/shared-release/manifest.json"
       - run: node scripts/preview-chaos.mjs --artifact "$RUNNER_TEMP/shared-release/manifest.json"
       - run: node scripts/preview-tls-lifecycle.mjs --artifact "$RUNNER_TEMP/shared-release/manifest.json"
@@ -88,7 +89,9 @@ jobs:
           name: preview-manager-controls
           retention-days: 7
           path: |
+            ${{ runner.temp }}/starter-preview-state/case-maps/**/case-map.json
             ${{ runner.temp }}/starter-preview-state/integration/**/result.json
+            ${{ runner.temp }}/starter-preview-state/integration/**/preview-ui/result.json
             ${{ runner.temp }}/starter-preview-state/chaos/**/result.json
             ${{ runner.temp }}/starter-preview-state/tls-lifecycle/**/result.json
             ${{ runner.temp }}/starter-preview-state/migration-controls/**/result.json

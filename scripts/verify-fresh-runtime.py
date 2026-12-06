@@ -27,7 +27,7 @@ def main():
     personas=None
     try:
         artifact=json.loads((release/'manifest.json').read_text())
-        worktree=manager.linked(repo,artifact['revision'])
+        worktree=manager.linked(repo,artifact['revision'],release/'manifest.json')
         target=manager.call('allocate',artifact=str(release/'manifest.json'),worktree=worktree,fixture='none',runId=manager.run_id)
         dataset=manager.control(target)['dataset'];owner=dataset['owner'];app=dataset['app'];db=dataset['database']
         password=secrets.token_hex(24);personas=manager.directory/'personas.json';personas.write_text(json.dumps({'password':password}));personas.chmod(0o600)
@@ -91,7 +91,7 @@ def main():
         # Separate committed variant Sources use the same immutable Build and Process lifecycle.
         # Compilation must succeed; only an actual launched nonzero exit proves missing-registry rejection.
         def variant(name,relative,transform):
-            directory=Path(manager.linked(repo,artifact['revision']));path=directory/relative;original=path.read_text();changed=transform(original)
+            directory=Path(manager.linked(repo,artifact['revision'],release/'manifest.json'));path=directory/relative;original=path.read_text();changed=transform(original)
             assert changed!=original,'variant insertion point changed'
             path.write_text(changed);patch=run(['git','diff','--',relative],cwd=directory)
             (manager.directory/(name+'.patch')).write_text(patch)

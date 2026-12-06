@@ -23,9 +23,9 @@ class Environment:
         value=outcome['result']
         if action in ['allocate','restore','replica','readme']:self.targets.append(value)
         return value
-    def linked(self, repository, commit):
+    def linked(self, repository, commit, artifact=None):
         path=self.directory/('worktree-'+str(uuid.uuid4()))
-        self.call('checkout',repository=str(repository),worktree=str(path),commit=commit)
+        self.call('checkout',repository=str(repository),worktree=str(path),commit=commit,**({'artifact':str(artifact)} if artifact else {}))
         self.worktrees.append((repository,path));return str(path)
     def control(self,target):
         root=Path(os.environ['STARTER_PREVIEW_HOME'])/'instances'/target['instanceId']
