@@ -9,7 +9,7 @@ if(await exists(join(root,'registry.json'))){
  const manager=new Environment(root)
  await withCleanup(async()=>{
   const active=await manager.status()
-  for(const d of active.filter(d=>d.mode==='test').sort((a,b)=>Number(Boolean(b.datasetOwnerInstanceId))-Number(Boolean(a.datasetOwnerInstanceId)))){
+  for(const d of active.filter(d=>d.mode==='test').sort((a,b)=>Number(Boolean(b.datasetOwner))-Number(Boolean(a.datasetOwner)))){
    try{results.push(await manager.destroy(d.instanceId,d.allocationId))}catch(e){errors.push({instanceId:d.instanceId,error:e.message})}
   }
   const seen=new Set()

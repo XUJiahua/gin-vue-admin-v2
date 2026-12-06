@@ -1,3 +1,5 @@
+import {inspectOwned,removeOwned} from './containers.mjs'
+import {prepareTLS,resumeTLS,probeTLS,stopTLS} from './tls.mjs'
 import {ensureImage,launchArtifact,artifactAlive,retireArtifact} from './artifact-process.mjs'
 import {fixturePlan,resetPlan,candidateBuild} from './fixture-action.mjs'
 import {saveState,publicState,datasetBrief} from './state.mjs'
@@ -43,6 +45,7 @@ export class Environment {
  async up(request){
   if(request.reuseDataset&&!request.replicaProof)fail('Dataset sharing is restricted to a verified replica test operation')
   if(request.build){const checked=await loadArtifact(join(request.build.directory,'release/manifest.json'),{allowDirty:request.mode!=='test'});if(checked.buildId!==request.build.buildId||checked.artifactSHA256!==request.build.artifactSHA256)fail('supplied build identity mismatch');request={...request,build:{...request.build,...checked}}}
+  if(request.tls&&request.fixture==='none')fail('TLS OIDC requires an explicit account fixture; none is never secretly seeded')
   if(request.restoreBackup&&request.mode!=='test')fail('restore requires explicit isolated test allocation')
   await this.init()
   const worktree=await fs.realpath(request.worktree||process.cwd())
@@ -52,7 +55,7 @@ export class Environment {
   let descriptor=await this.registryLock(async()=>{
    const r=await this.registry(), prior=request.mode==='test'?null:r.instances.find(d=>d.worktree===worktree&&!d.destroyed&&d.mode!=='test')
    if(prior)return json(join(this.root,'instances',prior.instanceId,'environment.json'))
-   if(!(request.mode==='test'?['roles-basic','none','embedded-delivery']:['roles-basic','none']).includes(request.fixture))fail('new up requires explicit --fixture roles-basic|none')
+   if(!(request.mode==='test'?['roles-basic','none','embedded-delivery','oidc-strict']:['roles-basic','none']).includes(request.fixture))fail('new up requires explicit --fixture roles-basic|none')
    const used=r.instances.filter(d=>!d.destroyed).map(d=>d.slot)
    const port=request.slot?Number(request.slot):r.slots.find(p=>!used.includes(p))
    if(!r.slots.includes(port)||used.includes(port))fail('unknown or full slot')
@@ -67,7 +70,7 @@ export class Environment {
   return this.operation(descriptor.instanceId,async d=>{
    if(d.cleanupJournal)fail('allocation cleanup is pending; finish exact destroy before any up')
    if(request.fixture&&request.fixture!==d.fixture)fail('needs-fixture-action: existing Dataset is never implicitly reset')
-   if(d.state==='ready'){if(d.targetKind==='dev-fixture'){await probeDev(d);return d}if(!await artifactAlive(d))fail('registered artifact process is gone; recover explicitly');await probe(d.origins.local,d,d.build);return d}
+   if(d.state==='ready'){if(d.targetKind==='dev-fixture'){await probeDev(d);return d}if(!await artifactAlive(d))fail('registered artifact process is gone; recover explicitly');await this.probe(d,d.build);return d}
    if(d.state!=='allocated'&&d.state!=='stopped')fail('failed/interrupted allocation requires explicit diagnosis; no implicit reset')
    try {
     if(request.targetKind==='dev-fixture')return await startDev(this,d,request)
@@ -76,6 +79,7 @@ export class Environment {
     if(request.reuseDataset){d.datasetOwner=request.datasetOwner;await this.save(d)}
     if(!d.dataset){d.state='preparing';await this.save(d);d.dataset=request.reuseDataset||await createDataset(d,d.build,d.fixture,{empty:Boolean(request.restoreBackup)});if(request.restoreBackup)await restoreDataset(d.dataset,d.build,request.restoreBackup);await this.save(d)}
     await checkDataset(d.dataset,d.build)
+    if(request.tls&&!d.tls)await prepareTLS(this,d)
     if(request.reuseDataset){d.datasetOwner=request.datasetOwner;await write(join(d.root,'private/runtime-env.json'),request.replicaEnvironment);await this.save(d)}
     if(request.prepareOnly){d.state='stopped';await this.save(d);return d}
     await this.start(d,d.build)
@@ -91,8 +95,10 @@ export class Environment {
   if(await exists(file))env=await json(file)
   else {
    env={STARTER_LISTEN:`127.0.0.1:${d.slot}`,STARTER_PUBLIC_URL:d.origins.local,STARTER_LOOPBACK_TEST:'1',STARTER_DATABASE_DSN:d.dataset.appDSN,STARTER_JWT_KEY:randomBytes(32).toString('hex'),STARTER_OBSERVE_TOKEN:randomBytes(32).toString('hex'),STARTER_PREVIEW_INSTANCE:d.instanceId}
+   if(d.tls){delete env.STARTER_LOOPBACK_TEST;env.STARTER_TLS_SESSION_KEY=randomBytes(32).toString('base64');env.STARTER_TLS_OIDC_SECRET=d.idp.clientSecret;env.STARTER_OIDC_CONFIG='/tls/oidc.json';env.SSL_CERT_FILE='/tls/ca.crt'}
    await write(file,env)
   }
+  if(d.tls)await resumeTLS(this,d)
   const image=await ensureImage(this,d,b)
   d.state='starting';d.privateEnvironmentFile=file;await this.save(d)
   try {
@@ -100,11 +106,12 @@ export class Environment {
    for(let n=0;n<120;n++){
     throwIfCancelled()
     if(!await artifactAlive(d))fail('owned starterd container exited; private runtime log retained')
-    try{await probe(d.origins.local,d,b);d.activeBuildId=b.buildId;d.state='ready';d.readiness.local='ready';d.source={commit:b.source.commit,sourceHash:b.source.sourceHash,dirty:b.source.dirty};await this.save(d);return}catch(e){if(n===119)throw e}
+    try{await this.probe(d,b);d.activeBuildId=b.buildId;d.state='ready';d.readiness.local='ready';d.source={commit:b.source.commit,sourceHash:b.source.sourceHash,dirty:b.source.dirty};await this.save(d);return}catch(e){if(n===119)throw e}
     await new Promise(r=>setTimeout(r,250))
    }
   }catch(e){await withCleanup(()=>retireArtifact(this,d));throw e}
  }
+ async probe(d,b=d.build){return d.tls?probeTLS(d,b):probe(d.origins.local,d,b)}
  async recover(id,buildId){return this.operation(id,async d=>{
   if(d.cleanupJournal)fail('cleanup is pending; finish exact destroy, never rebootstrap')
   if(d.resetJournal&&['creating','starting'].includes(d.resetJournal.stage))fail('interrupted reset requires reset-recover with exact original plan SHA; no implicit Dataset selection')
@@ -210,20 +217,21 @@ export class Environment {
   for(const entry of r.instances.filter(e=>id?e.instanceId===id:!e.destroyed)){
    const d=await this.select(entry.instanceId)
    if(d.state==='ready'){
-    try{if(d.targetKind==='dev-fixture')await probeDev(d);else {if(!await artifactAlive(d))fail('artifact container identity lost');await probe(d.origins.local,d,d.build)}}catch(e){d.observedState='orphaned-or-unready';d.readiness.local='failed';d.observedError=e.message}
+    try{if(d.targetKind==='dev-fixture')await probeDev(d);else {if(!await artifactAlive(d))fail('artifact container identity lost');await this.probe(d,d.build)}}catch(e){d.observedState='orphaned-or-unready';d.readiness.local='failed';d.observedError=e.message}
    }
    if(await exists(d.worktree)&&d.source)d.sourceChanged=(await fingerprint(d.worktree)).sourceHash!==d.source.sourceHash
    out.push(d)
   }
   return out
  }
- async stop(id){return this.cleanupOperation(id,async d=>{if(d.state==='destroyed'||d.cleanupJournal)return d;if(d.artifactContainer)await retireArtifact(this,d);for(const p of (d.processes||[]).toReversed())if(await alive(p))await stopProcess(p);if(d.process&&await alive(d.process))await stopProcess(d.process);d.process=null;d.state='stopped';d.readiness.local='not-ready';await this.save(d);return d})}
+ async stop(id){return this.cleanupOperation(id,async d=>{if(d.state==='destroyed'||d.cleanupJournal)return d;if(d.artifactContainer)await retireArtifact(this,d);if(d.tls)await stopTLS(this,d);for(const p of (d.processes||[]).toReversed())if(await alive(p))await stopProcess(p);if(d.process&&await alive(d.process))await stopProcess(d.process);d.process=null;d.state='stopped';d.readiness.local='not-ready';await this.save(d);return d})}
  async destroy(id,allocation,stoppedBefore){return this.cleanupOperation(id,async d=>{
   if(!allocation||d.allocationId!==allocation)fail('destroy requires exact expected allocation')
   if(stoppedBefore){if(d.state!=='stopped'||Date.parse(d.updatedAt)>stoppedBefore)fail('GC candidate changed; cleanup refused');await this.assertNoLiveRuntime(d)}
   if(d.state!=='destroyed'&&d.cleanupJournal?.stage!=='resources-removed'){
    d.cleanupJournal||={stage:'stopping',allocationId:allocation};if(d.cleanupJournal.allocationId!==allocation)fail('cleanup journal allocation mismatch');d.readiness.local='not-ready';await this.save(d)
    if(d.artifactContainer)await retireArtifact(this,d)
+   if(d.tls)await stopTLS(this,d)
    if(d.process&&await alive(d.process))await stopProcess(d.process)
    for(const p of (d.processes||[]).toReversed())if(await alive(p))await stopProcess(p)
    if(d.targetKind==='dev-fixture'&&d.dataset){
@@ -234,6 +242,7 @@ export class Environment {
      d.dataset.dataSHA256=hash(await fs.readFile(fixture.dsn));break
     }
    }
+   for(const item of d.testResources||[]){const container=await inspectOwned(item.resource,{allowAbsent:true});if(!container)continue;const raw=await run('docker',['logs',item.resource.id],{combined:true}),file=join(d.root,'runtime',item.kind+'-'+uuid()+'.log');await fs.mkdir(join(d.root,'runtime'),{recursive:true,mode:0o700});await fs.writeFile(file,raw,{mode:0o600,flag:'wx'});(d.runtimeLogEvidence||=[]).push({file,sha256:hash(raw),containerId:item.resource.id});await removeOwned(item.resource);await this.save(d)}
    if(d.idp)await destroyDevIdP(d.idp)
    if(d.dataset&&d.targetKind==='artifact'&&!d.datasetOwner){
     for(const entry of (await this.registry()).instances.filter(item=>!item.destroyed&&item.instanceId!==d.instanceId)){const other=await this.select(entry.instanceId);if(other.datasetOwner?.instanceId===d.instanceId&&other.datasetOwner.allocationId===d.allocationId)fail('Dataset still leased by an owned test replica; close replica first')}
@@ -264,6 +273,7 @@ export class Environment {
   for(const process of d.processes||[])if(await alive(process))fail('GC refuses a live runtime process')
   // An unknown listener also blocks collection; never signal or reuse it.
   await portFree(d.slot)
+  if(d.tls){if(await alive(d.tls.gatewayProcess))fail('GC refuses a live TLS gateway');await portFree(d.tls.port)}
  }
  async gc({dryRun=true}={}){const cutoff=Date.now()-7*86400000;const candidates=[];for(const d of (await this.status()).filter(d=>d.state==='stopped'&&Date.parse(d.updatedAt)<cutoff)){try{await this.assertNoLiveRuntime(d);candidates.push(d)}catch{}}return dryRun?candidates.map(d=>({instanceId:d.instanceId,allocationId:d.allocationId,updatedAt:d.updatedAt})):Promise.all(candidates.map(d=>this.destroy(d.instanceId,d.allocationId,cutoff)))}
  async releaseDevSource(ref,runId){return withCleanup(async()=>{

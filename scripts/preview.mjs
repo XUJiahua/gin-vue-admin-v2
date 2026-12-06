@@ -10,7 +10,7 @@ import { run } from './runtime-env/core.mjs'
 import { parseArgs } from 'node:util'
 import { Environment, describe } from './runtime-env/environment.mjs'
 try {
- const {values,positionals}=parseArgs({allowPositionals:true,options:{fixture:{type:'string'},artifact:{type:'string'},source:{type:'string'},out:{type:'string'},instance:{type:'string'},'expected-allocation':{type:'string'},slot:{type:'string'},build:{type:'string'},'plan-sha':{type:'string'},dataset:{type:'string'},json:{type:'boolean'},'dry-run':{type:'boolean'},execute:{type:'boolean'}}})
+ const {values,positionals}=parseArgs({allowPositionals:true,options:{tls:{type:'boolean'},fixture:{type:'string'},artifact:{type:'string'},source:{type:'string'},out:{type:'string'},instance:{type:'string'},'expected-allocation':{type:'string'},slot:{type:'string'},build:{type:'string'},'plan-sha':{type:'string'},dataset:{type:'string'},json:{type:'boolean'},'dry-run':{type:'boolean'},execute:{type:'boolean'}}})
  const [command]=positionals;if(positionals.length!==1)throw new Error('one command required')
  const env=new Environment();await env.init()
  let result

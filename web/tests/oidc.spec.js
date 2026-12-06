@@ -1,6 +1,6 @@
-import { test, expect } from '@playwright/test'
-import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { test, expect } from './support/owned-browser.js'
+import { changeLiveAccount as accountState } from '../../scripts/runtime-env/account-state.mjs'
+const cookieName = process.env.STARTER_E2E_STRICT_TLS === '1' ? '__Host-starter_session' : 'starter_session'
 const realm = new URL(process.env.STARTER_E2E_KEYCLOAK_ISSUER).pathname.split('/').at(-1)
 const idpUsername = process.env.STARTER_E2E_KEYCLOAK_ADMIN_USERNAME || 'starter-ci-admin'
 const idpPassword = process.env.STARTER_E2E_KEYCLOAK_ADMIN_PASSWORD || 'starter-ci-admin-password'
@@ -42,8 +42,9 @@ test('external-only Keycloak browser login, scoped CRUD, CSRF rejection and logo
   await expect(page.getByRole('heading', { name: '项目管理' })).toBeVisible()
   await expect(page.getByText('暂无可访问的项目')).toBeVisible()
   await expect(page.getByText('Bob private')).toHaveCount(0)
-  const session = (await page.context().cookies()).find((c) => c.name === 'starter_session')
+  const session = (await page.context().cookies()).find((c) => c.name === cookieName)
   expect(session?.httpOnly).toBe(true)
+  if (process.env.STARTER_E2E_STRICT_TLS === '1') { expect(session?.secure).toBe(true); expect(session?.path).toBe('/') }
   expect(session?.sameSite).toBe('Lax')
   expect(await page.evaluate(() => localStorage.getItem('token') || '')).toBe('')
   const csrf = await page.request.post('/api/starter/tenants/alpha/projects', {
@@ -90,7 +91,7 @@ test('external-only Keycloak browser login, scoped CRUD, CSRF rejection and logo
   await expect(page.getByRole('dialog')).not.toBeVisible()
   await page.getByRole('button', { name: '退出登录' }).click()
   await expect(page).toHaveURL(/#\/login/)
-  const old = await page.request.get('/api/starter/me', { headers: { Cookie: `starter_session=${session.value}` } })
+  const old = await page.request.get('/api/starter/me', { headers: { Cookie: `${cookieName}=${session.value}` } })
   expect(old.status()).toBe(401)
 })
 
@@ -100,7 +101,7 @@ test('external realm-admin with matching email is not automatically bound', asyn
   await expect(page.getByText(/身份未绑定/)).toBeVisible()
   const status = await page.request.get('/api/starter/auth/session')
   expect((await status.json()).data.authenticated).toBe(false)
-  expect((await page.context().cookies()).some((c) => c.name === 'starter_session')).toBe(false)
+  expect((await page.context().cookies()).some((c) => c.name === cookieName)).toBe(false)
 })
 
 test('disabling the Keycloak account rejects its next business request', async ({ page, request }) => {
@@ -161,7 +162,7 @@ test('password and Keycloak share local role management; external roles grant no
   const validPlatformPreview = { kind: 'role', expectedRevision: platform.namespace.revision, role: { name: 'Uncommitted platform draft', enabled: true, version: 0, permissions: {} } }
   for (const headers of [{}, { Origin: 'https://foreign.example' }]) expect((await page.request.post('/api/starter/access/platform/roles/preview', { headers, data: validPlatformPreview })).status()).toBe(403)
   await assertRealmAdministrator(page.request, '00000000-0000-0000-0000-000000000003')
-  const peerContext = await browser.newContext(), peer = await peerContext.newPage()
+  const peerContext = await browser.newContext({ baseURL: new URL(page.url()).origin }), peer = await peerContext.newPage()
   const local = await peer.request.post('/api/base/login', { data: { username: 'local.bob', password: (process.env.STARTER_E2E_PASSWORD || 'starter-e2e-password') } })
   const logged = await local.json(); expect(logged.code).toBe(0)
   const localHeaders = { 'x-token': logged.data.token }
@@ -191,7 +192,7 @@ test('password and Keycloak share local role management; external roles grant no
   }
   await grant(true)
   // Independent request context has no external Cookie: actually test password JWT policy.
-  const localContext = await browser.newContext()
+  const localContext = await browser.newContext({ baseURL: origin })
   expect((await localContext.request.get('/api/starter/tenants/alpha/access/roles', { headers: localHeaders })).status()).toBe(200)
   expect((await peer.request.get(endpoint + '/roles')).status()).toBe(200)
   const passwordCaps = (await (await localContext.request.get('/api/starter/capabilities', { headers: localHeaders })).json()).data
@@ -210,7 +211,7 @@ test('password and Keycloak share local role management; external roles grant no
   const roles = (await (await peer.request.get(endpoint + '/roles')).json()).data
   const data = { kind: 'role', expectedRevision: roles.namespace.revision, role: { name: 'CSRF must not create', enabled: true, administrative: false, permissions: { 'projects.read': 'own' } } }
   for (const headers of [{}, { Origin: 'https://foreign.example' }]) expect((await peer.request.post(endpoint + '/roles/preview', { headers, data })).status()).toBe(403)
-  const invalid = await localContext.request.get(endpoint + '/roles', { headers: { ...localHeaders, Cookie: 'starter_session=invalid' } })
+  const invalid = await localContext.request.get(endpoint + '/roles', { headers: { ...localHeaders, Cookie: `${cookieName}=invalid` } })
   expect(invalid.status()).toBe(401)
   await grant(false)
   expect((await peer.request.get(endpoint + '/roles')).status()).toBe(403)
@@ -219,19 +220,11 @@ test('password and Keycloak share local role management; external roles grant no
   expect((await peer.request.get('/api/starter/tenants/alpha/projects')).status()).toBe(200)
   await peer.getByRole('button', { name: '刷新权限', exact: true }).click()
   await expect(peer.getByText('403：没有此租户的页面访问权限')).toBeVisible()
-  const state = JSON.parse(readFileSync(process.env.STARTER_E2E_ACCESS_STATE, 'utf8'))
-  const changeLiveAccount = (enabled) => execFileSync('python3', ['-c', `import pathlib,sqlite3,sys
-root=pathlib.Path(sys.argv[1]); path=pathlib.Path(sys.argv[2])
-assert root.name.startswith('starter-browser-') and path==root/'fixture.sqlite'
-with sqlite3.connect(path) as db:
- db.execute('PRAGMA foreign_keys=ON')
- changed=db.execute('UPDATE sys_users SET enable=? WHERE uuid=?',(int(sys.argv[4]),sys.argv[3]))
- assert changed.rowcount==1
-`, state.root, state.dsn, localMe.principal.subject.slice(4), String(enabled)])
+  const changeLiveAccount = (enabled) => accountState(process.env.STARTER_E2E_ACCESS_STATE, localMe.principal.subject.slice(4), enabled)
   try {
-    changeLiveAccount(2)
+    await changeLiveAccount(2)
     expect((await peer.request.get(endpoint + '/roles')).status()).toBe(401)
     expect((await localContext.request.get(endpoint + '/roles', { headers: localHeaders })).status()).toBe(401)
-  } finally { changeLiveAccount(1) }
+  } finally { await changeLiveAccount(1) }
   await localContext.close(); await peerContext.close()
 })

@@ -17,7 +17,7 @@ export async function sql(d, input) {
  return run('docker',['exec','-i',d.containerId,'psql','-X','-U','operator','-d','postgres','-At','-v','ON_ERROR_STOP=1'],{input})
 }
 export async function createDataset(instance, build, fixture, {empty=false}={}) {
- if (!['none','roles-basic','embedded-delivery'].includes(fixture)) fail('unknown explicit fixture')
+ if (!['none','roles-basic','embedded-delivery','oidc-strict'].includes(fixture)) fail('unknown explicit fixture')
  const datasetId=uuid(), path=join(instance.root,'datasets',datasetId)
  await fs.mkdir(path,{recursive:true,mode:0o700})
  const d={format:'starter-dataset/v1',mode:instance.mode,datasetId,allocationId:instance.allocationId,managerId:instance.managerId,task:instance.task||'starter-preview',fixtureVersion:fixture+'/v1',path,owner:'owner',app:'app',database:'business',passwords:{operator:secret(),owner:secret(),app:secret()}}
@@ -41,7 +41,7 @@ export async function createDataset(instance, build, fixture, {empty=false}={}) 
  await run(join(build.directory,'release/starterctl'),['install'],{env:{...process.env,STARTER_DATABASE_DSN:d.ownerDSN}})
  if(fixture!=='none') await run('python3',[join(join(build.directory,'release'),'e2e-fixture.py'),'--dataset',join(path,'dataset.json'),'--ctl',join(build.directory,'release/starterctl')])
  await run('docker',['exec','-i','-e','PGPASSWORD='+d.passwords.owner,d.containerId,'psql','-X','-h','127.0.0.1','-U','owner','-d','business','-v','ON_ERROR_STOP=1','-v','app_role=app'],{input:await fs.readFile(join(build.directory,'release/runtime-grants.sql'))})
- d.planHashes=[];for(const name of ['alice.json','reader.json','operator.json','delegate.json','ungranted.json','access.json']){try{d.planHashes.push({name,sha256:hash(await fs.readFile(join(path,name)))})}catch(e){if(e.code!=='ENOENT')throw e}}
+ d.planHashes=[];for(const name of (await fs.readdir(path)).filter(name=>name.endsWith('.json')&&!['dataset.json','personas.json'].includes(name)).sort()){try{d.planHashes.push({name,sha256:hash(await fs.readFile(join(path,name)))})}catch(e){if(e.code!=='ENOENT')throw e}}
  d.fixtureCodeSHA256=hash(Buffer.concat(await Promise.all(['e2e-fixture.py','starter_fixture.py'].map(name=>fs.readFile(join(join(build.directory,'release'),name))))))
  d.schemaReady=true;d.migrations=build.manifest.migrations; d.grantsHash=build.manifest.files['runtime-grants.sql']
  await write(join(path,'dataset.json'),d); instance.dataset=d; await saveState(instance)
@@ -55,6 +55,7 @@ export async function checkDataset(d,build) {
  await run(join(build.directory,'release/starterctl'),['check'],{env:{...process.env,STARTER_DATABASE_DSN:d.ownerDSN}})
 }
 export async function destroyDataset(d) {
+ if(!d.cleanupProof){const latest=await json(join(d.path,'dataset.json'));if(latest.cleanupProof&&latest.datasetId===d.datasetId&&latest.containerId===d.containerId&&latest.objectIdentity===d.objectIdentity&&latest.managerId===d.managerId&&latest.allocationId===d.allocationId)d.cleanupProof=latest.cleanupProof}
  const present=await inspectDataset(d,{allowAbsent:Boolean(d.cleanupProof)})
  if(!present){
   if(d.cleanupProof?.containerId!==d.containerId||d.cleanupProof?.objectIdentity!==d.objectIdentity)fail('absent Dataset lacks exact completed ownership proof')
