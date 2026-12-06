@@ -44,7 +44,7 @@ try{
    const visit=async pid=>{
     const current=await identity(pid);if(!current||current.boot!==child.boot)return null
     const command=(await fs.readFile(`/proc/${pid}/cmdline`).catch(()=>Buffer.alloc(0))).toString().replaceAll('\0',' ')
-    if(current.executable===process.execPath&&command.includes('pnpm')&&command.includes('install'))return {...current,commandLineSHA256:hash(command)}
+    if(current.executable===process.execPath&&!command.includes('/runtime-env/process-host.mjs')&&command.includes('pnpm')&&command.includes('install'))return {...current,commandLineSHA256:hash(command)}
     for(const next of await processChildren(pid)){const found=await visit(next);if(found)return found}
     return null
    }
