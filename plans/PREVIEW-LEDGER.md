@@ -1,0 +1,131 @@
+# 005 implementation ledger
+
+Baseline: origin/main b1fe4e6f28c833450c38dcab9b7f9512b0cf4eaa. Branch feat/starter-preview-e2e, isolated linked worktree. Accepted design SHA256: 6fd999b3a757fa75dcb4b62b13736b46fcbb3d92cafeb85ad216a6e0233c837c.
+
+## Scope and exclusions (recorded before implementation)
+
+Implement all four milestones of 005: private source/build identity and owned lifecycle; isolated PostgreSQL datasets and persistent refresh plus strict TLS/OIDC; explicit suite selection and immutable evidence; downstream/recovery/CI reuse and reviewable cumulative Draft PR. No production deployment, DNS changes, main pushes, schema changes, permission semantic changes, host trust changes or experiment/oracle access. No child agents. Public readiness remains not-configured absent explicit public origin.
+
+## Permission matrix and schema
+
+|Actor|Allowed|Denied|
+|---|---|---|
+|Anonymous probe|Bounded preview identity, health, assets|Secrets, data, process control|
+|Browser user|Existing role/membership permissions|Preview-based bypass|
+|App|Existing minimum runtime PG grants|Owner, DDL, seed, IdP administration|
+|Host manager|Exactly registered owned resources|Other services, production, prefix cleanup|
+|Offline fixture operator|Reviewed finite plans on private Dataset|HTTP fixture or app owner credentials|
+|Runner|Own run Dataset and evidence|Mutating human preview|
+
+No new business schema; no historical SQL/checksum edits. Registry and evidence are private host files. Existing migration install/check/apply is offline only.
+
+## Acceptance mapping
+
+All criteria initially NOT-RUN. Proposed evidence locations: scripts/preview.test.mjs (PV01–09, E2E08–09); strict TLS job (PV04–05, PV10, E2E05); existing browser suites (E2E01–07); final exact-head CI and independent parent review (E2E10). Each criterion requires actual runtime evidence before PASS.
+
+
+1. PV01：两个linked worktree同时up，slot/origin/instance/build/dataset都可识别，无端口/文件/DB互相覆盖。
+2. PV02：主checkout、满位、未知slot、占用端口、错误ownership均拒绝；不停止无关进程。
+3. PV03：源码快照含声明范围的dirty/new源码，复制中编辑失败；原worktree无dist/embed/依赖污染，sourceChanged准确。
+4. PV04：前后端buildId一致，manifest/artifact/asset哈希核实；wrong-slot、旧build、占位HTML、丢JS/TLS错误均非ready。
+5. PV05：本地ready与public-ready分报；错误Tunnel转发被识别，未配置公网不声称公网成功。
+6. PV06：refresh保持地址与演示数据/撤权；新migration/fixture变化显式阻止自动重播，schema推进后无非法旧binary回退。
+7. PV07：stop/destroy/GC基于boot/PID/container/label身份；worktree已删除、进程崩溃、host重启、取消构建均可准确处理，别的资源不动。
+8. PV08：临时空间/构建锁/保留策略生效；低磁盘拒绝新构建，旧服务继续；不删共享cache。
+9. PV09：两个Dataset的账号/角色/tenant/数据/secret/realm不串；销毁仅清owned资源，app始终无owner/IdP管理权限。
+10. PV10：严格嵌入OIDC使用正常TLS、Secure Cookie、精确callback与逐请求introspection；无ignoreTLS/no-fallback放宽；本地HTTP形态不冒充该结果。
+11. E2E01：显式suite/project选择、未知组合/0测试失败；不再靠互斥env链默选，默认命令范围写清。
+12. E2E02：integration/mock、fault injection、live E2E、human review结果分开；真人/脚本浏览器任务不被纯API结果替代。
+13. E2E03：普通app E2E走真实登录→角色/member→CRUD/附件/撤权；service独立安全断言继续存在，无测试身份旁路。
+14. E2E04：同artifact的最小PG生产包完成角色矩阵/分配、只写/只读/foreign-owner、version/audit故障回滚；不是Vite绿灯替代。
+15. E2E05：真Keycloak同本地Principal同权、realm-admin不赋权、Origin/无效Cookie+JWT/live账号/本地role撤销/IdP故障逐项验证。
+16. E2E06：新下游模块可通过现有注册/测试目录接入，导航/自定义命令/新key默认拒绝再授权，不改共享runner/auth/layout。
+17. E2E07：restore整库行摘要一致，原账号/私有blob/role与generation撤权/审计在恢复目标和浏览器上验证，源库不被覆盖。
+18. E2E08：每run新Dataset且persona browser隔离；并行/失败/取消/重跑均不污染另一run或人工预览，所有结果及cleanup可追溯。
+19. E2E09：现有case/28+14/mutants/PG barrier与所有适用gate有迁移映射，无skip/编译失败当检出/少跑分母；新manager真实进程测试入gate。
+20. E2E10：最终exact-head完整CI、独立源码review、README命令重放、版本/日志/销毁演示完成；无任何真实部署/生产数据操作。
+
+
+## Verification commands and resources
+
+Task label task=starter-preview-e2e-11my3o3u. Ports 31601–31604, PG31632, Keycloak31690, TLS31680 initially free (ss, 2026-12-06). Root free 17GiB; shm free 31GiB. Own tmpfs maximum8GiB, heavy tasks serial. Never occupy excluded ports or stop other workspaces.
+
+Actual toolchain in server/web: go1.26.10, Node v24.22.0, corepack pnpm10.34.8. Docker29.9.2 available. Commands: node --test scripts/preview.test.mjs; Go buildmeta/cmd/runtime race; bash scripts/verify.sh; full starter PG race with owned STARTER_TEST_POSTGRES_DSN; verify-snapshot-mutant.py; verify-delivery.py; verify-fresh-application.py; verify-evolution.py; verify-dependencies.py; strict Keycloak HTTPS Code+PKCE; git diff --check. No result claimed yet.
+
+## Original case migration inventory (committed before code)
+
+Titles and source lines below preserve original identity. Template titles retain their original expansion loops; no assertions are dropped. Files remain in place initially. application → frontend-integration (mock/fault cases retain classification); other suites → live dev-fixture; delivery → embedded/recovery; fresh → downstream. Backend/unit/generated28+14/mutants/PG barriers remain independent unchanged gates.
+
+|Original source/case|Explicit project|Action|
+|---|---|---|
+|web/tests/admin-boundary.spec.js:17 `test('retired management routes are absent for business users', `|admin-boundary.spec|Preserve assertion; wire target only|
+|web/tests/admin-boundary.spec.js:28 `test('retired management routes stay absent for operator identities and ambient cookies', `|admin-boundary.spec|Preserve assertion; wire target only|
+|web/tests/admin-boundary.spec.js:36 `test('retired public management endpoints are absent anonymously', `|admin-boundary.spec|Preserve assertion; wire target only|
+|web/tests/admin-boundary.spec.js:43 `test('production-style management keeps legacy data tools absent even for a platform operator', `|admin-boundary.spec|Preserve assertion; wire target only|
+|web/tests/application.spec.js:18 `test('one declaration supplies navigation, home, title and deep links without admin menus', `|application.spec|Preserve assertion; wire target only|
+|web/tests/application.spec.js:19 `const admin = []; page.on('request', (req) => { if (new URL(req.url()).pathname.startsWith('/api/') && /getMenu/getUserInfo/`|application.spec|Preserve assertion; wire target only|
+|web/tests/application.spec.js:30 `test('tenant and same-route query navigation cancel atomically with dirty input', `|application.spec|Preserve assertion; wire target only|
+|web/tests/application.spec.js:40 `test('focus refresh retains dirty form and 503 preserves draft while locking submit', `|application.spec|Preserve assertion; wire target only|
+|web/tests/application.spec.js:50 `test('write-only projects create without issuing a list GET', `|application.spec|Preserve assertion; wire target only|
+|web/tests/application.spec.js:62 `for (const width of [1440, 1280, 390, 320]) test(`navigation reachable at ${width}px`, `|application.spec|Preserve assertion; wire target only|
+|web/tests/application.spec.js:81 `test('late old-view 401 invalidates the same session after tenant navigation', `|application.spec|Preserve assertion; wire target only|
+|web/tests/application.spec.js:93 `test('old-session token and 401 cannot mutate replacement login', `|application.spec|Preserve assertion; wire target only|
+|web/tests/application.spec.js:109 `test('A B A rejects first A payload even with identical tenant string', `|application.spec|Preserve assertion; wire target only|
+|web/tests/application.spec.js:127 `test('320px with 200 percent text and dark theme retains task access', `|application.spec|Preserve assertion; wire target only|
+|web/tests/application.spec.js:140 `test('browser Back and closing current tab keep dirty navigation atomic', `|application.spec|Preserve assertion; wire target only|
+|web/tests/application.spec.js:169 `test('confirmed role reduction removes draft with unchanged membership; management grants no projects', `|application.spec|Preserve assertion; wire target only|
+|web/tests/application.spec.js:180 `test('ambiguous mutation response preserves input without automatic replay', `|application.spec|Preserve assertion; wire target only|
+|web/tests/application.spec.js:195 `test('delayed logout completes before replacement password or SSO authentication', `|application.spec|Preserve assertion; wire target only|
+|web/tests/application.spec.js:214 `test('failed logout locks business requests until explicit successful retry', `|application.spec|Preserve assertion; wire target only|
+|web/tests/application.spec.js:231 `test('old bootstrap promise cannot overwrite a replacement login context', `|application.spec|Preserve assertion; wire target only|
+|web/tests/application.spec.js:251 `test('320px business form remains usable with 200 percent text', `|application.spec|Preserve assertion; wire target only|
+|web/tests/application.spec.js:261 `test('foreign URL tenant hint is canonicalized without a foreign data request', `|application.spec|Preserve assertion; wire target only|
+|web/tests/application.spec.js:271 `test('incompatible capabilities never commit a partial application context', `|application.spec|Preserve assertion; wire target only|
+|web/tests/application.spec.js:281 `test('forced session invalidation dismisses an outstanding dirty confirmation', `|application.spec|Preserve assertion; wire target only|
+|web/tests/application.spec.js:294 `test('known logout stays committed when a replacement password is rejected', `|application.spec|Preserve assertion; wire target only|
+|web/tests/application.spec.js:311 `test('leaving a confirmed-action view cannot start its old mutation', `|application.spec|Preserve assertion; wire target only|
+|web/tests/application.spec.js:326 `test('late captcha success and token header do not affect the replacement session', `|application.spec|Preserve assertion; wire target only|
+|web/tests/application.spec.js:345 `for (const failure of ['logout', 'password']) test(`login UI recovers unknown ${failure} without replay or concurrent authentication`, `|application.spec|Preserve assertion; wire target only|
+|web/tests/attachments.spec.js:26 `test('mapped legacy bytes stay private; owner uploads, downloads, renames, revokes and switches tenant', `|attachments.spec|Preserve assertion; wire target only|
+|web/tests/attachments.spec.js:54 `test('tenant reader downloads but cannot upload, rename or revoke', `|attachments.spec|Preserve assertion; wire target only|
+|web/tests/attachments.spec.js:66 `test('platform operator receives no implicit business attachment access', `|attachments.spec|Preserve assertion; wire target only|
+|web/tests/attachments.spec.js:73 `test('stale attachment editor refreshes without overwriting the newer version', `|attachments.spec|Preserve assertion; wire target only|
+|web/tests/customers.spec.js:18 `test('mapped legacy customer stays private; owner CRUD and tenant switch', `|customers.spec|Preserve assertion; wire target only|
+|web/tests/customers.spec.js:42 `test('tenant reader can read contacts but cannot mutate', `|customers.spec|Preserve assertion; wire target only|
+|web/tests/customers.spec.js:50 `test('platform operator has no implicit customer data access', `|customers.spec|Preserve assertion; wire target only|
+|web/tests/customers.spec.js:56 `test('stale customer editor refreshes without overwriting contact changes', `|customers.spec|Preserve assertion; wire target only|
+|web/tests/delivery.spec.js:12 `test('release frontend at root uses real API and private customer CRUD', `|delivery.spec|Preserve assertion; wire target only|
+|web/tests/delivery.spec.js:39 `test('runtime grants preserve read-only membership and no implicit access', `|delivery.spec|Preserve assertion; wire target only|
+|web/tests/delivery.spec.js:46 `test('ungranted account stays empty and local logout revokes the old token', `|delivery.spec|Preserve assertion; wire target only|
+|web/tests/fresh-application.spec.js:9 `test('fresh embedded application discovers generated module and performs domain command', `|fresh-application.spec|Preserve assertion; wire target only|
+|web/tests/fresh-application.spec.js:10 `const admin = []; page.on('request', (r) => { if (/getMenu/getUserInfo/.test(r.url())) admin.push(r.url()) })`|fresh-application.spec|Preserve assertion; wire target only|
+|web/tests/fresh-application.spec.js:25 `test('fresh read-only account sees disabled mutation controls', `|fresh-application.spec|Preserve assertion; wire target only|
+|web/tests/fresh-application.spec.js:31 `test('fresh write-only account can create project without list request', `|fresh-application.spec|Preserve assertion; wire target only|
+|web/tests/fresh-application.spec.js:33 `page.on('request', (r) => { if (r.method() === 'GET' && /\/projects(?:\?/$)/.test(r.url())) lists++ })`|fresh-application.spec|Preserve assertion; wire target only|
+|web/tests/fresh-application.spec.js:42 `test('fresh embedded workorder page uses Chinese captions and identifiable unknown status', `|fresh-application.spec|Preserve assertion; wire target only|
+|web/tests/generated.spec.js:11 `test('generated typed form CRUD, ownership and tenant switch', `|generated.spec|Preserve assertion; wire target only|
+|web/tests/generated.spec.js:51 `test('generated read-only page and denied API writes', `|generated.spec|Preserve assertion; wire target only|
+|web/tests/generated.spec.js:66 `test('anonymous generated route requires login', `|generated.spec|Preserve assertion; wire target only|
+|web/tests/generated.spec.js:71 `test('workorder captions and unknown fallback preserve actual API enum values', `|generated.spec|Preserve assertion; wire target only|
+|web/tests/generated.spec.js:139 `test('two generated instances in one Vue app isolate description IDs through lifecycle changes', `|generated.spec|Preserve assertion; wire target only|
+|web/tests/members.spec.js:41 `test('manager creates and re-enables membership; only explicit current-generation roles allow business access', `|members.spec|Preserve assertion; wire target only|
+|web/tests/members.spec.js:88 `test(`${username} has no implicit member-manager capability`, `|members.spec|Preserve assertion; wire target only|
+|web/tests/members.spec.js:98 `test('stale member editor refreshes and never overwrites a newer grant', `|members.spec|Preserve assertion; wire target only|
+|web/tests/oidc.spec.js:32 `test('external-only Keycloak browser login, scoped CRUD, CSRF rejection and logout', `|oidc.spec|Preserve assertion; wire target only|
+|web/tests/oidc.spec.js:94 `test('external realm-admin with matching email is not automatically bound', `|oidc.spec|Preserve assertion; wire target only|
+|web/tests/oidc.spec.js:103 `test('disabling the Keycloak account rejects its next business request', `|oidc.spec|Preserve assertion; wire target only|
+|web/tests/oidc.spec.js:123 `test('Keycloak cookie session uploads and downloads private attachments with Origin enforcement', `|oidc.spec|Preserve assertion; wire target only|
+|web/tests/oidc.spec.js:149 `test('password and Keycloak share local role management; external roles grant nothing and local revocation is immediate', `|oidc.spec|Preserve assertion; wire target only|
+|web/tests/provisioning.spec.js:28 `test('fresh production account: reviewed CLI plan, no grants, explicit grant, browser CRUD and safe replay', `|provisioning.spec|Preserve assertion; wire target only|
+|web/tests/provisioning.spec.js:112 `test('external-only provisioning creates no local password or implicit business access', `|provisioning.spec|Preserve assertion; wire target only|
+|web/tests/roles.spec.js:37 `test('real role matrix, first member, explicit binding and immediate revocation constrain business APIs', `|roles.spec|Preserve assertion; wire target only|
+|web/tests/roles.spec.js:89 `test('platform management works without a tenant, fixed profiles are read-only and self assignment is denied', `|roles.spec|Preserve assertion; wire target only|
+|web/tests/roles.spec.js:114 `test('stale preview retains editor; matrix remains keyboard accessible at a narrow viewport', `|roles.spec|Preserve assertion; wire target only|
+|web/tests/roles.spec.js:143 `test('zero-data member can administer roles and members without receiving business actions', `|roles.spec|Preserve assertion; wire target only|
+|web/tests/starter.spec.js:13 `test('authenticated owner CRUD and tenant switch', `|starter.spec|Preserve assertion; wire target only|
+|web/tests/starter.spec.js:35 `test('read-only tenant member cannot write', `|starter.spec|Preserve assertion; wire target only|
+|web/tests/starter.spec.js:47 `test('anonymous browser is sent to login', `|starter.spec|Preserve assertion; wire target only|
+
+## Milestones / evidence
+
+M0: Required docs and current release/verify/Playwright wiring inspected. Design hash confirmed, clean baseline except supplied plan files. Existing CI is .github/workflows/ci.yaml. Strict embedded TLS spike is first environment experiment; HTTP development OIDC cannot satisfy it.
