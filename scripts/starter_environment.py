@@ -19,6 +19,28 @@ class Environment:
         def cancelled(signum,frame):raise KeyboardInterrupt('acceptance cancelled; owned cleanup follows')
         signal.signal(signal.SIGTERM,cancelled)
         self.run_id=str(uuid.uuid4());self.targets=[];self.worktrees=[];self.operations=[]
+        marker=self.directory/'oracle.json'
+        if marker.exists() or marker.is_symlink():raise RuntimeError('oracle directory already has a run; no identity replacement')
+        with os.fdopen(os.open(marker,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),'w') as output:
+            json.dump({'format':'starter-oracle/v1','directory':str(self.directory),'runId':self.run_id},output)
+    @classmethod
+    def owned(cls, kind):
+        if kind!='fresh-runtime':raise RuntimeError('unknown owned oracle kind')
+        family=private_directory(Path(os.environ['STARTER_PREVIEW_HOME'])/'oracles')
+        return cls(family/(kind+'-'+str(uuid.uuid4())))
+    def publish_summaries(self, destination):
+        """Finite structured mirrors only; authoritative diagnostics never leave owned state."""
+        destination=private_directory(destination)
+        for relative in ['browser/result.json','cleanup-result.json']:
+            source=self.directory/relative
+            if not source.exists():continue
+            info=source.lstat()
+            if source.resolve()!=source or not stat.S_ISREG(info.st_mode) or info.st_uid!=os.getuid() or info.st_mode&0o077:raise RuntimeError('unsafe oracle summary; no copy or repair')
+            parent=destination/'browser' if relative.startswith('browser/') else destination
+            if parent!=destination:private_directory(parent)
+            target=parent/source.name
+            if target.exists() or target.is_symlink():raise RuntimeError('oracle summary destination already exists; no overwrite')
+            with target.open('xb') as output:os.fchmod(output.fileno(),0o600);output.write(source.read_bytes())
     def call(self, action, target=None, **values):
         key=str(uuid.uuid4());request=self.directory/(key+'-request.json');result=self.directory/(key+'-result.json')
         payload={'action':action,**values}

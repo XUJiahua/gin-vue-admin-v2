@@ -7,7 +7,7 @@ import {run,lock,buildHome,privateRoot,uuid,write,hash,fail,withCleanup,json} fr
 import {publicState} from './state.mjs'
 import {probe} from './probe.mjs'
 import {caseResults,requireCompleteResult,requireCaseIdentity} from './results.mjs'
-import {secureEvidence} from './evidence.mjs'
+import {ownedOracleEvidence,validatePrivateEvidence} from './oracle-evidence.mjs'
 export async function prepareBrowserSource(manager,worktree,source,runId){
  return lock(join(buildHome(),'build.lock'),async()=>{
   await budget(buildHome());await stateBudget(manager.root);await privateRoot(buildHome())
@@ -32,21 +32,21 @@ export async function releaseBrowserSource(manager,ref){
 export async function runOracleBrowser(manager,d,{worktree,suite,personas,evidence,expected}){
  if(d.mode!=='test'||d.state!=='ready'||!['embedded','downstream'].includes(suite)||![3,4].includes(expected))fail('explicit finite oracle browser suite and denominator required')
  await probe(d.origins.local,d,d.build)
- await fs.mkdir(evidence,{mode:0o700,recursive:true});const target=join(evidence,'target.json');await write(target,publicState(d))
- let ref,result={format:'starter-test-result/v1',layer:suite==='embedded'?'embedded-e2e':'downstream-e2e',suite,runId:d.runId,attemptId:uuid(),source:d.build.source,buildId:d.build.buildId,artifactSHA256:d.build.artifactSHA256,instanceId:d.instanceId,datasetId:d.dataset.datasetId,status:'environment-failed',cleanup:'not-run'}
+ await ownedOracleEvidence(manager,d,evidence,personas);const target=join(evidence,'target.json');await write(target,publicState(d))
+ let ref,result={format:'starter-test-result/v1',layer:suite==='embedded'?'embedded-e2e':'downstream-e2e',suite,runId:d.runId,attemptId:uuid(),ownedEvidence:evidence,source:d.build.source,buildId:d.build.buildId,artifactSHA256:d.build.artifactSHA256,instanceId:d.instanceId,datasetId:d.dataset.datasetId,status:'environment-failed',cleanup:'not-run'}
  try{
   ref=await prepareBrowserSource(manager,worktree,d.build.source,d.runId)
   const args=['pnpm','exec','playwright','test','--config='+ (suite==='embedded'?'playwright.delivery.config.js':'playwright.application.config.js'),'--retries=0','--reporter=json','--output',join(evidence,'browser')]
   const env={...process.env,STARTER_E2E_SUITE:suite,STARTER_E2E_TARGET:target,STARTER_E2E_PERSONAS:personas,STARTER_DELIVERY_URL:d.origins.local,STARTER_FRESH_URL:d.origins.local}
-  const web=join(ref.directory,'source/web'),inventory=await run('corepack',[...args,'--list'],{cwd:web,env}),cases=caseResults(JSON.parse(inventory),suite)
+  const web=join(ref.directory,'source/web'),inventory=await run('corepack',[...args,'--list'],{cwd:web,env,privateFiles:true}),cases=caseResults(JSON.parse(inventory),suite)
   if(cases.length!==expected)fail('oracle case inventory denominator changed')
   await fs.writeFile(join(evidence,'case-inventory.json'),inventory,{mode:0o600});result.status='failed'
-  const raw=await run('corepack',args,{cwd:web,env});await fs.writeFile(join(evidence,'raw-result.json'),raw,{mode:0o600});result.rawSHA256=hash(raw)
+  const raw=await run('corepack',args,{cwd:web,env,privateFiles:true});await fs.writeFile(join(evidence,'raw-result.json'),raw,{mode:0o600});result.rawSHA256=hash(raw)
   result.cases=caseResults(JSON.parse(raw),suite);requireCompleteResult(JSON.parse(raw),expected);requireCaseIdentity(result.cases,cases.map(c=>c.caseId));result.status='passed'
- }catch(e){result.error=e.message;if(e.stdout?.length){await fs.writeFile(join(evidence,'raw-result.json'),e.stdout,{mode:0o600});result.rawSHA256=hash(e.stdout)}await fs.writeFile(join(evidence,'failure.log'),String(e.cause||e.stack),{mode:0o600});throw e}
+ }catch(e){result.error=e.message;result.exitCode=e.exitCode;if(e.stdout?.length){await fs.writeFile(join(evidence,'raw-result.json'),e.stdout,{mode:0o600});result.rawSHA256=hash(e.stdout);try{result.cases=caseResults(JSON.parse(e.stdout),suite)}catch{/* Original non-JSON output remains a failed raw attempt. */}}await fs.writeFile(join(evidence,'failure.log'),String(e.cause||e.stack),{mode:0o600});throw e}
  finally{
   try{if(ref)await withCleanup(()=>releaseBrowserSource(manager,ref));result.cleanup='success'}catch(e){result.cleanup='failed';result.cleanupError=e.message;result.status='failed'}
-  await write(join(evidence,'result.json'),result);await secureEvidence(evidence)
+  await write(join(evidence,'result.json'),result);await validatePrivateEvidence(evidence)
  }
  if(result.status!=='passed'||result.cleanup!=='success')fail('browser execution/cleanup failed')
  return result

@@ -54,6 +54,54 @@ test('main checkout and unknown slots are rejected without starting a process',a
  assert.deepEqual(await env.status(),[])
 })
 
+test('oracle browser diagnostics require an exact private owned run; external, reused, unsafe and symlink outputs refuse without repair',async t=>{
+ const {ownedOracleEvidence,validatePrivateEvidence}=await import('./runtime-env/oracle-evidence.mjs'),{write,uuid}=await import('./runtime-env/core.mjs'),root=await temp(t),directory=join(root,'oracles','fresh-runtime-'+uuid()),evidence=join(directory,'browser'),personas=join(directory,'personas.json'),d={runId:uuid()}
+ await fs.mkdir(directory,{recursive:true,mode:0o700});await write(join(directory,'oracle.json'),{format:'starter-oracle/v1',directory,runId:d.runId});await write(personas,{password:'private-fixture'})
+ await assert.rejects(ownedOracleEvidence({root},d,join(root,'external/browser'),personas),/external paths refused/)
+ await assert.rejects(ownedOracleEvidence({root},{runId:uuid()},evidence,personas),/run identity mismatch/)
+ await assert.rejects(ownedOracleEvidence({root},d,evidence,join(root,'foreign-personas.json')),/personas required/)
+ await fs.chmod(directory,0o755);await assert.rejects(ownedOracleEvidence({root},d,evidence,personas),/unsafe oracle parent/);assert.equal((await fs.stat(directory)).mode&0o777,0o755);await fs.chmod(directory,0o700)
+ await fs.symlink(root,evidence);await assert.rejects(ownedOracleEvidence({root},d,evidence,personas));await fs.unlink(evidence)
+ await ownedOracleEvidence({root},d,evidence,personas);await assert.rejects(ownedOracleEvidence({root},d,evidence,personas),/EEXIST/)
+ await write(join(evidence,'raw-result.json'),{actual:'diagnostic'});await validatePrivateEvidence(evidence)
+ await fs.chmod(join(evidence,'raw-result.json'),0o644);await assert.rejects(validatePrivateEvidence(evidence),/unsafe oracle evidence file/);assert.equal((await fs.stat(join(evidence,'raw-result.json'))).mode&0o777,0o644)
+})
+
+test('existing owned command host creates private files without changing parent umask',async t=>{
+ const p=await temp(t),before=process.umask()
+ await run('bash',['-c','mkdir "$1/child"; printf diagnostic > "$1/child/raw.log"','owned',p],{privateFiles:true})
+ assert.equal(process.umask(),before);assert.equal((await fs.stat(join(p,'child'))).mode&0o777,0o700);assert.equal((await fs.stat(join(p,'child/raw.log'))).mode&0o777,0o600)
+ await assert.rejects(run(process.execPath,['-e','process.exit(0)'],{privateFiles:true}),/existing owned command host/)
+})
+
+test('fresh oracle creates owned diagnostics and mirrors only structured summaries under002/022/077; unsafe mirrors remain unchanged',async t=>{
+ const p=await temp(t),script=`import os,sys,json,pathlib,stat
+sys.path.insert(0,str(pathlib.Path.cwd()/'scripts'))
+from starter_environment import Environment
+root=pathlib.Path(sys.argv[1])
+for mask in [0o002,0o022,0o077]:
+ os.umask(mask);home=root/str(mask);home.mkdir(mode=0o700);os.environ['STARTER_PREVIEW_HOME']=str(home)
+ manager=Environment.owned('fresh-runtime');evidence=manager.directory/'browser';evidence.mkdir(mode=0o700)
+ for name in ['result.json','raw-result.json','trace.zip']:
+  with os.fdopen(os.open(evidence/name,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),'w') as f:f.write('{}')
+ with os.fdopen(os.open(manager.directory/'cleanup-result.json',os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),'w') as f:f.write('{}')
+ out=home/'external';out.mkdir(mode=0o700);manager.publish_summaries(out/'runtime-lifecycle')
+ assert sorted(str(p.relative_to(out)) for p in out.rglob('*') if p.is_file())==['runtime-lifecycle/browser/result.json','runtime-lifecycle/cleanup-result.json']
+ assert (manager.directory/'oracle.json').stat().st_mode&0o777==0o600
+ try:manager.publish_summaries(out/'runtime-lifecycle');raise AssertionError('overwrote existing result')
+ except RuntimeError:pass
+ unsafe=home/'unsafe';unsafe.mkdir(mode=0o755);unsafe.chmod(0o755)
+ try:manager.publish_summaries(unsafe/'escape');raise AssertionError('used unsafe parent')
+ except RuntimeError:pass
+ assert unsafe.stat().st_mode&0o777==0o755 and not (unsafe/'escape').exists()
+ link=out/'link';link.symlink_to(home,target_is_directory=True)
+ try:manager.publish_summaries(link);raise AssertionError('used symlink')
+ except RuntimeError:pass
+ assert not (home/'cleanup-result.json').exists()
+`
+ await run('python3',['-c',script,p],{env:{...process.env,PYTHONDONTWRITEBYTECODE:'1'}})
+})
+
 test('linked allocation rejects unknown/full/occupied slots before build and preserves listener',async t=>{
  const {createServer}=await import('node:net')
  const p=await temp(t),repo=join(p,'repo'),linked=join(p,'linked'),root=join(p,'registry');await fs.mkdir(repo)

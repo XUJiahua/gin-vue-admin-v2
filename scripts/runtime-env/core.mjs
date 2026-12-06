@@ -18,9 +18,10 @@ export function fail(message) { throw new Error(message) }
 export async function run(command, args = [], options = {}) {
   if((options.signal||(operationContext.getStore()?.cleanup?undefined:taskSignal))?.aborted)fail('task cancelled; no new process started')
   return await new Promise((yes, no) => {
-    const {input,log,combined,...spawnOptions}=options
+    const {input,log,combined,privateFiles,...spawnOptions}=options
     const launcher=['go','corepack','bash'].includes(command)
-    const child = spawn(launcher?process.execPath:command,launcher?[fileURLToPath(new URL('./process-host.mjs',import.meta.url)),command,...args]:args, {detached:true,...spawnOptions, stdio: ['pipe', log??'pipe', log??'pipe'] })
+    if(privateFiles&&!launcher){no(new Error('private files require the existing owned command host'));return}
+    const child = spawn(launcher?process.execPath:command,launcher?[fileURLToPath(new URL('./process-host.mjs',import.meta.url)),...(privateFiles?['--private-files']:[]),command,...args]:args, {detached:true,...spawnOptions, stdio: ['pipe', log??'pipe', log??'pipe'] })
     const signal=options.signal||(operationContext.getStore()?.cleanup?undefined:taskSignal)
     const owned=identity(child.pid)
     const cancel=async()=>{const id=await owned;if(id&&await alive(id))process.kill(-id.pid,'SIGTERM')}

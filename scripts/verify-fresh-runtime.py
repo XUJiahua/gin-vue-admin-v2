@@ -23,7 +23,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--fixture',required=True);parser.add_argument('--pg-container');parser.add_argument('--pg-port',type=int);parser.add_argument('--web-port',type=int);args=parser.parse_args()
     if args.pg_container or args.pg_port or args.web_port:raise RuntimeError('external PG/port overrides retired; shared Environment owns Dataset and slot')
     out=Path(args.fixture).absolute();report=json.loads((out/'report.json').read_text());repo=Path(report['application']);release=Path(report['release'])
-    manager=Environment(out/'runtime-lifecycle');target=None
+    manager=Environment.owned('fresh-runtime');target=None
     personas=None
     try:
         artifact=json.loads((release/'manifest.json').read_text())
@@ -108,7 +108,10 @@ def main():
         report.update(status='runtime-passed',runtime={'readiness':{'command':'shared Environment artifact container','host':'127.0.0.1','origin':base,'probeURL':base+'/readyz','status':200},'embeddedUI':True,'sourceHash':artifact['sourceHash'],'buildId':artifact['buildId'],'artifactSHA256':artifact['files']['starterd'],'datasetId':dataset['datasetId'],'variants':{'disabled':disabled,'missingRegistry':missing,'startupRejection':rejected},'databaseRole':app,'ownsSchema':False,'commands':['offline install/account-apply/access-check/apply/runtime-grants','starterd embedded release','new key default-deny then reviewed local role grant; read+activate one Decision, stale409, transactional audit and rollback','foreign tenant404; undeclared404; HEAD404','missing runtime grant500; missing config404/not advertised; missing registry startup rejection','embedded browser navigation/CRUD/tenant/read-only/write-only']})
         (out/'report.json').write_text(json.dumps(report,indent=2)+'\n');print(out/'report.json')
     finally:
-        try:manager.close()
+        try:
+            try:manager.close()
+            finally:
+                if personas:personas.unlink(missing_ok=True)
         finally:
-            if personas:personas.unlink(missing_ok=True)
+            manager.publish_summaries(out/'runtime-lifecycle')
 if __name__=='__main__':main()

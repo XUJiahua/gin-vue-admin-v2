@@ -1,6 +1,8 @@
 // Stable process identity across Go/Corepack/shell exec transitions. Children inherit this owned group.
 import {spawn} from 'node:child_process'
-const [command,...args]=process.argv.slice(2)
+const input=process.argv.slice(2)
+if(input[0]==='--private-files'){process.umask(0o077);input.shift()}
+const [command,...args]=input
 if(!command)process.exit(2)
 const child=spawn(command,args,{stdio:'inherit'})
 // stopProcess signals the complete recorded group. Wait for the command to finish before retiring the host.
