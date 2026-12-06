@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 const c=JSON.parse(readFileSync(process.argv[2]))
 const require=createRequire(c.playwrightPackage)
-const {chromium}=require('playwright')
+const {chromium}=require('@playwright/test')
 const browser=await chromium.connectOverCDP(c.cdp)
 try {
  const context=await browser.newContext(), page=await context.newPage()

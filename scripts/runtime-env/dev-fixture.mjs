@@ -11,6 +11,7 @@ export async function probeDev(d){
  if(meta.instanceId!==d.instanceId||meta.sourceHash!==d.source.sourceHash)fail('wrong dev-fixture identity')
  const html=await(await get(d.origins.local)).text()
  if(!html.includes('/@vite/client'))fail('real Vite HTML required')
+ const anonymous=await fetch(d.origins.local+'/api/starter/me',{redirect:'manual',signal:AbortSignal.timeout(3000)});if(anonymous.status!==401||!anonymous.headers.get('content-type')?.includes('json'))fail('Vite API routing must reach real unauthenticated backend, never HTML200')
  if(!(await get(d.origins.local+'/@vite/client')).headers.get('content-type')?.includes('javascript'))fail('Vite module missing')
  return 'ready'
 }
@@ -21,7 +22,7 @@ export async function startDev(manager,d,request){
  d.dataset={datasetId:uuid(),fixtureVersion:request.suite+'/v1',path:join(d.root,'private')}
  await fs.mkdir(d.dataset.path,{mode:0o700})
  d.privateEnvironmentFile=join(d.dataset.path,'runtime-env.json')
- const env={PATH:process.env.PATH,HOME:process.env.HOME,TMPDIR:d.dataset.path,STARTER_E2E_INSTANCE:d.instanceId,STARTER_E2E_SOURCE_HASH:source.sourceHash,STARTER_E2E_BACKEND_PORT:String(d.backendPort),STARTER_E2E_WEB_PORT:String(d.slot),VITE_SERVER_PORT:String(d.backendPort),STARTER_E2E_ACCESS_STATE:join(d.dataset.path,'access.json')}
+ const env={PATH:process.env.PATH,HOME:process.env.HOME,TMPDIR:d.dataset.path,STARTER_E2E_INSTANCE:d.instanceId,STARTER_E2E_SOURCE_HASH:source.sourceHash,STARTER_E2E_BACKEND_PORT:String(d.backendPort),STARTER_E2E_WEB_PORT:String(d.slot),VITE_SERVER_PORT:String(d.backendPort),VITE_BASE_API:'/api',VITE_FILE_API:'/api',VITE_BASE_PATH:'http://127.0.0.1',VITE_POSITION:'closed',VITE_CLI_PORT:String(d.slot),STARTER_E2E_ACCESS_STATE:join(d.dataset.path,'access.json')}
  if(request.suite==='provisioning')env.STARTER_E2E_PROVISIONING_STATE=join(d.dataset.path,'provisioning.json')
  if(request.suite==='oidc') {if(!request.issuer)fail('explicit IdP dependency missing');env.STARTER_E2E_KEYCLOAK_ISSUER=request.issuer}
  await write(d.privateEnvironmentFile,env);await manager.save(d)
