@@ -1,10 +1,12 @@
 """Private finite bridge to the shared Node Environment; no independent supervisor."""
-import json,os,subprocess,uuid,signal
+import json,os,subprocess,uuid,signal,stat
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 class Environment:
     def __init__(self, directory):
-        self.directory=Path(directory);self.directory.mkdir(parents=True,exist_ok=True,mode=0o700);self.directory.chmod(0o700)
+        self.directory=Path(directory);self.directory.mkdir(parents=True,exist_ok=True,mode=0o700)
+        info=self.directory.lstat()
+        if self.directory.resolve()!=self.directory or not stat.S_ISDIR(info.st_mode) or info.st_uid!=os.getuid() or info.st_mode&0o077:raise RuntimeError('private oracle directory ownership/mode mismatch; no chmod or reuse')
         def cancelled(signum,frame):raise KeyboardInterrupt('acceptance cancelled; owned cleanup follows')
         signal.signal(signal.SIGTERM,cancelled)
         self.run_id=str(uuid.uuid4());self.targets=[];self.worktrees=[];self.operations=[]
@@ -23,7 +25,7 @@ class Environment:
         return value
     def linked(self, repository, commit):
         path=self.directory/('worktree-'+str(uuid.uuid4()))
-        subprocess.run(['git','worktree','add','--detach',str(path),commit],cwd=repository,check=True,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
+        self.call('checkout',repository=str(repository),worktree=str(path),commit=commit)
         self.worktrees.append((repository,path));return str(path)
     def control(self,target):
         root=Path(os.environ['STARTER_PREVIEW_HOME'])/'instances'/target['instanceId']

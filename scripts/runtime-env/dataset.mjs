@@ -1,4 +1,7 @@
-import {saveState} from './state.mjs'
+import {absentInspect} from './containers.mjs'
+import {fixtureHash} from './fixture-action.mjs'
+import {releasePath} from './artifact.mjs'
+import {saveState,saveDataset,datasetPrivate} from './state.mjs'
 import * as fs from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
@@ -6,9 +9,9 @@ import { uuid, run, json, write, fail, hash, exists } from './core.mjs'
 
 const secret = () => randomBytes(32).toString('hex')
 export async function inspectDataset(d,{allowAbsent=false}={}) {
- let raw;try{raw=await run('docker',['inspect',d.containerId||d.containerName])}catch(e){if(allowAbsent&&d.containerId&&/No such (object|container)/.test(String(e.cause)))return null;throw e}
+ let raw;try{raw=await run('docker',['inspect',d.containerId||d.containerName])}catch(e){if(allowAbsent&&d.containerId&&absentInspect(e,d.containerId))return null;throw e}
  const c=JSON.parse(raw)[0]
- if(!d.containerId){if(c.Name!=='/'+d.containerName)fail('Dataset allocation intent mismatch');d.containerId=c.Id;await write(join(d.path,'dataset.json'),d)}
+ if(!d.containerId){if(c.Name!=='/'+d.containerName)fail('Dataset allocation intent mismatch');d.containerId=c.Id;await saveDataset(d)}
  if (c.Id!==d.containerId || c.Config.Labels['starter.dataset']!==d.datasetId || c.Config.Labels['starter.allocation']!==d.allocationId || c.Config.Labels['starter.manager']!==d.managerId) fail('container ownership mismatch')
  return c
 }
@@ -17,17 +20,18 @@ export async function sql(d, input) {
  return run('docker',['exec','-i',d.containerId,'psql','-X','-U','operator','-d','postgres','-At','-v','ON_ERROR_STOP=1'],{input})
 }
 export async function createDataset(instance, build, fixture, {empty=false}={}) {
- if (!['none','roles-basic','embedded-delivery','oidc-strict'].includes(fixture)) fail('unknown explicit fixture')
+ if (!['none','roles-basic','embedded-delivery','oidc-strict'].includes(fixture)&&!(instance.mode==='test'&&/^module:[a-z][a-z0-9]{1,30}$/.test(fixture||''))) fail('unknown explicit fixture')
  const datasetId=uuid(), path=join(instance.root,'datasets',datasetId)
  await fs.mkdir(path,{recursive:true,mode:0o700})
  const d={format:'starter-dataset/v1',mode:instance.mode,datasetId,allocationId:instance.allocationId,managerId:instance.managerId,task:instance.task||'starter-preview',fixtureVersion:fixture+'/v1',path,owner:'owner',app:'app',database:'business',passwords:{operator:secret(),owner:secret(),app:secret()}}
+ if(build.manifest.fixtureStorage==='private-dataset/v1'){d.privatePath=join(path,'private');await fs.mkdir(d.privatePath,{mode:0o700})}
  // Record allocation intent before contacting Docker; random exact name and labels enable crash diagnosis.
  d.containerName='starter-dataset-'+datasetId
- await write(join(path,'dataset.json'),d); instance.dataset=d; await saveState(instance)
+ await saveDataset(d); instance.dataset=d; await saveState(instance)
  d.dataDirectory=join(path,'pgdata');await fs.mkdir(d.dataDirectory,{mode:0o700})
  const env={...process.env,POSTGRES_PASSWORD:d.passwords.operator}
  d.containerId=(await run('docker',['run','-d','--name',d.containerName,'--label','task='+d.task,'--label','starter.manager='+d.managerId,'--label','starter.dataset='+datasetId,'--label','starter.allocation='+d.allocationId,'--memory=512m','--cpus=1','--pids-limit=128','--user',`${process.getuid()}:${process.getgid()}`,'-v',d.dataDirectory+':/var/lib/postgresql/data','-p','127.0.0.1::5432','-e','POSTGRES_PASSWORD','-e','POSTGRES_USER=operator','postgres:17'],{env})).toString().trim()
- await write(join(path,'dataset.json'),d); instance.dataset=d; await saveState(instance)
+ await saveDataset(d); instance.dataset=d; await saveState(instance)
  for(let n=0;n<90;n++) { try {await run('docker',['exec',d.containerId,'pg_isready','-h','127.0.0.1','-U','operator','-d','postgres']);await sql(d,'SELECT 1;'); break} catch(e) {if(n===89)throw e; await new Promise(r=>setTimeout(r,500))} }
  const c=await inspectDataset(d), port=c.NetworkSettings.Ports['5432/tcp'][0].HostPort
  const dsn=(role,password)=>`postgres://${role}:${password}@127.0.0.1:${port}/business?sslmode=disable`
@@ -36,26 +40,26 @@ export async function createDataset(instance, build, fixture, {empty=false}={}) 
  await sql(d,'CREATE DATABASE business OWNER owner;')
  d.clusterSystemIdentifier=(await sql(d,'SELECT system_identifier FROM pg_control_system();')).toString().trim()
  d.objectIdentity=(await sql(d,"SELECT 'db:'||oid FROM pg_database WHERE datname='business' UNION ALL SELECT rolname||':'||oid FROM pg_roles WHERE rolname IN ('owner','app') ORDER BY 1;")).toString()
- await write(join(path,'dataset.json'),d); instance.dataset=d; await saveState(instance)
- if(empty){d.migrations=build.manifest.migrations;d.grantsHash=build.manifest.files['runtime-grants.sql'];await write(join(path,'dataset.json'),d);return d}
- await run(join(build.directory,'release/starterctl'),['install'],{env:{...process.env,STARTER_DATABASE_DSN:d.ownerDSN}})
- if(fixture!=='none') await run('python3',[join(join(build.directory,'release'),'e2e-fixture.py'),'--dataset',join(path,'dataset.json'),'--ctl',join(build.directory,'release/starterctl')])
- await run('docker',['exec','-i','-e','PGPASSWORD='+d.passwords.owner,d.containerId,'psql','-X','-h','127.0.0.1','-U','owner','-d','business','-v','ON_ERROR_STOP=1','-v','app_role=app'],{input:await fs.readFile(join(build.directory,'release/runtime-grants.sql'))})
- d.planHashes=[];for(const name of (await fs.readdir(path)).filter(name=>name.endsWith('.json')&&!['dataset.json','personas.json'].includes(name)).sort()){try{d.planHashes.push({name,sha256:hash(await fs.readFile(join(path,name)))})}catch(e){if(e.code!=='ENOENT')throw e}}
- d.fixtureCodeSHA256=hash(Buffer.concat(await Promise.all(['e2e-fixture.py','starter_fixture.py'].map(name=>fs.readFile(join(join(build.directory,'release'),name))))))
+ await saveDataset(d); instance.dataset=d; await saveState(instance)
+ if(empty){d.migrations=build.manifest.migrations;d.grantsHash=build.manifest.files['runtime-grants.sql'];await saveDataset(d);return d}
+ await run(releasePath(build,'starterctl'),['install'],{env:{...process.env,STARTER_DATABASE_DSN:d.ownerDSN}})
+ if(fixture!=='none') await run('python3',[releasePath(build,'e2e-fixture.py'),'--dataset',datasetPrivate(d),'--ctl',releasePath(build,'starterctl')])
+ await run('docker',['exec','-i','-e','PGPASSWORD='+d.passwords.owner,d.containerId,'psql','-X','-h','127.0.0.1','-U','owner','-d','business','-v','ON_ERROR_STOP=1','-v','app_role=app'],{input:await fs.readFile(releasePath(build,'runtime-grants.sql'))})
+ d.planHashes=[];for(const name of (await fs.readdir(d.privatePath||path)).filter(name=>name.endsWith('.json')&&!['dataset.json','control.json','personas.json'].includes(name)).sort()){try{d.planHashes.push({name,sha256:hash(await fs.readFile(datasetPrivate(d,name)))})}catch(e){if(e.code!=='ENOENT')throw e}}
+ d.fixtureCodeSHA256=await fixtureHash(build,d.fixtureVersion)
  d.schemaReady=true;d.migrations=build.manifest.migrations; d.grantsHash=build.manifest.files['runtime-grants.sql']
- await write(join(path,'dataset.json'),d); instance.dataset=d; await saveState(instance)
+ await saveDataset(d); instance.dataset=d; await saveState(instance)
  return d
 }
 export async function checkDataset(d,build) {
  await inspectDataset(d)
- const fixtureHash=hash(Buffer.concat(await Promise.all(['e2e-fixture.py','starter_fixture.py'].map(name=>fs.readFile(join(join(build.directory,'release'),name))))))
- if(d.fixtureVersion!=='none/v1'&&d.fixtureCodeSHA256&&d.fixtureCodeSHA256!==fixtureHash&&!(d.compatibleFixtureHashes||[]).includes(fixtureHash))fail('needs-fixture-action: explicit offline fixture compatibility review required')
+ const expectedFixtureHash=await fixtureHash(build,d.fixtureVersion)
+ if(d.fixtureVersion!=='none/v1'&&d.fixtureCodeSHA256&&d.fixtureCodeSHA256!==expectedFixtureHash&&!(d.compatibleFixtureHashes||[]).includes(expectedFixtureHash))fail('needs-fixture-action: explicit offline fixture compatibility review required')
  if(JSON.stringify(d.migrations)!==JSON.stringify(build.manifest.migrations)||d.grantsHash!==build.manifest.files['runtime-grants.sql'])fail('needs-migration: explicit reviewed offline action required; old build preserved')
- await run(join(build.directory,'release/starterctl'),['check'],{env:{...process.env,STARTER_DATABASE_DSN:d.ownerDSN}})
+ await run(releasePath(build,'starterctl'),['check'],{env:{...process.env,STARTER_DATABASE_DSN:d.ownerDSN}})
 }
 export async function destroyDataset(d) {
- if(!d.cleanupProof){const latest=await json(join(d.path,'dataset.json'));if(latest.cleanupProof&&latest.datasetId===d.datasetId&&latest.containerId===d.containerId&&latest.objectIdentity===d.objectIdentity&&latest.managerId===d.managerId&&latest.allocationId===d.allocationId)d.cleanupProof=latest.cleanupProof}
+ if(!d.cleanupProof){const latest=await json(await exists(datasetPrivate(d))?datasetPrivate(d):join(d.path,'dataset.json'));if(latest.cleanupProof&&latest.datasetId===d.datasetId&&latest.containerId===d.containerId&&latest.objectIdentity===d.objectIdentity&&latest.managerId===d.managerId&&latest.allocationId===d.allocationId)d.cleanupProof=latest.cleanupProof}
  const present=await inspectDataset(d,{allowAbsent:Boolean(d.cleanupProof)})
  if(!present){
   if(d.cleanupProof?.containerId!==d.containerId||d.cleanupProof?.objectIdentity!==d.objectIdentity)fail('absent Dataset lacks exact completed ownership proof')
@@ -75,7 +79,7 @@ export async function destroyDataset(d) {
   const stat=await fs.lstat(d.dataDirectory)
   if(!stat.isDirectory()||stat.isSymbolicLink()||stat.uid!==process.getuid()||!container.Mounts.some(m=>m.Destination==='/var/lib/postgresql/data'&&m.Source===d.dataDirectory))fail('Dataset data mount mismatch')
  }
- d.cleanupProof={containerId:d.containerId,objectIdentity:d.objectIdentity,clusterSystemIdentifier:d.clusterSystemIdentifier,checkedAt:new Date().toISOString()};await write(join(d.path,'dataset.json'),d)
+ d.cleanupProof={containerId:d.containerId,objectIdentity:d.objectIdentity,clusterSystemIdentifier:d.clusterSystemIdentifier,checkedAt:new Date().toISOString()};await saveDataset(d)
  await run('docker',['rm','-f',d.containerId])
  await removeDataDirectory(d)
 }
@@ -90,7 +94,7 @@ export async function reconcileDataset(d){
  container=await inspectDataset(d)
  const port=container.NetworkSettings.Ports['5432/tcp'][0].HostPort
  for(const key of ['ownerDSN','appDSN']){const url=new URL(d[key]);if(url.hostname!=='127.0.0.1'||url.pathname!=='/business')fail('invalid owned Dataset connection mapping');url.port=port;d[key]=url.href}
- await write(join(d.path,'dataset.json'),d)
+ await saveDataset(d)
  return d
 }
 
@@ -102,6 +106,6 @@ async function removeDataDirectory(d){
 }
 export async function retainDatasetLog(d){
  await inspectDataset(d)
- const raw=await run('docker',['logs',d.containerId],{combined:true}),path=join(d.path,'postgres-'+uuid()+'.log')
- await fs.writeFile(path,raw,{mode:0o600,flag:'wx'});(d.logEvidence||=[]).push({path,sha256:hash(raw),bytes:raw.length,containerId:d.containerId});await write(join(d.path,'dataset.json'),d)
+ const raw=await run('docker',['logs',d.containerId],{combined:true}),path=join(d.path,'runtime','postgres-'+uuid()+'.log')
+ await fs.mkdir(join(d.path,'runtime'),{recursive:true,mode:0o700});await fs.writeFile(path,raw,{mode:0o600,flag:'wx'});(d.logEvidence||=[]).push({path,sha256:hash(raw),bytes:raw.length,containerId:d.containerId});await saveDataset(d)
 }

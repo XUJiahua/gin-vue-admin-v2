@@ -2,7 +2,7 @@ import {inspectOwned,removeOwned} from './containers.mjs'
 import {prepareTLS,resumeTLS,probeTLS,stopTLS} from './tls.mjs'
 import {ensureImage,launchArtifact,artifactAlive,retireArtifact} from './artifact-process.mjs'
 import {fixturePlan,resetPlan,candidateBuild} from './fixture-action.mjs'
-import {saveState,publicState,datasetBrief} from './state.mjs'
+import {saveState,publicState,datasetBrief,saveDataset,datasetPrivate} from './state.mjs'
 import * as fs from 'node:fs/promises'
 import { join, resolve, isAbsolute } from 'node:path'
 import { spawn } from 'node:child_process'
@@ -10,7 +10,7 @@ import { createServer } from 'node:net'
 import { randomBytes } from 'node:crypto'
 import { home, privateRoot, lock, run, json, write, uuid, exists, fail, identity, alive, stopProcess, buildHome, withCleanup, throwIfCancelled, hash } from './core.mjs'
 import { restoreDataset,rowSnapshot } from './recovery.mjs'
-import { loadArtifact } from './artifact.mjs'
+import { loadArtifact,releasePath } from './artifact.mjs'
 import { migrationPlan, migrateDataset } from './migration.mjs'
 import { build, resumeBuild, budget, stateBudget } from './build.mjs'
 import { fingerprint } from './source.mjs'
@@ -24,7 +24,13 @@ async function portFree(port) {
 }
 export class Environment {
  constructor(root=home()){if(!isAbsolute(root))fail('preview home must be absolute');this.root=resolve(root)}
- async cleanupOperation(id,fn){return withCleanup(()=>this.operation(id,fn))}
+ async cleanupOperation(id,fn){return withCleanup(async()=>{
+  try{return await this.operation(id,fn)}catch(error){
+   const file=join(this.root,'cleanup-failures',uuid()+'.log'),raw=String(error.cause||error.stack)
+   await fs.mkdir(join(this.root,'cleanup-failures'),{recursive:true,mode:0o700});await fs.writeFile(file,raw,{mode:0o600,flag:'wx'})
+   await write(file+'.json',{format:'starter-cleanup-failure/v1',status:'cleanup-failed',instanceId:id,error:error.message,rawLog:file,sha256:hash(raw)});error.cleanupEvidencePath=file;throw error
+  }
+ })}
  async registryLock(fn){return lock(join(this.root,'registry.lock'),fn,{waitSeconds:30})}
  async init(){
   if(!await exists(this.root))fail('private capped mount not configured; run preview-setup.mjs and follow docs/starter/preview.md (manager never mounts)')
@@ -44,7 +50,7 @@ export class Environment {
  async operation(id,fn){if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id))fail('invalid instance UUID');return lock(join(this.root,'locks',id+'.lock'),async()=>fn(await this.select(id)))}
  async up(request){
   if(request.reuseDataset&&!request.replicaProof)fail('Dataset sharing is restricted to a verified replica test operation')
-  if(request.build){const checked=await loadArtifact(join(request.build.directory,'release/manifest.json'),{allowDirty:request.mode!=='test'});if(checked.buildId!==request.build.buildId||checked.artifactSHA256!==request.build.artifactSHA256)fail('supplied build identity mismatch');request={...request,build:{...request.build,...checked}}}
+  if(request.build){const checked=await loadArtifact(releasePath(request.build,'manifest.json'),{allowDirty:request.mode!=='test'});if(checked.buildId!==request.build.buildId||checked.artifactSHA256!==request.build.artifactSHA256)fail('supplied build identity mismatch');request={...request,build:{...request.build,...checked}}}
   if(request.tls&&request.fixture==='none')fail('TLS OIDC requires an explicit account fixture; none is never secretly seeded')
   if(request.restoreBackup&&request.mode!=='test')fail('restore requires explicit isolated test allocation')
   await this.init()
@@ -55,7 +61,7 @@ export class Environment {
   let descriptor=await this.registryLock(async()=>{
    const r=await this.registry(), prior=request.mode==='test'?null:r.instances.find(d=>d.worktree===worktree&&!d.destroyed&&d.mode!=='test')
    if(prior)return json(join(this.root,'instances',prior.instanceId,'environment.json'))
-   if(!(request.mode==='test'?['roles-basic','none','embedded-delivery','oidc-strict']:['roles-basic','none']).includes(request.fixture))fail('new up requires explicit --fixture roles-basic|none')
+   if(!(request.mode==='test'?['roles-basic','none','embedded-delivery','oidc-strict'].includes(request.fixture)||/^module:[a-z][a-z0-9]{1,30}$/.test(request.fixture||''):['roles-basic','none'].includes(request.fixture)))fail('new up requires explicit --fixture roles-basic|none')
    const used=r.instances.filter(d=>!d.destroyed).map(d=>d.slot)
    const port=request.slot?Number(request.slot):r.slots.find(p=>!used.includes(p))
    if(!r.slots.includes(port)||used.includes(port))fail('unknown or full slot')
@@ -120,7 +126,7 @@ export class Environment {
   if(d.artifactContainer)await retireArtifact(this,d)
   d.process=null
   try {
-   if(d.build&&(!buildId||buildId===d.build.buildId))d.build={...d.build,...await loadArtifact(join(d.build.directory,'release/manifest.json'),{allowDirty:true})}
+   if(d.build&&(!buildId||buildId===d.build.buildId))d.build={...d.build,...await loadArtifact(releasePath(d.build,'manifest.json'),{allowDirty:true})}
    else {if(!buildId)fail('interrupted build requires explicit build UUID');d.build=await resumeBuild(this.root,join(d.root,'builds',buildId),buildId)}
    if(d.dataset){await reconcileDataset(d.dataset);const file=join(d.root,'private/runtime-env.json');if(await exists(file)){const runtime=await json(file);runtime.STARTER_DATABASE_DSN=d.dataset.appDSN;await write(file,runtime)}}
    else d.dataset=await createDataset(d,d.build,d.fixture)
@@ -139,7 +145,7 @@ export class Environment {
   if(d.cleanupJournal)fail('cleanup in progress')
   const {plan,planSHA256}=await fixturePlan(d);if(expected!==planSHA256)fail('fixture compatibility requires exact reviewed plan SHA256')
   d.dataset.compatibleFixtureHashes=[...new Set([d.dataset.fixtureCodeSHA256,...(d.dataset.compatibleFixtureHashes||[]),plan.toCodeSHA256])];d.dataset.fixtureCompatibilityPlanSHA256=planSHA256
-  await write(join(d.dataset.path,'dataset.json'),d.dataset);await this.save(d);return d
+  await saveDataset(d.dataset);await this.save(d);return d
  })}
  async resetPlan(id,fixture,buildId){return this.operation(id,async d=>{const {plan,planSHA256}=await resetPlan(d,fixture,buildId);return {plan,planSHA256}})}
  async reset(id,fixture,expected,buildId){return this.operation(id,async d=>{
@@ -175,10 +181,14 @@ export class Environment {
   await write(join(d.root,'private/runtime-env.json'),runtime);await this.save(d)
   await this.start(d,d.build);journal.stage='recovered-old';await this.save(d);return d
  })}
+ async ownedDataset(d,dataset){
+  if(dataset.path!==join(d.root,'datasets',dataset.datasetId)||dataset.managerId!==d.managerId||dataset.allocationId!==d.allocationId||dataset.privatePath&&dataset.privatePath!==join(dataset.path,'private'))fail('Dataset directory/allocation identity mismatch')
+  if(await fs.realpath(dataset.path)!==dataset.path)fail('Dataset directory symlink refused');await privateRoot(dataset.path)
+ }
  async purgeDataset(id,datasetId,allocation){return this.operation(id,async d=>{
   if(d.allocationId!==allocation||datasetId===d.dataset?.datasetId)fail('purge requires exact allocation and a retired Dataset')
   const retired=(d.retiredDatasets||[]).find(item=>item.datasetId===datasetId);if(!retired)fail('retired Dataset not found')
-  await destroyDataset(retired);await write(join(retired.path,'dataset.json'),datasetBrief(retired));await fs.rm(join(retired.path,'personas.json'),{force:true})
+  await this.ownedDataset(d,retired);await destroyDataset(retired);await write(join(retired.path,'dataset.json'),datasetBrief(retired));if(retired.privatePath)await fs.rm(retired.privatePath,{recursive:true,force:true});else await fs.rm(datasetPrivate(retired,'personas.json'),{force:true})
   d.retiredDatasets=d.retiredDatasets.filter(item=>item.datasetId!==datasetId);await this.save(d);return {datasetId,cleanup:'success'}
  })}
  async migrationPlan(id){return this.operation(id,async d=>{const {plan,planSHA256}=await migrationPlan(d);return {plan,planSHA256}})}
@@ -199,8 +209,8 @@ export class Environment {
    d.pendingBuild={state:'building'};await this.save(d)
    try{
     await fs.mkdir(join(d.root,'builds'),{recursive:true,mode:0o700})
-    const candidate=request.build?await loadArtifact(join(request.build.directory,'release/manifest.json'),{allowDirty:false}):request.buildId?await candidateBuild(d,request.buildId):await build(this.root,d.worktree,join(d.root,'builds'),request)
-    d.pendingBuild={buildId:candidate.buildId,directory:candidate.directory,artifactSHA256:candidate.artifactSHA256,state:'checking'};await this.save(d)
+    const candidate=request.build?await loadArtifact(releasePath(request.build,'manifest.json'),{allowDirty:false}):request.buildId?await candidateBuild(d,request.buildId):await build(this.root,d.worktree,join(d.root,'builds'),request)
+    d.pendingBuild={buildId:candidate.buildId,directory:candidate.directory,releaseDirectory:candidate.releaseDirectory,artifactSHA256:candidate.artifactSHA256,state:'checking'};await this.save(d)
     await checkDataset(d.dataset,candidate)
     await ensureImage(this,d,candidate)
     if(d.artifactContainer)await retireArtifact(this,d)
@@ -249,9 +259,10 @@ export class Environment {
     d.cleanupJournal.datasetsRemoved||=[]
     for(const dataset of [d.dataset,...(d.retiredDatasets||[])]){
      if(d.cleanupJournal.datasetsRemoved.includes(dataset.datasetId))continue
+     await this.ownedDataset(d,dataset)
      if(d.mode==='test'&&dataset.schemaReady){dataset.rowHashes=await rowSnapshot(dataset);dataset.dataSHA256=hash(JSON.stringify(dataset.rowHashes))}
      await destroyDataset(dataset)
-     await write(join(dataset.path,'dataset.json'),datasetBrief(dataset));await fs.rm(join(dataset.path,'personas.json'),{force:true})
+     await write(join(dataset.path,'dataset.json'),datasetBrief(dataset));if(dataset.privatePath)await fs.rm(dataset.privatePath,{recursive:true,force:true});else await fs.rm(datasetPrivate(dataset,'personas.json'),{force:true})
      d.cleanupJournal.datasetsRemoved.push(dataset.datasetId);await this.save(d)
     }
    }
@@ -286,4 +297,4 @@ export class Environment {
  async closeRun(id,allocation){const d=await this.select(id);if(d.mode!=='test')fail('human preview cannot be closed as test run');return this.destroy(id,allocation)}
 }
 // Public descriptors never serialize Dataset owner credentials or host-private plans.
-export function describe(d){const {dataset,build,previousBuild,root,idp,devSourceRef,...safe}=d;return {...publicState(safe),idp:idp?{issuer:idp.issuer,realmId:idp.realmId,clientId:idp.clientId,clientUUID:idp.clientUUID}:null,dataset:dataset?{datasetId:dataset.datasetId,fixtureVersion:dataset.fixtureVersion}:null,build:build?{buildId:build.buildId,artifactSHA256:build.artifactSHA256,manifestPath:join(build.directory,'release/manifest.json')}:null}}
+export function describe(d){const {dataset,build,previousBuild,root,idp,devSourceRef,...safe}=d;return {...publicState(safe),idp:idp?{issuer:idp.issuer,realmId:idp.realmId,clientId:idp.clientId,clientUUID:idp.clientUUID}:null,dataset:dataset?{datasetId:dataset.datasetId,fixtureVersion:dataset.fixtureVersion}:null,build:build?{buildId:build.buildId,artifactSHA256:build.artifactSHA256,manifestPath:releasePath(build,'manifest.json')}:null}}

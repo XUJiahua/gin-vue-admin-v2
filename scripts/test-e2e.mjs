@@ -1,8 +1,9 @@
 #!/usr/bin/env node
+import {datasetPrivate} from './runtime-env/state.mjs'
 import { parseArgs } from 'node:util'
 import * as fs from 'node:fs/promises'
 import { join,resolve } from 'node:path'
-import { selectSuites,suites } from './runtime-env/suites.mjs'
+import { selectSuites,suites,moduleSuite } from './runtime-env/suites.mjs'
 import { Environment,describe } from './runtime-env/environment.mjs'
 import { home,uuid,run,write,json,hash,fail,installCancellation,withCleanup } from './runtime-env/core.mjs'
 import { build as buildArtifact } from './runtime-env/build.mjs'
@@ -11,7 +12,7 @@ import { loadArtifact } from './runtime-env/artifact.mjs'
 import { prepareEmbeddedSamples } from './runtime-env/embedded-fixture.mjs'
 import { caseResults,requireCompleteResult,escapeCaseTitle,requireCaseIdentity } from './runtime-env/results.mjs'
 import { publishServiceLogs,secretValues,secureEvidence } from './runtime-env/evidence.mjs'
-import { fingerprint } from './runtime-env/source.mjs'
+import { fingerprint,checkoutSource } from './runtime-env/source.mjs'
 import { probe } from './runtime-env/probe.mjs'
 installCancellation()
 async function main(){
@@ -22,6 +23,15 @@ async function main(){
  if(process.env.STARTER_E2E_KEYCLOAK_ISSUER)fail('external issuer hint refused; common runner creates its own owned realm/client')
  if(values.case&&(selected.length!==1||values.target))fail('explicit case requires one suite and a new source/artifact test run')
  if([values.source,values.artifact,values.target].filter(Boolean).length!==1)fail('exactly one source/artifact/target required')
+ if(selected.includes('oidc-embedded')){
+  if(selected.length!==1||!values.artifact||values.target||values.source)fail('oidc-embedded requires one explicit shared artifact target')
+  const args=[resolve('scripts/verify-preview-tls.mjs'),'--artifact',resolve(values.artifact),...(values.case?['--case',values.case]:[])]
+  try{process.stdout.write(await run(process.execPath,args))}catch(e){if(e.stdout?.length)process.stdout.write(e.stdout);process.exitCode=e.exitCode||1}return
+ }
+ let artifact=values.artifact?await loadArtifact(values.artifact):null
+ const sourceCommit=values.source||artifact?.source.commit
+ const definitions={...suites}
+ if(!values.target){if(!/^[a-f0-9]{40}$/.test(sourceCommit))fail('source requires full immutable commit SHA');for(const suite of selected.filter(s=>s.startsWith('module:')))definitions[suite]=await moduleSuite(process.cwd(),sourceCommit,suite)}
  const manager=new Environment();await manager.init()
  if(values.target){
   if(selected.length!==1||selected[0]!=='smoke')fail('existing human preview permits only non-mutating smoke')
@@ -31,36 +41,34 @@ async function main(){
   await probe(actual.origins.local,actual,actual.build)
   console.log(JSON.stringify({format:'starter-test-result/v1',status:'passed',layer:'probe',instanceId:actual.instanceId,source:actual.source,buildId:actual.build.buildId,artifactSHA256:actual.build.artifactSHA256}));return
  }
- let artifact=values.artifact?await loadArtifact(values.artifact):null
- const sourceCommit=values.source||artifact.source.commit
  if(!/^[a-f0-9]{40}$/.test(sourceCommit))fail('source requires full immutable commit SHA')
- if(values.artifact&&selected.some(s=>suites[s].kind!=='artifact'))fail('artifact cannot be mixed with dev-fixture suites')
+ if(values.artifact&&selected.some(s=>definitions[s].kind!=='artifact'))fail('artifact cannot be mixed with dev-fixture suites')
  if(selected.some(s=>['smoke','downstream'].includes(s)))fail('smoke requires target; downstream uses generated-application adapter')
  const runId=uuid(),root=join(home(),'runs',runId);await fs.mkdir(root,{recursive:true,mode:0o700})
  const worktree=join(root,'worktree'),results=[]
- await run('git',['worktree','add','--detach',worktree,sourceCommit])
+ await checkoutSource(process.cwd(),worktree,sourceCommit,artifact?.source)
  let failed=false,devSourceRef,browserSourceRef
  async function prepare(suite){
-  const embedded=suites[suite].kind==='artifact'
-  const d=await manager.prepareRun(embedded?artifact:sourceCommit,embedded?'embedded-delivery':'none',{worktree,clean:true,targetKind:embedded?'artifact':'dev-fixture',build:embedded?artifact:undefined,suite,runId,devSourceRef:embedded?undefined:devSourceRef})
+  const embedded=definitions[suite].kind==='artifact'
+  const d=await manager.prepareRun(embedded?artifact:sourceCommit,embedded?(definitions[suite].module?'module:'+definitions[suite].module:'embedded-delivery'):'none',{worktree,clean:true,targetKind:embedded?'artifact':'dev-fixture',build:embedded?artifact:undefined,suite,runId,devSourceRef:embedded?undefined:devSourceRef})
   if(d.devSourceRef)devSourceRef=d.devSourceRef
   return d
  }
  async function close(d){if(d)await manager.closeRun(d.instanceId,d.allocationId)}
  async function playwright(d,suite,evidence,extra=[]){
-  const embedded=suites[suite].kind==='artifact',target=join(evidence,'target.json')
+  const embedded=definitions[suite].kind==='artifact',target=join(evidence,'target.json')
   await write(target,describe(d))
   const runtime=embedded?{}:await json(d.privateEnvironmentFile)
   const testEnv=d.testEnvironmentFile?await json(d.testEnvironmentFile):{}
-  const env={...process.env,...runtime,...testEnv,STARTER_E2E_SUITE:suite,STARTER_E2E_TARGET:target,...(embedded?{STARTER_E2E_PERSONAS:join(d.dataset.path,'personas.json')}:{})}
+  const env={...process.env,...runtime,...testEnv,STARTER_E2E_SUITE:suite,STARTER_E2E_TARGET:target,...(embedded?{STARTER_E2E_PERSONAS:datasetPrivate(d.dataset,'personas.json'),...(definitions[suite].module?{STARTER_E2E_MODULE_FILES:JSON.stringify(definitions[suite].files)}:{})}:{})}
   const web=embedded?join(browserSourceRef.directory,'source/web'):join(d.devDirectory,'source/web')
   const config=embedded?['--config=playwright.artifact.config.js']:[]
   return {env,web,args:['pnpm','exec','playwright','test',...config,'--project='+suite,...extra]}
  }
  try{
   if(artifact&&(await fingerprint(worktree)).sourceHash!==artifact.source.sourceHash)fail('artifact source does not match exact case checkout')
-  if(selected.some(s=>suites[s].kind==='artifact')&&!artifact){const dir=join(root,'artifacts');await fs.mkdir(dir,{mode:0o700});artifact=await buildArtifact(manager.root,worktree,dir,{clean:true})}
-  if(selected.some(s=>suites[s].kind==='artifact'))browserSourceRef=await prepareBrowserSource(manager,worktree,artifact.source,runId)
+  if(selected.some(s=>definitions[s].kind==='artifact')&&!artifact){const dir=join(root,'artifacts');await fs.mkdir(dir,{mode:0o700});artifact=await buildArtifact(manager.root,worktree,dir,{clean:true})}
+  if(selected.some(s=>definitions[s].kind==='artifact'))browserSourceRef=await prepareBrowserSource(manager,worktree,artifact.source,runId)
   for(const suite of selected){
    let first
    const suiteRoot=join(root,suite);await fs.mkdir(suiteRoot,{mode:0o700})
@@ -78,11 +86,11 @@ async function main(){
     for(const selection of selections){
      const attemptId=uuid(),evidence=join(suiteRoot,attemptId);await fs.mkdir(evidence,{mode:0o700})
      let d=first,logSecrets=[];first=undefined
-     const result={format:'starter-test-result/v1',runId,attemptId,suite,project:suite,sourceCommit,layer:suites[suite].layer,targetKind:suites[suite].kind,selectedCase:selection?.caseId||null,caseCount:selection?1:inventory.length,status:'environment-failed',cleanup:'not-run'}
+     const result={format:'starter-test-result/v1',runId,attemptId,suite,project:suite,sourceCommit,layer:definitions[suite].layer,targetKind:definitions[suite].kind,selectedCase:selection?.caseId||null,caseCount:selection?1:inventory.length,status:'environment-failed',cleanup:'not-run'}
      try{
       d||=await prepare(suite)
       Object.assign(result,{source:d.source,instanceId:d.instanceId,datasetId:d.dataset.datasetId,origin:d.origins.local,buildId:d.build?.buildId||null,artifactSHA256:d.build?.artifactSHA256||null})
-      if(suites[suite].kind==='artifact')await prepareEmbeddedSamples(d)
+      if(suite==='embedded')await prepareEmbeddedSamples(d)
       const extra=selection?[selection.file,'--grep',escapeCaseTitle(selection.title)+'$']:[]
       const command=await playwright(d,suite,evidence,[...extra,'--retries=0','--reporter=json','--output',join(evidence,'browser')])
       logSecrets=secretValues({...command.env,...await json(d.privateEnvironmentFile)})
@@ -99,11 +107,12 @@ async function main(){
      }finally{
       if(!d){const allocated=(await manager.status()).filter(x=>x.worktree===worktree&&x.mode==='test'&&x.state!=='destroyed');if(allocated.length===1)d=allocated[0]}
       if(!devSourceRef&&d?.devSourceRef)devSourceRef=d.devSourceRef
-      try{await close(d);result.cleanup='success'}catch(e){result.cleanup='failed';result.cleanupError=e.message;failed=true}
+      try{await close(d);result.cleanup='success'}catch(e){result.cleanup='failed';result.cleanupError=e.message;result.cleanupEvidence=e.cleanupEvidencePath||null;failed=true}
       if(d&&result.cleanup==='success'){
        const closed=await manager.select(d.instanceId)
        result.fixture={version:closed.dataset?.fixtureVersion,codeSHA256:closed.dataset?.fixtureCodeSHA256||null,planHashes:closed.dataset?.planHashes||[]}
        result.datasetDataSHA256=closed.dataset?.dataSHA256||null
+       result.privateServiceLogs=closed.dataset?.logEvidence||[]
        try{result.rawLogs=await publishServiceLogs(d,evidence,logSecrets);result.evidenceStatus='passed'}catch(e){result.evidenceStatus='failed';result.evidenceError=e.message;result.status='failed';failed=true}
       }
       await write(join(evidence,'result.json'),result);await secureEvidence(evidence);results.push(result)

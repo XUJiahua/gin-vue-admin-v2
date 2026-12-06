@@ -1,3 +1,5 @@
+import {saveDataset,datasetPrivate} from './state.mjs'
+import {releasePath} from './artifact.mjs'
 // Local TLS belongs to the same Environment. Trust is process/container-local, never host-global.
 import * as fs from 'node:fs/promises'
 import {join} from 'node:path'
@@ -32,13 +34,13 @@ export async function prepareTLS(manager,d){
  await sql(d.dataset,'SELECT pg_reload_conf();')
  for(const key of ['ownerDSN','appDSN']){const url=new URL(d.dataset[key]);url.searchParams.set('sslmode','verify-full');url.searchParams.set('sslrootcert',key==='ownerDSN'?join(directory,'ca.crt'):'/tls/ca.crt');d.dataset[key]=url.href}
  // The real offline CLI validates normal PostgreSQL CA + hostname before creating any IdP.
- await run(join(d.build.directory,'release/starterctl'),['check'],{env:{...process.env,STARTER_DATABASE_DSN:d.dataset.ownerDSN}})
- await write(join(d.dataset.path,'dataset.json'),d.dataset);await manager.save(d)
- await createDevIdP(d,join(d.build.directory,'release'),{tls:{port:idpPort,directory}})
- const personas=await json(join(d.dataset.path,'personas.json'))
+ await run(releasePath(d.build,'starterctl'),['check'],{env:{...process.env,STARTER_DATABASE_DSN:d.dataset.ownerDSN}})
+ await saveDataset(d.dataset);await manager.save(d)
+ await createDevIdP(d,releasePath(d.build),{tls:{port:idpPort,directory}})
+ const personas=await json(datasetPrivate(d.dataset,'personas.json'))
  for(const [name,external] of [['alice','00000000-0000-0000-0000-000000000001'],['bob','00000000-0000-0000-0000-000000000003']]){
   if(!personas.subjects[name])continue
-  await run(join(d.build.directory,'release/starterctl'),['bind','-issuer',d.idp.issuer,'-external-subject',external,'-subject',personas.subjects[name]],{env:{...process.env,STARTER_DATABASE_DSN:d.dataset.ownerDSN}})
+  await run(releasePath(d.build,'starterctl'),['bind','-issuer',d.idp.issuer,'-external-subject',external,'-subject',personas.subjects[name]],{env:{...process.env,STARTER_DATABASE_DSN:d.dataset.ownerDSN}})
  }
  await write(join(directory,'oidc.json'),{'session-key-env':'STARTER_TLS_SESSION_KEY',providers:[{id:'keycloak',label:'Keycloak',issuer:d.idp.issuer,'client-id':d.idp.clientId,'client-secret-env':'STARTER_TLS_OIDC_SECRET'}]});await fs.chmod(join(directory,'oidc.json'),0o644)
  d.tls.state='prepared';await manager.save(d)

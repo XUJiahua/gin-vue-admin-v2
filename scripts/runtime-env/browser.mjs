@@ -11,13 +11,17 @@ import {secureEvidence} from './evidence.mjs'
 export async function prepareBrowserSource(manager,worktree,source,runId){
  return lock(join(buildHome(),'build.lock'),async()=>{
   await budget(buildHome());await stateBudget(manager.root);await privateRoot(buildHome())
-  const id=uuid(),directory=join(buildHome(),id);await fs.mkdir(directory,{mode:0o700})
-  const frozen=await snapshot(worktree,join(directory,'source'),{clean:true})
-  if(frozen.sourceHash!==source.sourceHash||frozen.commit!==source.commit)fail('browser source differs from artifact/case pin')
-  const ref={format:'starter-browser-source/v1',id,directory,managerId:(await manager.registry()).managerId,runId,source:frozen}
-  await write(join(directory,'browser-source.json'),ref)
-  try{await run('corepack',['pnpm','install','--frozen-lockfile'],{cwd:join(directory,'source/web')});await verifyFrozen(join(directory,'source'),frozen);return ref}
-  catch(e){await withCleanup(()=>fs.rm(directory,{recursive:true}));throw e}
+  const id=uuid(),directory=join(buildHome(),id),saved=join(manager.root,'browser-sources',id);await fs.mkdir(directory,{mode:0o700});await fs.mkdir(saved,{recursive:true,mode:0o700})
+  let frozen
+  try{
+   frozen=await snapshot(worktree,join(saved,'source'),{clean:true})
+   if(frozen.sourceHash!==source.sourceHash||frozen.commit!==source.commit)fail('browser source differs from artifact/case pin')
+   await fs.cp(join(saved,'source'),join(directory,'source'),{recursive:true,errorOnExist:true,force:false})
+   const ref={format:'starter-browser-source/v1',id,directory,snapshotDirectory:saved,managerId:(await manager.registry()).managerId,runId,source:frozen}
+   await write(join(saved,'browser-source.json'),ref);await write(join(directory,'browser-source.json'),ref)
+   await run('corepack',['pnpm','install','--frozen-lockfile'],{cwd:join(directory,'source/web')});await verifyFrozen(join(directory,'source'),frozen);return ref
+  }catch(e){await write(join(saved,'failure-'+uuid()+'.json'),{status:'environment-failed',error:e.message,source:frozen||null,expectedSourceHash:source.sourceHash,runId});await withCleanup(()=>fs.rm(directory,{recursive:true}));throw e}
+
  })
 }
 export async function releaseBrowserSource(manager,ref){

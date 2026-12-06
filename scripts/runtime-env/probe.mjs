@@ -1,3 +1,4 @@
+import {releasePath} from './artifact.mjs'
 import * as fs from 'node:fs/promises'
 import { join } from 'node:path'
 import { hash, fail, json } from './core.mjs'
@@ -13,7 +14,7 @@ export async function probe(origin, instance, build) {
  await fetchExact('/api/health','json');await fetchExact('/readyz')
  const meta=JSON.parse(await fetchExact('/__starter/preview','json'))
  if(meta.instanceId!==instance.instanceId||meta.buildId!==build.buildId||meta.sourceHash!==build.source.sourceHash||meta.revision!==build.source.commit||meta.assetManifestHash!==build.manifest.files['assets.json'])fail('wrong instance/build identity')
- const assets=await json(join(build.directory,'release/assets.json'))
+ const assets=await json(releasePath(build,'assets.json'))
  const html=await fetchExact('/','text/html')
  if(hash(html)!==assets['index.html']||!html.includes(`name="starter-build" content="${build.buildId}"`))fail('HTML identity mismatch')
  const scripts=[...html.toString().matchAll(/<script[^>]+src="([^"?#]+\.js)"/g)].map(m=>m[1])

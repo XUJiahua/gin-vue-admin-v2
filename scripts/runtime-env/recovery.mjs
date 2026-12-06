@@ -1,3 +1,5 @@
+import {saveDataset,datasetPrivate} from './state.mjs'
+import {releasePath} from './artifact.mjs'
 import * as fs from 'node:fs/promises'
 import { join } from 'node:path'
 import { hash,run,write,fail } from './core.mjs'
@@ -26,10 +28,10 @@ export async function restoreDataset(d,build,backup){
  await inspectDataset(d)
  const raw=await fs.readFile(backup.path);if(hash(raw)!==backup.sha256)fail('backup hash mismatch')
  await run('docker',['exec','-i','-e','PGPASSWORD='+d.passwords.owner,d.containerId,'pg_restore','-h','127.0.0.1','-U','owner','-d','business','--single-transaction','--exit-on-error'],{input:raw})
- await run('docker',['exec','-i','-e','PGPASSWORD='+d.passwords.owner,d.containerId,'psql','-X','-h','127.0.0.1','-U','owner','-d','business','-v','ON_ERROR_STOP=1','-v','app_role=app'],{input:await fs.readFile(join(build.directory,'release/runtime-grants.sql'))})
+ await run('docker',['exec','-i','-e','PGPASSWORD='+d.passwords.owner,d.containerId,'psql','-X','-h','127.0.0.1','-U','owner','-d','business','-v','ON_ERROR_STOP=1','-v','app_role=app'],{input:await fs.readFile(releasePath(build,'runtime-grants.sql'))})
  const rows=await rowSnapshot(d)
  if(JSON.stringify(rows)!==JSON.stringify(backup.rows))fail('restored whole database row digests differ')
  d.schemaReady=true;d.restoredFrom={sourceDatasetId:backup.sourceDatasetId,backupSHA256:backup.sha256};d.fixtureVersion=backup.fixtureVersion;d.fixtureCodeSHA256=backup.fixtureCodeSHA256;d.compatibleFixtureHashes=backup.compatibleFixtureHashes||[];d.planHashes=backup.planHashes
- await write(join(d.path,'dataset.json'),d)
+ await saveDataset(d)
  return rows
 }

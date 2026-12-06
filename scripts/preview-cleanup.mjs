@@ -3,11 +3,15 @@
 import * as fs from 'node:fs/promises'
 import { join } from 'node:path'
 import { Environment } from './runtime-env/environment.mjs'
-import { home,exists,json,write,withCleanup } from './runtime-env/core.mjs'
+import { home,exists,json,write,withCleanup,privateRoot,fail } from './runtime-env/core.mjs'
+if(!process.env.STARTER_PREVIEW_HOME||!process.env.STARTER_PREVIEW_TASK)fail('cleanup requires explicit task and private state; no default home is scanned')
 const root=home(),errors=[],results=[]
+if(!await exists(root))fail('cleanup state does not exist; no files created')
+await privateRoot(root)
 if(await exists(join(root,'registry.json'))){
  const manager=new Environment(root)
  await withCleanup(async()=>{
+  if((await manager.registry()).task!==process.env.STARTER_PREVIEW_TASK)fail('cleanup registry task ownership mismatch')
   const active=await manager.status()
   for(const d of active.filter(d=>d.mode==='test').sort((a,b)=>Number(Boolean(b.datasetOwner))-Number(Boolean(a.datasetOwner)))){
    try{results.push(await manager.destroy(d.instanceId,d.allocationId))}catch(e){errors.push({instanceId:d.instanceId,error:e.message})}

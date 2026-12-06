@@ -123,3 +123,40 @@ test('snapshot preserves recorded source modes under private umask077',async t=>
  await fs.writeFile(join(repo,'source'),'content');await fs.chmod(join(repo,'source'),0o644);await run('git',['add','.'],{cwd:repo});await run('git',['commit','-qm','base'],{cwd:repo})
  const old=process.umask(0o077);try{const source=await snapshot(repo,join(p,'snapshot'));assert.equal((await fs.stat(join(p,'snapshot/source'))).mode&0o777,source.files[0].mode)}finally{process.umask(old)}
 })
+
+test('source validation remains active with Python optimization and emits no shell',async t=>{
+ const p=await temp(t),file=join(p,'source.json');await fs.writeFile(file,JSON.stringify({format:'starter-source/v1',commit:'invalid;echo payload',sourceHash:'a'.repeat(64),sourceDateEpoch:1,files:[]}))
+ await assert.rejects(run('python3',['scripts/runtime-env/validate-source.py',file],{env:{...process.env,PYTHONOPTIMIZE:'1'}}),error=>String(error.cause).includes('source identity'))
+})
+
+test('exact Docker absence never swallows daemon, permission, network or different-selector errors',async()=>{
+ const {absentInspect}=await import('./runtime-env/containers.mjs'),selector='starter-browser-allocated-id',error=cause=>({exitCode:1,stdout:Buffer.from('[]\n'),cause})
+ assert.equal(absentInspect(error('error: no such object: '+selector),selector),true)
+ assert.equal(absentInspect(error('Error response from daemon: No such container: '+selector),selector),true)
+ for(const cause of ['error: no such object: other','permission denied','network failed: no such object: '+selector,'error: no such object: '+selector+'\ndaemon disconnected'])assert.equal(absentInspect(error(cause),selector),false)
+ assert.equal(absentInspect({...error('error: no such object: '+selector),stdout:Buffer.from('network partial response')},selector),false)
+})
+
+test('private case checkout reproduces artifact modes without changing the secret umask',async t=>{
+ const {checkoutSource}=await import('./runtime-env/source.mjs'),p=await temp(t),repo=join(p,'repo');await fs.mkdir(repo)
+ for(const args of [['init','-q'],['config','user.email','preview@example.invalid'],['config','user.name','Preview']])await run('git',args,{cwd:repo})
+ await fs.writeFile(join(repo,'source'),'content');await fs.chmod(join(repo,'source'),0o600);await run('git',['add','.'],{cwd:repo});await run('git',['commit','-qm','base'],{cwd:repo})
+ const commit=(await run('git',['rev-parse','HEAD'],{cwd:repo})).toString().trim(),source={commit,dirty:false,...await fingerprint(repo)},worktree=join(p,'cases'),old=process.umask(0o077)
+ try{await checkoutSource(repo,worktree,commit,source);assert.equal(process.umask(),0o077);assert.equal((await fingerprint(worktree)).sourceHash,source.sourceHash);assert.equal((await fs.stat(worktree)).mode&0o777,0o700)}finally{process.umask(old)}
+})
+test('module suite is discovered only from exact committed ordinary module files',async t=>{
+ const {moduleSuite}=await import('./runtime-env/suites.mjs'),p=await temp(t),repo=join(p,'repo'),directory=join(repo,'web/tests/modules/example');await fs.mkdir(directory,{recursive:true})
+ for(const args of [['init','-q'],['config','user.email','preview@example.invalid'],['config','user.name','Preview']])await run('git',args,{cwd:repo})
+ const suite=join(directory,'suite.json');await fs.writeFile(suite,JSON.stringify({format:'starter-module-suite/v1',module:'example',files:['example.spec.js']}));await fs.writeFile(join(directory,'fixture.json'),'{}');await fs.writeFile(join(directory,'example.spec.js'),'// module-owned case')
+ await run('git',['add','.'],{cwd:repo});await run('git',['commit','-qm','module'],{cwd:repo});const sha=(await run('git',['rev-parse','HEAD'],{cwd:repo})).toString().trim()
+ assert.deepEqual((await moduleSuite(repo,sha,'module:example')).files,['modules/example/example.spec.js'])
+ await assert.rejects(moduleSuite(repo,sha,'module:missing'),/unknown module suite/)
+ await fs.writeFile(suite,JSON.stringify({format:'starter-module-suite/v1',module:'example',files:['../../foreign.spec.js']}));await run('git',['add','.'],{cwd:repo});await run('git',['commit','-qm','invalid fixture'],{cwd:repo})
+ await assert.rejects(moduleSuite(repo,(await run('git',['rev-parse','HEAD'],{cwd:repo})).toString().trim(),'module:example'),/invalid finite module/)
+})
+test('Dataset secrets can be removed without deleting retained diagnostics',async t=>{
+ const {saveDataset,datasetPrivate}=await import('./runtime-env/state.mjs'),p=await temp(t),d={path:p,privatePath:join(p,'private'),passwords:{owner:'owner-private-marker'},ownerDSN:'postgres://owner:owner-private-marker@localhost/business',appDSN:'postgres://app:app-private-marker@localhost/business',idp:{adminPassword:'admin-private-marker',clientSecret:'client-private-marker'}}
+ await saveDataset(d);const publicBytes=await fs.readFile(join(p,'dataset.json'),'utf8');for(const marker of ['owner-private-marker','app-private-marker','admin-private-marker','client-private-marker'])assert.equal(publicBytes.includes(marker),false)
+ assert.equal((await fs.stat(datasetPrivate(d))).mode&0o777,0o600);await fs.mkdir(join(p,'runtime'),{mode:0o700});await fs.writeFile(join(p,'runtime/postgres.log'),'diagnostic bytes',{mode:0o600});await fs.rm(d.privatePath,{recursive:true})
+ assert.equal(await fs.readFile(join(p,'runtime/postgres.log'),'utf8'),'diagnostic bytes');assert.throws(()=>datasetPrivate({...d,privatePath:join(p,'foreign')}),/directory identity/)
+})

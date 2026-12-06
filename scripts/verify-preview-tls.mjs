@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {datasetPrivate} from './runtime-env/state.mjs'
 // Production shape acceptance: same shared artifact/Environment, original OIDC cases, normal TLS.
 import assert from 'node:assert/strict'
 import * as fs from 'node:fs/promises'
@@ -15,7 +16,7 @@ import {startProcess} from './runtime-env/process.mjs'
 import {sql} from './runtime-env/dataset.mjs'
 import {caseResults,requireCompleteResult,requireCaseIdentity,escapeCaseTitle} from './runtime-env/results.mjs'
 import {publishServiceLogs,secretValues,secureEvidence} from './runtime-env/evidence.mjs'
-import {fingerprint} from './runtime-env/source.mjs'
+import {fingerprint,checkoutSource} from './runtime-env/source.mjs'
 installCancellation()
 const {values}=parseArgs({options:{artifact:{type:'string'},case:{type:'string'}}})
 const artifact=await loadArtifact(values.artifact),manager=new Environment();await manager.init()
@@ -42,15 +43,15 @@ async function wrongRoute(d,evidence){
 }
 async function command(d,evidence,extra=[]){
  const target=join(evidence,'target.json');await write(target,describe(d))
- const personas=await json(join(d.dataset.path,'personas.json')),state=join(d.root,'private/account-state.json')
+ const personas=await json(datasetPrivate(d.dataset,'personas.json')),state=join(d.root,'private/account-state.json')
  await write(state,{format:'starter-account-test-state/v1',managerId:d.managerId,instanceId:d.instanceId,allocationId:d.allocationId,datasetId:d.dataset.datasetId})
  const browser=await startTrustedBrowser(manager,d,evidence)
  const environment={...process.env,NODE_EXTRA_CA_CERTS:join(d.tls.directory,'ca.crt'),STARTER_E2E_SUITE:'oidc-embedded',STARTER_E2E_STRICT_TLS:'1',STARTER_E2E_TARGET:target,STARTER_E2E_CDP:browser.endpoint,STARTER_E2E_CDP_ARTIFACTS:browser.artifacts,STARTER_E2E_PASSWORD:personas.password,STARTER_E2E_OIDC_PASSWORD:d.idp.password,STARTER_E2E_KEYCLOAK_ISSUER:d.idp.issuer,STARTER_E2E_KEYCLOAK_ADMIN_USERNAME:d.idp.adminUsername,STARTER_E2E_KEYCLOAK_ADMIN_PASSWORD:d.idp.adminPassword,STARTER_E2E_ACCESS_STATE:state}
  const seed=join(d.root,'private/strict-seed.json');await write(seed,{package:join(sourceRef.directory,'source/web/package.json'),endpoint:browser.endpoint,artifacts:browser.artifacts,origin:d.origins.local,password:personas.password,oidcPassword:d.idp.password,result:join(evidence,'sample-result.json')})
- return {environment,seed,args:['pnpm','exec','playwright','test','--config=playwright.strict.config.js','--project=oidc-embedded',...extra],web:join(sourceRef.directory,'source/web')}
+ return {environment,seed,browser,args:['pnpm','exec','playwright','test','--config=playwright.strict.config.js','--project=oidc-embedded',...extra],web:join(sourceRef.directory,'source/web')}
 }
 try{
- for(const path of worktrees)await run('git',['worktree','add','--detach',path,artifact.source.commit])
+ for(const path of worktrees)await checkoutSource(process.cwd(),path,artifact.source.commit,artifact.source)
  sourceRef=await prepareBrowserSource(manager,worktrees[0],artifact.source,runId)
  other=await manager.prepareRun(artifact,'none',{worktree:worktrees[1],clean:true,build:artifact,runId,slot:(await manager.registry()).slots[1]})
  first=await prepare()
@@ -70,6 +71,7 @@ try{
    let execution
    if(results.length===0){execution=discovery;execution.seed=join(d.root,'private/strict-seed.json')}
    else execution=await command(d,evidence)
+   result.browser=execution.browser.provenance
    secrets=secretValues(execution.environment)
    await wrongRoute(d,evidence)
    const appTLS=Number((await sql(d.dataset,"SELECT count(*) FROM pg_stat_ssl s JOIN pg_stat_activity a USING(pid) WHERE s.ssl AND a.usename='app' AND a.application_name='starterd';")).toString().trim());assert.ok(appTLS>0,'actual application PG connections must use TLS')
@@ -80,19 +82,19 @@ try{
    await fs.writeFile(join(evidence,'raw-result.json'),raw,{mode:0o600});result.rawSHA256=hash(raw);result.cases=caseResults(JSON.parse(raw),'oidc-embedded');requireCompleteResult(JSON.parse(raw),1);requireCaseIdentity(result.cases,[selection.caseId]);result.status='passed'
   }catch(e){failed=true;result.error=e.message;if(e.stdout?.length){await fs.writeFile(join(evidence,'raw-result.json'),e.stdout,{mode:0o600});result.rawSHA256=hash(e.stdout);try{result.cases=caseResults(JSON.parse(e.stdout),'oidc-embedded')}catch{}}await fs.writeFile(join(evidence,'failure.log'),String(e.cause||e.stack),{mode:0o600})}
   finally{
-   try{if(d)await manager.closeRun(d.instanceId,d.allocationId);result.cleanup='success'}catch(e){failed=true;result.cleanup='failed';result.cleanupError=e.message}
-   if(d){try{result.rawLogs=await publishServiceLogs(d,evidence,secrets);result.evidenceStatus='passed'}catch(e){failed=true;result.evidenceStatus='failed';result.evidenceError=e.message}}
+   try{if(d)await manager.closeRun(d.instanceId,d.allocationId);result.cleanup='success'}catch(e){failed=true;result.cleanup='failed';result.cleanupError=e.message;result.cleanupEvidence=e.cleanupEvidencePath||null}
+   if(d){result.privateServiceLogs=(await manager.select(d.instanceId)).dataset?.logEvidence||[];try{result.rawLogs=await publishServiceLogs(d,evidence,secrets);result.evidenceStatus='passed'}catch(e){failed=true;result.evidenceStatus='failed';result.evidenceError=e.message}}
    await write(join(evidence,'result.json'),result);await secureEvidence(evidence);results.push(result);console.log(JSON.stringify({caseId:selection.caseId,status:result.status,cleanup:result.cleanup,evidence}))
   }
  }
 }catch(e){failed=true;index.error=e.message;await fs.writeFile(join(root,'environment-failure.log'),String(e.cause||e.stack),{mode:0o600})}
 finally{
  const cleanup=[]
- index.allocated=(await manager.status()).filter(d=>d.mode==='test'&&d.runId===runId).map(d=>({instanceId:d.instanceId,allocationId:d.allocationId,datasetId:d.dataset?.datasetId,buildId:d.build?.buildId,state:d.state}))
  await withCleanup(async()=>{
-  for(const d of (await manager.status()).filter(d=>d.mode==='test'&&d.runId===runId)){try{await manager.closeRun(d.instanceId,d.allocationId)}catch(e){cleanup.push({instanceId:d.instanceId,error:e.message})}}
+ index.allocated=(await manager.status()).filter(d=>d.mode==='test'&&d.runId===runId).map(d=>({instanceId:d.instanceId,allocationId:d.allocationId,datasetId:d.dataset?.datasetId,buildId:d.build?.buildId,state:d.state}))
+  for(const d of (await manager.status()).filter(d=>d.mode==='test'&&d.runId===runId)){try{await manager.closeRun(d.instanceId,d.allocationId)}catch(e){cleanup.push({instanceId:d.instanceId,error:e.message,cleanupEvidence:e.cleanupEvidencePath||null})}}
   if(sourceRef)try{await releaseBrowserSource(manager,sourceRef)}catch(e){cleanup.push({source:'browser',error:e.message})}
-  for(const path of worktrees)try{await run('git',['worktree','remove','--force',path])}catch(e){cleanup.push({worktree:path,error:e.message})}
+  for(const path of worktrees)try{if(await fs.lstat(path).then(()=>true,()=>false))await run('git',['worktree','remove','--force',path])}catch(e){cleanup.push({worktree:path,error:e.message})}
  })
  if(cleanup.length)failed=true
  index.status=failed?'failed':'passed';index.cleanup={status:cleanup.length?'failed':'success',errors:cleanup};await write(join(root,'index.json'),index);await secureEvidence(root)

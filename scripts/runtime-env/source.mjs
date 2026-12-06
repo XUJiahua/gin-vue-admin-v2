@@ -59,3 +59,18 @@ export async function verifyFrozen(root,source){
  if(source.format!=='starter-source/v1'||hash(JSON.stringify(source.files))!==source.sourceHash)fail('frozen source manifest mismatch')
  for(const file of source.files){const {data,stat}=await sourceFile(root,file.path);if(hash(data)!==file.sha256||(stat.mode&0o777)!==file.mode)fail('frozen source bytes changed')}
 }
+
+// New private test checkout only: Git source modes are independent of the caller's secret umask.
+export async function checkoutSource(repository,destination,commit,source){
+ if(!/^[a-f0-9]{40}$/.test(commit)||await fs.lstat(destination).then(()=>true,()=>false))fail('new exact-commit checkout required')
+ const parent=dirname(resolve(destination));await fs.realpath(parent).then(actual=>{if(actual!==parent)fail('checkout parent symlink refused')})
+ const script="process.umask(0o022);const r=require('node:child_process').spawnSync('git',process.argv.slice(1),{stdio:'inherit'});process.exit(r.status??1)"
+ await run(process.execPath,['-e',script,'--','-c','core.hooksPath=/dev/null','worktree','add','--detach',destination,commit],{cwd:repository});await fs.chmod(destination,0o700)
+ if(source){
+  const actual=await fingerprint(destination)
+  const bytes=files=>files.map(({mode,...file})=>file)
+  if(source.commit!==commit||source.dirty||JSON.stringify(bytes(actual.files))!==JSON.stringify(bytes(source.files)))fail('case checkout differs from artifact source bytes')
+  for(const file of source.files){await sourceFile(destination,file.path);await fs.chmod(join(destination,file.path),file.mode)}
+  if((await fingerprint(destination)).sourceHash!==source.sourceHash)fail('case checkout modes differ from artifact source')
+ }
+}

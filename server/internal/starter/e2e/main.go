@@ -120,7 +120,11 @@ func main() {
 	service := projects.New(db)
 	orders := workorders.New(db)
 	users := map[string]fixtureAccount{}
-	for _, name := range []string{"alice", "bob", "reader", "operator", "newmember", "manager"} {
+	names := []string{"alice", "bob", "reader", "operator", "newmember", "manager"}
+	if os.Getenv("STARTER_E2E_KEYCLOAK_ISSUER") != "" {
+		names = append(names, "oidc-unbound")
+	}
+	for _, name := range names {
 		user := fixtureAccount{UUID: uuid.New(), Username: name, Password: passwordHash(fixtureEnv("STARTER_E2E_PASSWORD", "starter-e2e-password")), NickName: name, Enable: 1}
 		if name == "bob" {
 			user.Username = "local.bob"

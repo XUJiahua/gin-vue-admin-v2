@@ -6,6 +6,7 @@ import {Environment,describe} from './runtime-env/environment.mjs'
 import {json,write,uuid,fail,home,installCancellation,run} from './runtime-env/core.mjs'
 import {loadArtifact} from './runtime-env/artifact.mjs'
 import {build} from './runtime-env/build.mjs'
+import {checkoutSource} from './runtime-env/source.mjs'
 import {runOracleBrowser} from './runtime-env/browser.mjs'
 import {backupDataset} from './runtime-env/recovery.mjs'
 installCancellation()
@@ -14,7 +15,9 @@ if(!requestPath||!resultPath||process.argv.length!==4)fail('private request and 
 const request=await json(resolve(requestPath)),manager=new Environment();await manager.init()
 let result
 try{
- if(request.action==='cleanup-run'){
+ if(request.action==='checkout'){
+  await checkoutSource(resolve(request.repository),resolve(request.worktree),request.commit);result={worktree:resolve(request.worktree)}
+ }else if(request.action==='cleanup-run'){
   if(!/^[a-f0-9-]{36}$/.test(request.runId))fail('exact test run identity required')
   const candidates=(await manager.status()).filter(d=>d.mode==='test'&&d.runId===request.runId).sort((a,b)=>Number(Boolean(b.datasetOwner))-Number(Boolean(a.datasetOwner))),errors=[]
   for(const d of candidates){try{await manager.closeRun(d.instanceId,d.allocationId)}catch(e){errors.push({instanceId:d.instanceId,error:e.message})}}

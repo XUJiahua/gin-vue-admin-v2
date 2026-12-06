@@ -88,3 +88,28 @@ results and service logs checked for secrets, never credentials, DB dumps or raw
 browser traces. A dedicated deliberate-failure control verifies those diagnostics
 still exist and hash correctly after successful cleanup; its internally failed
 case remains failed.
+
+An explicit `up --tls --fixture roles-basic` provisions per-instance local TLS,
+a private CA and a dedicated HTTPS IdP; it uses production Secure Cookies and
+PostgreSQL verify-full. The CA is never installed on the host. Strict automation
+uses a dedicated container browser with ordinary CA/NSS trust. Result metadata
+records the exact browser image ID/reference and actual browser version; a local
+image override does not prove the default CI image was downloaded or verified.
+The default CA certificate is a seven-day local fixture, not a public certificate.
+Public route configuration remains an external operator action.
+
+New Dataset credentials and fixture plans live in `datasets/ID/private/`; their
+public `dataset.json` contains identity/hash metadata. PostgreSQL raw logs live
+in `datasets/ID/runtime/` and survive deletion of the credential directory. A
+cleanup failure also gets a unique private raw log plus SHA under
+`cleanup-failures/`; retries never overwrite it. Explicit cleanup requires task
+and state configuration, exact allocation/container/database identities, and
+refuses unknown daemon, permission or network errors. Only an exact Docker
+absent-selector response can establish that the allocated resource is absent.
+
+Successful build scratch is removed after commands finish; exact source bytes,
+release and logs remain in persistent state. A failed build also retains its
+source and raw log outside scratch. Resume never rebuilds an already accepted
+immutable Build. Reproduction of a registered Build uses `preview replay` with
+the original source snapshot and build metadata; exported artifacts can be
+loaded from an arbitrary release directory after hash and executable-mode checks.

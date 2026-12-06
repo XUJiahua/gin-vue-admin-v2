@@ -93,9 +93,17 @@ corepack pnpm exec vite --host 127.0.0.1 --port 28180 --strictPort --mode develo
 
 ```bash
 preview_state="$HOME/.local/state/starter-preview"
-preview_build="/dev/shm/starter-preview-build-$(id -u)"
-install -d -m 0700 "$preview_state" "$preview_build"
-sudo mount -t tmpfs -o "size=8G,mode=0700,uid=$(id -u),gid=$(id -g)" starter-preview-build "$preview_build"
+PREVIEW_OPERATOR_STATE="$preview_state" python3 - <<'PY'
+import os,stat
+from pathlib import Path
+p=Path(os.environ['PREVIEW_OPERATOR_STATE'])
+if not p.exists():p.mkdir(parents=True,mode=0o700)
+s=p.lstat()
+if p.is_symlink() or p.resolve()!=p or not stat.S_ISDIR(s.st_mode) or s.st_uid!=os.getuid() or s.st_mode&0o077:
+    raise SystemExit('state owner/mode mismatch; no chmod or reuse performed')
+PY
+preview_build="$(mktemp -d "/dev/shm/starter-preview-build-$(id -u)-XXXXXX")"
+sudo mount -t tmpfs -o "size=8G,mode=0700,uid=$(id -u),gid=$(id -g)" "starter-preview-$(basename "$preview_build")" "$preview_build"
 export STARTER_PREVIEW_HOME="$preview_state"
 export STARTER_PREVIEW_BUILD_HOME="$preview_build"
 node scripts/preview-setup.mjs --json

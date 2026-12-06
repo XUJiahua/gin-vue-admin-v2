@@ -1,3 +1,4 @@
+import {datasetPrivate} from './state.mjs'
 // Offline test operator only. No HTTP control route and no application import.
 import * as fs from 'node:fs/promises'
 import {execFileSync} from 'node:child_process'
@@ -10,7 +11,7 @@ export async function changeLiveAccount(path,subject,enabled){
  if(state.format==='starter-account-test-state/v1'){
   const manager=new Environment(),d=await manager.select(state.instanceId)
   if(d.mode!=='test'||d.managerId!==state.managerId||d.allocationId!==state.allocationId||d.dataset.datasetId!==state.datasetId)fail('account fixture allocation mismatch')
-  const personas=await json(d.dataset.path+'/personas.json');if(personas.subjects.bob!=='gva:'+subject)fail('account fixture may change only its exact Bob persona')
+  const personas=await json(datasetPrivate(d.dataset,'personas.json'));if(personas.subjects.bob!=='gva:'+subject)fail('account fixture may change only its exact Bob persona')
   await inspectDataset(d.dataset)
   const changed=(await run('docker',['exec','-i',d.dataset.containerId,'psql','-X','-U','operator','-d','business','-At','-v','ON_ERROR_STOP=1'],{input:`WITH changed AS (UPDATE sys_users SET enable=${enabled} WHERE uuid='${subject}' RETURNING uuid) SELECT count(*) FROM changed;`})).toString().trim()
   if(changed!=='1')fail('account fixture changed unexpected row count')

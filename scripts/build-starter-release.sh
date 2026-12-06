@@ -4,8 +4,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 if [[ -n "${STARTER_SOURCE_METADATA:-}" ]]; then
   # Metadata comes from the private frozen snapshot, never a parent checkout's .git.
-  metadata_assignments=$(python3 scripts/runtime-env/validate-source.py "$STARTER_SOURCE_METADATA")
-  eval "$metadata_assignments"
+  source_values=$(python3 scripts/runtime-env/validate-source.py "$STARTER_SOURCE_METADATA")
+  IFS=$'\t' read -r revision SOURCE_DATE_EPOCH STARTER_SOURCE_HASH <<< "$source_values"
+  [[ "$revision" =~ ^[0-9a-f]{40}$ && "$SOURCE_DATE_EPOCH" =~ ^[0-9]{1,10}$ && "$STARTER_SOURCE_HASH" =~ ^[0-9a-f]{64}$ ]] || exit 1
+  export SOURCE_DATE_EPOCH STARTER_SOURCE_HASH
 else
   revision=$(git rev-parse HEAD)
   export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git show -s --format=%ct HEAD)}
@@ -56,6 +58,19 @@ meta_package=github.com/flipped-aurora/gin-vue-admin/server/internal/starter/bui
 cp LICENSE "$out/LICENSE"
 cp scripts/e2e-fixture.py "$out/e2e-fixture.py"
 cp scripts/starter_fixture.py "$out/starter_fixture.py"
+python3 - <<'PYMODULES'
+from pathlib import Path
+import json,os,re
+recipes={}
+for path in sorted(Path('web/tests/modules').glob('*/fixture.json')):
+    value=json.loads(path.read_text());name=path.parent.name
+    assert re.fullmatch('[a-z][a-z0-9]{1,30}',name)
+    assert value['format']=='starter-module-fixture/v1' and value['module']==name and value['recipe']=='crud-role-matrix/v1'
+    assert set(value)<={'format','module','recipe','delegation'}
+    assert all(re.fullmatch(re.escape(name)+r'\.[a-z][a-z0-9.]*',key) and scope in ['own','tenant'] for key,scope in value.get('delegation',{}).items())
+    recipes[name]=value
+Path(os.environ['STARTER_RELEASE_DIR'],'module-fixtures.json').write_text(json.dumps(recipes,sort_keys=True,indent=2)+'\n')
+PYMODULES
 for fixture in realm clients users; do cp "server/internal/starter/e2e/keycloak/$fixture.json" "$out/keycloak-$fixture.json"; done
 if [[ -n "${STARTER_SOURCE_METADATA:-}" ]]; then cp "$STARTER_SOURCE_METADATA" "$out/source.json"; fi
 cp /etc/ssl/certs/ca-certificates.crt "$out/ca-certificates.crt"
@@ -66,7 +81,7 @@ REVISION="$revision" OUT="$out" python3 - <<'PY'
 from pathlib import Path
 import hashlib,json,os
 out=Path(os.environ['OUT'])
-manifest={'format':'starter-release/v1','revision':os.environ['REVISION'],'sourceDateEpoch':int(os.environ['SOURCE_DATE_EPOCH']),'buildId':os.environ['STARTER_BUILD_ID'],'sourceHash':os.environ['STARTER_SOURCE_HASH'],'toolchain':{k:__import__('subprocess').check_output(cmd,cwd=wd,text=True).strip() for k,cmd,wd in [('go',['go','version'],'server'),('node',['node','--version'],'web'),('pnpm',['corepack','pnpm','--version'],'web')]},'lockSHA256':hashlib.sha256(Path('web/pnpm-lock.yaml').read_bytes()).hexdigest(),'target':'linux/amd64','files':{},'modes':{},'migrations':{}}
+manifest={'format':'starter-release/v1','fixtureStorage':'private-dataset/v1','revision':os.environ['REVISION'],'sourceDateEpoch':int(os.environ['SOURCE_DATE_EPOCH']),'buildId':os.environ['STARTER_BUILD_ID'],'sourceHash':os.environ['STARTER_SOURCE_HASH'],'toolchain':{k:__import__('subprocess').check_output(cmd,cwd=wd,text=True).strip() for k,cmd,wd in [('go',['go','version'],'server'),('node',['node','--version'],'web'),('pnpm',['corepack','pnpm','--version'],'web')]},'lockSHA256':hashlib.sha256(Path('web/pnpm-lock.yaml').read_bytes()).hexdigest(),'target':'linux/amd64','files':{},'modes':{},'migrations':{}}
 for p in sorted(out.iterdir()):
     if p.is_file() and p.name not in ('manifest.json','SHA256SUMS'):
         mode=0o755 if p.name in ['starterd','starterctl'] else 0o644

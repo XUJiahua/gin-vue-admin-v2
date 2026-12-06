@@ -97,6 +97,11 @@ test('external-only Keycloak browser login, scoped CRUD, CSRF rejection and logo
 
 test('external realm-admin with matching email is not automatically bound', async ({ page }) => {
   await assertRealmAdministrator(page.request, '00000000-0000-0000-0000-000000000002')
+  // Historical title retained. Current accounts have no email column: prove an actual local username collision.
+  const local = await page.request.post('/api/base/login', { data: { username: 'oidc-unbound', password: process.env.STARTER_E2E_PASSWORD || 'starter-e2e-password' } })
+  expect(local.status()).toBe(200)
+  const logged = await local.json(); expect(logged.code).toBe(0); expect(logged.data.token).toBeTruthy()
+  expect((await page.request.get('/api/starter/me', { headers: { 'x-token': logged.data.token } })).status()).toBe(200)
   await oidcSignIn(page, 'oidc-unbound')
   await expect(page.getByText(/身份未绑定/)).toBeVisible()
   const status = await page.request.get('/api/starter/auth/session')

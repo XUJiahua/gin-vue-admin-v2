@@ -15,5 +15,7 @@ export async function loadArtifact(path,{sourceCommit,allowDirty=false,ignoreMod
   if(hash(await fs.readFile(join(release,name)))!==digest)fail('artifact hash mismatch')
   if(manifest.modes){const expected=['starterd','starterctl'].includes(name)?0o755:0o644;if(manifest.modes[name]!==expected||!ignoreModes&&(stat.mode&0o777)!==expected)fail('artifact file mode mismatch')}
  }
- return {buildId:manifest.buildId,source,manifest,artifactSHA256:manifest.files.starterd,directory:dirname(release)}
+ return {buildId:manifest.buildId,source,manifest,artifactSHA256:manifest.files.starterd,directory:dirname(release),releaseDirectory:release}
 }
+
+export const releasePath=(build,name='')=>join(build.releaseDirectory||join(build.directory,'release'),name)

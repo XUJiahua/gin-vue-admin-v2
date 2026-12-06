@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {datasetPrivate} from './runtime-env/state.mjs'
 // Real lifecycle tests on owned test Datasets, never a human preview or production DB.
 import assert from 'node:assert/strict'
 import * as fs from 'node:fs/promises'
@@ -9,7 +10,7 @@ import { loadArtifact } from './runtime-env/artifact.mjs'
 import { json,write,uuid,run,hash,identity,stopProcess,alive,fail } from './runtime-env/core.mjs'
 import { rowSnapshot,backupDataset } from './runtime-env/recovery.mjs'
 import { sql,inspectDataset,destroyDataset } from './runtime-env/dataset.mjs'
-import { fingerprint } from './runtime-env/source.mjs'
+import { fingerprint,checkoutSource } from './runtime-env/source.mjs'
 import { probe } from './runtime-env/probe.mjs'
 const {installCancellation}=await import('./runtime-env/core.mjs');installCancellation()
 const {values}=parseArgs({options:{artifact:{type:'string'}}})
@@ -20,10 +21,10 @@ const http=async(d,path,{token,method='GET',data,expected=200}={})=>{
  const response=await fetch(d.origins.local+path,{method,headers:{...(token?{'x-token':token}:{}),...(data?{'Content-Type':'application/json'}:{})},...(data?{body:JSON.stringify(data)}:{})})
  assert.equal(response.status,expected,path);return response.headers.get('content-type')?.includes('json')?await response.json():Buffer.from(await response.arrayBuffer())
 }
-const login=async(d,name)=>{const p=await json(join(d.dataset.path,'personas.json'));const result=await http(d,'/api/base/login',{method:'POST',data:{username:p.usernames[name],password:p.password}});assert.ok(result.data?.token);return result.data.token}
+const login=async(d,name)=>{const p=await json(datasetPrivate(d.dataset,'personas.json'));const result=await http(d,'/api/base/login',{method:'POST',data:{username:p.usernames[name],password:p.password}});assert.ok(result.data?.token);return result.data.token}
 let result={managerSource:{commit:(await run('git',['rev-parse','HEAD'])).toString().trim(),...await fingerprint(process.cwd())},format:'starter-preview-integration/v1',source:build.source.commit,sourceHash:build.source.sourceHash,buildId:build.buildId,artifactSHA256:build.artifactSHA256,status:'failed',checks}
 try{
- for(const worktree of worktrees)await run('git',['worktree','add','--detach',worktree,build.source.commit])
+ for(const worktree of worktrees)await checkoutSource(process.cwd(),worktree,build.source.commit,build.source)
  const pair=await Promise.all(worktrees.map(worktree=>manager.up({worktree,mode:'test',fixture:'roles-basic',build,runId})))
  allocated.push(...pair);let [a,b]=pair
  assert.notEqual(a.slot,b.slot);assert.notEqual(a.instanceId,b.instanceId);assert.notEqual(a.dataset.datasetId,b.dataset.datasetId);assert.notEqual(a.dataset.passwords.app,b.dataset.passwords.app)
@@ -32,7 +33,7 @@ try{
  const token=await login(a,'alice'),reader=await login(a,'reader'),operator=await login(a,'operator')
  await http(b,'/api/starter/me',{token,expected:401})
  const record=(await http(a,'/api/starter/tenants/alpha/projects',{token,method:'POST',data:{title:'Persistent preview continuity'}})).data
- const p=await json(join(a.dataset.path,'personas.json')),path='/api/starter/tenants/alpha/access/bindings'
+ const p=await json(datasetPrivate(a.dataset,'personas.json')),path='/api/starter/tenants/alpha/access/bindings'
  const bindings=(await http(a,path+'?subject='+encodeURIComponent(p.subjects.reader),{token:operator})).data
  const change={kind:'bindings',expectedRevision:bindings.namespace.revision,bindings:{subject:p.subjects.reader,setHash:bindings.setHash,items:[]}}
  const preview=(await http(a,path+'/preview',{token:operator,method:'POST',data:change})).data
@@ -58,7 +59,7 @@ try{
  const backup=await backupDataset(a.dataset,join(root,'synthetic-backup.dump'));await write(join(root,'backup-manifest.json'),backup)
  const restored=await manager.prepareRun(a.build,'none',{worktree:worktrees[1],clean:true,build:a.build,restoreBackup:backup});allocated.push(restored)
  assert.notEqual(restored.dataset.containerId,a.dataset.containerId);assert.notEqual(restored.dataset.datasetId,a.dataset.datasetId)
- await fs.copyFile(join(a.dataset.path,'personas.json'),join(restored.dataset.path,'personas.json'))
+ await fs.copyFile(datasetPrivate(a.dataset,'personas.json'),datasetPrivate(restored.dataset,'personas.json'))
  const restoredToken=await login(restored,'alice'),restoredReader=await login(restored,'reader')
  await http(restored,'/api/starter/tenants/alpha/projects/'+record.id,{token:restoredToken})
  assert.deepEqual(await http(restored,'/api/starter/tenants/alpha/attachments/'+attachment.id+'/content',{token:restoredToken}),bytes)

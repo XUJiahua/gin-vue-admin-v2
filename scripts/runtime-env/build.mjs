@@ -1,5 +1,5 @@
 import * as fs from 'node:fs/promises'
-import { join } from 'node:path'
+import { join,dirname } from 'node:path'
 import { spawn } from 'node:child_process'
 import { lock, hash, uuid, run, json, fail, write, buildHome, privateRoot } from './core.mjs'
 import {loadArtifact} from './artifact.mjs'
@@ -16,10 +16,14 @@ async function finish(directory, buildId, scratch) {
   }
   const manifest=await json(join(directory,'release/manifest.json'))
   for(const [name,digest] of Object.entries(manifest.files))if(hash(await fs.readFile(join(directory,'release',name)))!==digest)fail('artifact checksum mismatch')
-  const result={buildId,source,manifest,artifactSHA256:manifest.files.starterd,directory,scratchDirectory:scratch}
+  const result={buildId,source,manifest,releaseDirectory:join(directory,'release'),artifactSHA256:manifest.files.starterd,directory,scratchDirectory:scratch}
   await write(join(directory,'state.json'),{...result,state:'built'});return result
  }catch(e){await write(join(directory,'failure-'+uuid()+'.json'),{state:'failed',message:e.message});throw e}
- finally{await log.close()}
+ finally{
+  await log.close()
+  if(dirname(scratch)!==buildHome()||!/^[-a-f0-9]{36}$/.test(scratch.split('/').at(-1)))fail('scratch cleanup identity mismatch')
+  await privateRoot(scratch);await fs.rm(scratch,{recursive:true})
+ }
 }
 export async function stateBudget(root){const s=await fs.statfs(root);if(s.type===0x1021994)fail('persistent state must be outside tmpfs; configure STARTER_PREVIEW_HOME separately from build scratch');if(s.bavail*s.bsize<5*1024**3)fail('low persistent state disk: allocation/build refused; old service preserved')}
 export async function budget(directory){const s=await fs.statfs(directory);if(s.type!==0x1021994||s.blocks*s.bsize>8*1024**3)fail('private build directory requires a bounded tmpfs of at most 8GiB; provision externally, never use shared unbounded scratch');if(s.bavail*s.bsize<5*1024**3)fail('low disk: build refused; active service preserved')}
@@ -38,7 +42,7 @@ export async function build(root,worktree,directory,{clean=false}={}){
 }
 export async function resumeBuild(root,directory,buildId){
  if(!/^[a-f0-9-]{36}$/.test(buildId))fail('invalid build ID')
- return lock(join(buildHome(),'build.lock'),async()=>{const state=await json(join(directory,'state.json'));const scratch=state.scratchDirectory;if(state.buildId!==buildId||scratch!==join(buildHome(),buildId))fail('resume build identity mismatch');await budget(buildHome());if(!await fs.stat(scratch).then(()=>true,()=>false)){await fs.mkdir(scratch,{mode:0o700});await fs.cp(join(directory,'source'),join(scratch,'source'),{recursive:true,errorOnExist:true,force:false})}if(await fs.stat(join(directory,'release')).then(()=>true,()=>false))await fs.rename(join(directory,'release'),join(directory,'release-failed-'+uuid()));return finish(directory,buildId,scratch)})
+ return lock(join(buildHome(),'build.lock'),async()=>{const state=await json(join(directory,'state.json'));const scratch=state.scratchDirectory;if(state.state==='built'){if(state.buildId!==buildId)fail('build identity mismatch');return {...state,...await loadArtifact(join(directory,'release/manifest.json'),{allowDirty:true})}}if(state.buildId!==buildId||scratch!==join(buildHome(),buildId))fail('resume build identity mismatch');await budget(buildHome());if(!await fs.stat(scratch).then(()=>true,()=>false)){await fs.mkdir(scratch,{mode:0o700});await fs.cp(join(directory,'source'),join(scratch,'source'),{recursive:true,errorOnExist:true,force:false})}if(await fs.stat(join(directory,'release')).then(()=>true,()=>false))await fs.rename(join(directory,'release'),join(directory,'release-failed-'+uuid()));return finish(directory,buildId,scratch)})
 }
 
 export async function replayBuild(root,original,directory){
@@ -47,7 +51,7 @@ export async function replayBuild(root,original,directory){
   await verifyFrozen(join(original.directory,'source'),checked.source)
   const scratch=join(buildHome(),uuid());await fs.mkdir(scratch,{mode:0o700});await fs.mkdir(directory,{mode:0o700})
   await fs.cp(join(original.directory,'source'),join(scratch,'source'),{recursive:true,errorOnExist:true,force:false})
-  await write(join(directory,'source.json'),checked.source)
+  await fs.cp(join(original.directory,'source'),join(directory,'source'),{recursive:true,errorOnExist:true,force:false});await write(join(directory,'source.json'),checked.source)
   const replay=await finish(directory,checked.buildId,scratch)
   if(!Buffer.from(await fs.readFile(join(original.directory,'release/SHA256SUMS'))).equals(await fs.readFile(join(directory,'release/SHA256SUMS'))))fail('replayed frozen source/build metadata produced different release hashes')
   return replay
