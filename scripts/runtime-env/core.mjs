@@ -1,10 +1,14 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import * as fs from 'node:fs/promises'
 import { join, resolve, dirname, isAbsolute } from 'node:path'
 import { homedir } from 'node:os'
 
+const operationContext=new AsyncLocalStorage()
 let taskSignal
+export const withCleanup=fn=>operationContext.run({cleanup:true},fn)
+export function throwIfCancelled(){if(!operationContext.getStore()?.cleanup&&taskSignal?.aborted)fail('task cancelled; owned state retained for cleanup/recovery')}
 export function installCancellation(){const controller=new AbortController();for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>controller.abort(new Error('task cancelled')));taskSignal=controller.signal;return taskSignal}
 export const hash = b => createHash('sha256').update(b).digest('hex')
 export const uuid = randomUUID
@@ -13,7 +17,7 @@ export async function run(command, args = [], options = {}) {
   return await new Promise((yes, no) => {
     const {input,log,combined,...spawnOptions}=options
     const child = spawn(command, args, {detached:true,...spawnOptions, stdio: ['pipe', log??'pipe', log??'pipe'] })
-    const signal=options.signal||taskSignal
+    const signal=options.signal||(operationContext.getStore()?.cleanup?undefined:taskSignal)
     const owned=identity(child.pid)
     const cancel=async()=>{const id=await owned;if(id&&await alive(id))process.kill(-id.pid,'SIGTERM')}
     if(signal?.aborted)void cancel();else signal?.addEventListener('abort',cancel,{once:true})
@@ -48,9 +52,9 @@ export async function privateRoot(root) {
   if (!s.isDirectory() || s.isSymbolicLink() || s.uid !== process.getuid() || (s.mode & 0o077)) fail('private root ownership/mode mismatch')
   if (resolve(root) !== await fs.realpath(root)) fail('symlink root refused')
 }
-export async function lock(file, fn) {
+export async function lock(file, fn, {waitSeconds=0}={}) {
   await fs.mkdir(dirname(file), { recursive: true, mode: 0o700 })
-  const child = spawn('flock', ['-n', file, process.execPath, '-e', "process.stdout.write('locked\\n');process.stdin.resume()"], { detached:true, stdio: ['pipe', 'pipe', 'pipe'] })
+  const child = spawn('flock', [...(waitSeconds?['-w',String(waitSeconds)]:['-n']), file, process.execPath, '-e', "process.stdout.write('locked\\n');process.stdin.resume()"], { detached:true, stdio: ['pipe', 'pipe', 'pipe'] })
   await new Promise((yes, no) => { child.once('error', no); child.stdout.once('data', yes); child.once('exit', code => no(new Error(`lock unavailable (${code})`))) })
   try { return await fn() } finally { child.stdin.end(); await new Promise(r => child.once('close', r)) }
 }

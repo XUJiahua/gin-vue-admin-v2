@@ -9,7 +9,7 @@ async function finish(directory, buildId, scratch) {
  const log=await fs.open(join(directory,'build-'+uuid()+'.log'),'wx',0o600)
  try {
   const env={...process.env,STARTER_SOURCE_METADATA:join(directory,'source.json'),STARTER_RELEASE_DIR:join(directory,'release'),STARTER_BUILD_ID:buildId}
-  for(const [command,args,cwd] of [['corepack',['pnpm','install','--frozen-lockfile'],join(scratch,'source/web')],['bash',['scripts/build-starter-release.sh'],join(scratch,'source')]]){
+  for(const [command,args,cwd] of [['corepack',['pnpm','install','--frozen-lockfile'],join(scratch,'source/web')],['corepack',['pnpm','run','lint:starter'],join(scratch,'source/web')],['bash',['scripts/build-starter-release.sh'],join(scratch,'source')]]){
    await run(command,args,{cwd,env,log:log.fd})
    const size=Number((await run('du',['-sb',scratch])).toString().split(/\s/)[0]);if(size>8*1024**3)fail('build exceeds 8GiB budget')
   }
@@ -35,5 +35,5 @@ export async function build(root,worktree,directory,{clean=false}={}){
 }
 export async function resumeBuild(root,directory,buildId){
  if(!/^[a-f0-9-]{36}$/.test(buildId))fail('invalid build ID')
- return lock(join(buildHome(),'build.lock'),async()=>{const state=await json(join(directory,'state.json'));const scratch=state.scratchDirectory;if(state.buildId!==buildId||scratch!==join(buildHome(),buildId))fail('resume build identity mismatch');await budget(scratch);return finish(directory,buildId,scratch)})
+ return lock(join(buildHome(),'build.lock'),async()=>{const state=await json(join(directory,'state.json'));const scratch=state.scratchDirectory;if(state.buildId!==buildId||scratch!==join(buildHome(),buildId))fail('resume build identity mismatch');await budget(buildHome());if(!await fs.stat(scratch).then(()=>true,()=>false)){await fs.mkdir(scratch,{mode:0o700});await fs.cp(join(directory,'source'),join(scratch,'source'),{recursive:true,errorOnExist:true,force:false})}return finish(directory,buildId,scratch)})
 }

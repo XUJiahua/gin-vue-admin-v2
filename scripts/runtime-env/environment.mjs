@@ -3,11 +3,13 @@ import { join, resolve, isAbsolute } from 'node:path'
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:net'
 import { randomBytes } from 'node:crypto'
-import { home, privateRoot, lock, run, json, write, uuid, exists, fail, identity, alive, stopProcess, buildHome } from './core.mjs'
+import { home, privateRoot, lock, run, json, write, uuid, exists, fail, identity, alive, stopProcess, buildHome, withCleanup, throwIfCancelled } from './core.mjs'
+import { restoreDataset } from './recovery.mjs'
+import { loadArtifact } from './artifact.mjs'
 import { migrationPlan, migrateDataset } from './migration.mjs'
 import { build, resumeBuild, budget } from './build.mjs'
 import { fingerprint } from './source.mjs'
-import { createDataset, checkDataset, destroyDataset } from './dataset.mjs'
+import { createDataset, checkDataset, destroyDataset, reconcileDataset } from './dataset.mjs'
 import { startDev, probeDev } from './dev-fixture.mjs'
 import { probe } from './probe.mjs'
 
@@ -16,10 +18,12 @@ async function portFree(port) {
 }
 export class Environment {
  constructor(root=home()){if(!isAbsolute(root))fail('preview home must be absolute');this.root=resolve(root)}
+ async cleanupOperation(id,fn){return withCleanup(()=>this.operation(id,fn))}
+ async registryLock(fn){return lock(join(this.root,'registry.lock'),fn,{waitSeconds:30})}
  async init(){
   if(!await exists(this.root))fail('private capped mount not configured; run preview-setup.mjs and follow docs/starter/preview.md (manager never mounts)')
   await privateRoot(this.root)
-  await lock(join(this.root,'registry.lock'),async()=>{
+  await this.registryLock(async()=>{
    const file=join(this.root,'registry.json')
    if(!await exists(file))await write(file,{format:'starter-registry/v1',managerId:uuid(),task:process.env.STARTER_PREVIEW_TASK||'starter-preview',slots:[31601,31602],instances:[]})
   })
@@ -33,12 +37,13 @@ export class Environment {
  }
  async operation(id,fn){if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id))fail('invalid instance UUID');return lock(join(this.root,'locks',id+'.lock'),async()=>fn(await this.select(id)))}
  async up(request){
+  if(request.restoreBackup&&request.mode!=='test')fail('restore requires explicit isolated test allocation')
   await this.init()
   const worktree=await fs.realpath(request.worktree||process.cwd())
   const common=await fs.realpath(resolve(worktree,(await run('git',['rev-parse','--git-common-dir'],{cwd:worktree})).toString().trim()))
   const git=await fs.realpath(resolve(worktree,(await run('git',['rev-parse','--git-dir'],{cwd:worktree})).toString().trim()))
   if(common===git)fail('main checkout refused; use isolated linked worktree')
-  let descriptor=await lock(join(this.root,'registry.lock'),async()=>{
+  let descriptor=await this.registryLock(async()=>{
    const r=await this.registry(), prior=request.mode==='test'?null:r.instances.find(d=>d.worktree===worktree&&!d.destroyed&&d.mode!=='test')
    if(prior)return json(join(this.root,'instances',prior.instanceId,'environment.json'))
    if(!(request.mode==='test'?['roles-basic','none','embedded-delivery']:['roles-basic','none']).includes(request.fixture))fail('new up requires explicit --fixture roles-basic|none')
@@ -61,7 +66,7 @@ export class Environment {
     if(request.targetKind==='dev-fixture')return await startDev(this,d,request)
     if(request.build&&!d.build){d.build=request.build;await this.save(d)}
     if(!d.build){d.state='building';await this.save(d);await fs.mkdir(join(d.root,'builds'),{recursive:true,mode:0o700});d.build=await build(this.root,worktree,join(d.root,'builds'),request)}
-    if(!d.dataset){d.state='preparing';await this.save(d);d.dataset=await createDataset(d,d.build,d.fixture);await this.save(d)}
+    if(!d.dataset){d.state='preparing';await this.save(d);d.dataset=await createDataset(d,d.build,d.fixture,{empty:Boolean(request.restoreBackup)});if(request.restoreBackup)await restoreDataset(d.dataset,d.build,request.restoreBackup);await this.save(d)}
     await checkDataset(d.dataset,d.build)
     await this.start(d,d.build)
     return d
@@ -69,6 +74,7 @@ export class Environment {
   })
  }
  async start(d,b){
+  throwIfCancelled()
   await portFree(d.slot)
   const privateDir=join(d.root,'private');await fs.mkdir(privateDir,{recursive:true,mode:0o700})
   const file=join(privateDir,'runtime-env.json')
@@ -87,6 +93,7 @@ export class Environment {
   d.privateEnvironmentFile=file;await this.save(d)
   try {
    for(let n=0;n<120;n++){
+    throwIfCancelled()
     if(!await alive(d.process))fail('owned starterd exited; retained private runtime log')
     try{await probe(d.origins.local,d,b);d.activeBuildId=b.buildId;d.state='ready';d.readiness.local='ready';d.source={commit:b.source.commit,sourceHash:b.source.sourceHash,dirty:b.source.dirty};await this.save(d);return}catch(e){if(n===119)throw e}
     await new Promise(r=>setTimeout(r,250))
@@ -94,12 +101,16 @@ export class Environment {
   }catch(e){if(await alive(d.process))await stopProcess(d.process);d.process=null;throw e}
  }
  async recover(id,buildId){return this.operation(id,async d=>{
-  if(!['failed','building','preparing','starting'].includes(d.state))fail('recover requires interrupted allocation')
+  if(d.targetKind!=='artifact'||d.state==='destroyed')fail('recover requires an owned artifact allocation')
   if(d.process&&await alive(d.process))fail('live owned process requires explicit stop before recovery')
-  d.build=await resumeBuild(this.root,join(d.root,'builds',buildId),buildId)
-  if(d.dataset)fail('partially prepared Dataset requires explicit offline diagnosis; no fixture replay')
-  try {d.dataset=await createDataset(d,d.build,d.fixture);await this.save(d);await checkDataset(d.dataset,d.build);await this.start(d,d.build);return d}
-  catch(e){d.state='failed';d.error=e.message;await this.save(d);throw e}
+  d.process=null
+  try {
+   if(d.build&&(!buildId||buildId===d.build.buildId))d.build={...d.build,...await loadArtifact(join(d.build.directory,'release/manifest.json'),{allowDirty:true})}
+   else {if(!buildId)fail('interrupted build requires explicit build UUID');d.build=await resumeBuild(this.root,join(d.root,'builds',buildId),buildId)}
+   if(d.dataset){await reconcileDataset(d.dataset);const file=join(d.root,'private/runtime-env.json');if(await exists(file)){const runtime=await json(file);runtime.STARTER_DATABASE_DSN=d.dataset.appDSN;await write(file,runtime)}}
+   else d.dataset=await createDataset(d,d.build,d.fixture)
+   await checkDataset(d.dataset,d.build);await this.start(d,d.build);return d
+  }catch(e){d.state='recovery-required';d.error=e.message;await this.save(d);throw e}
  })}
  async migrationPlan(id){return this.operation(id,async d=>{const {plan,planSHA256}=await migrationPlan(d);return {plan,planSHA256}})}
  async migrate(id,expectedPlan){return this.operation(id,async d=>{
@@ -139,15 +150,15 @@ export class Environment {
   }
   return out
  }
- async stop(id){return this.operation(id,async d=>{for(const p of (d.processes||[]).toReversed())if(await alive(p))await stopProcess(p);if(d.process&&await alive(d.process))await stopProcess(d.process);d.process=null;d.state='stopped';d.readiness.local='not-ready';await this.save(d);return d})}
- async destroy(id,allocation,stoppedBefore){return this.operation(id,async d=>{
+ async stop(id){return this.cleanupOperation(id,async d=>{for(const p of (d.processes||[]).toReversed())if(await alive(p))await stopProcess(p);if(d.process&&await alive(d.process))await stopProcess(d.process);d.process=null;d.state='stopped';d.readiness.local='not-ready';await this.save(d);return d})}
+ async destroy(id,allocation,stoppedBefore){return this.cleanupOperation(id,async d=>{
   if(stoppedBefore&&(d.state!=='stopped'||Date.parse(d.updatedAt)>stoppedBefore))fail('GC candidate changed; cleanup refused')
   if(!allocation||d.allocationId!==allocation)fail('destroy requires exact expected allocation')
   if(d.process&&await alive(d.process))await stopProcess(d.process)
   for(const p of (d.processes||[]).toReversed())if(await alive(p))await stopProcess(p)
   if(d.dataset&&d.targetKind==='artifact')await destroyDataset(d.dataset)
   d.state='destroyed';d.process=null;d.readiness.local='not-ready';d.destroyed=new Date().toISOString();await this.save(d)
-  await lock(join(this.root,'registry.lock'),async()=>{const r=await this.registry();const entry=r.instances.find(e=>e.instanceId===id);entry.destroyed=d.destroyed;await write(join(this.root,'registry.json'),r)})
+  await this.registryLock(async()=>{const r=await this.registry();const entry=r.instances.find(e=>e.instanceId===id);entry.destroyed=d.destroyed;await write(join(this.root,'registry.json'),r)})
   // Keep tombstone/evidence; secrets removed only after exact owned resource cleanup succeeded.
   if(d.devDirectory){if(d.devDirectory!==join(d.devScratchRoot,d.instanceId)||await fs.realpath(d.devScratchRoot)!==d.devScratchRoot)fail('dev scratch ownership mismatch');const s=await fs.lstat(d.devDirectory);if(!s.isDirectory()||s.isSymbolicLink()||s.uid!==process.getuid())fail('dev scratch identity mismatch');await fs.rm(d.devDirectory,{recursive:true})}
   await fs.rm(join(d.root,'private'),{recursive:true,force:true})

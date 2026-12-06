@@ -12,6 +12,7 @@ import { loadArtifact } from './runtime-env/artifact.mjs'
 import { prepareEmbeddedSamples } from './runtime-env/embedded-fixture.mjs'
 import { caseResults,requireCompleteResult } from './runtime-env/results.mjs'
 import { probe } from './runtime-env/probe.mjs'
+async function main(){
 const {values}=parseArgs({options:{suite:{type:'string'},source:{type:'string'},artifact:{type:'string'},target:{type:'string'},issuer:{type:'string'}}})
 const selected=selectSuites(values.suite)
 if([values.source,values.artifact,values.target].filter(Boolean).length!==1)fail('exactly one source/artifact/target required')
@@ -67,3 +68,6 @@ try{
  }
 }finally{await run('git',['worktree','remove','--force',worktree])}
 process.exitCode=failed?1:0
+
+}
+main().catch(e=>{console.error(JSON.stringify({format:'starter-test-result/v1',status:'environment-failed',error:e.message}));process.exitCode=1})

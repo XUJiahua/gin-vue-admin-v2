@@ -18,7 +18,7 @@ out=${STARTER_RELEASE_DIR:-$PWD/starter-release}
 case "$out" in /*) ;; *) out="$PWD/$out" ;; esac
 mkdir -p "$out"
 export STARTER_RELEASE_DIR="$out"
-(cd web && VITE_STARTER_ENTRY=1 VITE_BASE_API=/api VITE_FILE_API=/api pnpm run build)
+(cd web && VITE_STARTER_ENTRY=1 VITE_STARTER_BUILD_ID="$STARTER_BUILD_ID" VITE_STARTER_PREVIEW="${STARTER_SOURCE_METADATA:+1}" VITE_BASE_API=/api VITE_FILE_API=/api pnpm run build)
 python3 - <<'PY'
 from pathlib import Path
 import shutil

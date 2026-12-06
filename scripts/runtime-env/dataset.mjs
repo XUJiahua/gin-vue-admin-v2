@@ -13,11 +13,11 @@ export async function sql(d, input) {
  await inspectDataset(d)
  return run('docker',['exec','-i',d.containerId,'psql','-X','-U','operator','-d','postgres','-At','-v','ON_ERROR_STOP=1'],{input})
 }
-export async function createDataset(instance, build, fixture) {
+export async function createDataset(instance, build, fixture, {empty=false}={}) {
  if (!['none','roles-basic','embedded-delivery'].includes(fixture)) fail('unknown explicit fixture')
  const datasetId=uuid(), path=join(instance.root,'datasets',datasetId)
  await fs.mkdir(path,{recursive:true,mode:0o700})
- const d={format:'starter-dataset/v1',datasetId,allocationId:instance.allocationId,managerId:instance.managerId,task:instance.task||'starter-preview',fixtureVersion:fixture+'/v1',path,owner:'owner',app:'app',database:'business',passwords:{operator:secret(),owner:secret(),app:secret()}}
+ const d={format:'starter-dataset/v1',mode:instance.mode,datasetId,allocationId:instance.allocationId,managerId:instance.managerId,task:instance.task||'starter-preview',fixtureVersion:fixture+'/v1',path,owner:'owner',app:'app',database:'business',passwords:{operator:secret(),owner:secret(),app:secret()}}
  // Record allocation intent before contacting Docker; random exact name and labels enable crash diagnosis.
  d.containerName='starter-dataset-'+datasetId
  await write(join(path,'dataset.json'),d); instance.dataset=d; await write(join(instance.root,'environment.json'),instance)
@@ -31,8 +31,10 @@ export async function createDataset(instance, build, fixture) {
  d.ownerDSN=dsn('owner',d.passwords.owner);d.appDSN=dsn('app',d.passwords.app)
  await sql(d,`CREATE ROLE owner LOGIN PASSWORD '${d.passwords.owner}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS; CREATE ROLE app LOGIN PASSWORD '${d.passwords.app}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;`)
  await sql(d,'CREATE DATABASE business OWNER owner;')
+ d.clusterSystemIdentifier=(await sql(d,'SELECT system_identifier FROM pg_control_system();')).toString().trim()
  d.objectIdentity=(await sql(d,"SELECT 'db:'||oid FROM pg_database WHERE datname='business' UNION ALL SELECT rolname||':'||oid FROM pg_roles WHERE rolname IN ('owner','app') ORDER BY 1;")).toString()
  await write(join(path,'dataset.json'),d); instance.dataset=d; await write(join(instance.root,'environment.json'),instance)
+ if(empty){d.migrations=build.manifest.migrations;d.grantsHash=build.manifest.files['runtime-grants.sql'];await write(join(path,'dataset.json'),d);return d}
  await run(join(build.directory,'release/starterctl'),['install'],{env:{...process.env,STARTER_DATABASE_DSN:d.ownerDSN}})
  if(fixture!=='none') await run('python3',[join(join(build.directory,'release'),'e2e-fixture.py'),'--dataset',join(path,'dataset.json'),'--ctl',join(build.directory,'release/starterctl')])
  await run('docker',['exec','-i','-e','PGPASSWORD='+d.passwords.owner,d.containerId,'psql','-X','-h','127.0.0.1','-U','owner','-d','business','-v','ON_ERROR_STOP=1','-v','app_role=app'],{input:await fs.readFile(join(build.directory,'release/runtime-grants.sql'))})
@@ -51,6 +53,7 @@ export async function checkDataset(d,build) {
 }
 export async function destroyDataset(d) {
  await inspectDataset(d)
+ if(d.clusterSystemIdentifier&&(await sql(d,'SELECT system_identifier FROM pg_control_system();')).toString().trim()!==d.clusterSystemIdentifier)fail('cluster system identity mismatch; no cleanup/rebootstrap')
  const actual=(await sql(d,"SELECT 'db:'||oid FROM pg_database WHERE datname='business' UNION ALL SELECT rolname||':'||oid FROM pg_roles WHERE rolname IN ('owner','app') ORDER BY 1;")).toString()
  if((d.objectIdentity===undefined&&actual!=='')||(d.objectIdentity!==undefined&&actual!==d.objectIdentity))fail('dataset OID mismatch; cleanup refused')
  const container=await inspectDataset(d)
@@ -61,4 +64,18 @@ export async function destroyDataset(d) {
  }
  await run('docker',['rm','-f',d.containerId])
  if(d.dataDirectory)await fs.rm(d.dataDirectory,{recursive:true})
+}
+
+export async function reconcileDataset(d){
+ let container=await inspectDataset(d)
+ if(!d.dataDirectory||!await fs.stat(join(d.dataDirectory,'PG_VERSION')).then(s=>s.isFile(),()=>false))fail('recovery-required: existing PG data missing; container will not initialize a new cluster')
+ if(!container.State.Running){await run('docker',['start',d.containerId]);for(let n=0;n<100;n++){try{await run('docker',['exec',d.containerId,'pg_isready','-h','127.0.0.1','-U','operator','-d','postgres']);break}catch(e){if(n===99)throw e;await new Promise(r=>setTimeout(r,250))}}}
+ if(d.clusterSystemIdentifier&&(await sql(d,'SELECT system_identifier FROM pg_control_system();')).toString().trim()!==d.clusterSystemIdentifier)fail('cluster system identity mismatch; no cleanup/rebootstrap')
+ const actual=(await sql(d,"SELECT 'db:'||oid FROM pg_database WHERE datname='business' UNION ALL SELECT rolname||':'||oid FROM pg_roles WHERE rolname IN ('owner','app') ORDER BY 1;")).toString()
+ if(!d.objectIdentity||actual!==d.objectIdentity)fail('recovery-required: Dataset OID mismatch; no bootstrap or data reset performed')
+ container=await inspectDataset(d)
+ const port=container.NetworkSettings.Ports['5432/tcp'][0].HostPort
+ for(const key of ['ownerDSN','appDSN']){const url=new URL(d[key]);if(url.hostname!=='127.0.0.1'||url.pathname!=='/business')fail('invalid owned Dataset connection mapping');url.port=port;d[key]=url.href}
+ await write(join(d.path,'dataset.json'),d)
+ return d
 }

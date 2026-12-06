@@ -1,0 +1,72 @@
+#!/usr/bin/env node
+// Real lifecycle tests on owned test Datasets, never a human preview or production DB.
+import assert from 'node:assert/strict'
+import * as fs from 'node:fs/promises'
+import { join,resolve } from 'node:path'
+import { parseArgs } from 'node:util'
+import { Environment } from './runtime-env/environment.mjs'
+import { loadArtifact } from './runtime-env/artifact.mjs'
+import { json,write,uuid,run,hash,identity,stopProcess,alive,fail } from './runtime-env/core.mjs'
+import { rowSnapshot,backupDataset } from './runtime-env/recovery.mjs'
+import { sql,inspectDataset } from './runtime-env/dataset.mjs'
+import { probe } from './runtime-env/probe.mjs'
+const {values}=parseArgs({options:{artifact:{type:'string'}}})
+const build=await loadArtifact(values.artifact),manager=new Environment();await manager.init()
+const runId=uuid(),root=join(manager.root,'integration',runId);await fs.mkdir(root,{recursive:true,mode:0o700})
+const worktrees=[join(root,'worktree-a'),join(root,'worktree-b')],allocated=[],checks=[]
+const http=async(d,path,{token,method='GET',data,expected=200}={})=>{
+ const response=await fetch(d.origins.local+path,{method,headers:{...(token?{'x-token':token}:{}),...(data?{'Content-Type':'application/json'}:{})},...(data?{body:JSON.stringify(data)}:{})})
+ assert.equal(response.status,expected,path);return response.headers.get('content-type')?.includes('json')?await response.json():Buffer.from(await response.arrayBuffer())
+}
+const login=async(d,name)=>{const p=await json(join(d.dataset.path,'personas.json'));const result=await http(d,'/api/base/login',{method:'POST',data:{username:p.usernames[name],password:p.password}});assert.ok(result.data?.token);return result.data.token}
+let result={format:'starter-preview-integration/v1',source:build.source.commit,sourceHash:build.source.sourceHash,buildId:build.buildId,artifactSHA256:build.artifactSHA256,status:'failed',checks}
+try{
+ for(const worktree of worktrees)await run('git',['worktree','add','--detach',worktree,build.source.commit])
+ const pair=await Promise.all(worktrees.map(worktree=>manager.up({worktree,mode:'test',fixture:'roles-basic',build})))
+ allocated.push(...pair);let [a,b]=pair
+ assert.notEqual(a.slot,b.slot);assert.notEqual(a.instanceId,b.instanceId);assert.notEqual(a.dataset.datasetId,b.dataset.datasetId);assert.notEqual(a.dataset.passwords.app,b.dataset.passwords.app)
+ await assert.rejects(probe(a.origins.local,b,b.build));checks.push({id:'PV01/PV04',status:'passed',instances:pair.map(d=>({instanceId:d.instanceId,datasetId:d.dataset.datasetId,origin:d.origins.local,buildId:d.build.buildId}))})
+ await assert.rejects(manager.up({worktree:worktrees[0],mode:'test',fixture:'none'}),/full slot/)
+ const token=await login(a,'alice'),reader=await login(a,'reader'),operator=await login(a,'operator')
+ await http(b,'/api/starter/me',{token,expected:401})
+ const record=(await http(a,'/api/starter/tenants/alpha/projects',{token,method:'POST',data:{title:'Persistent preview continuity'}})).data
+ const p=await json(join(a.dataset.path,'personas.json')),path='/api/starter/tenants/alpha/access/bindings'
+ const bindings=(await http(a,path+'?subject='+encodeURIComponent(p.subjects.reader),{token:operator})).data
+ const change={kind:'bindings',expectedRevision:bindings.namespace.revision,bindings:{subject:p.subjects.reader,setHash:bindings.setHash,items:[]}}
+ const preview=(await http(a,path+'/preview',{token:operator,method:'POST',data:change})).data
+ await http(a,path,{token:operator,method:'PUT',data:{...change,previewHash:preview.previewHash}})
+ await http(a,'/api/starter/tenants/alpha/projects',{token:reader,expected:403})
+ const before=await rowSnapshot(a.dataset),origin=a.origins.local,oldBuild=a.build.buildId
+ a=await manager.refresh(a.instanceId)
+ assert.equal(a.origins.local,origin);assert.notEqual(a.build.buildId,oldBuild)
+ assert.deepEqual(await rowSnapshot(a.dataset),before)
+ assert.equal((await http(a,'/api/starter/tenants/alpha/projects/'+record.id,{token})).data.title,'Persistent preview continuity')
+ await http(a,'/api/starter/tenants/alpha/projects',{token:reader,expected:403})
+ checks.push({id:'PV06/PV09',status:'passed',oldBuild,newBuild:a.build.buildId,rowHashes:before,revocation:'preserved',origin})
+ // Real process crash and stopped PG restart, with the same owned persistent data.
+ process.kill(a.process.pid,'SIGKILL');for(let n=0;n<100&&await alive(a.process);n++)await new Promise(r=>setTimeout(r,25))
+ await run('docker',['stop',a.dataset.containerId]);await manager.recover(a.instanceId)
+ a=await manager.select(a.instanceId);assert.deepEqual(await rowSnapshot(a.dataset),before);await http(a,'/api/starter/tenants/alpha/projects',{token:reader,expected:403})
+ checks.push({id:'PV07',status:'passed',event:'owned process crash and owned PG stop/restart; no rebootstrap'})
+ // Free the second slot for an independent full restore target.
+ await manager.closeRun(b.instanceId,b.allocationId)
+ const backup=await backupDataset(a.dataset,join(root,'synthetic-backup.dump'));await write(join(root,'backup-manifest.json'),backup)
+ const restored=await manager.prepareRun(a.build,'none',{worktree:worktrees[1],clean:true,build:a.build,restoreBackup:backup});allocated.push(restored)
+ assert.notEqual(restored.dataset.containerId,a.dataset.containerId);assert.notEqual(restored.dataset.datasetId,a.dataset.datasetId)
+ await fs.copyFile(join(a.dataset.path,'personas.json'),join(restored.dataset.path,'personas.json'))
+ const restoredToken=await login(restored,'alice'),restoredReader=await login(restored,'reader')
+ await http(restored,'/api/starter/tenants/alpha/projects/'+record.id,{token:restoredToken})
+ await http(restored,'/api/starter/tenants/alpha/projects',{token:restoredReader,expected:403})
+ checks.push({id:'E2E07',status:'passed',backupSHA256:backup.sha256,sourceDataset:a.dataset.datasetId,targetDataset:restored.dataset.datasetId,rows:backup.rows})
+ await manager.stop(a.instanceId);await run('git',['worktree','remove','--force',worktrees[0]]);await manager.recover(a.instanceId)
+ checks.push({id:'PV07-deleted-worktree',status:'passed'})
+ result.status='passed'
+}catch(e){result.error=e.message;await fs.writeFile(join(root,'failure.log'),String(e.cause||e.stack),{mode:0o600});throw e}
+finally{
+ const cleanup=[]
+ const candidates=(await manager.status()).filter(d=>worktrees.includes(d.worktree)&&d.mode==='test'&&d.state!=='destroyed')
+ for(const d of candidates){try{await manager.closeRun(d.instanceId,d.allocationId)}catch(e){cleanup.push({instanceId:d.instanceId,error:e.message})}}
+ for(const worktree of worktrees){try{await fs.access(worktree);await run('git',['worktree','remove','--force',worktree])}catch{}}
+ result.cleanup={status:cleanup.length?'failed':'success',errors:cleanup};await write(join(root,'result.json'),result)
+ console.log(JSON.stringify({status:result.status,cleanup:result.cleanup.status,evidence:root}))
+}
