@@ -10,6 +10,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+from starter_environment import Environment
 
 ROOT = Path(__file__).resolve().parents[1]
 def run(args, cwd=ROOT, env=None):
@@ -95,12 +96,11 @@ def main():
     assert set(paths)==allowed|generated, paths
     run(['git','-c','user.name=Starter fixture','-c','user.email=starter-fixture@example.invalid','commit','-m','Install explicit stocktasks command module'],cwd=repo)
     install_sha=run(['git','rev-parse','HEAD'],cwd=repo)
-    run(['corepack','pnpm','install','--frozen-lockfile'],cwd=repo/'web')
-    run(['corepack','pnpm','run','lint:starter'],cwd=repo/'web')
     run(['go','test','./internal/starter/runtime','./internal/starter/localauth','./internal/starter/modules/...','./cmd/starterd','./config'],cwd=repo/'server')
-    run(['make','build'],cwd=repo)
+    manager=Environment(out/'lifecycle')
+    built=manager.call('build',worktree=str(repo))
     changed=run(['git','diff','--name-only'],cwd=repo).splitlines()
     assert changed == [], changed
-    (out/'report.json').write_text(json.dumps({'status':'build-passed-runtime-pending','foundationCommit':sha,'applicationCommit':install_sha,'installationPaths':paths,'application':str(repo),'release':str(repo/'starter-release'),'runtimeChecks':'pending PostgreSQL least privilege, embedded browser, command, missing configuration/grant negatives'},indent=2)+'\n')
+    (out/'report.json').write_text(json.dumps({'status':'build-passed-runtime-pending','foundationCommit':sha,'applicationCommit':install_sha,'installationPaths':paths,'application':str(repo),'release':str(Path(built['manifestPath']).parent),'sourceHash':built['source']['sourceHash'],'buildId':built['buildId'],'artifactSHA256':built['artifactSHA256'],'runtimeChecks':'pending PostgreSQL least privilege, embedded browser, command, missing configuration/grant negatives'},indent=2)+'\n')
     print(out/'report.json')
 if __name__=='__main__':main()

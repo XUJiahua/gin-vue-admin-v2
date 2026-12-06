@@ -52,7 +52,7 @@ export async function retireArtifact(manager,d){
   if(c.State.Running)await run('docker',['stop','--time','10',ref.id])
   const raw=await run('docker',['logs',ref.id],{combined:true}),file=join(d.root,'runtime','artifact-'+ref.buildId+'-'+uuid()+'.log')
   await fs.mkdir(join(d.root,'runtime'),{recursive:true,mode:0o700});await fs.writeFile(file,raw,{mode:0o600,flag:'wx'})
-  ;(d.runtimeLogEvidence||=[]).push({file,sha256:hash(raw),containerId:ref.id,buildId:ref.buildId})
+  ;(d.runtimeLogEvidence||=[]).push({file,sha256:hash(raw),containerId:ref.id,buildId:ref.buildId,exitCode:c.State.Running?null:c.State.ExitCode})
   await removeOwned(ref)
  }
  d.artifactContainer=null;await manager.save(d)

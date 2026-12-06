@@ -2,14 +2,14 @@ import * as fs from 'node:fs/promises'
 import { join } from 'node:path'
 import { hash,json,run,write,fail } from './core.mjs'
 import { inspectDataset,sql } from './dataset.mjs'
-import { fixtureHash } from './fixture-action.mjs'
+import { fixtureHash,candidateBuild } from './fixture-action.mjs'
 import { loadArtifact } from './artifact.mjs'
 
 export async function migrationPlan(d){
  if(d.cleanupJournal)fail('cleanup in progress')
  if(d.targetKind!=='artifact'||!d.pendingBuild?.buildId)fail('a built candidate is required')
  const id=d.pendingBuild.buildId;if(!/^[a-f0-9-]{36}$/.test(id))fail('invalid candidate build ID')
- const candidate=await loadArtifact(join(d.root,'builds',id,'release/manifest.json'),{allowDirty:true})
+ const candidate=await candidateBuild(d,id)
  if(candidate.buildId!==id)fail('candidate artifact identity mismatch')
  const codeHash=await fixtureHash(candidate);if(d.dataset.fixtureVersion!=='none/v1'&&d.dataset.fixtureCodeSHA256!==codeHash&&!(d.dataset.compatibleFixtureHashes||[]).includes(codeHash))fail('fixture compatibility requires separate explicit fixture-plan/fixture-accept')
  for(const [name,checksum] of Object.entries(d.dataset.migrations))if(candidate.manifest.migrations[name]!==checksum)fail('historical migration modification refused')

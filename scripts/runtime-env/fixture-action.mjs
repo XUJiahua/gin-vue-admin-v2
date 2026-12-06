@@ -7,7 +7,8 @@ export async function candidateBuild(d,id=d.pendingBuild?.buildId){
  if(!id)fail('a built candidate is required')
  if(id===d.build?.buildId)return {...d.build,...await loadArtifact(join(d.build.directory,'release/manifest.json'),{allowDirty:true})}
  if(!/^[a-f0-9-]{36}$/.test(id))fail('invalid candidate build ID')
- const candidate=await loadArtifact(join(d.root,'builds',id,'release/manifest.json'),{allowDirty:true});if(candidate.buildId!==id)fail('candidate identity mismatch');return candidate
+ const candidate=await loadArtifact(join(d.pendingBuild?.buildId===id&&d.pendingBuild.directory?d.pendingBuild.directory:join(d.root,'builds',id),'release/manifest.json'),{allowDirty:true});
+ if(d.pendingBuild?.buildId===id&&d.pendingBuild.artifactSHA256&&candidate.artifactSHA256!==d.pendingBuild.artifactSHA256)fail('pending artifact hash changed');if(candidate.buildId!==id)fail('candidate identity mismatch');return candidate
 }
 export async function fixturePlan(d){
  const candidate=await candidateBuild(d),codeSHA256=await fixtureHash(candidate)

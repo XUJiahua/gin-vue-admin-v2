@@ -192,8 +192,8 @@ export class Environment {
    d.pendingBuild={state:'building'};await this.save(d)
    try{
     await fs.mkdir(join(d.root,'builds'),{recursive:true,mode:0o700})
-    const candidate=request.buildId?await candidateBuild(d,request.buildId):await build(this.root,d.worktree,join(d.root,'builds'),request)
-    d.pendingBuild={buildId:candidate.buildId,state:'checking'};await this.save(d)
+    const candidate=request.build?await loadArtifact(join(request.build.directory,'release/manifest.json'),{allowDirty:false}):request.buildId?await candidateBuild(d,request.buildId):await build(this.root,d.worktree,join(d.root,'builds'),request)
+    d.pendingBuild={buildId:candidate.buildId,directory:candidate.directory,artifactSHA256:candidate.artifactSHA256,state:'checking'};await this.save(d)
     await checkDataset(d.dataset,candidate)
     await ensureImage(this,d,candidate)
     if(d.artifactContainer)await retireArtifact(this,d)
@@ -272,7 +272,7 @@ export class Environment {
   const stored=await json(join(ref.directory,'dev-source.json'));if(JSON.stringify(stored)!==JSON.stringify(ref))fail('dev source registration changed')
   await privateRoot(ref.directory);await fs.rm(ref.directory,{recursive:true})
  })}
- async prepareRun(target,fixture,options={}){if(!options.clean)fail('test runs require clean pinned source');const expected=typeof target==='string'?target:target.source.commit;if(!/^[a-f0-9]{40}$/.test(expected)||(await run('git',['rev-parse','HEAD'],{cwd:options.worktree})).toString().trim()!==expected)fail('test source pin mismatch');if(options.devSourceRef&&options.devSourceRef.source.commit!==expected)fail('dev source pin mismatch');return this.up({...options,fixture,mode:'test'})}
+ async prepareRun(target,fixture,options={}){if(!options.clean)fail('test runs require clean pinned source');const expected=typeof target==='string'?target:target.source.commit;if(!/^[a-f0-9]{40}$/.test(expected)||(await run('git',['rev-parse','HEAD'],{cwd:options.worktree})).toString().trim()!==expected)fail('test source pin mismatch');if(options.build&&((await run('git',['status','--porcelain','--untracked-files=normal'],{cwd:options.worktree})).length||(await fingerprint(options.worktree)).sourceHash!==options.build.source.sourceHash))fail('test worktree must match exact clean artifact source');if(options.devSourceRef&&options.devSourceRef.source.commit!==expected)fail('dev source pin mismatch');return this.up({...options,fixture,mode:'test'})}
  async closeRun(id,allocation){const d=await this.select(id);if(d.mode!=='test')fail('human preview cannot be closed as test run');return this.destroy(id,allocation)}
 }
 // Public descriptors never serialize Dataset owner credentials or host-private plans.

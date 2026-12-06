@@ -16,9 +16,12 @@ export GOOS=linux GOARCH=amd64 CGO_ENABLED=0
 out=${STARTER_RELEASE_DIR:-$PWD/starter-release}
 # Both Go builds run from server/, so anchor relative output paths first.
 case "$out" in /*) ;; *) out="$PWD/$out" ;; esac
+if [[ -e "$out" ]]; then
+  [[ -d "$out" && ! -L "$out" && -z "$(find "$out" -mindepth 1 -maxdepth 1 -print -quit)" ]] || { echo 'release output must be a new or empty ordinary directory; preserve old attempts and select a new output' >&2; exit 1; }
+fi
 mkdir -p "$out"
 export STARTER_RELEASE_DIR="$out"
-(cd web && VITE_STARTER_ENTRY=1 VITE_STARTER_BUILD_ID="$STARTER_BUILD_ID" VITE_STARTER_PREVIEW="${STARTER_SOURCE_METADATA:+1}" VITE_BASE_API=/api VITE_FILE_API=/api pnpm run build)
+(cd web && VITE_STARTER_ENTRY=1 VITE_STARTER_BUILD_ID="$STARTER_BUILD_ID" VITE_STARTER_PREVIEW="${STARTER_SOURCE_METADATA:+1}" VITE_BASE_API=/api VITE_FILE_API=/api corepack pnpm run build)
 python3 - <<'PY'
 from pathlib import Path
 import shutil
@@ -62,9 +65,11 @@ REVISION="$revision" OUT="$out" python3 - <<'PY'
 from pathlib import Path
 import hashlib,json,os
 out=Path(os.environ['OUT'])
-manifest={'format':'starter-release/v1','revision':os.environ['REVISION'],'sourceDateEpoch':int(os.environ['SOURCE_DATE_EPOCH']),'buildId':os.environ['STARTER_BUILD_ID'],'sourceHash':os.environ['STARTER_SOURCE_HASH'],'toolchain':{k:__import__('subprocess').check_output(cmd,cwd=wd,text=True).strip() for k,cmd,wd in [('go',['go','version'],'server'),('node',['node','--version'],'web'),('pnpm',['pnpm','--version'],'web')]},'lockSHA256':hashlib.sha256(Path('web/pnpm-lock.yaml').read_bytes()).hexdigest(),'target':'linux/amd64','files':{},'migrations':{}}
+manifest={'format':'starter-release/v1','revision':os.environ['REVISION'],'sourceDateEpoch':int(os.environ['SOURCE_DATE_EPOCH']),'buildId':os.environ['STARTER_BUILD_ID'],'sourceHash':os.environ['STARTER_SOURCE_HASH'],'toolchain':{k:__import__('subprocess').check_output(cmd,cwd=wd,text=True).strip() for k,cmd,wd in [('go',['go','version'],'server'),('node',['node','--version'],'web'),('pnpm',['corepack','pnpm','--version'],'web')]},'lockSHA256':hashlib.sha256(Path('web/pnpm-lock.yaml').read_bytes()).hexdigest(),'target':'linux/amd64','files':{},'modes':{},'migrations':{}}
 for p in sorted(out.iterdir()):
-    if p.is_file() and p.name not in ('manifest.json','SHA256SUMS'):manifest['files'][p.name]=hashlib.sha256(p.read_bytes()).hexdigest()
+    if p.is_file() and p.name not in ('manifest.json','SHA256SUMS'):
+        mode=0o755 if p.name in ['starterd','starterctl'] else 0o644
+        p.chmod(mode);manifest['modes'][p.name]=mode;manifest['files'][p.name]=hashlib.sha256(p.read_bytes()).hexdigest()
 for p in sorted(Path('server/internal/starter/migrate/sql').rglob('*.sql')):manifest['migrations'][str(p.relative_to('server/internal/starter/migrate/sql'))]=hashlib.sha256(p.read_bytes()).hexdigest()
 (out/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
 files=[p for p in sorted(out.iterdir()) if p.is_file() and p.name!='SHA256SUMS']

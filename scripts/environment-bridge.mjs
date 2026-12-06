@@ -35,7 +35,16 @@ try{
  }else {
   const d=await manager.select(request.instanceId)
   if(d.mode!=='test'||request.allocationId!==d.allocationId)fail('acceptance bridge requires exact test allocation')
-  if(request.action==='browser')result=await runOracleBrowser(manager,d,request)
+  if(request.action==='switch'){
+   const candidate=await loadArtifact(request.artifact)
+   result=describe(await manager.refresh(d.instanceId,{build:candidate}))
+  }else if(request.action==='reject-startup'){
+   const candidate=await loadArtifact(request.artifact);let failed=false
+   try{await manager.refresh(d.instanceId,{build:candidate})}catch{failed=true}
+   const current=await manager.select(d.instanceId),failure=(current.runtimeLogEvidence||[]).find(log=>log.buildId===candidate.buildId&&Number.isInteger(log.exitCode)&&log.exitCode!==0)
+   if(!failed||!failure||current.state!=='ready'||current.activeBuildId!==d.build.buildId)fail('startup-rejection control requires compiled candidate nonzero exit and verified old-build recovery')
+   result={status:'passed',scope:'negative-startup-control',candidate:{buildId:candidate.buildId,source:candidate.source,artifactSHA256:candidate.artifactSHA256},failure,oldBuildId:current.activeBuildId}
+  }else if(request.action==='browser')result=await runOracleBrowser(manager,d,request)
   else if(request.action==='start')result=describe(await manager.recover(d.instanceId))
   else if(request.action==='stop')result=describe(await manager.stop(d.instanceId))
   else if(request.action==='destroy')result=await manager.closeRun(d.instanceId,d.allocationId)
