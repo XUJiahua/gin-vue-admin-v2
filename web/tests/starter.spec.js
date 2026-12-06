@@ -33,7 +33,7 @@ test('authenticated owner CRUD and tenant switch', async ({ page }) => {
 })
 
 test('read-only tenant member cannot write', async ({ page, request }) => {
-  const response = await request.post('http://127.0.0.1:18888/base/login', { data: { username: 'reader', password: 'starter-e2e-password' } })
+  const response = await request.post(`http://127.0.0.1:${process.env.STARTER_E2E_BACKEND_PORT || 18888}/base/login`, { data: { username: 'reader', password: 'starter-e2e-password' } })
   const result = await response.json()
   expect(result.code, result.msg).toBe(0)
   await page.addInitScript((token) => localStorage.setItem('token', token), result.data.token)

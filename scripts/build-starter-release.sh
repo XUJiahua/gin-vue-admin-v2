@@ -2,13 +2,22 @@
 # Run pnpm install --frozen-lockfile separately. Build contains no runtime credentials or environment secrets.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-revision=$(git rev-parse HEAD)
-export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git show -s --format=%ct HEAD)}
+if [[ -n "${STARTER_SOURCE_METADATA:-}" ]]; then
+  # Metadata comes from the private frozen snapshot, never a parent checkout's .git.
+  eval "$(python3 scripts/runtime-env/validate-source.py "$STARTER_SOURCE_METADATA")"
+else
+  revision=$(git rev-parse HEAD)
+  export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git show -s --format=%ct HEAD)}
+  export STARTER_SOURCE_HASH=""
+fi
+export STARTER_BUILD_ID=${STARTER_BUILD_ID:-$(REVISION="$revision" python3 -c 'import os,uuid;print(uuid.uuid5(uuid.NAMESPACE_URL,"starter-release:"+os.environ["REVISION"]))')}
+[[ "$STARTER_BUILD_ID" =~ ^[0-9a-f-]{36}$ ]] || exit 1
 export GOOS=linux GOARCH=amd64 CGO_ENABLED=0
 out=${STARTER_RELEASE_DIR:-$PWD/starter-release}
 # Both Go builds run from server/, so anchor relative output paths first.
 case "$out" in /*) ;; *) out="$PWD/$out" ;; esac
 mkdir -p "$out"
+export STARTER_RELEASE_DIR="$out"
 (cd web && VITE_STARTER_ENTRY=1 pnpm run build)
 python3 - <<'PY'
 from pathlib import Path
@@ -18,13 +27,33 @@ for p in target.iterdir():
     if p.name=='README.txt':continue
     if p.is_dir():shutil.rmtree(p)
     else:p.unlink()
+# Bind HTML and the executable entry module to the same immutable identity.
+import os,re,json
+build=os.environ['STARTER_BUILD_ID']
+index=source/'index.html'
+html=index.read_text()
+html=html.replace('</head>', '<meta name="starter-build" content="'+build+'"></head>')
+index.write_text(html)
+entries=re.findall(r'<script[^>]+src="([^"?#]+\.js)"',html)
+assert entries, 'real Vue JS entry required'
+for entry in entries:
+    asset=source/entry.lstrip('/')
+    asset.write_text('/* starter-build:'+build+' */\n'+asset.read_text())
+assets={str(p.relative_to(source)):__import__('hashlib').sha256(p.read_bytes()).hexdigest() for p in sorted(source.rglob('*')) if p.is_file()}
+Path(os.environ['STARTER_RELEASE_DIR'],'assets.json').write_text(json.dumps(assets,sort_keys=True,separators=(',',':'))+'\n')
 for p in source.iterdir():
     if p.is_dir():shutil.copytree(p,target/p.name)
     else:shutil.copy2(p,target/p.name)
 PY
-(cd server && go build -trimpath -buildvcs=false -ldflags="-s -w -buildid= -X main.revision=$revision" -o "$out/starterd" ./cmd/starterd)
+asset_hash=$(sha256sum "$out/assets.json" | cut -d' ' -f1)
+meta_package=github.com/flipped-aurora/gin-vue-admin/server/internal/starter/buildmeta
+(cd server && go build -trimpath -buildvcs=false -ldflags="-s -w -buildid= -X main.revision=$revision -X $meta_package.Revision=$revision -X $meta_package.BuildID=$STARTER_BUILD_ID -X $meta_package.SourceHash=$STARTER_SOURCE_HASH -X $meta_package.AssetManifestHash=$asset_hash" -o "$out/starterd" ./cmd/starterd)
 (cd server && go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o "$out/starterctl" ./cmd/starterctl)
 cp LICENSE "$out/LICENSE"
+cp scripts/e2e-fixture.py "$out/e2e-fixture.py"
+cp scripts/starter_fixture.py "$out/starter_fixture.py"
+for fixture in realm clients users; do cp "server/internal/starter/e2e/keycloak/$fixture.json" "$out/keycloak-$fixture.json"; done
+if [[ -n "${STARTER_SOURCE_METADATA:-}" ]]; then cp "$STARTER_SOURCE_METADATA" "$out/source.json"; fi
 cp /etc/ssl/certs/ca-certificates.crt "$out/ca-certificates.crt"
 cp deploy/starter/Dockerfile "$out/Dockerfile"
 cp deploy/starter/runtime-grants.sql "$out/runtime-grants.sql"
@@ -33,7 +62,7 @@ REVISION="$revision" OUT="$out" python3 - <<'PY'
 from pathlib import Path
 import hashlib,json,os
 out=Path(os.environ['OUT'])
-manifest={'format':'starter-release/v1','revision':os.environ['REVISION'],'sourceDateEpoch':int(os.environ['SOURCE_DATE_EPOCH']),'target':'linux/amd64','files':{},'migrations':{}}
+manifest={'format':'starter-release/v1','revision':os.environ['REVISION'],'sourceDateEpoch':int(os.environ['SOURCE_DATE_EPOCH']),'buildId':os.environ['STARTER_BUILD_ID'],'sourceHash':os.environ['STARTER_SOURCE_HASH'],'toolchain':{k:__import__('subprocess').check_output(cmd,cwd=wd,text=True).strip() for k,cmd,wd in [('go',['go','version'],'server'),('node',['node','--version'],'web'),('pnpm',['pnpm','--version'],'web')]},'lockSHA256':hashlib.sha256(Path('web/pnpm-lock.yaml').read_bytes()).hexdigest(),'target':'linux/amd64','files':{},'migrations':{}}
 for p in sorted(out.iterdir()):
     if p.is_file() and p.name not in ('manifest.json','SHA256SUMS'):manifest['files'][p.name]=hashlib.sha256(p.read_bytes()).hexdigest()
 for p in sorted(Path('server/internal/starter/migrate/sql').rglob('*.sql')):manifest['migrations'][str(p.relative_to('server/internal/starter/migrate/sql'))]=hashlib.sha256(p.read_bytes()).hexdigest()

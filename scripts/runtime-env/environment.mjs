@@ -1,0 +1,148 @@
+import * as fs from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+import { spawn } from 'node:child_process'
+import { createServer } from 'node:net'
+import { randomBytes } from 'node:crypto'
+import { home, privateRoot, lock, run, json, write, uuid, exists, fail, identity, alive, stopProcess } from './core.mjs'
+import { build, resumeBuild } from './build.mjs'
+import { fingerprint } from './source.mjs'
+import { createDataset, checkDataset, destroyDataset } from './dataset.mjs'
+import { startDev, probeDev } from './dev-fixture.mjs'
+import { probe } from './probe.mjs'
+
+async function portFree(port) {
+ await new Promise((yes,no)=> {const s=createServer();s.once('error',()=>no(new Error('occupied port; no service reused')));s.listen(port,'127.0.0.1',()=>s.close(yes))})
+}
+export class Environment {
+ constructor(root=home()){this.root=root}
+ async init(){
+  await privateRoot(this.root)
+  await lock(join(this.root,'registry.lock'),async()=>{
+   const file=join(this.root,'registry.json')
+   if(!await exists(file))await write(file,{format:'starter-registry/v1',managerId:uuid(),slots:[31601,31602],instances:[]})
+  })
+ }
+ async registry(){const r=await json(join(this.root,'registry.json'));if(r.format!=='starter-registry/v1')fail('unknown registry format');return r}
+ async save(d){d.updatedAt=new Date().toISOString();await write(join(d.root,'environment.json'),d)}
+ async select(instance,worktree=process.cwd()) {
+  const r=await this.registry(), matches=r.instances.filter(d=>instance?d.instanceId===instance:d.worktree===resolve(worktree)&&!d.destroyed)
+  if(matches.length!==1)fail('instance selector must resolve exactly one allocation')
+  return json(join(this.root,'instances',matches[0].instanceId,'environment.json'))
+ }
+ async operation(id,fn){return lock(join(this.root,'locks',id+'.lock'),async()=>fn(await this.select(id)))}
+ async up(request){
+  await this.init()
+  const worktree=await fs.realpath(request.worktree||process.cwd())
+  const common=await fs.realpath(resolve(worktree,(await run('git',['rev-parse','--git-common-dir'],{cwd:worktree})).toString().trim()))
+  const git=await fs.realpath(resolve(worktree,(await run('git',['rev-parse','--git-dir'],{cwd:worktree})).toString().trim()))
+  if(common===git)fail('main checkout refused; use isolated linked worktree')
+  let descriptor=await lock(join(this.root,'registry.lock'),async()=>{
+   const r=await this.registry(), prior=request.mode==='test'?null:r.instances.find(d=>d.worktree===worktree&&!d.destroyed&&d.mode!=='test')
+   if(prior)return json(join(this.root,'instances',prior.instanceId,'environment.json'))
+   if(!['roles-basic','none'].includes(request.fixture))fail('new up requires explicit --fixture roles-basic|none')
+   const used=r.instances.filter(d=>!d.destroyed).map(d=>d.slot)
+   const port=request.slot?Number(request.slot):r.slots.find(p=>!used.includes(p))
+   if(!r.slots.includes(port)||used.includes(port))fail('unknown or full slot')
+   await portFree(port)
+   const instanceId=uuid(),root=join(this.root,'instances',instanceId)
+   await fs.mkdir(root,{recursive:true,mode:0o700})
+   const d={format:'starter-environment/v1',instanceId,allocationId:uuid(),managerId:r.managerId,root,worktree,slot:port,mode:request.mode||'preview',targetKind:'artifact',state:'allocated',fixture:request.fixture,origins:{local:`http://127.0.0.1:${port}`,public:null},readiness:{local:'not-ready',public:'not-configured'},activeBuildId:null}
+   await this.save(d);r.instances.push({instanceId,allocationId:d.allocationId,worktree,slot:port,mode:d.mode});await write(join(this.root,'registry.json'),r)
+   return d
+  })
+  return this.operation(descriptor.instanceId,async d=>{
+   if(request.fixture&&request.fixture!==d.fixture)fail('needs-fixture-action: existing Dataset is never implicitly reset')
+   if(d.state==='ready'){if(d.targetKind==='dev-fixture'){await probeDev(d);return d}if(!await alive(d.process))fail('registered process is gone; recover explicitly');return d}
+   if(d.state!=='allocated'&&d.state!=='stopped')fail('failed/interrupted allocation requires explicit diagnosis; no implicit reset')
+   try {
+    if(request.targetKind==='dev-fixture')return await startDev(this,d,request)
+    if(request.build&&!d.build){d.build=request.build;await this.save(d)}
+    if(!d.build){d.state='building';await this.save(d);await fs.mkdir(join(d.root,'builds'),{recursive:true,mode:0o700});d.build=await build(this.root,worktree,join(d.root,'builds'),request)}
+    if(!d.dataset){d.state='preparing';await this.save(d);d.dataset=await createDataset(d,d.build,d.fixture);await this.save(d)}
+    await checkDataset(d.dataset,d.build)
+    await this.start(d,d.build)
+    return d
+   }catch(e){d.state='failed';d.error=e.message;await fs.writeFile(join(d.root,'failure-'+uuid()+'.log'),String(e.cause||e.stack),{mode:0o600});await this.save(d);throw e}
+  })
+ }
+ async start(d,b){
+  await portFree(d.slot)
+  const privateDir=join(d.root,'private');await fs.mkdir(privateDir,{recursive:true,mode:0o700})
+  const file=join(privateDir,'runtime-env.json')
+  let env
+  if(await exists(file))env=await json(file)
+  else {
+   env={STARTER_LISTEN:`127.0.0.1:${d.slot}`,STARTER_PUBLIC_URL:d.origins.local,STARTER_LOOPBACK_TEST:'1',STARTER_DATABASE_DSN:d.dataset.appDSN,STARTER_JWT_KEY:randomBytes(32).toString('hex'),STARTER_OBSERVE_TOKEN:randomBytes(32).toString('hex'),STARTER_PREVIEW_INSTANCE:d.instanceId}
+   await write(file,env)
+  }
+  d.state='starting';await this.save(d)
+  await fs.mkdir(join(d.root,'runtime'),{recursive:true,mode:0o700})
+  const log=await fs.open(join(d.root,'runtime',b.buildId+'-'+uuid()+'.log'),'wx',0o600)
+  const child=spawn(join(b.directory,'release/starterd'),[],{env,detached:true,stdio:['ignore',log.fd,log.fd]})
+  await new Promise((yes,no)=>{child.once('spawn',yes);child.once('error',no)})
+  d.process=await identity(child.pid);child.unref();await log.close()
+  d.privateEnvironmentFile=file;await this.save(d)
+  try {
+   for(let n=0;n<120;n++){
+    if(!await alive(d.process))fail('owned starterd exited; retained private runtime log')
+    try{await probe(d.origins.local,d,b);d.activeBuildId=b.buildId;d.state='ready';d.readiness.local='ready';d.source={commit:b.source.commit,sourceHash:b.source.sourceHash,dirty:b.source.dirty};await this.save(d);return}catch(e){if(n===119)throw e}
+    await new Promise(r=>setTimeout(r,250))
+   }
+  }catch(e){if(await alive(d.process))await stopProcess(d.process);d.process=null;throw e}
+ }
+ async recover(id,buildId){return this.operation(id,async d=>{
+  if(!['failed','building','preparing','starting'].includes(d.state))fail('recover requires interrupted allocation')
+  if(d.process&&await alive(d.process))fail('live owned process requires explicit stop before recovery')
+  d.build=await resumeBuild(this.root,join(d.root,'builds',buildId),buildId)
+  if(d.dataset)fail('partially prepared Dataset requires explicit offline diagnosis; no fixture replay')
+  try {d.dataset=await createDataset(d,d.build,d.fixture);await this.save(d);await checkDataset(d.dataset,d.build);await this.start(d,d.build);return d}
+  catch(e){d.state='failed';d.error=e.message;await this.save(d);throw e}
+ })}
+ async refresh(id,request={}){
+  return this.operation(id,async d=>{
+   if(!['ready','stopped'].includes(d.state))fail('refresh requires ready or stopped owned environment')
+   const old=d.build
+   d.pendingBuild={state:'building'};await this.save(d)
+   try{
+    const candidate=await build(this.root,d.worktree,join(d.root,'builds'),request)
+    d.pendingBuild={buildId:candidate.buildId,state:'checking'};await this.save(d)
+    await checkDataset(d.dataset,candidate)
+    if(await alive(d.process))await stopProcess(d.process)
+    d.process=null
+    try{await this.start(d,candidate);d.previousBuild=old;d.build=candidate;d.pendingBuild=null;await this.save(d)}
+    catch(e){await checkDataset(d.dataset,old);await this.start(d,old);throw e}
+    return d
+   }catch(e){d.pendingBuild={...d.pendingBuild,state:'failed',error:e.message};await this.save(d);throw e}
+  })
+ }
+ async status(id){
+  await this.init();const r=await this.registry(),out=[]
+  for(const entry of r.instances.filter(e=>!id||e.instanceId===id)){
+   const d=await this.select(entry.instanceId)
+   if(d.state==='ready'){
+    try{if(d.targetKind==='dev-fixture')await probeDev(d);else {if(!await alive(d.process))fail('process identity lost');await probe(d.origins.local,d,d.build)}}catch(e){d.observedState='orphaned-or-unready';d.readiness.local='failed';d.observedError=e.message}
+   }
+   if(await exists(d.worktree)&&d.source)d.sourceChanged=(await fingerprint(d.worktree)).sourceHash!==d.source.sourceHash
+   out.push(d)
+  }
+  return out
+ }
+ async stop(id){return this.operation(id,async d=>{for(const p of (d.processes||[]).toReversed())if(await alive(p))await stopProcess(p);if(d.process&&await alive(d.process))await stopProcess(d.process);d.process=null;d.state='stopped';d.readiness.local='not-ready';await this.save(d);return d})}
+ async destroy(id,allocation,stoppedBefore){return this.operation(id,async d=>{
+  if(stoppedBefore&&(d.state!=='stopped'||Date.parse(d.updatedAt)>stoppedBefore))fail('GC candidate changed; cleanup refused')
+  if(!allocation||d.allocationId!==allocation)fail('destroy requires exact expected allocation')
+  if(d.process&&await alive(d.process))await stopProcess(d.process)
+  for(const p of (d.processes||[]).toReversed())if(await alive(p))await stopProcess(p)
+  if(d.dataset&&d.targetKind==='artifact')await destroyDataset(d.dataset)
+  d.state='destroyed';d.process=null;d.readiness.local='not-ready';d.destroyed=new Date().toISOString();await this.save(d)
+  await lock(join(this.root,'registry.lock'),async()=>{const r=await this.registry();const entry=r.instances.find(e=>e.instanceId===id);entry.destroyed=d.destroyed;await write(join(this.root,'registry.json'),r)})
+  // Keep tombstone/evidence; secrets removed only after exact owned resource cleanup succeeded.
+  await fs.rm(join(d.root,'private'),{recursive:true,force:true})
+  return {instanceId:id,cleanup:'success',retainedEvidenceRoot:d.root}
+ })}
+ async gc({dryRun=true}={}){const cutoff=Date.now()-7*86400000;const candidates=(await this.status()).filter(d=>d.state==='stopped'&&Date.parse(d.updatedAt)<cutoff);return dryRun?candidates.map(d=>({instanceId:d.instanceId,allocationId:d.allocationId,updatedAt:d.updatedAt})):Promise.all(candidates.map(d=>this.destroy(d.instanceId,d.allocationId,cutoff)))}
+ async prepareRun(target,fixture,options={}){if(!options.clean)fail('test runs require clean pinned source');return this.up({...options,fixture,mode:'test'})}
+ async closeRun(id,allocation){const d=await this.select(id);if(d.mode!=='test')fail('human preview cannot be closed as test run');return this.destroy(id,allocation)}
+}
+// Public descriptors never serialize Dataset owner credentials or host-private plans.
+export function describe(d){const {dataset,build,previousBuild,root,...safe}=d;return {...safe,dataset:dataset?{datasetId:dataset.datasetId,fixtureVersion:dataset.fixtureVersion}:null,build:build?{buildId:build.buildId,artifactSHA256:build.artifactSHA256,manifestPath:join(build.directory,'release/manifest.json')}:null}}

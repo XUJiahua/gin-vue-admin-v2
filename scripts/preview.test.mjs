@@ -1,0 +1,86 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import * as fs from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { hash, run, lock, identity, stopProcess, alive, privateRoot } from './runtime-env/core.mjs'
+import { snapshot, fingerprint } from './runtime-env/source.mjs'
+import { selectSuites } from './runtime-env/suites.mjs'
+import { Environment } from './runtime-env/environment.mjs'
+
+async function temp(t){const p=await fs.mkdtemp(join(tmpdir(),'starter-preview-test-'));t.after(()=>fs.rm(p,{recursive:true,force:true}));return p}
+test('explicit suites reject unknown, empty, duplicate selections',()=>{
+ for(const s of ['',',','app,','APP','app,app','unknown'])assert.throws(()=>selectSuites(s))
+ assert.deepEqual(selectSuites('app,roles'),['app','roles'])
+})
+test('real flock excludes concurrent callers and releases after exception',async t=>{
+ const p=await temp(t);let inside
+ const gate=new Promise(r=>{inside=r});let release
+ const wait=new Promise(r=>{release=r})
+ const held=lock(join(p,'lock'),async()=>{inside();await wait})
+ await gate;await assert.rejects(lock(join(p,'lock'),()=>assert.fail('entered held lock')))
+ release();await held
+ await assert.rejects(lock(join(p,'lock'),()=>{throw new Error('fail')}))
+ assert.equal(await lock(join(p,'lock'),()=>7),7)
+})
+test('PID identity never signals foreign start identity; real child stops',async t=>{
+ const child=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore'});await once(child,'spawn')
+ t.after(()=>{if(child.exitCode===null)child.kill()})
+ const id=await identity(child.pid)
+ await assert.rejects(stopProcess({...id,start:'invalid'}));assert.equal(await alive(id),true)
+ await stopProcess(id);assert.equal(await alive(id),false)
+})
+test('snapshot includes dirty/new files, excludes ignored/secrets, refuses symlinks, does not touch source',async t=>{
+ const p=await temp(t), repo=join(p,'repo');await fs.mkdir(repo)
+ for(const args of [['init','-q'],['config','user.email','preview@example.invalid'],['config','user.name','Preview']])await run('git',args,{cwd:repo})
+ await fs.writeFile(join(repo,'tracked'),'base');await fs.writeFile(join(repo,'.gitignore'),'ignored\n')
+ await run('git',['add','.'],{cwd:repo});await run('git',['commit','-qm','base'],{cwd:repo})
+ await fs.writeFile(join(repo,'tracked'),'dirty');await fs.writeFile(join(repo,'new'),'new');await fs.writeFile(join(repo,'ignored'),'ignored');await fs.writeFile(join(repo,'.env.local'),'secret')
+ const before=await fingerprint(repo), s=await snapshot(repo,join(p,'snapshot'))
+ assert.equal(s.dirty,true);assert.deepEqual(s.files.map(f=>f.path),['.gitignore','new','tracked']);assert.equal((await fingerprint(repo)).sourceHash,before.sourceHash)
+ await assert.rejects(snapshot(repo,join(p,'clean'),{clean:true}))
+ await fs.symlink('/etc/passwd',join(repo,'escape'));await assert.rejects(snapshot(repo,join(p,'escaped')))
+})
+test('private root refuses symlink and world readable directory',async t=>{
+ const p=await temp(t),open=join(p,'open');await fs.mkdir(open,{mode:0o755});await assert.rejects(privateRoot(open));await fs.symlink(p,join(p,'link'));await assert.rejects(privateRoot(join(p,'link')))
+})
+test('main checkout and unknown slots are rejected without starting a process',async t=>{
+ const p=await temp(t),repo=join(p,'repo'),root=join(p,'registry');await fs.mkdir(repo)
+ await run('git',['init','-q'],{cwd:repo});const env=new Environment(root)
+ await assert.rejects(env.up({worktree:repo,fixture:'none'}),/main checkout/)
+ assert.deepEqual(await env.status(),[])
+})
+
+test('linked allocation rejects unknown/full/occupied slots before build and preserves listener',async t=>{
+ const {createServer}=await import('node:net')
+ const p=await temp(t),repo=join(p,'repo'),linked=join(p,'linked'),root=join(p,'registry');await fs.mkdir(repo)
+ for(const args of [['init','-q'],['config','user.email','preview@example.invalid'],['config','user.name','Preview']])await run('git',args,{cwd:repo})
+ await fs.writeFile(join(repo,'source'),'x');await run('git',['add','.'],{cwd:repo});await run('git',['commit','-qm','base'],{cwd:repo});await run('git',['worktree','add','--detach',linked],{cwd:repo})
+ const listener=createServer(s=>s.end());await new Promise(r=>listener.listen(0,'127.0.0.1',r));t.after(()=>new Promise(r=>listener.close(r)))
+ const port=listener.address().port, env=new Environment(root);await env.init()
+ const file=join(root,'registry.json'),registry=JSON.parse(await fs.readFile(file));registry.slots=[port];await fs.writeFile(file,JSON.stringify(registry))
+ await assert.rejects(env.up({worktree:linked,fixture:'none',slot:port+1}),/unknown or full/)
+ await assert.rejects(env.up({worktree:linked,fixture:'none',slot:port}),/occupied port/)
+ registry.instances.push({instanceId:'other',worktree:'other',slot:port});await fs.writeFile(file,JSON.stringify(registry))
+ await assert.rejects(env.up({worktree:linked,fixture:'none'}),/unknown or full/)
+ assert.equal(listener.listening,true)
+})
+test('strict probe rejects wrong-slot, stale build, placeholder HTML and missing/altered JS despite HTTP200',async t=>{
+ const {createServer}=await import('node:http'),{probe}=await import('./runtime-env/probe.mjs')
+ const p=await temp(t),buildId='11111111-1111-1111-1111-111111111111',instanceId='22222222-2222-2222-2222-222222222222'
+ const html=`<html><head><meta name="starter-build" content="${buildId}"></head><body><script src="/app.js"></script></body></html>`,js=`/* starter-build:${buildId} */ actualVueEntry()`
+ await fs.mkdir(join(p,'release'));const assetBytes=JSON.stringify({'index.html':hash(html),'app.js':hash(js)});await fs.writeFile(join(p,'release/assets.json'),assetBytes)
+ const build={buildId,directory:p,source:{sourceHash:hash('source'),commit:'a'.repeat(40)},manifest:{files:{'assets.json':hash(assetBytes)}}}
+ let variant='ok'
+ const server=createServer((req,res)=>{
+  if(req.url==='/__starter/preview'){res.setHeader('content-type','application/json');res.end(JSON.stringify({instanceId:variant==='slot'?'foreign':instanceId,buildId:variant==='stale'?'stale':buildId,sourceHash:build.source.sourceHash,revision:build.source.commit,assetManifestHash:build.manifest.files['assets.json']}))}
+  else if(req.url==='/'){res.setHeader('content-type','text/html');res.end(variant==='html'?'placeholder':html)}
+  else if(req.url==='/app.js'){res.setHeader('content-type',variant==='missing'?'text/html':'text/javascript');res.end(variant==='js'?'other':js)}
+  else{res.setHeader('content-type','application/json');res.end('{}')}
+ });await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>new Promise(r=>server.close(r)))
+ const origin=`http://127.0.0.1:${server.address().port}`
+ assert.equal(await probe(origin,{instanceId},build),'ready')
+ for(variant of ['slot','stale','html','missing','js'])await assert.rejects(probe(origin,{instanceId},build))
+})

@@ -52,7 +52,7 @@ python3 scripts/verify-snapshot-mutant.py --out /absolute/new-external-report-di
 浏览器后端精确命令 `cd ../server && go run -tags=starter_e2e ./internal/starter/e2e`，127.0.0.1:18888/health；
 前端 `corepack pnpm exec vite --host 127.0.0.1 --port PORT --strictPort --mode test`，探测 http://127.0.0.1:PORT/。
 默认PORT18080，可设置STARTER_E2E_WEB_PORT选择空闲端口；不结束别的workspace服务、不复用未知fixture。
-`STARTER_E2E_APPLICATION=1` 验共享布局/响应式/unknown-auth；`STARTER_E2E_ROLES=1` 验角色真实UI。
+`STARTER_E2E_SUITE=frontend-integration` 验共享布局/响应式/unknown-auth；`STARTER_E2E_SUITE=roles` 验角色真实UI。
 真实Keycloak按CI相同fixture启动，discovery200后设置STARTER_E2E_KEYCLOAK_ISSUER执行浏览器：同Principal本地role、撤权、Origin、live账号/introspection，不实现外部同步。
 
 README全新副本用verify-readme.py；当前下游用verify-fresh-application.py与verify-fresh-runtime.py；

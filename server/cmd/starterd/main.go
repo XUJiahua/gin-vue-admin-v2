@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/buildmeta"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/migrate"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/runtime"
 	"github.com/gin-gonic/gin"
@@ -63,6 +64,9 @@ func run() (err error) {
 	router, err := runtime.New(db, cfg.Server, log)
 	if err != nil {
 		return fmt.Errorf("runtime initialization failed")
+	}
+	if err = buildmeta.Register(router, os.Getenv("STARTER_PREVIEW_INSTANCE")); err != nil {
+		return err
 	}
 	server := &http.Server{Addr: cfg.Listen, Handler: router, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 32768}
 	stop, cancelStop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

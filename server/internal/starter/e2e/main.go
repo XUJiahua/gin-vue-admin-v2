@@ -11,9 +11,11 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/testfixture"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/config"
@@ -50,6 +52,27 @@ func openFixtureDatabase(dsn string) (*gorm.DB, error) {
 	return gorm.Open(starterdb.SQLite(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
 }
 
+func listenAddress() string {
+	port := os.Getenv("STARTER_E2E_BACKEND_PORT")
+	if port == "" {
+		port = "18888"
+	}
+	n, err := strconv.Atoi(port)
+	if err != nil || n < 1025 || n > 65535 {
+		log.Fatal("invalid loopback fixture port")
+	}
+	return net.JoinHostPort("127.0.0.1", port)
+}
+func testIdentity(engine *gin.Engine) {
+	id, source := os.Getenv("STARTER_E2E_INSTANCE"), os.Getenv("STARTER_E2E_SOURCE_HASH")
+	if id == "" || source == "" {
+		return
+	}
+	engine.GET("/__starter/test-instance", func(c *gin.Context) {
+		c.Header("Cache-Control", "no-store")
+		c.JSON(200, gin.H{"instanceId": id, "sourceHash": source})
+	})
+}
 func main() {
 	root, err := os.MkdirTemp("", "starter-browser-")
 	must(err)
@@ -75,7 +98,8 @@ func main() {
 		gin.SetMode(gin.TestMode)
 		engine, err := runtime.New(db, cfg, zap.NewNop())
 		must(err)
-		log.Fatal(http.ListenAndServe("127.0.0.1:18888", engine))
+		testIdentity(engine)
+		log.Fatal(http.ListenAndServe(listenAddress(), engine))
 		return
 	}
 
@@ -186,7 +210,8 @@ func main() {
 	gin.SetMode(gin.TestMode)
 	engine, err := runtime.New(db, cfg, zap.NewNop())
 	must(err)
-	log.Fatal(http.ListenAndServe("127.0.0.1:18888", engine))
+	testIdentity(engine)
+	log.Fatal(http.ListenAndServe(listenAddress(), engine))
 }
 
 func webPort() string {

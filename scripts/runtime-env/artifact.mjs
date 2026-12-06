@@ -1,0 +1,17 @@
+import * as fs from 'node:fs/promises'
+import { dirname,basename,join,resolve } from 'node:path'
+import { hash,json,fail } from './core.mjs'
+export async function loadArtifact(path,{sourceCommit,allowDirty=false}={}){
+ path=resolve(path)
+ const manifest=await json(path),release=dirname(path),source=await json(join(release,'source.json'))
+ if(manifest.format!=='starter-release/v1'||source.format!=='starter-source/v1')fail('unknown artifact/source format')
+ if(!/^[a-f0-9-]{36}$/.test(manifest.buildId)||!/^[a-f0-9]{64}$/.test(manifest.sourceHash))fail('artifact requires immutable build identity')
+ if(source.sourceHash!==manifest.sourceHash||source.commit!==manifest.revision||(sourceCommit&&source.commit!==sourceCommit)||(!allowDirty&&source.dirty))fail('artifact source mismatch or dirty gate source')
+ for(const name of ['starterd','starterctl','assets.json','runtime-grants.sql','source.json','e2e-fixture.py','starter_fixture.py'])if(!manifest.files[name])fail('artifact inventory missing '+name)
+ for(const [name,digest] of Object.entries(manifest.files)){
+  if(name!==basename(name)||!/^[a-f0-9]{64}$/.test(digest))fail('unsafe artifact inventory')
+  const stat=await fs.lstat(join(release,name));if(!stat.isFile()||stat.isSymbolicLink())fail('artifact must contain ordinary files')
+  if(hash(await fs.readFile(join(release,name)))!==digest)fail('artifact hash mismatch')
+ }
+ return {buildId:manifest.buildId,source,manifest,artifactSHA256:manifest.files.starterd,directory:dirname(release)}
+}

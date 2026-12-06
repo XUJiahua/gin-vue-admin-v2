@@ -14,6 +14,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  preview-manager:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test scripts/preview.test.mjs
+
   backend:
     runs-on: ubuntu-latest
     steps:
@@ -90,13 +99,13 @@ jobs:
       - run: pnpm run test:e2e
         working-directory: web
         env:
-          STARTER_E2E_APPLICATION: '1'
+          STARTER_E2E_SUITE: 'frontend-integration'
           STARTER_UI_EVIDENCE_DIR: ${{ runner.temp }}/starter-application-ui
       - name: Real local role administration browser checks
         run: pnpm run test:e2e
         working-directory: web
         env:
-          STARTER_E2E_ROLES: '1'
+          STARTER_E2E_SUITE: 'roles'
           STARTER_UI_EVIDENCE_DIR: ${{ runner.temp }}/starter-application-ui
       - uses: actions/upload-artifact@v4
         if: always()
@@ -109,6 +118,7 @@ jobs:
   keycloak:
     runs-on: ubuntu-latest
     env:
+      STARTER_E2E_SUITE: oidc
       STARTER_E2E_KEYCLOAK_ISSUER: http://127.0.0.1:18090/realms/starter-test
     steps:
       - uses: actions/checkout@v4
@@ -180,7 +190,7 @@ jobs:
       - run: pnpm run test:e2e
         working-directory: web
         env:
-          STARTER_E2E_MODULE: workorders
+          STARTER_E2E_SUITE: workorders
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -212,7 +222,7 @@ jobs:
       - run: pnpm run test:e2e
         working-directory: web
         env:
-          STARTER_E2E_ADMIN_BOUNDARY: '1'
+          STARTER_E2E_SUITE: 'admin-boundary'
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -242,7 +252,7 @@ jobs:
       - run: pnpm run test:e2e
         working-directory: web
         env:
-          STARTER_E2E_MEMBERS: '1'
+          STARTER_E2E_SUITE: 'members'
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -272,7 +282,7 @@ jobs:
       - run: pnpm run test:e2e
         working-directory: web
         env:
-          STARTER_E2E_ATTACHMENTS: '1'
+          STARTER_E2E_SUITE: 'attachments'
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -302,7 +312,7 @@ jobs:
       - run: pnpm run test:e2e
         working-directory: web
         env:
-          STARTER_E2E_PROVISIONING: '1'
+          STARTER_E2E_SUITE: 'provisioning'
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -332,7 +342,7 @@ jobs:
       - run: pnpm run test:e2e
         working-directory: web
         env:
-          STARTER_E2E_CUSTOMERS: '1'
+          STARTER_E2E_SUITE: 'customers'
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -400,7 +410,7 @@ jobs:
             if curl --fail --silent http://127.0.0.1:18090/realms/starter-test/.well-known/openid-configuration >/dev/null; then break; fi
             sleep 2
           done
-          (cd web && STARTER_E2E_KEYCLOAK_ISSUER=http://127.0.0.1:18090/realms/starter-test pnpm run test:e2e)
+          (cd web && STARTER_E2E_SUITE=oidc STARTER_E2E_KEYCLOAK_ISSUER=http://127.0.0.1:18090/realms/starter-test pnpm run test:e2e)
       - name: Verify reviewed sources are unchanged by delivery verification
         run: |
           git diff --exit-code
@@ -479,11 +489,12 @@ jobs:
 
   starter-gate:
     if: always()
-    needs: [backend, postgres, frontend, keycloak, generated, admin-boundary, members, attachments, provisioning, customers, delivery, evolution, dependencies]
+    needs: [preview-manager, backend, postgres, frontend, keycloak, generated, admin-boundary, members, attachments, provisioning, customers, delivery, evolution, dependencies]
     runs-on: ubuntu-latest
     steps:
       - name: Require all verification jobs
         env:
+          PREVIEW_MANAGER: ${{ needs.preview-manager.result }}
           BACKEND: ${{ needs.backend.result }}
           POSTGRES: ${{ needs.postgres.result }}
           FRONTEND: ${{ needs.frontend.result }}
@@ -497,4 +508,4 @@ jobs:
           DELIVERY: ${{ needs.delivery.result }}
           EVOLUTION: ${{ needs.evolution.result }}
           DEPENDENCIES: ${{ needs.dependencies.result }}
-        run: test "$BACKEND" = success && test "$POSTGRES" = success && test "$FRONTEND" = success && test "$KEYCLOAK" = success && test "$GENERATED" = success && test "$ADMIN_BOUNDARY" = success && test "$MEMBERS" = success && test "$ATTACHMENTS" = success && test "$PROVISIONING" = success && test "$CUSTOMERS" = success && test "$DELIVERY" = success && test "$EVOLUTION" = success && test "$DEPENDENCIES" = success
+        run: test "$PREVIEW_MANAGER" = success && test "$BACKEND" = success && test "$POSTGRES" = success && test "$FRONTEND" = success && test "$KEYCLOAK" = success && test "$GENERATED" = success && test "$ADMIN_BOUNDARY" = success && test "$MEMBERS" = success && test "$ATTACHMENTS" = success && test "$PROVISIONING" = success && test "$CUSTOMERS" = success && test "$DELIVERY" = success && test "$EVOLUTION" = success && test "$DEPENDENCIES" = success

@@ -58,6 +58,6 @@ HTTP、access-apply、grant、seed、Manager 命令都在锁后重读 live accou
 access 管理组拒绝环境本地 Cookie，OIDC Cookie 每次 introspection/live-account，写操作校验 Origin。
 无效外部 Cookie 即使同时带有效本地 JWT 也不回退。详见 [OIDC](oidc.md)。
 
-`STARTER_E2E_ROLES=1 corepack pnpm run test:e2e` 在 web 运行真实矩阵/分配/撤权/零数据管理/platform 无 tenant。
+`STARTER_E2E_SUITE=roles corepack pnpm run test:e2e` 在 web 运行真实矩阵/分配/撤权/零数据管理/platform 无 tenant。
 Keycloak job 真实验证同 Principal 同权、realm role 不授权、本地角色立即撤销、Origin、逐次 introspection 与 live-account。
 PG job 运行 barrier 混合快照与 last-admin 并发；固定生成28项之外另有14项角色断言与有效 receipt 变异体。
