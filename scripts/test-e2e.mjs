@@ -50,7 +50,7 @@ async function main(){
   const env={...process.env,...runtime,...testEnv,STARTER_E2E_SUITE:suite,STARTER_E2E_TARGET:target,...(embedded?{STARTER_E2E_PERSONAS:join(d.dataset.path,'personas.json')}:{})}
   const web=embedded?join(worktree,'web'):join(d.devDirectory,'source/web')
   const config=embedded?['--config=playwright.artifact.config.js']:[]
-  return {env,web,args:['pnpm','exec','playwright','test',...config,'--project',suite,...extra]}
+  return {env,web,args:['pnpm','exec','playwright','test',...config,'--project='+suite,...extra]}
  }
  try{
   if(artifact&&(await fingerprint(worktree)).sourceHash!==artifact.source.sourceHash)fail('artifact source does not match exact case checkout')
@@ -85,6 +85,7 @@ async function main(){
       result.exitCode=0;result.status='passed'
      }catch(e){
       failed=true;result.error=e.message;result.exitCode=e.exitCode??1
+      if(!e.stdout?.length)result.status='environment-failed'
       if(e.stdout){await fs.writeFile(join(evidence,'raw-result.json'),e.stdout,{mode:0o600});result.rawSHA256=hash(e.stdout);try{result.cases=caseResults(JSON.parse(e.stdout),suite)}catch{}}
       await fs.writeFile(join(evidence,'failure.log'),String(e.cause||e.stack),{mode:0o600})
      }finally{

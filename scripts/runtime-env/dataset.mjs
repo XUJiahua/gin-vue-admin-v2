@@ -5,7 +5,8 @@ import { uuid, run, json, write, fail, hash } from './core.mjs'
 
 const secret = () => randomBytes(32).toString('hex')
 export async function inspectDataset(d) {
- const c = JSON.parse((await run('docker',['inspect',d.containerId])).toString())[0]
+ const c = JSON.parse((await run('docker',['inspect',d.containerId||d.containerName])).toString())[0]
+ if(!d.containerId){if(c.Name!=='/'+d.containerName)fail('Dataset allocation intent mismatch');d.containerId=c.Id;await write(join(d.path,'dataset.json'),d)}
  if (c.Id!==d.containerId || c.Config.Labels['starter.dataset']!==d.datasetId || c.Config.Labels['starter.allocation']!==d.allocationId || c.Config.Labels['starter.manager']!==d.managerId) fail('container ownership mismatch')
  return c
 }

@@ -16,7 +16,7 @@ export async function createDevIdP(instance,templates){
  const imports=join(path,'import');await fs.mkdir(imports,{mode:0o700});await write(join(imports,'realm.json'),realm)
  const record=async resource=>{d.resource=resource;instance.idp=d;await write(join(path,'idp.json'),d);await write(join(instance.root,'environment.json'),instance)}
  const env={...process.env,KC_BOOTSTRAP_ADMIN_USERNAME:d.adminUsername,KC_BOOTSTRAP_ADMIN_PASSWORD:d.adminPassword}
- await startOwned({name:'starter-idp-'+instance.dataset.datasetId,allocationId:instance.allocationId,managerId:instance.managerId,task:instance.task,args:['--user','0:0','--cap-drop=ALL','--security-opt=no-new-privileges','--memory=1g','--cpus=2','--pids-limit=512','-p',`127.0.0.1:${port}:8080`,'-e','KC_BOOTSTRAP_ADMIN_USERNAME','-e','KC_BOOTSTRAP_ADMIN_PASSWORD','-v',imports+':/opt/keycloak/data/import:ro','quay.io/keycloak/keycloak:26.8.2','start-dev','--import-realm','--hostname='+d.origin],env,record})
+ await startOwned({name:'starter-idp-'+instance.dataset.datasetId,allocationId:instance.allocationId,managerId:instance.managerId,task:instance.task,args:['--user','0:0','--cap-drop=ALL','--cap-add=DAC_OVERRIDE','--security-opt=no-new-privileges','--memory=1g','--cpus=2','--pids-limit=512','-p',`127.0.0.1:${port}:8080`,'-e','KC_BOOTSTRAP_ADMIN_USERNAME','-e','KC_BOOTSTRAP_ADMIN_PASSWORD','-v',imports+':/opt/keycloak/data/import:ro','quay.io/keycloak/keycloak:26.8.2','start-dev','--import-realm','--hostname='+d.origin],env,record})
  for(let n=0;n<180;n++){
   const c=await inspectOwned(d.resource);if(!c.State.Running)fail('owned Keycloak exited before discovery')
   try{const response=await fetch(d.issuer+'/.well-known/openid-configuration',{redirect:'error',signal:AbortSignal.timeout(2000)});if(response.status===200&&(await response.json()).issuer===d.issuer)break;if(n===179)fail('IdP discovery mismatch')}catch(e){if(n===179)throw e}
@@ -36,7 +36,7 @@ export async function verifyDevRealm(d){
  const list=await clients.json();if(clients.status!==200||list.length!==1||list[0].id!==d.clientUUID)fail('client identity mismatch; cleanup refused')
 }
 export async function destroyDevIdP(d){return withCleanup(async()=>{
- const c=await inspectOwned(d.resource)
+ const c=await inspectOwned(d.resource,{allowAbsent:true});if(!c)return
  if(d.ready){if(!c.State.Running)await run('docker',['start',d.resource.id]);await verifyDevRealm(d)}
  // Before discovery ever succeeded, the exact allocated exclusive container is the resource to retire.
  const log=await run('docker',['logs',d.resource.id],{combined:true});const file=d.logPath+'-'+uuid()+'.log';await fs.writeFile(file,log,{mode:0o600,flag:'wx'});(d.logEvidence||=[]).push({path:file,sha256:(await import('./core.mjs')).hash(log)})

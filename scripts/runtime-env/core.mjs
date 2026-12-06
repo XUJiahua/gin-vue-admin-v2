@@ -14,6 +14,7 @@ export const hash = b => createHash('sha256').update(b).digest('hex')
 export const uuid = randomUUID
 export function fail(message) { throw new Error(message) }
 export async function run(command, args = [], options = {}) {
+  if((options.signal||(operationContext.getStore()?.cleanup?undefined:taskSignal))?.aborted)fail('task cancelled; no new process started')
   return await new Promise((yes, no) => {
     const {input,log,combined,...spawnOptions}=options
     const child = spawn(command, args, {detached:true,...spawnOptions, stdio: ['pipe', log??'pipe', log??'pipe'] })
