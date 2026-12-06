@@ -116,6 +116,12 @@ or build input. This test-diagnostics key grants no application/IdP/database acc
 Missing/invalid public-key configuration fails the export explicitly and leaves
 the original local diagnostics intact. The dedicated tmpfs remains a separate
 external operator prerequisite above; this exporter never mounts or elevates.
+The workflow reads the repository `vars` context at each call and passes an explicit
+`evidence-public-key` input. Composite actions read only `inputs` and validate
+SPKI/RSA3072+ before setup creates directories/mounts. Empty, malformed, weak and
+private keys fail; `required: true` alone does not enforce runtime presence.
+See GitHub's [action input metadata](https://docs.github.com/en/actions/reference/workflows-and-actions/metadata-syntax#inputs)
+and [workflow context availability](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#context-availability).
 
 Each `private-preview-evidence-JOB` artifact contains an authenticated AES256-GCM
 ciphertext and an RSA-OAEP-SHA256 wrapped key. The envelope binds repository-run

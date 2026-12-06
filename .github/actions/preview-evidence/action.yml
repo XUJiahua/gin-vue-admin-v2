@@ -1,13 +1,17 @@
 name: Encrypted private preview diagnostics
 # Only a public recipient key reaches CI. The operator's private key stays off GitHub and out of app/runtime.
 description: Export private raw traces/results/logs as one encrypted portable artifact after owned cleanup
+inputs:
+  evidence-public-key:
+    description: SPKI RSA3072+ diagnostics operator public key, read by the calling workflow
+    required: true
 runs:
   using: composite
   steps:
     - shell: bash
       id: encrypted
       env:
-        STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
+        STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY: ${{ inputs.evidence-public-key }}
       run: |
         set -euo pipefail
         if [[ -z "${STARTER_PREVIEW_HOME:-}" ]]; then echo 'no preview state allocated'; exit 0; fi

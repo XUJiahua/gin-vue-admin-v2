@@ -9,13 +9,17 @@ import {privateRoot,write,run,uuid,hash,fail} from './core.mjs'
 const families=['runs','strict-tls','integration','chaos','migration-controls','tls-lifecycle','retention-controls','oracles','case-maps','cleanup-failures','instances','artifacts','replays','browser-sources']
 const skip=name=>['private','pgdata','source','application','candidate','node_modules','release'].includes(name)||/^(?:worktree|variant|release-failed)(?:-|$)/.test(name)
 const credentials=/^(?:personas|runtime-env|test-env|idp|readme-env|seed-session|strict-seed|oidc)\.json$/
-export async function exportPrivateEvidence(root,publicPEM,context={}){
- await privateRoot(root)
+export function evidenceRecipient(publicPEM){
  if(typeof publicPEM!=='string'||!publicPEM.startsWith('-----BEGIN PUBLIC KEY-----')||publicPEM.includes('PRIVATE KEY'))fail('an explicit operator public key is required; private diagnostics are never uploaded in plaintext')
  const key=createPublicKey(publicPEM);if(key.asymmetricKeyType!=='rsa'||key.asymmetricKeyDetails.modulusLength<3072)fail('private evidence requires an operator RSA public key of at least3072 bits')
+ return {key,recipientSHA256:hash(key.export({type:'spki',format:'der'}))}
+}
+export async function exportPrivateEvidence(root,publicPEM,context={}){
+ const {key,recipientSHA256}=evidenceRecipient(publicPEM)
+ await privateRoot(root)
  const parent=join(root,'encrypted-evidence');await privateRoot(parent)
  const output=join(parent,uuid()),staging=join(output,'staging'),files=join(staging,'files'),entries=[];await fs.mkdir(files,{recursive:true,mode:0o700})
- const recipientSHA256=hash(key.export({type:'spki',format:'der'}));let total=0
+ let total=0
  async function visit(path){
   for(const item of await fs.readdir(path,{withFileTypes:true})){
    const full=join(path,item.name),stat=await fs.lstat(full)

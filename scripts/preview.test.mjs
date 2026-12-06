@@ -252,10 +252,22 @@ test('suite evidence paths round-trip without NTFS hazards or case-fold collisio
  for(const path of ['module:stocktasks','suite-ff','suite-6170ZZ','../suite-617070'])assert.throws(()=>suiteFromDirectory(path))
 })
 
+test('every CI composite caller passes the workflow public variable through a declared input',async()=>{
+ const workflow=await fs.readFile('.github/workflows/ci.yaml','utf8')
+ for(const name of ['preview-setup','preview-evidence']){
+  const action=await fs.readFile('.github/actions/'+name+'/action.yml','utf8');assert.match(action,/inputs:\n  evidence-public-key:/);assert.match(action,/required: true/);assert.ok(action.includes('STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY: ${{ inputs.evidence-public-key }}'));assert.equal(/\$\{\{\s*vars\./.test(action),false)
+  let calls=0;for(const block of workflow.split(/\n      - /).slice(1))if(block.startsWith('uses: ./.github/actions/'+name+'\n')){calls++;assert.match(block,/\n        with:\n          evidence-public-key: \$\{\{ vars\.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY \}\}/)}assert.ok(calls>0)
+ }
+ const {generateKeyPairSync}=await import('node:crypto'),{evidenceRecipient}=await import('./runtime-env/private-evidence.mjs'),weak=generateKeyPairSync('rsa',{modulusLength:2048,publicKeyEncoding:{type:'spki',format:'pem'},privateKeyEncoding:{type:'pkcs8',format:'pem'}})
+ assert.throws(()=>evidenceRecipient(weak.publicKey),/3072/);assert.throws(()=>evidenceRecipient(weak.privateKey),/public key/)
+ for(const value of ['', 'not a PEM','-----BEGIN PUBLIC KEY-----\ninvalid\n-----END PUBLIC KEY-----'])await assert.rejects(run(process.execPath,['scripts/check-preview-evidence-key.mjs'],{env:{...process.env,STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY:value}}))
+})
+
 test('private raw diagnostics encrypt after cleanup and decrypt with exact hashes without exporting credentials',async t=>{
  const {generateKeyPairSync}=await import('node:crypto'),{exportPrivateEvidence}=await import('./runtime-env/private-evidence.mjs'),p=await temp(t),root=join(p,'state'),evidence=join(root,'runs','run','suite-6d6f64756c653a73746f636b7461736b73','attempt'),key=generateKeyPairSync('rsa',{modulusLength:3072,publicKeyEncoding:{type:'spki',format:'pem'},privateKeyEncoding:{type:'pkcs8',format:'pem'}})
  await fs.mkdir(evidence,{recursive:true,mode:0o700});const raw=Buffer.from('retained failed result/trace raw private marker');await fs.writeFile(join(evidence,'trace.zip'),raw,{mode:0o600});await fs.writeFile(join(evidence,'error-context.md'),'failed assertion DOM context',{mode:0o600});await fs.writeFile(join(evidence,'raw-result.json'),JSON.stringify({status:'failed',cleanup:'success'}),{mode:0o600});await fs.mkdir(join(root,'instances','owned','private'),{recursive:true,mode:0o700});await fs.writeFile(join(root,'instances','owned','private','control.json'),'private credential marker',{mode:0o600})
  const bundle=await exportPrivateEvidence(root,key.publicKey,{sourceCommit:'a'.repeat(40),runId:'run',event:'unit',job:'unit'}),keyPath=join(p,'operator-private.pem'),out=join(p,'decrypted');await fs.writeFile(keyPath,key.privateKey,{mode:0o600});await fs.chmod(keyPath,0o600)
+ await run(process.execPath,['scripts/check-preview-evidence-key.mjs'],{env:{...process.env,STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY:key.publicKey}})
  assert.equal((await fs.readFile(join(bundle.output,'private-evidence.aesgcm'))).includes(raw),false)
  await run(process.execPath,['scripts/decrypt-preview-evidence.mjs','--bundle',bundle.output,'--key',keyPath,'--out',out])
  const manifest=JSON.parse(await fs.readFile(join(out,'manifest.json'),'utf8'));assert.ok(manifest.entries.some(entry=>entry.path.endsWith('error-context.md')));assert.equal(manifest.entries.some(entry=>entry.path.includes('/private/')),false);const trace=manifest.entries.find(entry=>entry.path.endsWith('trace.zip'));assert.deepEqual(await fs.readFile(join(out,trace.entry)),raw);assert.equal((await fs.stat(join(out,trace.entry))).mode&0o777,0o600);assert.deepEqual(await fs.readFile(join(evidence,'trace.zip')),raw)
