@@ -6,6 +6,7 @@ import { selectSuites,suites } from './runtime-env/suites.mjs'
 import { Environment,describe } from './runtime-env/environment.mjs'
 import { home,uuid,run,write,json,hash,fail,installCancellation,withCleanup } from './runtime-env/core.mjs'
 import { build as buildArtifact } from './runtime-env/build.mjs'
+import {prepareBrowserSource,releaseBrowserSource} from './runtime-env/browser.mjs'
 import { loadArtifact } from './runtime-env/artifact.mjs'
 import { prepareEmbeddedSamples } from './runtime-env/embedded-fixture.mjs'
 import { caseResults,requireCompleteResult,escapeCaseTitle,requireCaseIdentity } from './runtime-env/results.mjs'
@@ -38,7 +39,7 @@ async function main(){
  const runId=uuid(),root=join(home(),'runs',runId);await fs.mkdir(root,{recursive:true,mode:0o700})
  const worktree=join(root,'worktree'),results=[]
  await run('git',['worktree','add','--detach',worktree,sourceCommit])
- let failed=false,devSourceRef
+ let failed=false,devSourceRef,browserSourceRef
  async function prepare(suite){
   const embedded=suites[suite].kind==='artifact'
   const d=await manager.prepareRun(embedded?artifact:sourceCommit,embedded?'embedded-delivery':'none',{worktree,clean:true,targetKind:embedded?'artifact':'dev-fixture',build:embedded?artifact:undefined,suite,runId,devSourceRef:embedded?undefined:devSourceRef})
@@ -52,14 +53,14 @@ async function main(){
   const runtime=embedded?{}:await json(d.privateEnvironmentFile)
   const testEnv=d.testEnvironmentFile?await json(d.testEnvironmentFile):{}
   const env={...process.env,...runtime,...testEnv,STARTER_E2E_SUITE:suite,STARTER_E2E_TARGET:target,...(embedded?{STARTER_E2E_PERSONAS:join(d.dataset.path,'personas.json')}:{})}
-  const web=embedded?join(worktree,'web'):join(d.devDirectory,'source/web')
+  const web=embedded?join(browserSourceRef.directory,'source/web'):join(d.devDirectory,'source/web')
   const config=embedded?['--config=playwright.artifact.config.js']:[]
   return {env,web,args:['pnpm','exec','playwright','test',...config,'--project='+suite,...extra]}
  }
  try{
   if(artifact&&(await fingerprint(worktree)).sourceHash!==artifact.source.sourceHash)fail('artifact source does not match exact case checkout')
   if(selected.some(s=>suites[s].kind==='artifact')&&!artifact){const dir=join(root,'artifacts');await fs.mkdir(dir,{mode:0o700});artifact=await buildArtifact(manager.root,worktree,dir,{clean:true})}
-  if(selected.some(s=>suites[s].kind==='artifact'))await run('corepack',['pnpm','install','--frozen-lockfile'],{cwd:join(worktree,'web')})
+  if(selected.some(s=>suites[s].kind==='artifact'))browserSourceRef=await prepareBrowserSource(manager,worktree,artifact.source,runId)
   for(const suite of selected){
    let first
    const suiteRoot=join(root,suite);await fs.mkdir(suiteRoot,{mode:0o700})
@@ -115,6 +116,7 @@ async function main(){
  }finally{
   await withCleanup(async()=>{
    for(const d of (await manager.status()).filter(d=>d.worktree===worktree&&d.mode==='test')){if(!devSourceRef&&d.devSourceRef)devSourceRef=d.devSourceRef;try{await close(d)}catch(e){failed=true;await write(join(root,'cleanup-'+d.instanceId+'.json'),{status:'failed',error:e.message})}}
+   if(browserSourceRef){try{await releaseBrowserSource(manager,browserSourceRef)}catch(e){failed=true;await write(join(root,'browser-source-cleanup.json'),{status:'failed',error:e.message})}}
    if(devSourceRef){try{await manager.releaseDevSource(devSourceRef,runId)}catch(e){failed=true;await write(join(root,'source-cleanup.json'),{status:'failed',error:e.message})}}
    await run('git',['worktree','remove','--force',worktree])
   })

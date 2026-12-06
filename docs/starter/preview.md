@@ -57,3 +57,34 @@ Keep private build/runtime logs and evidence for diagnosis. Failed attempts rema
 separate. `gc --execute` only considers stopped registered allocations older than
 seven days, rechecks their state under the instance lock, then uses exact ownership
 cleanup. It does not scan prefixes or remove shared images/caches.
+
+Offline Dataset actions print a bounded plan and require its exact SHA on execution:
+
+```bash
+node scripts/preview.mjs migrate-plan --instance INSTANCE_UUID
+node scripts/preview.mjs migrate --instance INSTANCE_UUID --plan-sha REVIEWED_SHA256
+node scripts/preview.mjs fixture-plan --instance INSTANCE_UUID
+node scripts/preview.mjs fixture-accept --instance INSTANCE_UUID --plan-sha REVIEWED_SHA256
+node scripts/preview.mjs refresh --instance INSTANCE_UUID --build CANDIDATE_BUILD_UUID
+node scripts/preview.mjs reset-plan --instance INSTANCE_UUID --fixture roles-basic
+node scripts/preview.mjs reset --instance INSTANCE_UUID --fixture roles-basic --plan-sha REVIEWED_SHA256
+node scripts/preview.mjs purge-dataset --instance INSTANCE_UUID --dataset RETIRED_DATASET_UUID --expected-allocation ALLOCATION_UUID
+```
+
+Fixture compatibility acceptance records a reviewed code hash; it performs no
+SQL seed, password reset or grants replay. A reset creates a new Dataset and
+rotates runtime keys at the same origin. The old Dataset stays private and intact;
+one retained Dataset is allowed until an explicit exact-identity purge. Interrupted
+reset recovery requires `reset-recover --instance ... --plan-sha ORIGINAL_SHA256`,
+checks the old ledger, restores the old runtime, and retains the interrupted new
+Dataset for diagnosis. Ordinary recover never guesses which Dataset to use.
+
+Diagnostic logs live outside `private/`. Destroy first records exact resource
+removal, then removes live credentials, then writes the public tombstone. A
+failure at any step is retained and retried by exact allocation; it does not turn
+into a successful cleanup. Raw logs, browser traces, raw results and failed
+attempts remain private0700/0600. Ordinary CI artifacts include only structured
+results and service logs checked for secrets, never credentials, DB dumps or raw
+browser traces. A dedicated deliberate-failure control verifies those diagnostics
+still exist and hash correctly after successful cleanup; its internally failed
+case remains failed.

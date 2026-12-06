@@ -8,7 +8,8 @@ import { Environment } from './runtime-env/environment.mjs'
 import { loadArtifact } from './runtime-env/artifact.mjs'
 import { json,write,uuid,run,hash,identity,stopProcess,alive,fail } from './runtime-env/core.mjs'
 import { rowSnapshot,backupDataset } from './runtime-env/recovery.mjs'
-import { sql,inspectDataset } from './runtime-env/dataset.mjs'
+import { sql,inspectDataset,destroyDataset } from './runtime-env/dataset.mjs'
+import { fingerprint } from './runtime-env/source.mjs'
 import { probe } from './runtime-env/probe.mjs'
 const {installCancellation}=await import('./runtime-env/core.mjs');installCancellation()
 const {values}=parseArgs({options:{artifact:{type:'string'}}})
@@ -20,10 +21,10 @@ const http=async(d,path,{token,method='GET',data,expected=200}={})=>{
  assert.equal(response.status,expected,path);return response.headers.get('content-type')?.includes('json')?await response.json():Buffer.from(await response.arrayBuffer())
 }
 const login=async(d,name)=>{const p=await json(join(d.dataset.path,'personas.json'));const result=await http(d,'/api/base/login',{method:'POST',data:{username:p.usernames[name],password:p.password}});assert.ok(result.data?.token);return result.data.token}
-let result={format:'starter-preview-integration/v1',source:build.source.commit,sourceHash:build.source.sourceHash,buildId:build.buildId,artifactSHA256:build.artifactSHA256,status:'failed',checks}
+let result={managerSource:{commit:(await run('git',['rev-parse','HEAD'])).toString().trim(),...await fingerprint(process.cwd())},format:'starter-preview-integration/v1',source:build.source.commit,sourceHash:build.source.sourceHash,buildId:build.buildId,artifactSHA256:build.artifactSHA256,status:'failed',checks}
 try{
  for(const worktree of worktrees)await run('git',['worktree','add','--detach',worktree,build.source.commit])
- const pair=await Promise.all(worktrees.map(worktree=>manager.up({worktree,mode:'test',fixture:'roles-basic',build})))
+ const pair=await Promise.all(worktrees.map(worktree=>manager.up({worktree,mode:'test',fixture:'roles-basic',build,runId})))
  allocated.push(...pair);let [a,b]=pair
  assert.notEqual(a.slot,b.slot);assert.notEqual(a.instanceId,b.instanceId);assert.notEqual(a.dataset.datasetId,b.dataset.datasetId);assert.notEqual(a.dataset.passwords.app,b.dataset.passwords.app)
  await assert.rejects(probe(a.origins.local,b,b.build));checks.push({id:'PV01/PV04',status:'passed',instances:pair.map(d=>({instanceId:d.instanceId,datasetId:d.dataset.datasetId,origin:d.origins.local,buildId:d.build.buildId}))})
@@ -37,6 +38,9 @@ try{
  const preview=(await http(a,path+'/preview',{token:operator,method:'POST',data:change})).data
  await http(a,path,{token:operator,method:'PUT',data:{...change,previewHash:preview.previewHash}})
  await http(a,'/api/starter/tenants/alpha/projects',{token:reader,expected:403})
+ const bytes=Buffer.from('owned-recovery-blob-'+runId),form=new FormData();form.set('file',new Blob([bytes]),'recovery.txt')
+ const upload=await fetch(a.origins.local+'/api/starter/tenants/alpha/attachments',{method:'POST',headers:{'x-token':token},body:form});assert.equal(upload.status,200);const attachment=(await upload.json()).data
+ assert.deepEqual(await http(a,'/api/starter/tenants/alpha/attachments/'+attachment.id+'/content',{token}),bytes)
  const before=await rowSnapshot(a.dataset),origin=a.origins.local,oldBuild=a.build.buildId
  a=await manager.refresh(a.instanceId)
  assert.equal(a.origins.local,origin);assert.notEqual(a.build.buildId,oldBuild)
@@ -57,10 +61,27 @@ try{
  await fs.copyFile(join(a.dataset.path,'personas.json'),join(restored.dataset.path,'personas.json'))
  const restoredToken=await login(restored,'alice'),restoredReader=await login(restored,'reader')
  await http(restored,'/api/starter/tenants/alpha/projects/'+record.id,{token:restoredToken})
+ assert.deepEqual(await http(restored,'/api/starter/tenants/alpha/attachments/'+attachment.id+'/content',{token:restoredToken}),bytes)
  await http(restored,'/api/starter/tenants/alpha/projects',{token:restoredReader,expected:403})
  checks.push({id:'E2E07',status:'passed',backupSHA256:backup.sha256,sourceDataset:a.dataset.datasetId,targetDataset:restored.dataset.datasetId,rows:backup.rows})
  await manager.stop(a.instanceId);await run('git',['worktree','remove','--force',worktrees[0]]);await manager.recover(a.instanceId)
  checks.push({id:'PV07-deleted-worktree',status:'passed'})
+ // Explicit reset allocates and retains; it cannot regrant/reseed the old Dataset.
+ a=await manager.select(a.instanceId);const oldDataset=a.dataset,oldPassword=oldDataset.passwords.app
+ const reset=await manager.resetPlan(a.instanceId,'roles-basic');await assert.rejects(manager.reset(a.instanceId,'roles-basic','wrong-plan'),/exact reviewed plan/)
+ a=await manager.reset(a.instanceId,'roles-basic',reset.planSHA256)
+ assert.equal(a.origins.local,origin);assert.notEqual(a.dataset.datasetId,oldDataset.datasetId);assert.notEqual(a.dataset.passwords.app,oldPassword)
+ await http(a,'/api/starter/me',{token,expected:401});assert.deepEqual(await rowSnapshot(oldDataset),before)
+ const newReader=await login(a,'reader');await http(a,'/api/starter/tenants/alpha/projects',{token:newReader})
+ await assert.rejects(manager.purgeDataset(a.instanceId,oldDataset.datasetId,'foreign-allocation'),/exact allocation/)
+ await assert.rejects(destroyDataset({...oldDataset,objectIdentity:'foreign OIDs'}),/OID mismatch/)
+ checks.push({id:'PV06-reset-ownership',status:'passed',oldDatasetId:oldDataset.datasetId,newDatasetId:a.dataset.datasetId,resetPlanSHA256:reset.planSHA256,negativeOIDCleanup:'refused'})
+ // Real stale metadata must never make TTL cleanup signal a live runtime.
+ const live=await manager.select(a.instanceId),stale={...live,state:'stopped',updatedAt:'2000-01-01T00:00:00.000Z'}
+ await write(join(live.root,'private/control.json'),stale);assert.equal((await manager.gc({dryRun:true})).some(item=>item.instanceId===a.instanceId),false);await manager.gc({dryRun:false})
+ await probe(a.origins.local,live,live.build);await manager.save(live)
+ await manager.purgeDataset(a.instanceId,oldDataset.datasetId,a.allocationId)
+ checks.push({id:'PV08/PV10',status:'passed',liveTTL:'never collected',retiredDataset:'exact explicit purge'})
  result.status='passed'
 }catch(e){result.error=e.message;await fs.writeFile(join(root,'failure.log'),String(e.cause||e.stack),{mode:0o600});throw e}
 finally{

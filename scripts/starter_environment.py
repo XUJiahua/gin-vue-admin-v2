@@ -1,0 +1,46 @@
+"""Private finite bridge to the shared Node Environment; no independent supervisor."""
+import json,os,subprocess,uuid,signal
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1]
+class Environment:
+    def __init__(self, directory):
+        self.directory=Path(directory);self.directory.mkdir(parents=True,exist_ok=True,mode=0o700);self.directory.chmod(0o700)
+        def cancelled(signum,frame):raise KeyboardInterrupt('acceptance cancelled; owned cleanup follows')
+        signal.signal(signal.SIGTERM,cancelled)
+        self.run_id=str(uuid.uuid4());self.targets=[];self.worktrees=[];self.operations=[]
+    def call(self, action, target=None, **values):
+        key=str(uuid.uuid4());request=self.directory/(key+'-request.json');result=self.directory/(key+'-result.json')
+        payload={'action':action,**values}
+        if target:payload.update(instanceId=target['instanceId'],allocationId=target['allocationId'])
+        request.write_text(json.dumps(payload));request.chmod(0o600)
+        completed=subprocess.run(['node',str(ROOT/'scripts/environment-bridge.mjs'),str(request),str(result)],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+        log=self.directory/(key+'-bridge.log');log.write_bytes(completed.stdout+completed.stderr);log.chmod(0o600)
+        outcome=json.loads(result.read_text()) if result.exists() else {'status':'environment-failed','error':'bridge result missing'}
+        self.operations.append({'action':action,'result':str(result),'status':outcome['status']})
+        if completed.returncode or outcome['status']!='success':raise RuntimeError(f"{action} failed; private result {result}: {outcome.get('error','see bridge log')}")
+        value=outcome['result']
+        if action in ['allocate','restore','replica']:self.targets.append(value)
+        return value
+    def linked(self, repository, commit):
+        path=self.directory/('worktree-'+str(uuid.uuid4()))
+        subprocess.run(['git','worktree','add','--detach',str(path),commit],cwd=repository,check=True,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
+        self.worktrees.append((repository,path));return str(path)
+    def control(self,target):
+        root=Path(os.environ['STARTER_PREVIEW_HOME'])/'instances'/target['instanceId']
+        d=json.loads((root/'private/control.json').read_text())
+        assert d['allocationId']==target['allocationId'] and d['mode']=='test'
+        return d
+    def close(self):
+        errors=[]
+        for target in reversed(self.targets):
+            try:self.call('destroy',target)
+            except Exception as error:errors.append(str(error))
+        try:self.call('cleanup-run',runId=self.run_id)
+        except Exception as error:errors.append(str(error))
+        for repo,path in reversed(self.worktrees):
+            if path.exists():
+                done=subprocess.run(['git','worktree','remove','--force',str(path)],cwd=repo,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+                if done.returncode:errors.append('worktree cleanup failed: '+str(path))
+        result={'format':'starter-oracle-cleanup/v1','status':'failed' if errors else 'success','errors':errors,'operations':self.operations}
+        path=self.directory/'cleanup-result.json';path.write_text(json.dumps(result,indent=2)+'\n');path.chmod(0o600)
+        if errors:raise RuntimeError('owned cleanup failed; inspect '+str(path))

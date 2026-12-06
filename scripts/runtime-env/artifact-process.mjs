@@ -1,14 +1,23 @@
 import * as fs from 'node:fs/promises'
 import { join } from 'node:path'
-import { run,json,write,exists,fail,uuid,hash } from './core.mjs'
+import { run,json,write,exists,fail,uuid,hash,lock } from './core.mjs'
 import { startOwned,inspectOwned,removeOwned } from './containers.mjs'
 export async function ensureImage(manager,d,build){
+ return lock(join(manager.root,'images',build.buildId+'.lock'),()=>prepareImage(manager,d,build),{waitSeconds:30})
+}
+async function prepareImage(manager,d,build){
  const file=join(manager.root,'images',build.buildId+'.json'),tag='starter-preview-'+d.managerId+'-'+build.buildId
  if(await exists(file)){
   const ref=await json(file)
-  const image=JSON.parse(await run('docker',['image','inspect',ref.id||ref.tag]))[0]
+  let image
+  try{image=JSON.parse(await run('docker',['image','inspect',ref.id||ref.tag]))[0]}catch(e){
+   // An intent without an ID may survive an interrupted build. A recorded full ID may never be replaced silently.
+   if(ref.id||!String(e.cause).includes('No such image'))throw e
+  }
+  if(image){
   if(image.Config.Labels?.['starter.manager']!==d.managerId||image.Config.Labels?.['starter.artifact']!==build.artifactSHA256||image.Config.Labels?.['starter.build']!==build.buildId||(ref.id&&image.Id!==ref.id))fail('artifact image ownership mismatch')
   return {...ref,id:image.Id}
+  }
  }
  const ref={tag,managerId:d.managerId,buildId:build.buildId,artifactSHA256:build.artifactSHA256}
  await write(file,ref)

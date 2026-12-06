@@ -19,7 +19,7 @@ export async function backupDataset(d,path){
  await fs.writeFile(path,raw,{mode:0o600,flag:'wx'})
  const after=await rowSnapshot(d)
  if(JSON.stringify(before)!==JSON.stringify(after))fail('Dataset changed during backup; quiesce fixture and create a new attempt')
- return {format:'starter-preview-backup/v1',sourceDatasetId:d.datasetId,managerId:d.managerId,sha256:hash(raw),path,rows:before,fixtureVersion:d.fixtureVersion,planHashes:d.planHashes||[]}
+ return {format:'starter-preview-backup/v1',sourceDatasetId:d.datasetId,managerId:d.managerId,sha256:hash(raw),path,rows:before,fixtureVersion:d.fixtureVersion,fixtureCodeSHA256:d.fixtureCodeSHA256||null,compatibleFixtureHashes:d.compatibleFixtureHashes||[],planHashes:d.planHashes||[]}
 }
 export async function restoreDataset(d,build,backup){
  if(d.mode!=='test'||backup.format!=='starter-preview-backup/v1'||backup.managerId!==d.managerId)fail('restore requires an owned test backup and independent test Dataset')
@@ -29,7 +29,7 @@ export async function restoreDataset(d,build,backup){
  await run('docker',['exec','-i','-e','PGPASSWORD='+d.passwords.owner,d.containerId,'psql','-X','-h','127.0.0.1','-U','owner','-d','business','-v','ON_ERROR_STOP=1','-v','app_role=app'],{input:await fs.readFile(join(build.directory,'release/runtime-grants.sql'))})
  const rows=await rowSnapshot(d)
  if(JSON.stringify(rows)!==JSON.stringify(backup.rows))fail('restored whole database row digests differ')
- d.schemaReady=true;d.restoredFrom={sourceDatasetId:backup.sourceDatasetId,backupSHA256:backup.sha256};d.fixtureVersion=backup.fixtureVersion;d.planHashes=backup.planHashes
+ d.schemaReady=true;d.restoredFrom={sourceDatasetId:backup.sourceDatasetId,backupSHA256:backup.sha256};d.fixtureVersion=backup.fixtureVersion;d.fixtureCodeSHA256=backup.fixtureCodeSHA256;d.compatibleFixtureHashes=backup.compatibleFixtureHashes||[];d.planHashes=backup.planHashes
  await write(join(d.path,'dataset.json'),d)
  return rows
 }

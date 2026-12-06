@@ -12,8 +12,8 @@ export function idpBrief(d){
  return safe
 }
 export function publicState(d){
- const {dataset,idp,...safe}=d
- return {...safe,dataset:datasetBrief(dataset),idp:idpBrief(idp)}
+ const {dataset,idp,retiredDatasets,...safe}=d
+ return {...safe,dataset:datasetBrief(dataset),idp:idpBrief(idp),...(retiredDatasets?{retiredDatasets:retiredDatasets.map(datasetBrief)}:{})}
 }
 export async function saveState(d){
  d.updatedAt=new Date().toISOString()

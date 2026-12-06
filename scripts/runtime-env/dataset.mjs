@@ -2,11 +2,12 @@ import {saveState} from './state.mjs'
 import * as fs from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
-import { uuid, run, json, write, fail, hash } from './core.mjs'
+import { uuid, run, json, write, fail, hash, exists } from './core.mjs'
 
 const secret = () => randomBytes(32).toString('hex')
-export async function inspectDataset(d) {
- const c = JSON.parse((await run('docker',['inspect',d.containerId||d.containerName])).toString())[0]
+export async function inspectDataset(d,{allowAbsent=false}={}) {
+ let raw;try{raw=await run('docker',['inspect',d.containerId||d.containerName])}catch(e){if(allowAbsent&&d.containerId&&/No such (object|container)/.test(String(e.cause)))return null;throw e}
+ const c=JSON.parse(raw)[0]
  if(!d.containerId){if(c.Name!=='/'+d.containerName)fail('Dataset allocation intent mismatch');d.containerId=c.Id;await write(join(d.path,'dataset.json'),d)}
  if (c.Id!==d.containerId || c.Config.Labels['starter.dataset']!==d.datasetId || c.Config.Labels['starter.allocation']!==d.allocationId || c.Config.Labels['starter.manager']!==d.managerId) fail('container ownership mismatch')
  return c
@@ -49,12 +50,21 @@ export async function createDataset(instance, build, fixture, {empty=false}={}) 
 export async function checkDataset(d,build) {
  await inspectDataset(d)
  const fixtureHash=hash(Buffer.concat(await Promise.all(['e2e-fixture.py','starter_fixture.py'].map(name=>fs.readFile(join(join(build.directory,'release'),name))))))
- if(d.fixtureVersion!=='none/v1'&&d.fixtureCodeSHA256&&d.fixtureCodeSHA256!==fixtureHash)fail('needs-fixture-action: explicit offline fixture compatibility review required')
+ if(d.fixtureVersion!=='none/v1'&&d.fixtureCodeSHA256&&d.fixtureCodeSHA256!==fixtureHash&&!(d.compatibleFixtureHashes||[]).includes(fixtureHash))fail('needs-fixture-action: explicit offline fixture compatibility review required')
  if(JSON.stringify(d.migrations)!==JSON.stringify(build.manifest.migrations)||d.grantsHash!==build.manifest.files['runtime-grants.sql'])fail('needs-migration: explicit reviewed offline action required; old build preserved')
  await run(join(build.directory,'release/starterctl'),['check'],{env:{...process.env,STARTER_DATABASE_DSN:d.ownerDSN}})
 }
 export async function destroyDataset(d) {
- await inspectDataset(d)
+ const present=await inspectDataset(d,{allowAbsent:Boolean(d.cleanupProof)})
+ if(!present){
+  if(d.cleanupProof?.containerId!==d.containerId||d.cleanupProof?.objectIdentity!==d.objectIdentity)fail('absent Dataset lacks exact completed ownership proof')
+  await removeDataDirectory(d);return
+ }
+ await retainDatasetLog(d)
+ if(!present.State.Running){
+  if(d.clusterSystemIdentifier)await reconcileDataset(d)
+  else fail('partial stopped Dataset requires diagnosis; no automatic cluster initialization')
+ }
  if(d.clusterSystemIdentifier&&(await sql(d,'SELECT system_identifier FROM pg_control_system();')).toString().trim()!==d.clusterSystemIdentifier)fail('cluster system identity mismatch; no cleanup/rebootstrap')
  const actual=(await sql(d,"SELECT 'db:'||oid FROM pg_database WHERE datname='business' UNION ALL SELECT rolname||':'||oid FROM pg_roles WHERE rolname IN ('owner','app') ORDER BY 1;")).toString()
  if((d.objectIdentity===undefined&&actual!=='')||(d.objectIdentity!==undefined&&actual!==d.objectIdentity))fail('dataset OID mismatch; cleanup refused')
@@ -64,8 +74,9 @@ export async function destroyDataset(d) {
   const stat=await fs.lstat(d.dataDirectory)
   if(!stat.isDirectory()||stat.isSymbolicLink()||stat.uid!==process.getuid()||!container.Mounts.some(m=>m.Destination==='/var/lib/postgresql/data'&&m.Source===d.dataDirectory))fail('Dataset data mount mismatch')
  }
+ d.cleanupProof={containerId:d.containerId,objectIdentity:d.objectIdentity,clusterSystemIdentifier:d.clusterSystemIdentifier,checkedAt:new Date().toISOString()};await write(join(d.path,'dataset.json'),d)
  await run('docker',['rm','-f',d.containerId])
- if(d.dataDirectory)await fs.rm(d.dataDirectory,{recursive:true})
+ await removeDataDirectory(d)
 }
 
 export async function reconcileDataset(d){
@@ -80,4 +91,16 @@ export async function reconcileDataset(d){
  for(const key of ['ownerDSN','appDSN']){const url=new URL(d[key]);if(url.hostname!=='127.0.0.1'||url.pathname!=='/business')fail('invalid owned Dataset connection mapping');url.port=port;d[key]=url.href}
  await write(join(d.path,'dataset.json'),d)
  return d
+}
+
+async function removeDataDirectory(d){
+ if(!d.dataDirectory||!await exists(d.dataDirectory))return
+ if(d.dataDirectory!==join(d.path,'pgdata')||await fs.realpath(d.path)!==d.path)fail('Dataset data path mismatch')
+ const stat=await fs.lstat(d.dataDirectory);if(!stat.isDirectory()||stat.isSymbolicLink()||stat.uid!==process.getuid())fail('Dataset data ownership mismatch')
+ await fs.rm(d.dataDirectory,{recursive:true})
+}
+export async function retainDatasetLog(d){
+ await inspectDataset(d)
+ const raw=await run('docker',['logs',d.containerId],{combined:true}),path=join(d.path,'postgres-'+uuid()+'.log')
+ await fs.writeFile(path,raw,{mode:0o600,flag:'wx'});(d.logEvidence||=[]).push({path,sha256:hash(raw),bytes:raw.length,containerId:d.containerId});await write(join(d.path,'dataset.json'),d)
 }
