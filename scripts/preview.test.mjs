@@ -197,3 +197,12 @@ test('process tree includes a real Go child created by a different OS thread',as
  assert.ok(child,'real Go child PID required');const all=[];const visit=async pid=>{for(const id of await processChildren(pid)){all.push(id);await visit(id)}};await visit(root.pid);assert.ok(all.includes(child));const actual=await identity(child);assert.equal(actual.group,root.group);assert.equal(actual.session,root.session)
  await stopProcess(root);assert.equal(await alive(actual),false)
 })
+
+test('a real concurrent source edit after copy begins rejects the entire snapshot',async t=>{
+ const p=await temp(t),repo=join(p,'repo'),destination=join(p,'snapshot');await fs.mkdir(repo)
+ for(const args of [['init','-q'],['config','user.email','preview@example.invalid'],['config','user.name','Preview']])await run('git',args,{cwd:repo})
+ await fs.writeFile(join(repo,'a-large'),Buffer.alloc(64*1024**2));await fs.writeFile(join(repo,'z-last'),'original');await run('git',['add','.'],{cwd:repo});await run('git',['commit','-qm','base'],{cwd:repo})
+ const watcher=spawn(process.execPath,['--input-type=module','-e',`import {watch,writeFileSync} from 'node:fs';const w=watch(process.argv[1],(_,name)=>{if(name==='snapshot'){writeFileSync(process.argv[2],'concurrent edit');w.close()}});process.stdout.write('ready\\n')`,p,join(repo,'z-last')],{stdio:['ignore','pipe','pipe']});t.after(()=>{if(watcher.exitCode===null)watcher.kill()});await new Promise((yes,no)=>{watcher.stdout.once('data',yes);watcher.once('error',no)})
+ await assert.rejects(snapshot(repo,destination),/source changed during snapshot/)
+ assert.equal(await fs.readFile(join(repo,'z-last'),'utf8'),'concurrent edit');assert.equal(await fs.stat(join(p,'source.json')).then(()=>true,()=>false),false)
+})

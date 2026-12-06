@@ -3,7 +3,7 @@ import { join,dirname } from 'node:path'
 import { spawn } from 'node:child_process'
 import { lock, hash, uuid, run, json, fail, write, buildHome, privateRoot } from './core.mjs'
 import {loadArtifact} from './artifact.mjs'
-import { snapshot,verifyFrozen } from './source.mjs'
+import { snapshot,verifyFrozen,fingerprint } from './source.mjs'
 
 async function finish(directory, buildId, scratch) {
  const source=await json(join(directory,'source.json'))
@@ -33,12 +33,21 @@ export async function build(root,worktree,directory,{clean=false}={}){
   await stateBudget(root)
   const scratchRoot=buildHome();await budget(scratchRoot);await privateRoot(scratchRoot)
   const buildId=uuid(),dir=join(directory,buildId),scratch=join(scratchRoot,buildId);await fs.mkdir(dir,{mode:0o700});await fs.mkdir(scratch,{mode:0o700})
-  const source=await snapshot(worktree,join(scratch,'source'),{clean})
-  // Preserve exact source bytes and final artifacts outside volatile build scratch.
-  await fs.cp(join(scratch,'source'),join(dir,'source'),{recursive:true,errorOnExist:true,force:false})
-  await write(join(dir,'source.json'),source)
-  await write(join(dir,'state.json'),{buildId,state:'building',source,scratchDirectory:scratch})
-  return finish(dir,buildId,scratch)
+  let phase='snapshot'
+  await write(join(dir,'state.json'),{buildId,state:'building',phase,scratchDirectory:scratch,createdAt:new Date().toISOString()})
+  try{
+   await write(join(dir,'source-attempt.json'),{commit:(await run('git',['rev-parse','HEAD'],{cwd:worktree})).toString().trim(),...await fingerprint(worktree)})
+   const source=await snapshot(worktree,join(scratch,'source'),{clean})
+   // Preserve exact source bytes and final artifacts outside volatile build scratch.
+   await fs.cp(join(scratch,'source'),join(dir,'source'),{recursive:true,errorOnExist:true,force:false})
+   await write(join(dir,'source.json'),source)
+   phase='commands';await write(join(dir,'state.json'),{buildId,state:'building',phase,source,scratchDirectory:scratch})
+   return await finish(dir,buildId,scratch)
+  }catch(error){
+   const failure=uuid(),raw=String(error.cause||error.stack);await fs.writeFile(join(dir,'failure-'+failure+'.log'),raw,{mode:0o600,flag:'wx'});await write(join(dir,'failure-'+failure+'.json'),{state:'failed',phase,error:error.message,rawSHA256:hash(raw)})
+   if(phase==='snapshot'&&await fs.lstat(join(scratch,'source')).then(()=>true,()=>false))await fs.cp(join(scratch,'source'),join(dir,'partial-source'),{recursive:true,errorOnExist:true,force:false})
+   throw error
+  }finally{if(await fs.lstat(scratch).then(()=>true,()=>false)){await privateRoot(scratch);await fs.rm(scratch,{recursive:true})}}
  })
 }
 export async function resumeBuild(root,directory,buildId){
