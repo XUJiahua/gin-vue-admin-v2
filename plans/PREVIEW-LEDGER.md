@@ -287,3 +287,9 @@ Final edge correction before full run: invalid/unreadable edited Source (e.g. un
 
 
 Final evidence audit hardened terminal outcomes before running the complete gate: integration cleanup failure now makes the command fail and worktree-removal errors are recorded (only exact ENOENT is absent); retention control reports outer worktree cleanup separately; runner inventory/source failures save raw stdout/log hashes and cannot produce a passing zero-result index. A failed cleanup remains failed even if business assertions passed. Node22/22 and syntax checks pass; no new result is inferred from these edits.
+
+
+Final validation attempt1 on clean4b92bc954697d2590bb82b67b92e67f82d1fb4f4/SourceHash74747a8c358bdea63ab853a4781b020115711bfa021eebfc3ee6fd66eaddf43b: setup PASS, Node permission-negative fixture failed under private umask077 because mkdir0755 became0700. Original node failure rawSHAe56c17c919003aee65217ac2d6db1ab42241840c3072d6f99e8aae1bad6d8a8a and complete source-bound index retained under final-validation-4b92bc95-attempt1; cleanup success, no product Build/runtime created. Fixed fixture with explicit chmod0755; refusal assertion unchanged. Repeat under022/077 before next freeze.
+
+
+Permission fixture correction passes22/22 under both umask077 and022 (separate private logs node-umask077-4b92-fix1.log / node-umask022-4b92-fix1.log); all original22 assertions remain, explicit chmod merely ensures the tested unsafe directory is actually0755. Next attempt uses a new frozen Source and new final-validation directory.

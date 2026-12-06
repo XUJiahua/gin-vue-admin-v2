@@ -45,7 +45,7 @@ test('snapshot includes dirty/new files, excludes ignored/secrets, refuses symli
  await fs.symlink('/etc/passwd',join(repo,'escape'));await assert.rejects(snapshot(repo,join(p,'escaped')))
 })
 test('private root refuses symlink and world readable directory',async t=>{
- const p=await temp(t),open=join(p,'open');await fs.mkdir(open,{mode:0o755});await assert.rejects(privateRoot(open));await fs.symlink(p,join(p,'link'));await assert.rejects(privateRoot(join(p,'link')))
+ const p=await temp(t),open=join(p,'open');await fs.mkdir(open,{mode:0o755});await fs.chmod(open,0o755);await assert.rejects(privateRoot(open));await fs.symlink(p,join(p,'link'));await assert.rejects(privateRoot(join(p,'link')))
 })
 test('main checkout and unknown slots are rejected without starting a process',async t=>{
  const p=await temp(t),repo=join(p,'repo'),root=join(p,'registry');await fs.mkdir(repo)
