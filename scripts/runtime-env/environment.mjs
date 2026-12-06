@@ -1,10 +1,11 @@
 import * as fs from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { join, resolve, isAbsolute } from 'node:path'
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:net'
 import { randomBytes } from 'node:crypto'
-import { home, privateRoot, lock, run, json, write, uuid, exists, fail, identity, alive, stopProcess } from './core.mjs'
-import { build, resumeBuild } from './build.mjs'
+import { home, privateRoot, lock, run, json, write, uuid, exists, fail, identity, alive, stopProcess, buildHome } from './core.mjs'
+import { migrationPlan, migrateDataset } from './migration.mjs'
+import { build, resumeBuild, budget } from './build.mjs'
 import { fingerprint } from './source.mjs'
 import { createDataset, checkDataset, destroyDataset } from './dataset.mjs'
 import { startDev, probeDev } from './dev-fixture.mjs'
@@ -14,12 +15,13 @@ async function portFree(port) {
  await new Promise((yes,no)=> {const s=createServer();s.once('error',()=>no(new Error('occupied port; no service reused')));s.listen(port,'127.0.0.1',()=>s.close(yes))})
 }
 export class Environment {
- constructor(root=home()){this.root=root}
+ constructor(root=home()){if(!isAbsolute(root))fail('preview home must be absolute');this.root=resolve(root)}
  async init(){
+  if(!await exists(this.root))fail('private capped mount not configured; run preview-setup.mjs and follow docs/starter/preview.md (manager never mounts)')
   await privateRoot(this.root)
   await lock(join(this.root,'registry.lock'),async()=>{
    const file=join(this.root,'registry.json')
-   if(!await exists(file))await write(file,{format:'starter-registry/v1',managerId:uuid(),slots:[31601,31602],instances:[]})
+   if(!await exists(file))await write(file,{format:'starter-registry/v1',managerId:uuid(),task:process.env.STARTER_PREVIEW_TASK||'starter-preview',slots:[31601,31602],instances:[]})
   })
  }
  async registry(){const r=await json(join(this.root,'registry.json'));if(r.format!=='starter-registry/v1')fail('unknown registry format');return r}
@@ -27,9 +29,9 @@ export class Environment {
  async select(instance,worktree=process.cwd()) {
   const r=await this.registry(), matches=r.instances.filter(d=>instance?d.instanceId===instance:d.worktree===resolve(worktree)&&!d.destroyed)
   if(matches.length!==1)fail('instance selector must resolve exactly one allocation')
-  return json(join(this.root,'instances',matches[0].instanceId,'environment.json'))
+  const d=await json(join(this.root,'instances',matches[0].instanceId,'environment.json'));if(d.instanceId!==matches[0].instanceId||d.root!==join(this.root,'instances',d.instanceId)||d.managerId!==r.managerId||d.allocationId!==matches[0].allocationId)fail('descriptor ownership mismatch');await privateRoot(d.root);return d
  }
- async operation(id,fn){return lock(join(this.root,'locks',id+'.lock'),async()=>fn(await this.select(id)))}
+ async operation(id,fn){if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id))fail('invalid instance UUID');return lock(join(this.root,'locks',id+'.lock'),async()=>fn(await this.select(id)))}
  async up(request){
   await this.init()
   const worktree=await fs.realpath(request.worktree||process.cwd())
@@ -39,14 +41,15 @@ export class Environment {
   let descriptor=await lock(join(this.root,'registry.lock'),async()=>{
    const r=await this.registry(), prior=request.mode==='test'?null:r.instances.find(d=>d.worktree===worktree&&!d.destroyed&&d.mode!=='test')
    if(prior)return json(join(this.root,'instances',prior.instanceId,'environment.json'))
-   if(!['roles-basic','none'].includes(request.fixture))fail('new up requires explicit --fixture roles-basic|none')
+   if(!(request.mode==='test'?['roles-basic','none','embedded-delivery']:['roles-basic','none']).includes(request.fixture))fail('new up requires explicit --fixture roles-basic|none')
    const used=r.instances.filter(d=>!d.destroyed).map(d=>d.slot)
    const port=request.slot?Number(request.slot):r.slots.find(p=>!used.includes(p))
    if(!r.slots.includes(port)||used.includes(port))fail('unknown or full slot')
    await portFree(port)
+   await budget(buildHome());await privateRoot(buildHome());const free=await fs.statfs(this.root);if(free.bavail*free.bsize<5*1024**3)fail('low persistent state disk; allocation refused')
    const instanceId=uuid(),root=join(this.root,'instances',instanceId)
    await fs.mkdir(root,{recursive:true,mode:0o700})
-   const d={format:'starter-environment/v1',instanceId,allocationId:uuid(),managerId:r.managerId,root,worktree,slot:port,mode:request.mode||'preview',targetKind:'artifact',state:'allocated',fixture:request.fixture,origins:{local:`http://127.0.0.1:${port}`,public:null},readiness:{local:'not-ready',public:'not-configured'},activeBuildId:null}
+   const d={format:'starter-environment/v1',instanceId,allocationId:uuid(),managerId:r.managerId,task:r.task||'starter-preview',root,worktree,slot:port,mode:request.mode||'preview',targetKind:'artifact',state:'allocated',fixture:request.fixture,origins:{local:`http://127.0.0.1:${port}`,public:null},readiness:{local:'not-ready',public:'not-configured'},activeBuildId:null}
    await this.save(d);r.instances.push({instanceId,allocationId:d.allocationId,worktree,slot:port,mode:d.mode});await write(join(this.root,'registry.json'),r)
    return d
   })
@@ -98,6 +101,15 @@ export class Environment {
   try {d.dataset=await createDataset(d,d.build,d.fixture);await this.save(d);await checkDataset(d.dataset,d.build);await this.start(d,d.build);return d}
   catch(e){d.state='failed';d.error=e.message;await this.save(d);throw e}
  })}
+ async migrationPlan(id){return this.operation(id,async d=>{const {plan,planSHA256}=await migrationPlan(d);return {plan,planSHA256}})}
+ async migrate(id,expectedPlan){return this.operation(id,async d=>{
+  const {plan,planSHA256,candidate}=await migrationPlan(d)
+  if(expectedPlan!==planSHA256)fail('offline migration requires exact reviewed plan SHA256')
+  if(d.process&&await alive(d.process))await stopProcess(d.process)
+  d.process=null;d.state='recovery-required';d.readiness.local='not-ready';d.migrationJournal={planSHA256,plan,state:'applying'};await this.save(d)
+  try{await migrateDataset(d,candidate,planSHA256);d.migrationJournal.state='applied';await this.save(d);await this.start(d,candidate);d.previousBuild=d.build;d.build=candidate;d.pendingBuild=null;await this.save(d);return d}
+  catch(e){d.state='recovery-required';d.error=e.message;d.migrationJournal.state='failed';await this.save(d);throw e}
+ })}
  async refresh(id,request={}){
   return this.operation(id,async d=>{
    if(!['ready','stopped'].includes(d.state))fail('refresh requires ready or stopped owned environment')
@@ -110,7 +122,7 @@ export class Environment {
     if(await alive(d.process))await stopProcess(d.process)
     d.process=null
     try{await this.start(d,candidate);d.previousBuild=old;d.build=candidate;d.pendingBuild=null;await this.save(d)}
-    catch(e){await checkDataset(d.dataset,old);await this.start(d,old);throw e}
+    catch(e){try{await checkDataset(d.dataset,old);await this.start(d,old)}catch(rollback){d.state='recovery-required';d.readiness.local='failed';d.error='old build cannot safely resume against current ledger';await this.save(d);throw rollback}throw e}
     return d
    }catch(e){d.pendingBuild={...d.pendingBuild,state:'failed',error:e.message};await this.save(d);throw e}
   })
@@ -137,6 +149,7 @@ export class Environment {
   d.state='destroyed';d.process=null;d.readiness.local='not-ready';d.destroyed=new Date().toISOString();await this.save(d)
   await lock(join(this.root,'registry.lock'),async()=>{const r=await this.registry();const entry=r.instances.find(e=>e.instanceId===id);entry.destroyed=d.destroyed;await write(join(this.root,'registry.json'),r)})
   // Keep tombstone/evidence; secrets removed only after exact owned resource cleanup succeeded.
+  if(d.devDirectory){if(d.devDirectory!==join(d.devScratchRoot,d.instanceId)||await fs.realpath(d.devScratchRoot)!==d.devScratchRoot)fail('dev scratch ownership mismatch');const s=await fs.lstat(d.devDirectory);if(!s.isDirectory()||s.isSymbolicLink()||s.uid!==process.getuid())fail('dev scratch identity mismatch');await fs.rm(d.devDirectory,{recursive:true})}
   await fs.rm(join(d.root,'private'),{recursive:true,force:true})
   return {instanceId:id,cleanup:'success',retainedEvidenceRoot:d.root}
  })}

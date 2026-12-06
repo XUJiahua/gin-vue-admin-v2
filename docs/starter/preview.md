@@ -5,12 +5,17 @@ Dataset and the existing application roles. It never deploys or changes public D
 The manager requires Linux, Node24, Go1.26.10+, pnpm10.34.8, Docker, flock,
 Python3 and the normal frontend/build toolchain.
 
-Use an isolated linked Git worktree. Provision a private bounded tmpfs outside the
-source tree (at most8GiB, at least5GiB initially free). An operator can mount it
-with `mount -t tmpfs -o size=8G,mode=0700,uid=YOUR_UID,gid=YOUR_GID tmpfs ABSOLUTE_DIRECTORY`.
-The CLI does not run privileged mounts. Set `STARTER_PREVIEW_HOME` to that directory.
-Keep the registry and data if you need persistence; a tmpfs is lost on host reboot.
-A future ordinary-disk quota implementation must provide the same hard space bound.
+Use an isolated linked Git worktree. Create an owned0700 persistent state directory
+outside source and set `STARTER_PREVIEW_HOME` to it. Registry, exact source bytes,
+final artifacts, Dataset data and evidence persist there. Separately provision an
+owned0700 dedicated tmpfs (at most8GiB, at least5GiB free) and set
+`STARTER_PREVIEW_BUILD_HOME`. Build dependencies/dist/embed live only in that scratch.
+An operator with CAP_SYS_ADMIN or explicit sudo rights mounts it; the CLI never
+mounts or elevates. The root README includes exact commands. Run
+`node scripts/preview-setup.mjs --json` before allocation: missing paths/mount,
+low free space, wrong owner/mode and toolchain mismatch fail without installing,
+mounting, writing registry, or changing trust. Ordinary state-disk space must also
+remain at least5GiB free. A lost scratch mount does not reset or rebootstrap data.
 
 ```bash
 make preview ARGS='up --fixture roles-basic'

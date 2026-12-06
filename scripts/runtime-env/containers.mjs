@@ -6,9 +6,9 @@ export async function inspectOwned(resource) {
  return c
 }
 export async function removeOwned(resource){await inspectOwned(resource);await run('docker',['rm','-f',resource.id])}
-export async function startOwned({name,allocationId,managerId,args,env,record}) {
- const resource={name,allocationId,managerId}
+export async function startOwned({name,allocationId,managerId,args,env,record,task='starter-preview'}) {
+ const resource={name,allocationId,managerId,task}
  await record(resource)
- resource.id=(await run('docker',['run','-d','--name',name,'--label','starter.allocation='+allocationId,'--label','starter.manager='+managerId,...args],{env})).toString().trim()
+ resource.id=(await run('docker',['run','-d','--name',name,'--label','task='+task,'--label','starter.allocation='+allocationId,'--label','starter.manager='+managerId,...args],{env})).toString().trim()
  await record(resource);await inspectOwned(resource);return resource
 }

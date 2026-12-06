@@ -21,7 +21,27 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - name: Explicit external scratch setup (manager never mounts)
+        run: |
+          preview_state="$RUNNER_TEMP/starter-preview-state"
+          preview_root="$RUNNER_TEMP/starter-preview-build"
+          install -d -m 0700 "$preview_state" "$preview_root"
+          sudo mount -t tmpfs -o "size=8G,mode=0700,uid=$(id -u),gid=$(id -g)" starter-preview-ci "$preview_root"
+          echo "STARTER_PREVIEW_HOME=$preview_state" >> "$GITHUB_ENV"
+          echo "STARTER_PREVIEW_BUILD_HOME=$preview_root" >> "$GITHUB_ENV"
+      - run: node scripts/preview-setup.mjs --json
       - run: node --test scripts/preview.test.mjs
+      - name: Release owned empty scratch
+        if: always()
+        run: |
+          if mountpoint -q "$RUNNER_TEMP/starter-preview-build"; then sudo umount -- "$RUNNER_TEMP/starter-preview-build"; fi
 
   backend:
     runs-on: ubuntu-latest

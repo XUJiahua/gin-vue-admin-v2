@@ -82,3 +82,29 @@ corepack pnpm exec vite --host 127.0.0.1 --port 28180 --strictPort --mode develo
 保留 gin-vue-admin 品牌；[软件著作权证书](https://www.gin-vue-admin.com/copyright.pdf)。
 授权版功能或官方商业支持请通过[商业授权页面](https://plugin.gin-vue-admin.com/license)获取；
 剔除授权标识需购买商用授权。本 Starter 的文档与离线工作流不构成上游授权版功能承诺。
+
+### 独立预览与验证环境
+
+预览管理器使用真实嵌入 Vue 的 starterd、独立 PostgreSQL Dataset 与既有本地角色。
+先创建持久私有 state 目录（registry、最终制品、Dataset），再由有 `CAP_SYS_ADMIN`
+的 operator（或 CI 的 sudo setup 步骤）在源码外预置专属构建 tmpfs。构建目录不超过
+8GiB；普通 manager 不提权、不 mount、不改宿主信任或 DNS。示例构建路径必须是
+你新建且拥有的空目录，不能替换其他 workspace 的挂载：
+
+```bash
+preview_state="$HOME/.local/state/starter-preview"
+preview_build="/dev/shm/starter-preview-build-$(id -u)"
+install -d -m 0700 "$preview_state" "$preview_build"
+sudo mount -t tmpfs -o "size=8G,mode=0700,uid=$(id -u),gid=$(id -g)" starter-preview-build "$preview_build"
+export STARTER_PREVIEW_HOME="$preview_state"
+export STARTER_PREVIEW_BUILD_HOME="$preview_build"
+node scripts/preview-setup.mjs --json
+make preview ARGS='up --fixture roles-basic'
+make preview ARGS='status --json'
+```
+
+setup 检查不安装软件、修改 registry 或提权；缺挂载、剩余空间不足、错误 owner/权限
+或工具链不符均明确失败。只有构建 scratch 在 tmpfs；精确源码快照、最终制品、registry
+与 Dataset 在持久 state 中保留。停止保留 Dataset，销毁须给出实例与 allocation 两个 UUID。
+完整权限、资源清理和显式测试命令见 [预览手册](docs/starter/preview.md) 与
+[验证分层](docs/starter/testing.md)。dirty 预览结果不等于 exact-head CI，公网未配置不宣称公网通过。

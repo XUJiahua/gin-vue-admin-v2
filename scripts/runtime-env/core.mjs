@@ -21,7 +21,7 @@ export async function run(command, args = [], options = {}) {
     const out = [], err = [], merged = []
     child.stdout?.on('data', b => {out.push(b);merged.push(b)}); child.stderr?.on('data', b => {err.push(b);merged.push(b)})
     child.on('error', no)
-    child.on('exit', code => {
+    child.on('close', code => {
       if(code===0)yes(Buffer.concat(combined?merged:out))
       else {const error=new Error(`${command} failed (${code}); private log required`,{cause:Buffer.concat(err).toString()});error.stdout=Buffer.concat(out);error.exitCode=code;no(error)}
     })
@@ -41,6 +41,7 @@ export const home = () => {
   if (!isAbsolute(root)) fail('STARTER_PREVIEW_HOME must be absolute')
   return root
 }
+export function buildHome(){const root=process.env.STARTER_PREVIEW_BUILD_HOME;if(!root||!isAbsolute(root))fail('STARTER_PREVIEW_BUILD_HOME must name an externally provisioned private bounded tmpfs; manager never mounts');return resolve(root)}
 export async function privateRoot(root) {
   await fs.mkdir(root, { recursive: true, mode: 0o700 })
   const s = await fs.lstat(root)

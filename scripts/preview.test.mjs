@@ -48,7 +48,7 @@ test('private root refuses symlink and world readable directory',async t=>{
 })
 test('main checkout and unknown slots are rejected without starting a process',async t=>{
  const p=await temp(t),repo=join(p,'repo'),root=join(p,'registry');await fs.mkdir(repo)
- await run('git',['init','-q'],{cwd:repo});const env=new Environment(root)
+ await run('git',['init','-q'],{cwd:repo});await fs.mkdir(root,{mode:0o700});const env=new Environment(root)
  await assert.rejects(env.up({worktree:repo,fixture:'none'}),/main checkout/)
  assert.deepEqual(await env.status(),[])
 })
@@ -59,7 +59,7 @@ test('linked allocation rejects unknown/full/occupied slots before build and pre
  for(const args of [['init','-q'],['config','user.email','preview@example.invalid'],['config','user.name','Preview']])await run('git',args,{cwd:repo})
  await fs.writeFile(join(repo,'source'),'x');await run('git',['add','.'],{cwd:repo});await run('git',['commit','-qm','base'],{cwd:repo});await run('git',['worktree','add','--detach',linked],{cwd:repo})
  const listener=createServer(s=>s.end());await new Promise(r=>listener.listen(0,'127.0.0.1',r));t.after(()=>new Promise(r=>listener.close(r)))
- const port=listener.address().port, env=new Environment(root);await env.init()
+ await fs.mkdir(root,{mode:0o700});const port=listener.address().port, env=new Environment(root);await env.init()
  const file=join(root,'registry.json'),registry=JSON.parse(await fs.readFile(file));registry.slots=[port];await fs.writeFile(file,JSON.stringify(registry))
  await assert.rejects(env.up({worktree:linked,fixture:'none',slot:port+1}),/unknown or full/)
  await assert.rejects(env.up({worktree:linked,fixture:'none',slot:port}),/occupied port/)

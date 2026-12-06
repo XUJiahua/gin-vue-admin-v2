@@ -4,6 +4,7 @@ import * as fs from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
+import { startProcess } from './runtime-env/process.mjs'
 import { Environment } from './runtime-env/environment.mjs'
 import { json,write,run,uuid,identity,alive,stopProcess,hash } from './runtime-env/core.mjs'
 import { sql,inspectDataset } from './runtime-env/dataset.mjs'
@@ -15,13 +16,11 @@ const env=new Environment(values.home);await env.init()
 for(const port of [31680,31690,31691])await new Promise((yes,no)=>{const s=createServer();s.once('error',()=>no(new Error('strict TLS port occupied; no existing service reused')));s.listen(port,'127.0.0.1',()=>s.close(yes))})
 const source=await env.select(values.instance)
 if(!source.build)throw new Error('completed immutable build required')
-// The first dirty feasibility build predates packaged fixture scripts; use its exact frozen source only.
-if(source.build.source.dirty&&!source.build.manifest.files['e2e-fixture.py'])source.build.fixtureDirectory=join(source.build.directory,'source/scripts')
 const d=await env.up({mode:'test',fixture:'roles-basic',build:source.build})
 const root=join(d.root,'evidence',uuid());await fs.mkdir(root,{recursive:true,mode:0o700})
 const resources=[],managerId=d.managerId,allocationId=d.allocationId
 let gateway, outcome={format:'starter-strict-tls/v1',status:'environment-failed',source:d.source,buildId:d.build.buildId,artifactSHA256:d.build.artifactSHA256,instanceId:d.instanceId,datasetId:d.dataset.datasetId,public:'not-configured'}
-const owned=async(name,args,extraEnv)=>startOwned({name:'starter-tls-'+d.instanceId+'-'+name,allocationId,managerId,args,env:extraEnv,record:async resource=>{const n=resources.findIndex(r=>r.name===resource.name);if(n<0)resources.push(resource);else resources[n]=resource;await write(join(root,'resources.json'),resources)}})
+const owned=async(name,args,extraEnv)=>startOwned({name:'starter-tls-'+d.instanceId+'-'+name,allocationId,managerId,task:d.task,args,env:extraEnv,record:async resource=>{const n=resources.findIndex(r=>r.name===resource.name);if(n<0)resources.push(resource);else resources[n]=resource;await write(join(root,'resources.json'),resources)}})
 try {
  await env.stop(d.instanceId)
  for(const [name,args] of [
@@ -64,9 +63,24 @@ try {
  args.push('--entrypoint','/starterd','ubuntu:24.04')
  await owned('app',args,{...process.env,...runtime})
  await write(join(root,'gateway.json'),{key:join(root,'server.key'),cert:join(root,'server.crt'),upstream:d.slot,port:31680})
- const child=spawn(process.execPath,[resolve('scripts/runtime-env/tls-gateway.mjs'),join(root,'gateway.json')],{stdio:'ignore'});await new Promise((yes,no)=>{child.once('spawn',yes);child.once('error',no)});gateway=await identity(child.pid)
+ const launchGateway=async()=>{gateway=await startProcess(process.execPath,[resolve('scripts/runtime-env/tls-gateway.mjs'),join(root,'gateway.json')],{env:process.env,log:join(root,'gateway-'+uuid()+'.log')});await write(join(root,'gateway-identity.json'),gateway)}
+ await launchGateway()
  await write(join(root,'gateway-identity.json'),gateway)
  for(let n=0;n<120;n++){try{await run('curl',['--fail','--silent','--cacert',join(root,'ca.crt'),origin+'/readyz']);break}catch(e){if(n===119)throw e;await new Promise(r=>setTimeout(r,500))}}
+ await write(join(root,'probe.json'),{origin,instance:{instanceId:d.instanceId},build:d.build})
+ const probeEnv={...process.env,NODE_EXTRA_CA_CERTS:join(root,'ca.crt')}
+ await run(process.execPath,['scripts/runtime-env/probe-cli.mjs',join(root,'probe.json')],{env:probeEnv})
+ await stopProcess(gateway)
+ await write(join(root,'gateway.json'),{key:join(root,'server.key'),cert:join(root,'server.crt'),upstream:source.slot,port:31680})
+ await launchGateway()
+ let identifiedWrongRoute=false
+ for(let n=0;n<40;n++){try{const meta=JSON.parse(await run('curl',['--fail','--silent','--cacert',join(root,'ca.crt'),origin+'/__starter/preview']));if(meta.instanceId===source.instanceId){identifiedWrongRoute=true;break}}catch{}await new Promise(r=>setTimeout(r,100))}
+ if(!identifiedWrongRoute)throw new Error('wrong-route fixture did not reach the other real instance')
+ try{await run(process.execPath,['scripts/runtime-env/probe-cli.mjs',join(root,'probe.json')],{env:probeEnv});throw new Error('wrong route unexpectedly accepted')}catch(e){if(e.message.includes('unexpectedly'))throw e}
+ await write(join(root,'wrong-route-result.json'),{status:'rejected',expectedInstance:d.instanceId,actualInstance:source.instanceId,tls:'verified'})
+ await stopProcess(gateway)
+ await write(join(root,'gateway.json'),{key:join(root,'server.key'),cert:join(root,'server.crt'),upstream:d.slot,port:31680})
+ await launchGateway()
  // Negative certificate/hostname and wrong slot probes must fail with ordinary verification.
  try{await run('curl',['--fail','--silent',origin+'/readyz']);throw new Error('untrusted CA unexpectedly accepted')}catch(e){if(e.message.includes('unexpectedly'))throw e}
  const meta=JSON.parse(await run('curl',['--fail','--silent','--cacert',join(root,'ca.crt'),origin+'/__starter/preview']));if(meta.instanceId!==d.instanceId||meta.buildId!==d.build.buildId)throw new Error('strict TLS wrong route/build')
@@ -75,7 +89,7 @@ try {
  const script="set -eu; cp /tls/ca.crt /usr/local/share/ca-certificates/starter-task.crt; update-ca-certificates >/dev/null; apt-get -o Acquire::http::Proxy=false -o Acquire::https::Proxy=false update -qq >/dev/null; apt-get -o Acquire::http::Proxy=false -o Acquire::https::Proxy=false install -y -qq libnss3-tools >/dev/null; mkdir -p /root/.pki/nssdb; certutil -N -d sql:/root/.pki/nssdb --empty-password; certutil -A -d sql:/root/.pki/nssdb -n starter-task -t 'C,,' -i /tls/ca.crt; if command -v google-chrome >/dev/null; then chrome=google-chrome; else chrome=$(find /ms-playwright -maxdepth 4 -name chrome -type f -print -quit); fi; exec \"$chrome\" --headless --no-sandbox --disable-dev-shm-usage --remote-debugging-port=31691 --remote-debugging-address=127.0.0.1 --user-data-dir=/tmp/starter-chrome about:blank"
  const browserResource=await owned('browser',['--network','host','--memory=1g','--shm-size=256m','-v',join(root,'ca.crt')+':/tls/ca.crt:ro','--entrypoint','sh',process.env.STARTER_PREVIEW_BROWSER_IMAGE||'mcr.microsoft.com/playwright:v1.61.1-noble','-c',script])
  for(let n=0;n<240;n++){if(!(await inspectOwned(browserResource)).State.Running)throw new Error('dedicated browser container exited; see private log');try{await run('curl',['--fail','--silent','http://127.0.0.1:31691/json/version']);break}catch(e){if(n===239)throw e;await new Promise(r=>setTimeout(r,500))}}
- await write(join(root,'browser.json'),{origin,cdp:'http://127.0.0.1:31691',playwrightPackage:join(d.build.directory,'source/web/package.json'),result:join(root,'browser-result.json')})
+ await write(join(root,'browser.json'),{origin,cdp:'http://127.0.0.1:31691',playwrightPackage:join(d.build.scratchDirectory||d.build.directory,'source/web/package.json'),result:join(root,'browser-result.json')})
  outcome.status='failed'
  await run(process.execPath,['scripts/runtime-env/strict-browser.mjs',join(root,'browser.json')])
  outcome={...outcome,status:'passed',checks:(await json(join(root,'browser-result.json'))).checks,public:'not-configured',tls:'strict-local-task-ca',realmId:realm.id}

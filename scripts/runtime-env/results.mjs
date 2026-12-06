@@ -1,0 +1,22 @@
+// Reporting classification never changes test selection or assertions.
+const injectedTitles=new Set([
+ 'stale customer editor refreshes without overwriting contact changes',
+ 'stale attachment editor refreshes without overwriting the newer version',
+ 'stale member editor refreshes and never overwrites a newer grant',
+ 'stale preview retains editor; matrix remains keyboard accessible at a narrow viewport',
+ 'workorder captions and unknown fallback preserve actual API enum values',
+ 'two generated instances in one Vue app isolate description IDs through lifecycle changes'
+])
+export function caseResults(raw,project){
+ const rows=[]
+ const walk=s=>{
+  for(const spec of s.specs||[])for(const test of spec.tests||[])rows.push({caseId:test.testId||test.id||spec.id,title:spec.title,file:spec.file,line:spec.line,project:test.projectName||project,networkMode:project==='frontend-integration'?'mocked':injectedTitles.has(spec.title)?'fault-injected-live':'live',status:test.status,attempts:(test.results||[]).map(r=>({retry:r.retry,status:r.status,duration:r.duration}))})
+  for(const child of s.suites||[])walk(child)
+ }
+ walk(raw);return rows
+}
+export function requireCompleteResult(raw,expected){
+ const rows=caseResults(raw)
+ if(rows.length!==expected||rows.some(r=>r.attempts.length!==1||r.attempts[0].status!=='passed')||raw.stats?.unexpected||raw.stats?.skipped)throw new Error('incomplete, skipped or failing case denominator')
+ return rows
+}
