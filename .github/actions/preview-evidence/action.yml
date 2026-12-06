@@ -25,3 +25,10 @@ runs:
           ${{ steps.encrypted.outputs.directory }}/private-evidence.aesgcm
         retention-days: 7
         if-no-files-found: error
+    - uses: actions/upload-artifact@v4
+      if: always() && steps.encrypted.conclusion == 'failure'
+      with:
+        name: preview-evidence-export-failure-${{ github.job }}
+        # Only bounded family/mode/ownership/context metadata; detailed logs stay private.
+        path: ${{ env.STARTER_PREVIEW_HOME }}/evidence-export-failure-*.json
+        retention-days: 7

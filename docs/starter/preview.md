@@ -149,6 +149,17 @@ use `suite-` plus lowercase UTF-8 hex; `runs/RUN/suites.json` records the revers
 map. This avoids NTFS-invalid characters and case-insensitive collisions without
 changing case IDs, titles or projects. Unknown/conflicting selections still fail.
 
+Python delivery creates both the `oracles/` family and its per-attempt directory
+explicitly as0700. Its bridge creates one child only under an existing private
+owned parent; it never relies on `mkdir(parents=True)` applying a leaf mode to
+implicit parents. Existing wrong-mode/owner/symlink paths fail without repair.
+Export also refuses an unsafe family, leaves its original bytes/modes intact,
+and records a unique private detailed log/hash plus bounded family/mode/ownership
+and source/run metadata. CI may upload that bounded failure summary separately;
+it never substitutes plaintext raw diagnostics or converts an export failure to
+success. Operators must review exact task ownership before any manual correction
+of an older directory; the ordinary manager/exporter never chmods a rejected root.
+
 An explicit `up --tls --fixture roles-basic` provisions per-instance local TLS,
 a private CA and a dedicated HTTPS IdP; it uses production Secure Cookies and
 PostgreSQL verify-full. The CA is never installed on the host. Strict automation

@@ -6,7 +6,7 @@ import {createPublicKey,randomBytes,publicEncrypt,createCipheriv,createHash} fro
 import {pipeline} from 'node:stream/promises'
 import {Transform} from 'node:stream'
 import {privateRoot,write,run,uuid,hash,fail} from './core.mjs'
-const families=['runs','strict-tls','integration','chaos','migration-controls','tls-lifecycle','retention-controls','oracles','case-maps','cleanup-failures','instances','artifacts','replays','browser-sources']
+export const diagnosticFamilies=Object.freeze(['runs','strict-tls','integration','chaos','migration-controls','tls-lifecycle','retention-controls','oracles','case-maps','cleanup-failures','instances','artifacts','replays','browser-sources'])
 const skip=name=>['private','pgdata','source','application','candidate','node_modules','release'].includes(name)||/^(?:worktree|variant|release-failed)(?:-|$)/.test(name)
 const credentials=/^(?:personas|runtime-env|test-env|idp|readme-env|seed-session|strict-seed|oidc)\.json$/
 export function evidenceRecipient(publicPEM){
@@ -25,7 +25,7 @@ export async function exportPrivateEvidence(root,publicPEM,context={}){
    const full=join(path,item.name),stat=await fs.lstat(full)
    if(stat.isSymbolicLink())fail('diagnostic symlink refused')
    if(stat.isDirectory()){if(!skip(item.name)&&!await fs.lstat(join(full,'.git')).then(()=>true,error=>{if(error.code==='ENOENT')return false;throw error})){if(stat.uid!==process.getuid()||await fs.realpath(full)!==full)fail('diagnostic directory ownership mismatch');await fs.chmod(full,0o700);await visit(full)}continue}
-   if(!stat.isFile()||credentials.test(item.name)||!/(?:\.(?:json|log|zip|png|webm|txt|md|dump|patch)|runner\.stdout)$/.test(item.name))continue
+   if(!stat.isFile()||credentials.test(item.name)||!/(?:\.(?:json|jsonl|log|zip|png|webm|txt|md|dump|patch)|runner\.stdout)$/.test(item.name))continue
    if(stat.uid!==process.getuid()||await fs.realpath(full)!==full||stat.size>128*1024**2)fail('diagnostic file ownership/size mismatch')
    const bytes=await fs.readFile(full),pathName=relative(root,full),entry='files/'+hash(pathName)+'.bin';total+=bytes.length;if(total>1024**3)fail('private diagnostics exceed1GiB export budget; original bytes retained')
    if(entries.some(row=>row.entry===entry))fail('diagnostic entry collision')
@@ -34,7 +34,17 @@ export async function exportPrivateEvidence(root,publicPEM,context={}){
   }
  }
  try{
-  for(const family of families){const path=join(root,family);try{await fs.lstat(path)}catch(error){if(error.code==='ENOENT')continue;throw error}await privateRoot(path);await visit(path)}
+  for(const family of diagnosticFamilies){
+   const path=join(root,family);let stat;try{stat=await fs.lstat(path)}catch(error){if(error.code==='ENOENT')continue;throw error}
+   try{await privateRoot(path);await visit(path)}catch(error){
+    // A bounded relative family is safe to identify. Never disclose contents or repair
+    // unknown directories; preserve the rejection independently of partial staging.
+    const diagnosticName='evidence-export-failure-'+uuid()+'.json',diagnostic=join(root,diagnosticName),raw=String(error.stack)
+    await fs.writeFile(diagnostic+'.log',raw,{mode:0o600,flag:'wx'})
+    await write(diagnostic,{format:'starter-evidence-export-failure/v1',status:'failed',...context,family,owned:stat.uid===process.getuid(),mode:(stat.mode&0o777).toString(8),symlink:stat.isSymbolicLink(),reason:error.message==='private root ownership/mode mismatch'?'private-root-policy':'diagnostic-validation-failed',privateRawLog:diagnosticName+'.log',rawSHA256:hash(raw)})
+    throw Object.assign(new Error('private diagnostic family '+family+' refused; see private evidence-export-failure record',{cause:error}),{family})
+   }
+  }
   const manifest={format:'starter-private-diagnostics/v1',...context,recipientSHA256,entries};await write(join(staging,'manifest.json'),manifest)
   const archive=join(output,'private.tar.gz');await run('tar',['-czf',archive,'-C',staging,'manifest.json','files']);await fs.chmod(archive,0o600)
   const secret=randomBytes(32),iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',secret,iv),aad=Buffer.from(JSON.stringify({format:'starter-encrypted-diagnostics/v1',recipientSHA256,...context}));cipher.setAAD(aad)

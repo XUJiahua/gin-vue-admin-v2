@@ -11,13 +11,16 @@ import urllib.error
 import urllib.request
 import uuid
 import secrets
-from starter_environment import Environment
+from starter_environment import Environment, private_directory
 from starter_fixture import CORE_MODULES, bootstrap_plan, role_id
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = Path(os.environ.get('STARTER_RELEASE_DIR', str(ROOT / 'starter-release')))
 if not OUT.is_absolute(): OUT = ROOT / OUT
-REPORT = Path(os.environ['STARTER_PREVIEW_HOME']) / 'oracles' / ('delivery-'+str(uuid.uuid4()))
+# Both levels are explicit private producers. Path.mkdir(parents=True, mode=0700)
+# applies that mode only to the leaf, so the family previously inherited0755/0775.
+ORACLES = private_directory(Path(os.environ['STARTER_PREVIEW_HOME']) / 'oracles')
+REPORT = ORACLES / ('delivery-'+str(uuid.uuid4()))
 PG = os.environ.get('STARTER_DELIVERY_POSTGRES_CONTAINER', '')
 PASSWORD = secrets.token_hex(24)
 JWT = 'ci-jwt-independent-4f7866d6ff294f50a1f5d9e4'
@@ -121,7 +124,7 @@ def snapshot(db):
     return result
 
 def main():
-    REPORT.mkdir(parents=True,exist_ok=True,mode=0o700)
+    private_directory(REPORT)
     artifact=json.loads((OUT/'manifest.json').read_text());source=artifact['revision']
     worktree=manager.linked(ROOT,source,OUT/'manifest.json')
     target=manager.call('allocate',artifact=str(OUT/'manifest.json'),worktree=worktree,fixture='none',runId=manager.run_id)
@@ -255,8 +258,10 @@ def main():
     for secret in [JWT, OBSERVE, PASSWORD, token, revoked_token, 'private-contact-ci', 'private-attachment-ci']:
         assert secret.encode() not in logs, 'runtime log redaction failed'
     (REPORT / 'runtime.jsonl').write_bytes(logs)
+    (REPORT / 'runtime.jsonl').chmod(0o600)
     report = {'format': 'starter-delivery-verification/v1', 'status': 'passed', 'checks': checks,'runId':manager.run_id,'sourceCommit':source,'sourceHash':artifact['sourceHash'],'buildId':artifact['buildId'],'artifactSHA256':artifact['files']['starterd'],'instanceIds':[t['instanceId'] for t in manager.targets], 'readiness':{'command':'starterd in read-only container, user 65532:65532, host network','host':'127.0.0.1','origins':[BASE,restored,second],'probeURLs':[origin+'/readyz' for origin in [BASE,restored,second]],'expectedStatus':200},'sourceSnapshot': before, 'restoredSnapshot': after, 'backupSha256': hashlib.sha256(dump).hexdigest(), 'releaseManifestSha256': hashlib.sha256((OUT / 'manifest.json').read_bytes()).hexdigest(), 'limitations': ['synthetic isolated CI only', 'no real staging/production target', 'no capacity/availability guarantee']}
     (REPORT / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
+    (REPORT / 'report.json').chmod(0o600)
     print(json.dumps({'status': 'passed', 'checks': checks}, indent=2))
 
 if __name__ == '__main__':

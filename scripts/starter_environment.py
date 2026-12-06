@@ -2,11 +2,20 @@
 import json,os,subprocess,uuid,signal,stat
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
+def private_directory(directory):
+    """Create exactly one controlled directory; never let parents=True apply a public umask."""
+    path=Path(directory)
+    if not path.is_absolute():raise RuntimeError('private oracle directory must be absolute')
+    parent=path.parent;parent_info=parent.lstat()
+    if parent.resolve()!=parent or not stat.S_ISDIR(parent_info.st_mode) or parent_info.st_uid!=os.getuid() or parent_info.st_mode&0o077:raise RuntimeError('private oracle parent ownership/mode mismatch; no creation or repair')
+    path.mkdir(exist_ok=True,mode=0o700)
+    info=path.lstat()
+    if path.resolve()!=path or not stat.S_ISDIR(info.st_mode) or info.st_uid!=os.getuid() or info.st_mode&0o077:raise RuntimeError('private oracle directory ownership/mode mismatch; no chmod or reuse')
+    return path
+
 class Environment:
     def __init__(self, directory):
-        self.directory=Path(directory);self.directory.mkdir(parents=True,exist_ok=True,mode=0o700)
-        info=self.directory.lstat()
-        if self.directory.resolve()!=self.directory or not stat.S_ISDIR(info.st_mode) or info.st_uid!=os.getuid() or info.st_mode&0o077:raise RuntimeError('private oracle directory ownership/mode mismatch; no chmod or reuse')
+        self.directory=private_directory(directory)
         def cancelled(signum,frame):raise KeyboardInterrupt('acceptance cancelled; owned cleanup follows')
         signal.signal(signal.SIGTERM,cancelled)
         self.run_id=str(uuid.uuid4());self.targets=[];self.worktrees=[];self.operations=[]
