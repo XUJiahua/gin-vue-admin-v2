@@ -187,3 +187,13 @@ test('owned process identity survives shell exec and stops its real listener gro
  assert.equal(await alive(owned),true);await stopProcess(owned)
  await new Promise((yes,no)=>{probe.once('error',no);probe.listen(port,'127.0.0.1',()=>probe.close(yes))});assert.equal(await alive(owned),false)
 })
+
+test('process tree includes a real Go child created by a different OS thread',async t=>{
+ const {startProcess,processChildren}=await import('./runtime-env/process.mjs'),p=await temp(t),source=join(p,'thread-child.go'),marker=join(p,'child.pid')
+ await fs.writeFile(source,`package main\nimport("runtime";"os/exec";"os";"strconv")\nfunc main(){runtime.LockOSThread();go func(){runtime.LockOSThread();c:=exec.Command("sleep","60");if c.Start()!=nil{os.Exit(2)};os.WriteFile(os.Args[1],[]byte(strconv.Itoa(c.Process.Pid)),0600);c.Wait()}();select{}}\n`)
+ const root=await startProcess('go',['run',source,marker],{env:process.env,cwd:join(process.cwd(),'server'),log:join(p,'thread.log')});t.after(async()=>{if(await alive(root))await stopProcess(root)})
+ let child
+ for(let n=0;n<600;n++){if(await fs.stat(marker).then(()=>true,()=>false)){child=Number(await fs.readFile(marker,'utf8'));break}assert.equal(await alive(root),true);await new Promise(r=>setTimeout(r,50))}
+ assert.ok(child,'real Go child PID required');const all=[];const visit=async pid=>{for(const id of await processChildren(pid)){all.push(id);await visit(id)}};await visit(root.pid);assert.ok(all.includes(child));const actual=await identity(child);assert.equal(actual.group,root.group);assert.equal(actual.session,root.session)
+ await stopProcess(root);assert.equal(await alive(actual),false)
+})

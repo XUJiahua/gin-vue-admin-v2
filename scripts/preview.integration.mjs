@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+import {prepareBrowserSource,releaseBrowserSource} from './runtime-env/browser.mjs'
+import {fileURLToPath} from 'node:url'
+import {withCleanup} from './runtime-env/core.mjs'
 import {datasetPrivate} from './runtime-env/state.mjs'
 // Real lifecycle tests on owned test Datasets, never a human preview or production DB.
 import assert from 'node:assert/strict'
@@ -22,6 +25,7 @@ const http=async(d,path,{token,method='GET',data,expected=200}={})=>{
  assert.equal(response.status,expected,path);return response.headers.get('content-type')?.includes('json')?await response.json():Buffer.from(await response.arrayBuffer())
 }
 const login=async(d,name)=>{const p=await json(datasetPrivate(d.dataset,'personas.json'));const result=await http(d,'/api/base/login',{method:'POST',data:{username:p.usernames[name],password:p.password}});assert.ok(result.data?.token);return result.data.token}
+let browserSource,browserCompletion
 let result={managerSource:{commit:(await run('git',['rev-parse','HEAD'])).toString().trim(),...await fingerprint(process.cwd())},format:'starter-preview-integration/v1',source:build.source.commit,sourceHash:build.source.sourceHash,buildId:build.buildId,artifactSHA256:build.artifactSHA256,status:'failed',checks}
 try{
  for(const worktree of worktrees)await checkoutSource(process.cwd(),worktree,build.source.commit,build.source)
@@ -43,7 +47,15 @@ try{
  const upload=await fetch(a.origins.local+'/api/starter/tenants/alpha/attachments',{method:'POST',headers:{'x-token':token},body:form});assert.equal(upload.status,200);const attachment=(await upload.json()).data
  assert.deepEqual(await http(a,'/api/starter/tenants/alpha/attachments/'+attachment.id+'/content',{token}),bytes)
  const before=await rowSnapshot(a.dataset),origin=a.origins.local,oldBuild=a.build.buildId
+ browserSource=await prepareBrowserSource(manager,worktrees[0],build.source,runId)
+ const ui=join(root,'preview-ui');await fs.mkdir(ui,{mode:0o700});const browserConfig=join(ui,'config.json'),uiReady=join(ui,'ready.json'),uiContinue=join(ui,'continue.json')
+ await write(browserConfig,{package:join(browserSource.directory,'source/web/package.json'),origin,username:p.usernames.alice,password:p.password,source:build.source,oldBuildId:oldBuild,instanceId:a.instanceId,datasetId:a.dataset.datasetId,ready:uiReady,continue:uiContinue,result:join(ui,'result.json'),trace:join(ui,'trace.zip'),screenshot:join(ui,'draft.png')})
+ let browserError;browserCompletion=run(process.execPath,[fileURLToPath(new URL('./runtime-env/preview-browser.mjs',import.meta.url)),browserConfig]).catch(error=>{browserError=error})
+ for(let n=0;n<1200;n++){if(browserError)throw browserError;if(await fs.stat(uiReady).then(()=>true,()=>false))break;if(n===1199)throw new Error('preview browser never reached real draft');await new Promise(r=>setTimeout(r,50))}
  a=await manager.refresh(a.instanceId)
+ await write(uiContinue,{newBuildId:a.build.buildId});await browserCompletion;if(browserError)throw browserError
+ assert.equal((await json(join(ui,'result.json'))).status,'passed');await releaseBrowserSource(manager,browserSource);browserSource=null
+ checks.push({id:'E2E10-preview-version',status:'passed',evidence:join(ui,'result.json'),humanReview:'not performed'})
  assert.equal(a.origins.local,origin);assert.notEqual(a.build.buildId,oldBuild)
  assert.deepEqual(await rowSnapshot(a.dataset),before)
  assert.equal((await http(a,'/api/starter/tenants/alpha/projects/'+record.id,{token})).data.title,'Persistent preview continuity')
@@ -87,6 +99,9 @@ try{
 }catch(e){result.error=e.message;await fs.writeFile(join(root,'failure.log'),String(e.cause||e.stack),{mode:0o600});throw e}
 finally{
  const cleanup=[]
+ if(browserCompletion){await write(join(root,'preview-ui/continue.json'),{newBuildId:'failed-control'});await browserCompletion}
+ await fs.rm(join(root,'preview-ui/config.json'),{force:true})
+ if(browserSource)try{await withCleanup(()=>releaseBrowserSource(manager,browserSource))}catch(e){cleanup.push({browserSource:browserSource.id,error:e.message})}
  const candidates=(await manager.status()).filter(d=>worktrees.includes(d.worktree)&&d.mode==='test'&&d.state!=='destroyed')
  for(const d of candidates){try{await manager.closeRun(d.instanceId,d.allocationId)}catch(e){cleanup.push({instanceId:d.instanceId,error:e.message})}}
  for(const worktree of worktrees){try{await fs.access(worktree);await run('git',['worktree','remove','--force',worktree])}catch{}}

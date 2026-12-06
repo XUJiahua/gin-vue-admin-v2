@@ -75,6 +75,11 @@ try{
  await write(join(root,'unsafe-startup-attempt-'+uuid()+'.json'),{status:'environment-failed',expectedControl:true,error:outcome.error.message,source:delayed.source,buildId:delayed.buildId,artifactSHA256:delayed.artifactSHA256,datasetId:d.dataset.datasetId,offlineAdvancePlanSHA256:directPlan.planSHA256,oldBinary:'not restarted',actualLedger:advance.manifest.migrations})
  const repair=await manager.migrationPlan(d.instanceId,advance.buildId);d=await manager.migrate(d.instanceId,repair.planSHA256,advance.buildId);await manager.probe(d);await http('/api/starter/tenants/alpha/projects',{token:reader,status:403})
  checks.push({id:'PV06-unsafe-rollback',status:'passed',actualOfflineAdvance:true,failedBuildId:delayed.buildId,oldBinary:'refused against advanced ledger',explicitRecoveryPlanSHA256:repair.planSHA256,recoveredBuildId:d.activeBuildId})
+ const retention=await manager.gc({dryRun:true});assert.ok(retention.some(item=>item.buildId===fixture.buildId),'old successful local fixture payload eligible outside current/previous')
+ assert.equal(retention.some(item=>[d.build.buildId,d.previousBuild?.buildId,bad.buildId,delayed.buildId].includes(item.buildId)),false)
+ const collected=await manager.gc({dryRun:false});assert.ok(collected.some(item=>item.buildId===fixture.buildId&&item.status==='collected'));await manager.probe(d)
+ assert.equal((await fs.stat(join(fixture.directory,'state.json'))).isFile(),true);await assert.rejects(fs.stat(join(fixture.directory,'release')))
+ checks.push({id:'PV08-build-retention',status:'passed',collected:collected.filter(item=>item.kind==='build-payload'),protected:'current/previous and recent actual failed runtime payloads',liveInstance:'ready'})
  result.status='passed'
 }catch(error){result.error=error.message;await fs.writeFile(join(root,'failure.log'),String(error.cause||error.stack),{mode:0o600})}
 finally{

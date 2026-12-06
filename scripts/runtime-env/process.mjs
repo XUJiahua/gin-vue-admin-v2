@@ -18,3 +18,10 @@ export async function waitReady(process,probe){
   await new Promise(r=>setTimeout(r,250))
  }
 }
+
+// A Go child may be forked by any OS thread; /task/<main-pid>/children alone is incomplete.
+export async function processChildren(pid){
+ const children=new Set()
+ for(const tid of await fs.readdir(`/proc/${pid}/task`).catch(()=>[]))for(const child of (await fs.readFile(`/proc/${pid}/task/${tid}/children`,'utf8').catch(()=>'')).trim().split(/\s+/).map(Number).filter(Boolean))children.add(child)
+ return [...children]
+}

@@ -8,7 +8,7 @@ import {Environment,describe} from './runtime-env/environment.mjs'
 import {loadArtifact} from './runtime-env/artifact.mjs'
 import {checkoutSource,fingerprint} from './runtime-env/source.mjs'
 import {run,write,json,uuid,hash,buildHome,alive,identity,stopProcess,withCleanup,installCancellation} from './runtime-env/core.mjs'
-import {startProcess} from './runtime-env/process.mjs'
+import {startProcess,processChildren} from './runtime-env/process.mjs'
 installCancellation()
 const {values}=parseArgs({options:{artifact:{type:'string'}}}),build=await loadArtifact(values.artifact),manager=new Environment();await manager.init()
 const runId=uuid(),root=join(manager.root,'chaos',runId),worktrees=[join(root,'runner'),join(root,'human-control')];await fs.mkdir(root,{recursive:true,mode:0o700})
@@ -41,8 +41,14 @@ try{
   if(!await alive(child))throw new Error('candidate finished before real cancellation control')
   for(const id of (await fs.readdir(builds).catch(()=>[])).filter(id=>!prior.has(id))){const file=join(builds,id,'state.json');try{const state=await json(file);if(state.state==='building')candidate={id,file,state}}catch{}}
   if(candidate){
-   const children=(await fs.readFile(`/proc/${child.pid}/task/${child.pid}/children`,'utf8')).trim().split(/\s/).map(Number).filter(Boolean)
-   for(const pid of children){const current=await identity(pid);if(current?.executable===child.executable){worker=current;break}}
+   const visit=async pid=>{
+    const current=await identity(pid);if(!current||current.boot!==child.boot)return null
+    const command=(await fs.readFile(`/proc/${pid}/cmdline`).catch(()=>Buffer.alloc(0))).toString().replaceAll('\0',' ')
+    if(current.executable===process.execPath&&command.includes('pnpm')&&command.includes('install'))return {...current,commandLineSHA256:hash(command)}
+    for(const next of await processChildren(pid)){const found=await visit(next);if(found)return found}
+    return null
+   }
+   worker=await visit(child.pid)
    if(worker)break
   }
   await new Promise(r=>setTimeout(r,10))

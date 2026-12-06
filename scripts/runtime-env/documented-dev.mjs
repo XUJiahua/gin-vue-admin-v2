@@ -5,7 +5,7 @@ import {randomBytes} from 'node:crypto'
 import {snapshot} from './source.mjs'
 import {budget} from './build.mjs'
 import {run,write,json,uuid,hash,fail,lock,buildHome,privateRoot,alive} from './core.mjs'
-import {startProcess,waitReady} from './process.mjs'
+import {startProcess,waitReady,processChildren} from './process.mjs'
 import {saveDataset} from './state.mjs'
 async function ownsListener(root,port){
  const rows=(await fs.readFile('/proc/net/tcp','utf8')).trim().split('\n').slice(1),hex=port.toString(16).toUpperCase().padStart(4,'0')
@@ -14,7 +14,7 @@ async function ownsListener(root,port){
   const {identity}=await import('./core.mjs'),current=await identity(pid)
   if(!current||current.boot!==root.boot||current.group!==root.group||current.session!==root.session)return null
   for(const fd of await fs.readdir(`/proc/${pid}/fd`).catch(()=>[])){const link=await fs.readlink(`/proc/${pid}/fd/${fd}`).catch(()=>'');if(/^socket:\[\d+\]$/.test(link)&&inodes.has(link.slice(8,-1)))return current}
-  for(const child of (await fs.readFile(`/proc/${pid}/task/${pid}/children`,'utf8').catch(()=>'')).trim().split(/\s+/).map(Number).filter(Boolean)){const found=await visit(child);if(found)return found}
+  for(const child of await processChildren(pid)){const found=await visit(child);if(found)return found}
   return null
  }
  return visit(root.pid)
