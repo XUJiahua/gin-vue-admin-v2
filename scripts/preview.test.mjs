@@ -30,6 +30,7 @@ test('PID identity never signals foreign start identity; real child stops',async
  t.after(()=>{if(child.exitCode===null)child.kill()})
  const id=await identity(child.pid)
  await assert.rejects(stopProcess({...id,start:'invalid'}));assert.equal(await alive(id),true)
+ await assert.rejects(stopProcess({...id,boot:'foreign-boot-id'}));assert.equal(await alive(id),true)
  await stopProcess(id);assert.equal(await alive(id),false)
 })
 test('snapshot includes dirty/new files, excludes ignored/secrets, refuses symlinks, does not touch source',async t=>{

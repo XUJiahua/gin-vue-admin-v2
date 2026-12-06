@@ -36,7 +36,8 @@ export async function build(root,worktree,directory,{clean=false}={}){
   let phase='snapshot'
   await write(join(dir,'state.json'),{buildId,state:'building',phase,scratchDirectory:scratch,createdAt:new Date().toISOString()})
   try{
-   await write(join(dir,'source-attempt.json'),{commit:(await run('git',['rev-parse','HEAD'],{cwd:worktree})).toString().trim(),...await fingerprint(worktree)})
+   const attempt={commit:(await run('git',['rev-parse','HEAD'],{cwd:worktree})).toString().trim(),sourceHash:null,scope:'inventory pending'};await write(join(dir,'source-attempt.json'),attempt)
+   await write(join(dir,'source-attempt.json'),{...attempt,...await fingerprint(worktree),scope:'inventory read; snapshot not yet accepted'})
    const source=await snapshot(worktree,join(scratch,'source'),{clean})
    // Preserve exact source bytes and final artifacts outside volatile build scratch.
    await fs.cp(join(scratch,'source'),join(dir,'source'),{recursive:true,errorOnExist:true,force:false})

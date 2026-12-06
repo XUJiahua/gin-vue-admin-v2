@@ -61,6 +61,16 @@ try{
  assert.equal((await http(a,'/api/starter/tenants/alpha/projects/'+record.id,{token})).data.title,'Persistent preview continuity')
  await http(a,'/api/starter/tenants/alpha/projects',{token:reader,expected:403})
  checks.push({id:'PV06/PV09',status:'passed',oldBuild,newBuild:a.build.buildId,rowHashes:before,revocation:'preserved',origin})
+ // An invalid edited Source must never hide or stop an already running immutable Build.
+ const sourceLink=join(worktrees[0],'preview-snapshot-control'),priorCandidates=new Set(await fs.readdir(join(a.root,'builds')))
+ await fs.symlink('/dev/null',sourceLink)
+ try{
+  const observed=(await manager.status(a.instanceId))[0];assert.equal(observed.sourceChanged,true);assert.equal(observed.sourceState,'invalid-or-unreadable');assert.equal(observed.readiness.local,'ready')
+  await assert.rejects(manager.refresh(a.instanceId),/source symlinks refused/);await manager.probe(a)
+  const rejected=(await fs.readdir(join(a.root,'builds'))).filter(id=>!priorCandidates.has(id));assert.equal(rejected.length,1)
+  const path=join(a.root,'builds',rejected[0]),attempt=await json(join(path,'source-attempt.json'));assert.equal(attempt.commit,build.source.commit);assert.equal(attempt.sourceHash,null);assert.ok((await fs.readdir(path)).some(name=>name.startsWith('failure-')&&name.endsWith('.log')))
+  checks.push({id:'PV03-invalid-source',status:'passed',rejectedBuildId:rejected[0],requestedSourceCommit:attempt.commit,sourceHash:null,reason:'invalid Source rejected before any artifact exists',activeBuildId:a.build.buildId,service:'still ready; status and cleanup inventory available'})
+ }finally{await fs.rm(sourceLink,{force:true})}
  // Real process crash and stopped PG restart, with the same owned persistent data.
  await run('docker',['kill','--signal=KILL',a.artifactContainer.id])
  await run('docker',['stop',a.dataset.containerId]);await manager.recover(a.instanceId)

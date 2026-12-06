@@ -279,3 +279,8 @@ Documentation replay audit removed the obsolete manual shared Keycloak/issuer an
 
 
 Cancellation proof refinement: after adding the stable launcher host, the control must identify the actual pnpm-install descendant and explicitly exclude process-host.mjs. The recorded worker cannot be just its supervisor. Full final cancellation rerun remains required. Documentation-only81a153a8 was frozen but not built; next freeze includes this evidence predicate correction.
+
+
+Complete offline transition/retention control PASS on frozen9df/sharedBuild e541319b, migration-controls/48b45bdb-2ae1-478f-b3dd-89266d6f5ae8. All5 controls pass: fixture acknowledgement without replay; actual appended no-op schema plan with non-ledger row/revocation continuity; true nonzero startup and safe old runtime fallback; actual concurrent offline ledger advance makes old binary unsafe and not restarted, exact compatible plan recovery; real successful old payload/image GC with current/previous/referenced/recent-failure protection. Cleanup success. All prior failures remain unchanged.
+
+Final edge correction before full run: invalid/unreadable edited Source (e.g. untracked symlink) must not make `status` unable to enumerate healthy immutable live Builds or block cleanup inventory. Status now separately reports sourceState/sourceChanged, while refresh rejects that Source and preserves raw snapshot failure/requested commit (no valid sourceHash/artifact invented). Integration adds a real symlink/refused build/live service control; unit process test also explicitly refuses foreign boot identity without signalling. The final20AC command/evidence index is plans/PREVIEW-AC.md; no earlier result certifies the final head.

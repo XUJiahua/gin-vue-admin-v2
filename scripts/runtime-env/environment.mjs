@@ -254,7 +254,7 @@ export class Environment {
    if(d.state==='ready'){
     try{if(d.targetKind==='readme-dev')await probeDocumented(d);else if(d.targetKind==='dev-fixture')await probeDev(d);else {if(!await artifactAlive(d))fail('artifact container identity lost');await this.probe(d,d.build)}}catch(e){d.observedState='orphaned-or-unready';d.readiness.local='failed';d.observedError=e.message}
    }
-   if(await exists(d.worktree)&&d.source)d.sourceChanged=(await fingerprint(d.worktree)).sourceHash!==d.source.sourceHash
+   if(d.source){if(await exists(d.worktree)){try{d.sourceChanged=(await fingerprint(d.worktree)).sourceHash!==d.source.sourceHash;d.sourceState='readable'}catch{d.sourceChanged=true;d.sourceState='invalid-or-unreadable'}}else{d.sourceChanged=null;d.sourceState='worktree-missing'}}
    out.push(d)
   }
   return out
