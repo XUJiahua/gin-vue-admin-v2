@@ -76,6 +76,7 @@ jobs:
       - run: node --test scripts/preview.test.mjs
       - run: node scripts/preview.integration.mjs --artifact "$RUNNER_TEMP/shared-release/manifest.json"
       - run: node scripts/preview-chaos.mjs --artifact "$RUNNER_TEMP/shared-release/manifest.json"
+      - run: node scripts/preview-tls-lifecycle.mjs --artifact "$RUNNER_TEMP/shared-release/manifest.json"
       - run: node scripts/preview-migrations.mjs --artifact "$RUNNER_TEMP/shared-release/manifest.json"
       - run: node scripts/verify-preview-retention.mjs
       - uses: ./.github/actions/preview-cleanup
@@ -89,6 +90,7 @@ jobs:
           path: |
             ${{ runner.temp }}/starter-preview-state/integration/**/result.json
             ${{ runner.temp }}/starter-preview-state/chaos/**/result.json
+            ${{ runner.temp }}/starter-preview-state/tls-lifecycle/**/result.json
             ${{ runner.temp }}/starter-preview-state/migration-controls/**/result.json
             ${{ runner.temp }}/starter-preview-state/chaos/**/low-space-attempt.json
             ${{ runner.temp }}/starter-preview-state/chaos/**/cancelled-build-attempt.json
