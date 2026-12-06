@@ -80,6 +80,8 @@ export class Environment {
   })
   return this.operation(descriptor.instanceId,async d=>{
    if(d.cleanupJournal)fail('allocation cleanup is pending; finish exact destroy before any up')
+   if(d.state!=='allocated'&&request.tls!==undefined&&Boolean(request.tls)!==Boolean(d.tls))fail('existing TLS shape differs; up never silently changes identity configuration')
+   if(d.state!=='allocated'&&request.build&&d.build&&(request.build.buildId!==d.build.buildId||request.build.artifactSHA256!==d.build.artifactSHA256))fail('existing Build differs; use explicit refresh')
    if(request.fixture&&request.fixture!==d.fixture)fail('needs-fixture-action: existing Dataset is never implicitly reset')
    if(d.state==='ready'){if(d.targetKind==='readme-dev'){await probeDocumented(d);return d}if(d.targetKind==='dev-fixture'){await probeDev(d);return d}if(!await artifactAlive(d))fail('registered artifact process is gone; recover explicitly');await this.probe(d,d.build);return d}
    if(d.state!=='allocated'&&d.state!=='stopped')fail('failed/interrupted allocation requires explicit diagnosis; no implicit reset')

@@ -1,3 +1,4 @@
+import {fileURLToPath} from 'node:url'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
@@ -18,7 +19,8 @@ export async function run(command, args = [], options = {}) {
   if((options.signal||(operationContext.getStore()?.cleanup?undefined:taskSignal))?.aborted)fail('task cancelled; no new process started')
   return await new Promise((yes, no) => {
     const {input,log,combined,...spawnOptions}=options
-    const child = spawn(command, args, {detached:true,...spawnOptions, stdio: ['pipe', log??'pipe', log??'pipe'] })
+    const launcher=['go','corepack','bash'].includes(command)
+    const child = spawn(launcher?process.execPath:command,launcher?[fileURLToPath(new URL('./process-host.mjs',import.meta.url)),command,...args]:args, {detached:true,...spawnOptions, stdio: ['pipe', log??'pipe', log??'pipe'] })
     const signal=options.signal||(operationContext.getStore()?.cleanup?undefined:taskSignal)
     const owned=identity(child.pid)
     const cancel=async()=>{const id=await owned;if(id&&await alive(id))process.kill(-id.pid,'SIGTERM')}

@@ -18,7 +18,7 @@ installCancellation()
 const {values}=parseArgs({options:{artifact:{type:'string'}}}),base=await loadArtifact(values.artifact),manager=new Environment();await manager.init()
 const runId=uuid(),root=join(manager.root,'migration-controls',runId);await fs.mkdir(root,{recursive:true,mode:0o700})
 const worktrees=[],checks=[],variants=[],result={format:'starter-preview-migrations/v1',runId,source:base.source,buildId:base.buildId,artifactSHA256:base.artifactSHA256,managerSource:{commit:(await run('git',['rev-parse','HEAD'])).toString().trim(),...await fingerprint(process.cwd())},status:'failed',checks,variants}
-let d
+let d,switching
 async function checkout(commit,source){const path=join(root,'source-'+uuid());await checkoutSource(process.cwd(),path,commit,source);worktrees.push(path);return path}
 async function variant(parent,name,edit){
  const path=await checkout(parent),before=(await run('git',['rev-parse','HEAD'],{cwd:path})).toString().trim();await edit(path)
@@ -62,9 +62,9 @@ try{
  checks.push({id:'PV06-safe-rollback',status:'passed',failedBuildId:bad.buildId,actualNonzeroExit:true,restoredBuildId:d.activeBuildId})
  const delayed=await variant(schema.source.commit,'delayed-startup-failure',path=>sourcePatch(path,'server/cmd/starterd/main.go',text=>text.replace('gin.SetMode(gin.ReleaseMode)','time.Sleep(15*time.Second)\nreturn fmt.Errorf("owned negative startup control")\ngin.SetMode(gin.ReleaseMode)')))
  const advance=await variant(schema.source.commit,'concurrent-offline-advance',appendMigration)
- let settled=false;const switching=manager.refresh(d.instanceId,{build:delayed}).then(()=>({unexpected:true}),error=>({error})).finally(()=>{settled=true})
+ let settled=false;switching=manager.refresh(d.instanceId,{build:delayed}).then(()=>({unexpected:true}),error=>({error})).finally(()=>{settled=true})
  let starting
- for(let n=0;n<200;n++){const observed=await manager.select(d.instanceId);if(observed.artifactContainer?.buildId===delayed.buildId&&(await inspectOwned(observed.artifactContainer)).State.Running){starting=observed;break}if(settled)break;await new Promise(resolve=>setTimeout(resolve,50))}
+ for(let n=0;n<200;n++){const observed=await manager.select(d.instanceId);if(observed.artifactContainer?.id&&observed.artifactContainer.buildId===delayed.buildId&&(await inspectOwned(observed.artifactContainer)).State.Running){starting=observed;break}if(settled)break;await new Promise(resolve=>setTimeout(resolve,50))}
  assert.ok(starting&&!settled,'actual candidate must be running before explicit offline advance')
  await new Promise((yes,no)=>{const listener=createServer();listener.once('error',no);listener.listen(d.slot,'127.0.0.1',()=>listener.close(yes))})
  const directPlan=await migrationPlan({...starting,pendingBuild:{buildId:advance.buildId,directory:advance.directory,releaseDirectory:advance.releaseDirectory,artifactSHA256:advance.artifactSHA256}},advance.buildId)
@@ -83,6 +83,7 @@ try{
  result.status='passed'
 }catch(error){result.error=error.message;await fs.writeFile(join(root,'failure.log'),String(error.cause||error.stack),{mode:0o600})}
 finally{
+ if(switching)await switching
  const errors=[];await withCleanup(async()=>{for(const item of (await manager.status()).filter(item=>item.mode==='test'&&item.runId===runId))try{await manager.closeRun(item.instanceId,item.allocationId)}catch(error){errors.push({instanceId:item.instanceId,error:error.message,evidence:error.cleanupEvidencePath||null})}for(const path of worktrees)try{await run('git',['worktree','remove','--force',path])}catch(error){errors.push({worktree:path,error:error.message})}})
  result.cleanup={status:errors.length?'failed':'success',errors};await write(join(root,'result.json'),result);console.log(JSON.stringify({status:result.status,cleanup:result.cleanup.status,evidence:root}));process.exitCode=result.status==='passed'&&!errors.length?0:1
 }
