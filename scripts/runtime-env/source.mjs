@@ -42,6 +42,7 @@ export async function snapshot(root, destination, { clean = false } = {}) {
     if (hash(data) !== f.sha256) fail('source changed during snapshot')
     await fs.mkdir(dirname(join(destination, f.path)), { recursive: true, mode: 0o700 })
     await fs.writeFile(join(destination, f.path), data, { mode: f.mode, flag: 'wx' })
+    await fs.chmod(join(destination,f.path),f.mode)
   }
   if ((await fingerprint(root)).sourceHash !== before.sourceHash || (await run('git', ['rev-parse', 'HEAD'], { cwd: root })).toString().trim() !== commit) fail('source changed during snapshot')
   const sourceDateEpoch = Number((await run('git', ['show', '-s', '--format=%ct', commit], { cwd: root })).toString())

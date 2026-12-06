@@ -4,7 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 if [[ -n "${STARTER_SOURCE_METADATA:-}" ]]; then
   # Metadata comes from the private frozen snapshot, never a parent checkout's .git.
-  eval "$(python3 scripts/runtime-env/validate-source.py "$STARTER_SOURCE_METADATA")"
+  metadata_assignments=$(python3 scripts/runtime-env/validate-source.py "$STARTER_SOURCE_METADATA")
+  eval "$metadata_assignments"
 else
   revision=$(git rev-parse HEAD)
   export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git show -s --format=%ct HEAD)}

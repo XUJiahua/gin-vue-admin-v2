@@ -199,3 +199,6 @@ Strict TLS integration implementation now uses the SAME Environment lifecycle an
 
 
 Strict integrated artifact build attempt1 on cleanbea6a7e3 failed the existing frontend lint: owned browser fixture used an empty destructuring pattern. No runtime/strict PASS and no compiler failure treated as a test result. Original Build e1de9662-fdb8-45ad-af74-fffff8b05c9e source inventory, build log and failure-bd25f365… remain private/persistent. Fix references Playwright's worker fixture explicitly; strict config joins the same lint command.
+
+
+Strict build attempt2 on cleane5f223cc ENV-FAILED before Go compile. Explicit umask077 exposed snapshot file writes masking recorded0644 to0600; metadata validator correctly rejected mode mismatch, but shell eval-of-command-substitution incorrectly swallowed its failed exit. Sourcehash/build/failure logs remain in Buildf358efc4-0485-45f4-b349-1130535d2b08. Fix explicitly restores each frozen file's recorded mode and captures metadata in a separately checked assignment before eval. Added real umask077 snapshot regression. No strict runtime result from these build failures.

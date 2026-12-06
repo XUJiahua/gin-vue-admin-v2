@@ -116,3 +116,10 @@ test('service log secret detection treats key names as words, not the public Key
  const values=secretValues({STARTER_E2E_KEYCLOAK_ISSUER:'http://127.0.0.1:33333/realms/public-id',STARTER_E2E_KEYCLOAK_ADMIN_USERNAME:'public-test-admin',STARTER_E2E_KEYCLOAK_ADMIN_PASSWORD:'private-password-value',STARTER_E2E_OIDC_KEY:'private-session-key-value'})
  assert.deepEqual(values,['private-password-value','private-session-key-value'])
 })
+
+test('snapshot preserves recorded source modes under private umask077',async t=>{
+ const p=await temp(t),repo=join(p,'repo');await fs.mkdir(repo)
+ for(const args of [['init','-q'],['config','user.email','preview@example.invalid'],['config','user.name','Preview']])await run('git',args,{cwd:repo})
+ await fs.writeFile(join(repo,'source'),'content');await fs.chmod(join(repo,'source'),0o644);await run('git',['add','.'],{cwd:repo});await run('git',['commit','-qm','base'],{cwd:repo})
+ const old=process.umask(0o077);try{const source=await snapshot(repo,join(p,'snapshot'));assert.equal((await fs.stat(join(p,'snapshot/source'))).mode&0o777,source.files[0].mode)}finally{process.umask(old)}
+})
