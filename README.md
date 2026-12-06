@@ -17,7 +17,7 @@
 cd web
 corepack pnpm install --frozen-lockfile
 cd ..
-export STARTER_DEV_ROOT="$(mktemp -d)"
+export STARTER_DEV_ROOT="$(mktemp -d "${STARTER_DEV_DATA_PARENT:-${TMPDIR:-/tmp}}/starter-dev.XXXXXX")"
 export STARTER_DATABASE_DSN="$STARTER_DEV_ROOT/starter.sqlite"
 export STARTER_JWT_KEY="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
 (cd server && go build -o "$STARTER_DEV_ROOT/starterctl" ./cmd/starterctl)
@@ -53,7 +53,7 @@ done
 
 ```bash
 cd web
-corepack pnpm exec vite --host 127.0.0.1 --port 28180 --strictPort --mode development
+corepack pnpm exec vite --host 127.0.0.1 --port "${STARTER_WEB_PORT:-28180}" --strictPort --mode development
 ```
 
 打开 http://127.0.0.1:28180/#/starter，使用 firstuser 和刚设置的密码登录。选择 example 租户，

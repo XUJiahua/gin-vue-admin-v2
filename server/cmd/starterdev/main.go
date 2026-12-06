@@ -11,8 +11,10 @@ import (
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
+	"net"
 	"net/http"
 	"os"
+	"strconv"
 )
 
 func openDatabase(dsn string) (*gorm.DB, error) {
@@ -43,7 +45,16 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	return http.ListenAndServe("127.0.0.1:8888", engine)
+	listen := os.Getenv("STARTER_LISTEN")
+	if listen == "" {
+		listen = "127.0.0.1:8888"
+	}
+	host, port, err := net.SplitHostPort(listen)
+	number, parseErr := strconv.Atoi(port)
+	if err != nil || parseErr != nil || host != "127.0.0.1" || number < 1025 || number > 65535 {
+		return fmt.Errorf("STARTER_LISTEN requires an explicit loopback development port")
+	}
+	return http.ListenAndServe(listen, engine)
 }
 func main() {
 	if err := run(); err != nil {

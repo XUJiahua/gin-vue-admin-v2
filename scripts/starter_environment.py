@@ -21,7 +21,7 @@ class Environment:
         self.operations.append({'action':action,'result':str(result),'status':outcome['status']})
         if completed.returncode or outcome['status']!='success':raise RuntimeError(f"{action} failed; private result {result}: {outcome.get('error','see bridge log')}")
         value=outcome['result']
-        if action in ['allocate','restore','replica']:self.targets.append(value)
+        if action in ['allocate','restore','replica','readme']:self.targets.append(value)
         return value
     def linked(self, repository, commit):
         path=self.directory/('worktree-'+str(uuid.uuid4()))

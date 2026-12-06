@@ -51,34 +51,43 @@ export async function createDataset(instance, build, fixture, {empty=false}={}) 
  await saveDataset(d); instance.dataset=d; await saveState(instance)
  return d
 }
+export async function assertDatasetIdentity(d,{allowPartial=false}={}){
+ const container=await inspectDataset(d)
+ const port=container.NetworkSettings.Ports['5432/tcp']?.[0]?.HostPort
+ for(const [name,user] of [['ownerDSN','owner'],['appDSN','app']])if(d[name]){const address=new URL(d[name]);if(address.hostname!=='127.0.0.1'||address.pathname!=='/business'||address.username!==user||address.port!==port)fail('owned Dataset connection mapping changed; explicit recovery required; no connection attempted')}
+ if(d.clusterSystemIdentifier&&(await sql(d,'SELECT system_identifier FROM pg_control_system();')).toString().trim()!==d.clusterSystemIdentifier)fail('cluster system identity mismatch; no cleanup/rebootstrap')
+ const actual=(await sql(d,"SELECT 'db:'||oid FROM pg_database WHERE datname='business' UNION ALL SELECT rolname||':'||oid FROM pg_roles WHERE rolname IN ('owner','app') ORDER BY 1;")).toString()
+ if((d.objectIdentity===undefined&&(!allowPartial||actual!==''))||(d.objectIdentity!==undefined&&actual!==d.objectIdentity))fail('dataset OID mismatch; cleanup/use refused')
+ if(!allowPartial&&!d.clusterSystemIdentifier)fail('Dataset cluster identity missing')
+ return container
+}
 export async function checkDataset(d,build) {
- await inspectDataset(d)
+ await assertDatasetIdentity(d)
  const expectedFixtureHash=await fixtureHash(build,d.fixtureVersion)
  if(d.fixtureVersion!=='none/v1'&&d.fixtureCodeSHA256&&d.fixtureCodeSHA256!==expectedFixtureHash&&!(d.compatibleFixtureHashes||[]).includes(expectedFixtureHash))fail('needs-fixture-action: explicit offline fixture compatibility review required')
  if(JSON.stringify(d.migrations)!==JSON.stringify(build.manifest.migrations)||d.grantsHash!==build.manifest.files['runtime-grants.sql'])fail('needs-migration: explicit reviewed offline action required; old build preserved')
  await run(releasePath(build,'starterctl'),['check'],{env:{...process.env,STARTER_DATABASE_DSN:d.ownerDSN}})
 }
-export async function destroyDataset(d) {
+export async function prepareDatasetDestruction(d) {
  if(!d.cleanupProof){const latest=await json(await exists(datasetPrivate(d))?datasetPrivate(d):join(d.path,'dataset.json'));if(latest.cleanupProof&&latest.datasetId===d.datasetId&&latest.containerId===d.containerId&&latest.objectIdentity===d.objectIdentity&&latest.managerId===d.managerId&&latest.allocationId===d.allocationId)d.cleanupProof=latest.cleanupProof}
  const present=await inspectDataset(d,{allowAbsent:Boolean(d.cleanupProof)})
  if(!present){
   if(d.cleanupProof?.containerId!==d.containerId||d.cleanupProof?.objectIdentity!==d.objectIdentity)fail('absent Dataset lacks exact completed ownership proof')
-  await removeDataDirectory(d);return
+  return null
  }
- await retainDatasetLog(d)
+ await validateDataMount(d,present)
+ try{
  if(!present.State.Running){
   if(d.clusterSystemIdentifier)await reconcileDataset(d)
   else fail('partial stopped Dataset requires diagnosis; no automatic cluster initialization')
  }
- if(d.clusterSystemIdentifier&&(await sql(d,'SELECT system_identifier FROM pg_control_system();')).toString().trim()!==d.clusterSystemIdentifier)fail('cluster system identity mismatch; no cleanup/rebootstrap')
- const actual=(await sql(d,"SELECT 'db:'||oid FROM pg_database WHERE datname='business' UNION ALL SELECT rolname||':'||oid FROM pg_roles WHERE rolname IN ('owner','app') ORDER BY 1;")).toString()
- if((d.objectIdentity===undefined&&actual!=='')||(d.objectIdentity!==undefined&&actual!==d.objectIdentity))fail('dataset OID mismatch; cleanup refused')
- const container=await inspectDataset(d)
- if(d.dataDirectory){
-  if(d.dataDirectory!==join(d.path,'pgdata')||await fs.realpath(d.path)!==d.path)fail('Dataset directory ownership mismatch')
-  const stat=await fs.lstat(d.dataDirectory)
-  if(!stat.isDirectory()||stat.isSymbolicLink()||stat.uid!==process.getuid()||!container.Mounts.some(m=>m.Destination==='/var/lib/postgresql/data'&&m.Source===d.dataDirectory))fail('Dataset data mount mismatch')
- }
+ const container=await assertDatasetIdentity(d,{allowPartial:true});return container
+ }catch(error){await retainDatasetLog(d);throw error}
+}
+export async function destroyDataset(d) {
+ const container=await prepareDatasetDestruction(d)
+ if(!container){await removeDataDirectory(d);return}
+ await retainDatasetLog(d)
  d.cleanupProof={containerId:d.containerId,objectIdentity:d.objectIdentity,clusterSystemIdentifier:d.clusterSystemIdentifier,checkedAt:new Date().toISOString()};await saveDataset(d)
  await run('docker',['rm','-f',d.containerId])
  await removeDataDirectory(d)
@@ -98,6 +107,13 @@ export async function reconcileDataset(d){
  return d
 }
 
+async function validateDataMount(d,container){
+ if(d.dataDirectory){
+  if(d.dataDirectory!==join(d.path,'pgdata')||await fs.realpath(d.path)!==d.path)fail('Dataset directory ownership mismatch')
+  const stat=await fs.lstat(d.dataDirectory)
+  if(!stat.isDirectory()||stat.isSymbolicLink()||stat.uid!==process.getuid()||!container.Mounts.some(m=>m.Destination==='/var/lib/postgresql/data'&&m.Source===d.dataDirectory))fail('Dataset data mount mismatch')
+ }
+}
 async function removeDataDirectory(d){
  if(!d.dataDirectory||!await exists(d.dataDirectory))return
  if(d.dataDirectory!==join(d.path,'pgdata')||await fs.realpath(d.path)!==d.path)fail('Dataset data path mismatch')
@@ -107,5 +123,5 @@ async function removeDataDirectory(d){
 export async function retainDatasetLog(d){
  await inspectDataset(d)
  const raw=await run('docker',['logs',d.containerId],{combined:true}),path=join(d.path,'runtime','postgres-'+uuid()+'.log')
- await fs.mkdir(join(d.path,'runtime'),{recursive:true,mode:0o700});await fs.writeFile(path,raw,{mode:0o600,flag:'wx'});(d.logEvidence||=[]).push({path,sha256:hash(raw),bytes:raw.length,containerId:d.containerId});await saveDataset(d)
+ await fs.mkdir(join(d.path,'runtime'),{recursive:true,mode:0o700});await fs.writeFile(path,raw,{mode:0o600,flag:'wx'});const record={path,sha256:hash(raw),bytes:raw.length,containerId:d.containerId,datasetId:d.datasetId,managerId:d.managerId,allocationId:d.allocationId};(d.logEvidence||=[]).push(record);await write(path+'.json',record)
 }

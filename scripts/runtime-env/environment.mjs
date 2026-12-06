@@ -1,5 +1,7 @@
+import {suites} from './suites.mjs'
+import {startDocumented,probeDocumented} from './documented-dev.mjs'
 import {inspectOwned,removeOwned} from './containers.mjs'
-import {prepareTLS,resumeTLS,probeTLS,stopTLS} from './tls.mjs'
+import {prepareTLS,resumeTLS,probeTLS,stopTLS,configureDatasetTLS,provisionTLSIdentity,writeTLSIdentity} from './tls.mjs'
 import {ensureImage,launchArtifact,artifactAlive,retireArtifact} from './artifact-process.mjs'
 import {fixturePlan,resetPlan,candidateBuild} from './fixture-action.mjs'
 import {saveState,publicState,datasetBrief,saveDataset,datasetPrivate} from './state.mjs'
@@ -14,8 +16,8 @@ import { loadArtifact,releasePath } from './artifact.mjs'
 import { migrationPlan, migrateDataset } from './migration.mjs'
 import { build, resumeBuild, budget, stateBudget } from './build.mjs'
 import { fingerprint } from './source.mjs'
-import { createDataset, checkDataset, destroyDataset, reconcileDataset } from './dataset.mjs'
-import { destroyDevIdP } from './idp.mjs'
+import { createDataset, checkDataset, destroyDataset, reconcileDataset,prepareDatasetDestruction } from './dataset.mjs'
+import { destroyDevIdP,stopIdP } from './idp.mjs'
 import { startDev, probeDev } from './dev-fixture.mjs'
 import { probe } from './probe.mjs'
 
@@ -33,7 +35,7 @@ export class Environment {
  })}
  async registryLock(fn){return lock(join(this.root,'registry.lock'),fn,{waitSeconds:30})}
  async init(){
-  if(!await exists(this.root))fail('private capped mount not configured; run preview-setup.mjs and follow docs/starter/preview.md (manager never mounts)')
+  if(!await exists(this.root))fail('private persistent state not configured; provision owned0700 state and a separate capped build mount as documented; manager never creates host roots or mounts')
   await privateRoot(this.root)
   await this.registryLock(async()=>{
    const file=join(this.root,'registry.json')
@@ -49,9 +51,10 @@ export class Environment {
  }
  async operation(id,fn){if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id))fail('invalid instance UUID');return lock(join(this.root,'locks',id+'.lock'),async()=>fn(await this.select(id)))}
  async up(request){
+  if((request.fixture==='readme'||request.targetKind==='readme-dev')&&(request.fixture!=='readme'||request.targetKind!=='readme-dev'))fail('README replay requires its explicit readme fixture')
+  if((request.fixture?.startsWith('dev:')||request.targetKind==='dev-fixture')&&(request.fixture!=='dev:'+request.suite||request.targetKind!=='dev-fixture'||suites[request.suite]?.kind!=='dev-fixture'))fail('explicit suite-owned development fixture required')
   if(request.reuseDataset&&!request.replicaProof)fail('Dataset sharing is restricted to a verified replica test operation')
   if(request.build){const checked=await loadArtifact(releasePath(request.build,'manifest.json'),{allowDirty:request.mode!=='test'});if(checked.buildId!==request.build.buildId||checked.artifactSHA256!==request.build.artifactSHA256)fail('supplied build identity mismatch');request={...request,build:{...request.build,...checked}}}
-  if(request.tls&&request.fixture==='none')fail('TLS OIDC requires an explicit account fixture; none is never secretly seeded')
   if(request.restoreBackup&&request.mode!=='test')fail('restore requires explicit isolated test allocation')
   await this.init()
   const worktree=await fs.realpath(request.worktree||process.cwd())
@@ -61,7 +64,7 @@ export class Environment {
   let descriptor=await this.registryLock(async()=>{
    const r=await this.registry(), prior=request.mode==='test'?null:r.instances.find(d=>d.worktree===worktree&&!d.destroyed&&d.mode!=='test')
    if(prior)return json(join(this.root,'instances',prior.instanceId,'environment.json'))
-   if(!(request.mode==='test'?['roles-basic','none','embedded-delivery','oidc-strict'].includes(request.fixture)||/^module:[a-z][a-z0-9]{1,30}$/.test(request.fixture||''):['roles-basic','none'].includes(request.fixture)))fail('new up requires explicit --fixture roles-basic|none')
+   if(!(request.mode==='test'?['roles-basic','none','embedded-delivery','oidc-strict','readme'].includes(request.fixture)||request.fixture==='dev:'+request.suite&&suites[request.suite]?.kind==='dev-fixture'||/^module:[a-z][a-z0-9]{1,30}$/.test(request.fixture||''):['roles-basic','none'].includes(request.fixture)))fail('new up requires explicit --fixture roles-basic|none')
    const used=r.instances.filter(d=>!d.destroyed).map(d=>d.slot)
    const port=request.slot?Number(request.slot):r.slots.find(p=>!used.includes(p))
    if(!r.slots.includes(port)||used.includes(port))fail('unknown or full slot')
@@ -76,9 +79,10 @@ export class Environment {
   return this.operation(descriptor.instanceId,async d=>{
    if(d.cleanupJournal)fail('allocation cleanup is pending; finish exact destroy before any up')
    if(request.fixture&&request.fixture!==d.fixture)fail('needs-fixture-action: existing Dataset is never implicitly reset')
-   if(d.state==='ready'){if(d.targetKind==='dev-fixture'){await probeDev(d);return d}if(!await artifactAlive(d))fail('registered artifact process is gone; recover explicitly');await this.probe(d,d.build);return d}
+   if(d.state==='ready'){if(d.targetKind==='readme-dev'){await probeDocumented(d);return d}if(d.targetKind==='dev-fixture'){await probeDev(d);return d}if(!await artifactAlive(d))fail('registered artifact process is gone; recover explicitly');await this.probe(d,d.build);return d}
    if(d.state!=='allocated'&&d.state!=='stopped')fail('failed/interrupted allocation requires explicit diagnosis; no implicit reset')
    try {
+    if(request.targetKind==='readme-dev')return await startDocumented(this,d,request)
     if(request.targetKind==='dev-fixture')return await startDev(this,d,request)
     if(request.build&&!d.build){d.build=request.build;await this.save(d)}
     if(!d.build){d.state='building';await this.save(d);await fs.mkdir(join(d.root,'builds'),{recursive:true,mode:0o700});d.build=await build(this.root,worktree,join(d.root,'builds'),request)}
@@ -101,7 +105,7 @@ export class Environment {
   if(await exists(file))env=await json(file)
   else {
    env={STARTER_LISTEN:`127.0.0.1:${d.slot}`,STARTER_PUBLIC_URL:d.origins.local,STARTER_LOOPBACK_TEST:'1',STARTER_DATABASE_DSN:d.dataset.appDSN,STARTER_JWT_KEY:randomBytes(32).toString('hex'),STARTER_OBSERVE_TOKEN:randomBytes(32).toString('hex'),STARTER_PREVIEW_INSTANCE:d.instanceId}
-   if(d.tls){delete env.STARTER_LOOPBACK_TEST;env.STARTER_TLS_SESSION_KEY=randomBytes(32).toString('base64');env.STARTER_TLS_OIDC_SECRET=d.idp.clientSecret;env.STARTER_OIDC_CONFIG='/tls/oidc.json';env.SSL_CERT_FILE='/tls/ca.crt'}
+   if(d.tls){delete env.STARTER_LOOPBACK_TEST;env.SSL_CERT_FILE='/tls/ca.crt';if(d.idp){env.STARTER_TLS_SESSION_KEY=randomBytes(32).toString('base64');env.STARTER_TLS_OIDC_SECRET=d.idp.clientSecret;env.STARTER_OIDC_CONFIG='/tls/oidc.json'}}
    await write(file,env)
   }
   if(d.tls)await resumeTLS(this,d)
@@ -117,10 +121,10 @@ export class Environment {
    }
   }catch(e){await withCleanup(()=>retireArtifact(this,d));throw e}
  }
- async probe(d,b=d.build){return d.tls?probeTLS(d,b):probe(d.origins.local,d,b)}
+ async probe(d,b=d.build){if(d.targetKind==='readme-dev')return probeDocumented(d);return d.tls?probeTLS(d,b):probe(d.origins.local,d,b)}
  async recover(id,buildId){return this.operation(id,async d=>{
   if(d.cleanupJournal)fail('cleanup is pending; finish exact destroy, never rebootstrap')
-  if(d.resetJournal&&['creating','starting'].includes(d.resetJournal.stage))fail('interrupted reset requires reset-recover with exact original plan SHA; no implicit Dataset selection')
+  if(d.resetJournal&&['stopping','creating','starting'].includes(d.resetJournal.stage))fail('interrupted reset requires reset-recover with exact original plan SHA; no implicit Dataset selection')
   if(d.targetKind!=='artifact'||d.state==='destroyed')fail('recover requires an owned artifact allocation')
   if(await artifactAlive(d))fail('live owned artifact requires explicit stop before recovery')
   if(d.artifactContainer)await retireArtifact(this,d)
@@ -134,65 +138,81 @@ export class Environment {
   }catch(e){d.state='recovery-required';d.error=e.message;await this.save(d);throw e}
  })}
  async prepareReplica(id,worktree){return this.operation(id,async owner=>{
+  if(owner.tls)fail('replica control is the finite password-JWT delivery test; TLS identities are not shared')
   if(owner.mode!=='test'||owner.datasetOwner||owner.state!=='ready'||!owner.runId)fail('replica requires a live primary in an explicit isolated test run')
   await checkDataset(owner.dataset,owner.build);const runtime=await json(owner.privateEnvironmentFile)
   const replica=await this.up({worktree,mode:'test',runId:owner.runId,fixture:owner.fixture,build:owner.build,reuseDataset:owner.dataset,datasetOwner:{instanceId:owner.instanceId,allocationId:owner.allocationId,datasetId:owner.dataset.datasetId},replicaProof:true,replicaEnvironment:runtime,prepareOnly:true})
   const environment=await json(join(replica.root,'private/runtime-env.json'));environment.STARTER_LISTEN='127.0.0.1:'+replica.slot;environment.STARTER_PREVIEW_INSTANCE=replica.instanceId;await write(join(replica.root,'private/runtime-env.json'),environment)
   return this.recover(replica.instanceId)
  })}
+ async noDatasetLeases(d){
+  if(d.datasetOwner)fail('offline Dataset action requires its primary allocation')
+  for(const entry of (await this.registry()).instances.filter(item=>!item.destroyed&&item.instanceId!==d.instanceId)){const other=await this.select(entry.instanceId);if(other.datasetOwner?.instanceId===d.instanceId&&other.datasetOwner.allocationId===d.allocationId)fail('close test replica leases before an offline Dataset action')}
+ }
  async fixturePlan(id){return this.operation(id,async d=>{const {plan,planSHA256}=await fixturePlan(d);return {plan,planSHA256}})}
  async acceptFixture(id,expected){return this.operation(id,async d=>{
   if(d.cleanupJournal)fail('cleanup in progress')
+  await this.noDatasetLeases(d)
   const {plan,planSHA256}=await fixturePlan(d);if(expected!==planSHA256)fail('fixture compatibility requires exact reviewed plan SHA256')
   d.dataset.compatibleFixtureHashes=[...new Set([d.dataset.fixtureCodeSHA256,...(d.dataset.compatibleFixtureHashes||[]),plan.toCodeSHA256])];d.dataset.fixtureCompatibilityPlanSHA256=planSHA256
   await saveDataset(d.dataset);await this.save(d);return d
  })}
- async resetPlan(id,fixture,buildId){return this.operation(id,async d=>{const {plan,planSHA256}=await resetPlan(d,fixture,buildId);return {plan,planSHA256}})}
+ async resetPlan(id,fixture,buildId){return this.operation(id,async d=>{await this.noDatasetLeases(d);const {plan,planSHA256}=await resetPlan(d,fixture,buildId);return {plan,planSHA256}})}
  async reset(id,fixture,expected,buildId){return this.operation(id,async d=>{
+  await this.noDatasetLeases(d)
   const {plan,planSHA256,candidate}=await resetPlan(d,fixture,buildId);if(expected!==planSHA256)fail('reset requires exact reviewed plan SHA256')
   await ensureImage(this,d,candidate)
-  const old=d.dataset,oldBuild=d.build,oldFixture=d.fixture,oldEnv=await json(d.privateEnvironmentFile)
-  await retireArtifact(this,d)
+  const old=d.dataset,oldBuild=d.build,oldFixture=d.fixture,oldIdp=d.idp,oldEnv=await json(d.privateEnvironmentFile)
   await write(join(d.root,'private','reset-old-runtime.json'),oldEnv)
-  d.retiredDatasets=[{...old,retiredAt:new Date().toISOString()}];d.resetJournal={plan,planSHA256,stage:'creating',oldBuild,oldFixture};d.fixture=fixture;d.build=candidate;d.activeBuildId=null;d.state='preparing';await this.save(d)
+  d.retiredDatasets=[{...old,...(oldIdp?{idp:oldIdp}:{}),retiredAt:new Date().toISOString()}];d.resetJournal={plan,planSHA256,stage:'stopping',oldBuild,oldFixture};await this.save(d)
   try{
-   d.dataset=await createDataset(d,candidate,fixture);await checkDataset(d.dataset,candidate)
+   await retireArtifact(this,d);if(d.tls)await stopTLS(this,d)
+   d.resetJournal.stage='creating';d.fixture=fixture;d.build=candidate;if(d.tls)d.idp=null;d.activeBuildId=null;d.state='preparing';await this.save(d)
+   d.dataset=await createDataset(d,candidate,fixture);if(d.tls){await configureDatasetTLS(this,d);await provisionTLSIdentity(this,d)}await checkDataset(d.dataset,candidate)
    await fs.rm(d.privateEnvironmentFile,{force:true});d.resetJournal.stage='starting';await this.save(d)
    await this.start(d,candidate);d.resetJournal.stage='complete';d.resetJournal.newDatasetId=d.dataset.datasetId
    await fs.rm(join(d.root,'private/reset-old-runtime.json'),{force:true});await this.save(d);return d
   }catch(e){
-   const failed=d.dataset?.datasetId!==old.datasetId?d.dataset:null
-   d.dataset=old;d.fixture=oldFixture;d.build=oldBuild;d.retiredDatasets=failed?[{...failed,retiredAt:new Date().toISOString(),resetFailed:true}]:[]
-   await write(d.privateEnvironmentFile,oldEnv)
-   try{await checkDataset(old,oldBuild);await this.start(d,oldBuild);d.resetJournal.stage='failed-old-restored'}catch(rollback){d.state='recovery-required';d.resetJournal.stage='failed-recovery-required'}
-   d.resetJournal.error=e.message;await this.save(d);throw e
+   await withCleanup(async()=>{
+    const failed=d.dataset?.datasetId!==old.datasetId?{...d.dataset,...(d.idp?{idp:d.idp}:{})}:null
+    try{if(d.artifactContainer)await retireArtifact(this,d);if(d.idp&&d.idp!==oldIdp)await stopIdP(d.idp)}catch(error){d.resetJournal.cleanupError=error.message}
+    d.dataset=old;d.fixture=oldFixture;d.build=oldBuild;d.idp=oldIdp;d.retiredDatasets=failed?[{...failed,retiredAt:new Date().toISOString(),resetFailed:true}]:[]
+    await write(d.privateEnvironmentFile,oldEnv);if(d.tls)await writeTLSIdentity(d)
+    try{await reconcileDataset(old);await checkDataset(old,oldBuild);await this.start(d,oldBuild);d.resetJournal.stage='failed-old-restored'}catch(rollback){d.state='recovery-required';d.resetJournal.stage='failed-recovery-required';d.resetJournal.rollbackError=rollback.message}
+    d.resetJournal.error=e.message;await this.save(d)
+   });throw e
   }
  })}
  async recoverReset(id,expected){return this.operation(id,async d=>{
   const journal=d.resetJournal
-  if(!journal||!['creating','starting','failed-recovery-required'].includes(journal.stage)||journal.planSHA256!==expected)fail('reset-recover requires exact pending reset plan SHA256')
-  const old=(d.retiredDatasets||[]).find(item=>item.datasetId===journal.plan.fromDatasetId)
-  if(!old)fail('original reset Dataset identity missing; manual diagnosis required')
+  if(!journal||!['stopping','creating','starting','failed-recovery-required'].includes(journal.stage)||journal.planSHA256!==expected)fail('reset-recover requires exact pending reset plan SHA256')
+  const oldRecord=[...(d.retiredDatasets||[]),{...d.dataset,...(d.idp?{idp:d.idp}:{})}].find(item=>item.datasetId===journal.plan.fromDatasetId)
+  if(!oldRecord)fail('original reset Dataset identity missing; manual diagnosis required')
+  const {idp:oldIdp,...old}=oldRecord
   if(d.artifactContainer)await retireArtifact(this,d)
+  if(d.idp&&d.idp.resource?.id!==oldIdp?.resource?.id)await stopIdP(d.idp)
   await reconcileDataset(old);await checkDataset(old,journal.oldBuild)
   const runtime=await json(join(d.root,'private/reset-old-runtime.json'));runtime.STARTER_DATABASE_DSN=old.appDSN
-  const interrupted=d.dataset?.datasetId!==old.datasetId?d.dataset:null
-  d.dataset=old;d.build=journal.oldBuild;d.fixture=journal.oldFixture;d.retiredDatasets=interrupted?[{...interrupted,retiredAt:new Date().toISOString(),resetInterrupted:true}]:[]
+  const interrupted=d.dataset?.datasetId!==old.datasetId?{...d.dataset,...(d.idp?{idp:d.idp}:{})}:null
+  d.dataset=old;d.idp=oldIdp;d.build=journal.oldBuild;d.fixture=journal.oldFixture;d.retiredDatasets=interrupted?[{...interrupted,retiredAt:new Date().toISOString(),resetInterrupted:true}]:[]
+  if(d.tls)await writeTLSIdentity(d)
   await write(join(d.root,'private/runtime-env.json'),runtime);await this.save(d)
   await this.start(d,d.build);journal.stage='recovered-old';await this.save(d);return d
  })}
  async ownedDataset(d,dataset){
   if(dataset.path!==join(d.root,'datasets',dataset.datasetId)||dataset.managerId!==d.managerId||dataset.allocationId!==d.allocationId||dataset.privatePath&&dataset.privatePath!==join(dataset.path,'private'))fail('Dataset directory/allocation identity mismatch')
   if(await fs.realpath(dataset.path)!==dataset.path)fail('Dataset directory symlink refused');await privateRoot(dataset.path)
+  if(dataset.privatePath&&await fs.lstat(dataset.privatePath).then(()=>true,()=>false))await privateRoot(dataset.privatePath)
  }
  async purgeDataset(id,datasetId,allocation){return this.operation(id,async d=>{
   if(d.allocationId!==allocation||datasetId===d.dataset?.datasetId)fail('purge requires exact allocation and a retired Dataset')
   const retired=(d.retiredDatasets||[]).find(item=>item.datasetId===datasetId);if(!retired)fail('retired Dataset not found')
-  await this.ownedDataset(d,retired);await destroyDataset(retired);await write(join(retired.path,'dataset.json'),datasetBrief(retired));if(retired.privatePath)await fs.rm(retired.privatePath,{recursive:true,force:true});else await fs.rm(datasetPrivate(retired,'personas.json'),{force:true})
+  await this.ownedDataset(d,retired);if(retired.idp)await destroyDevIdP(retired.idp);await destroyDataset(retired);await write(join(retired.path,'dataset.json'),datasetBrief(retired));if(retired.privatePath)await fs.rm(retired.privatePath,{recursive:true,force:true});else await fs.rm(datasetPrivate(retired,'personas.json'),{force:true})
   d.retiredDatasets=d.retiredDatasets.filter(item=>item.datasetId!==datasetId);await this.save(d);return {datasetId,cleanup:'success'}
  })}
- async migrationPlan(id){return this.operation(id,async d=>{const {plan,planSHA256}=await migrationPlan(d);return {plan,planSHA256}})}
+ async migrationPlan(id){return this.operation(id,async d=>{await this.noDatasetLeases(d);const {plan,planSHA256}=await migrationPlan(d);return {plan,planSHA256}})}
  async migrate(id,expectedPlan){return this.operation(id,async d=>{
+  await this.noDatasetLeases(d)
   const {plan,planSHA256,candidate}=await migrationPlan(d)
   if(expectedPlan!==planSHA256)fail('offline migration requires exact reviewed plan SHA256')
   if(d.artifactContainer)await retireArtifact(this,d)
@@ -227,14 +247,16 @@ export class Environment {
   for(const entry of r.instances.filter(e=>id?e.instanceId===id:!e.destroyed)){
    const d=await this.select(entry.instanceId)
    if(d.state==='ready'){
-    try{if(d.targetKind==='dev-fixture')await probeDev(d);else {if(!await artifactAlive(d))fail('artifact container identity lost');await this.probe(d,d.build)}}catch(e){d.observedState='orphaned-or-unready';d.readiness.local='failed';d.observedError=e.message}
+    try{if(d.targetKind==='readme-dev')await probeDocumented(d);else if(d.targetKind==='dev-fixture')await probeDev(d);else {if(!await artifactAlive(d))fail('artifact container identity lost');await this.probe(d,d.build)}}catch(e){d.observedState='orphaned-or-unready';d.readiness.local='failed';d.observedError=e.message}
    }
    if(await exists(d.worktree)&&d.source)d.sourceChanged=(await fingerprint(d.worktree)).sourceHash!==d.source.sourceHash
    out.push(d)
   }
   return out
  }
- async stop(id){return this.cleanupOperation(id,async d=>{if(d.state==='destroyed'||d.cleanupJournal)return d;if(d.artifactContainer)await retireArtifact(this,d);if(d.tls)await stopTLS(this,d);for(const p of (d.processes||[]).toReversed())if(await alive(p))await stopProcess(p);if(d.process&&await alive(d.process))await stopProcess(d.process);d.process=null;d.state='stopped';d.readiness.local='not-ready';await this.save(d);return d})}
+ runtimeProcesses(d){const unique=new Map();for(const process of [...(d.processes||[]),...(d.listenerProofs||[]).map(item=>item.process)])unique.set([process.pid,process.boot,process.start].join(':'),process);return [...unique.values()]}
+ async runtimePortsFree(d){await portFree(d.slot);if(['dev-fixture','readme-dev'].includes(d.targetKind))await portFree(d.backendPort);if(d.tls)await portFree(d.tls.port)}
+ async stop(id){return this.cleanupOperation(id,async d=>{if(d.state==='destroyed'||d.cleanupJournal)return d;if(d.artifactContainer)await retireArtifact(this,d);if(d.tls)await stopTLS(this,d);for(const p of this.runtimeProcesses(d).toReversed())if(await alive(p))await stopProcess(p);if(d.process&&await alive(d.process))await stopProcess(d.process);await this.runtimePortsFree(d);d.process=null;d.state='stopped';d.readiness.local='not-ready';await this.save(d);return d})}
  async destroy(id,allocation,stoppedBefore){return this.cleanupOperation(id,async d=>{
   if(!allocation||d.allocationId!==allocation)fail('destroy requires exact expected allocation')
   if(stoppedBefore){if(d.state!=='stopped'||Date.parse(d.updatedAt)>stoppedBefore)fail('GC candidate changed; cleanup refused');await this.assertNoLiveRuntime(d)}
@@ -243,7 +265,8 @@ export class Environment {
    if(d.artifactContainer)await retireArtifact(this,d)
    if(d.tls)await stopTLS(this,d)
    if(d.process&&await alive(d.process))await stopProcess(d.process)
-   for(const p of (d.processes||[]).toReversed())if(await alive(p))await stopProcess(p)
+   for(const p of this.runtimeProcesses(d).toReversed())if(await alive(p))await stopProcess(p)
+   await this.runtimePortsFree(d)
    if(d.targetKind==='dev-fixture'&&d.dataset){
     for(const name of ['access.json','provisioning.json']){
      const file=join(d.dataset.path,name);if(!await exists(file))continue
@@ -253,6 +276,11 @@ export class Environment {
     }
    }
    for(const item of d.testResources||[]){const container=await inspectOwned(item.resource,{allowAbsent:true});if(!container)continue;const raw=await run('docker',['logs',item.resource.id],{combined:true}),file=join(d.root,'runtime',item.kind+'-'+uuid()+'.log');await fs.mkdir(join(d.root,'runtime'),{recursive:true,mode:0o700});await fs.writeFile(file,raw,{mode:0o600,flag:'wx'});(d.runtimeLogEvidence||=[]).push({file,sha256:hash(raw),containerId:item.resource.id});await removeOwned(item.resource);await this.save(d)}
+   if(d.targetKind==='readme-dev'&&d.dataset){
+    await this.ownedDataset(d,d.dataset)
+    if(d.dataset.sqlitePath!==join(d.dataset.dataRoot,'starter.sqlite')||!d.dataset.dataRoot.startsWith(d.dataset.privatePath+'/starter-dev.')||await fs.realpath(d.dataset.dataRoot)!==d.dataset.dataRoot)fail('README Dataset identity mismatch')
+    d.dataset.dataSHA256=hash(await fs.readFile(d.dataset.sqlitePath));await fs.rm(d.dataset.privatePath,{recursive:true});await write(join(d.dataset.path,'dataset.json'),datasetBrief(d.dataset))
+   }
    if(d.idp)await destroyDevIdP(d.idp)
    if(d.dataset&&d.targetKind==='artifact'&&!d.datasetOwner){
     for(const entry of (await this.registry()).instances.filter(item=>!item.destroyed&&item.instanceId!==d.instanceId)){const other=await this.select(entry.instanceId);if(other.datasetOwner?.instanceId===d.instanceId&&other.datasetOwner.allocationId===d.allocationId)fail('Dataset still leased by an owned test replica; close replica first')}
@@ -260,7 +288,9 @@ export class Environment {
     for(const dataset of [d.dataset,...(d.retiredDatasets||[])]){
      if(d.cleanupJournal.datasetsRemoved.includes(dataset.datasetId))continue
      await this.ownedDataset(d,dataset)
-     if(d.mode==='test'&&dataset.schemaReady){dataset.rowHashes=await rowSnapshot(dataset);dataset.dataSHA256=hash(JSON.stringify(dataset.rowHashes))}
+     if(dataset.idp)await destroyDevIdP(dataset.idp)
+     const present=await prepareDatasetDestruction(dataset)
+     if(present&&d.mode==='test'&&dataset.schemaReady){dataset.rowHashes=await rowSnapshot(dataset);dataset.dataSHA256=hash(JSON.stringify(dataset.rowHashes))}
      await destroyDataset(dataset)
      await write(join(dataset.path,'dataset.json'),datasetBrief(dataset));if(dataset.privatePath)await fs.rm(dataset.privatePath,{recursive:true,force:true});else await fs.rm(datasetPrivate(dataset,'personas.json'),{force:true})
      d.cleanupJournal.datasetsRemoved.push(dataset.datasetId);await this.save(d)
@@ -268,8 +298,8 @@ export class Environment {
    }
    if(d.devDirectory&&!d.devSourceReusable){
     if(d.devDirectory!==join(d.devScratchRoot,d.devSourceId)||await fs.realpath(d.devScratchRoot)!==d.devScratchRoot)fail('dev scratch ownership mismatch')
-    const stat=await fs.lstat(d.devDirectory);if(!stat.isDirectory()||stat.isSymbolicLink()||stat.uid!==process.getuid())fail('dev scratch identity mismatch')
-    await fs.rm(d.devDirectory,{recursive:true})
+    if(await exists(d.devDirectory)){const stat=await fs.lstat(d.devDirectory);if(!stat.isDirectory()||stat.isSymbolicLink()||stat.uid!==process.getuid())fail('dev scratch identity mismatch')
+    await fs.rm(d.devDirectory,{recursive:true})}
    }
    d.cleanupJournal.stage='resources-removed';d.state='recovery-required';d.process=null;await this.save(d)
   }

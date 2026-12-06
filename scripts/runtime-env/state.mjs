@@ -1,6 +1,6 @@
 // Public environment identity is separate from the private operator control state.
 import { join } from 'node:path'
-import { write,fail } from './core.mjs'
+import { write,fail,privateRoot } from './core.mjs'
 export function datasetBrief(d){
  if(!d)return null
  const {passwords,ownerDSN,appDSN,idp,...safe}=d
@@ -23,6 +23,7 @@ export async function saveState(d){
 
 export function datasetPrivate(d,name='control.json'){if(d.privatePath&&d.privatePath!==join(d.path,'private'))fail('Dataset private directory identity mismatch');return join(d.privatePath||d.path,d.privatePath?name:name==='control.json'?'dataset.json':name)}
 export async function saveDataset(d){
+ if(d.privatePath)await privateRoot(d.privatePath)
  await write(datasetPrivate(d),d)
  if(d.privatePath)await write(join(d.path,'dataset.json'),datasetBrief(d))
 }

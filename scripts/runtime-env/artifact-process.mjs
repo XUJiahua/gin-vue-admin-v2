@@ -33,7 +33,7 @@ export async function launchArtifact(manager,d,build,environment,image){
  const args=['--network','host','--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--memory=256m','--cpus=1','--pids-limit=128','--label','starter.instance='+d.instanceId,'--label','starter.build='+build.buildId,'--label','starter.artifact='+build.artifactSHA256]
  if(d.tls){
   if(d.tls.directory!==join(d.root,'private/tls'))fail('TLS app bind path mismatch')
-  for(const name of ['ca.crt','oidc.json']){const path=join(d.tls.directory,name),stat=await fs.lstat(path);if(!stat.isFile()||stat.isSymbolicLink()||stat.uid!==process.getuid()||(stat.mode&0o777)!==0o644)fail('TLS app bind identity/mode mismatch');args.push('-v',path+':/tls/'+name+':ro')}
+  for(const name of d.idp?['ca.crt','oidc.json']:['ca.crt']){const path=join(d.tls.directory,name),stat=await fs.lstat(path);if(!stat.isFile()||stat.isSymbolicLink()||stat.uid!==process.getuid()||(stat.mode&0o777)!==0o644)fail('TLS app bind identity/mode mismatch');args.push('-v',path+':/tls/'+name+':ro')}
  }
  for(const key of Object.keys(environment))args.push('-e',key)
  args.push(image.id)

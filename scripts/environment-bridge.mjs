@@ -15,7 +15,9 @@ if(!requestPath||!resultPath||process.argv.length!==4)fail('private request and 
 const request=await json(resolve(requestPath)),manager=new Environment();await manager.init()
 let result
 try{
- if(request.action==='checkout'){
+ if(request.action==='readme'){
+  result=describe(await manager.prepareRun(request.commit,'readme',{worktree:resolve(request.worktree),clean:true,runId:request.runId,targetKind:'readme-dev'}))
+ }else if(request.action==='checkout'){
   await checkoutSource(resolve(request.repository),resolve(request.worktree),request.commit);result={worktree:resolve(request.worktree)}
  }else if(request.action==='cleanup-run'){
   if(!/^[a-f0-9-]{36}$/.test(request.runId))fail('exact test run identity required')

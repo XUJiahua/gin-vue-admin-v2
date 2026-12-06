@@ -9,7 +9,8 @@ async function finish(directory, buildId, scratch) {
  const source=await json(join(directory,'source.json'))
  const log=await fs.open(join(directory,'build-'+uuid()+'.log'),'wx',0o600)
  try {
-  const env={...process.env,STARTER_SOURCE_METADATA:join(directory,'source.json'),STARTER_RELEASE_DIR:join(directory,'release'),STARTER_BUILD_ID:buildId}
+  const inherited={...process.env};for(const key of Object.keys(inherited))if(key.startsWith('VITE_')||key.startsWith('STARTER_'))delete inherited[key]
+  const env={...inherited,STARTER_SOURCE_METADATA:join(directory,'source.json'),STARTER_RELEASE_DIR:join(directory,'release'),STARTER_BUILD_ID:buildId}
   for(const [command,args,cwd] of [['corepack',['pnpm','install','--frozen-lockfile'],join(scratch,'source/web')],['corepack',['pnpm','run','lint:starter'],join(scratch,'source/web')],['bash',['scripts/build-starter-release.sh'],join(scratch,'source')]]){
    await run(command,args,{cwd,env,log:log.fd})
    const size=Number((await run('du',['-sb',scratch])).toString().split(/\s/)[0]);if(size>8*1024**3)fail('build exceeds 8GiB budget')

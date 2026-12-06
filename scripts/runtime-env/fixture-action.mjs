@@ -20,11 +20,11 @@ export async function fixturePlan(d){
  return {plan,planSHA256:hash(JSON.stringify(plan)),candidate}
 }
 export async function resetPlan(d,fixture,id){
- if(d.targetKind!=='artifact'||!['roles-basic','none'].includes(fixture))fail('reset requires an artifact and explicit roles-basic|none fixture')
+ if(d.targetKind!=='artifact'||!['ready','stopped'].includes(d.state)||d.datasetOwner||!['roles-basic','none'].includes(fixture))fail('reset requires an artifact and explicit roles-basic|none fixture')
  if(d.cleanupJournal)fail('cleanup in progress')
- if(d.resetJournal&&['creating','starting','failed-recovery-required'].includes(d.resetJournal.stage))fail('pending reset needs exact reset-recover before a new reset')
+ if(d.resetJournal&&['stopping','creating','starting','failed-recovery-required'].includes(d.resetJournal.stage))fail('pending reset needs exact reset-recover before a new reset')
  if((d.retiredDatasets||[]).length)fail('retired Dataset retention budget full; explicitly purge its exact identity before another reset')
  const candidate=await candidateBuild(d,id||d.build.buildId)
- const plan={format:'starter-preview-reset/v1',instanceId:d.instanceId,allocationId:d.allocationId,fromDatasetId:d.dataset.datasetId,fromBuildId:d.build.buildId,toBuildId:candidate.buildId,artifactSHA256:candidate.artifactSHA256,fixture,retainOldDataset:true,rotateRuntimeKeys:true}
+ const plan={format:'starter-preview-reset/v1',instanceId:d.instanceId,allocationId:d.allocationId,fromDatasetId:d.dataset.datasetId,fromBuildId:d.build.buildId,fromRealmId:d.idp?.realmId||null,replaceIdentity:Boolean(d.tls),toBuildId:candidate.buildId,artifactSHA256:candidate.artifactSHA256,fixture,retainOldDataset:true,rotateRuntimeKeys:true}
  return {plan,planSHA256:hash(JSON.stringify(plan)),candidate}
 }

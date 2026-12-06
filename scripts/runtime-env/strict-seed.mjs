@@ -18,6 +18,7 @@ try{
  assert.equal((await context.request.post('/api/starter/tenants/alpha/customers',{headers:originHeaders,data:{name:'Imported customer',phone:'+1 reviewed fixture'}})).status(),200)
  assert.equal((await context.request.post('/api/starter/tenants/alpha/attachments',{headers:originHeaders,multipart:{file:{name:'Imported private.txt',mimeType:'text/plain',buffer:Buffer.from('Reviewed legacy attachment bytes\n')}}})).status(),200)
  for(const [module,data] of [['projects',{title:'Beta confidential'}],['customers',{name:'Beta customer',phone:'beta-contact'}]])assert.equal((await context.request.post('/api/starter/tenants/beta/'+module,{headers:originHeaders,data})).status(),200)
+ if(c.sessionEvidence)writeFileSync(c.sessionEvidence,JSON.stringify({cookie:{name:cookie.name,value:cookie.value},localJWT:token})+'\n',{mode:0o600})
  await context.close()
  writeFileSync(c.result,JSON.stringify({status:'passed',method:'explicit API test samples; HTTPS CodePKCE; verified production cookie',checks:['Bob owner samples','Alice alpha customer/blob samples','Alice beta tenant samples','normal browser CA/hostname validation','S256 PKCE/exact callback','__Host Secure HttpOnly Lax cookie']})+'\n',{mode:0o600})
 }finally{await browser.close()}

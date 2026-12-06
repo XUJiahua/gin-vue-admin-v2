@@ -54,7 +54,7 @@ try{
  const failures=(await fs.readdir(join(builds,candidate.id))).filter(name=>name.startsWith('failure-'));assert.ok(failures.length>0)
  const evidence={status:'environment-failed',expectedControl:true,process:child,worker,candidateBuildId:candidate.id,sourceHash:candidate.state.source.sourceHash,logSHA256:hash(raw),failures,activeBuildId:current.activeBuildId}
  await write(join(root,'cancelled-build-attempt.json'),evidence)
- result.checks.push({id:'PV07/PV08/E2E08-cancel',status:'passed',...evidence,controlStatus:'passed',runnerAndHuman:'still ready'})
+ result.checks.push({id:'PV07/PV08/E2E08-cancel',status:'passed',attempt:evidence,controlStatus:'passed',runnerAndHuman:'still ready'})
  result.status='passed'
 }catch(e){result.error=e.message;await fs.writeFile(join(root,'failure.log'),String(e.cause||e.stack),{mode:0o600})}
 finally{

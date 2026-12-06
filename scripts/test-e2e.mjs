@@ -50,7 +50,7 @@ async function main(){
  let failed=false,devSourceRef,browserSourceRef
  async function prepare(suite){
   const embedded=definitions[suite].kind==='artifact'
-  const d=await manager.prepareRun(embedded?artifact:sourceCommit,embedded?(definitions[suite].module?'module:'+definitions[suite].module:'embedded-delivery'):'none',{worktree,clean:true,targetKind:embedded?'artifact':'dev-fixture',build:embedded?artifact:undefined,suite,runId,devSourceRef:embedded?undefined:devSourceRef})
+  const d=await manager.prepareRun(embedded?artifact:sourceCommit,embedded?(definitions[suite].module?'module:'+definitions[suite].module:'embedded-delivery'):'dev:'+suite,{worktree,clean:true,targetKind:embedded?'artifact':'dev-fixture',build:embedded?artifact:undefined,suite,runId,devSourceRef:embedded?undefined:devSourceRef})
   if(d.devSourceRef)devSourceRef=d.devSourceRef
   return d
  }
