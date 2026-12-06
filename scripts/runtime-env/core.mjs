@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import * as fs from 'node:fs/promises'
+import { constants } from 'node:fs'
 import { join, resolve, dirname, isAbsolute } from 'node:path'
 import { homedir } from 'node:os'
 
@@ -33,7 +34,7 @@ export async function run(command, args = [], options = {}) {
     child.stdin.end(options.input)
   })
 }
-export async function json(file) { return JSON.parse(await fs.readFile(file, 'utf8')) }
+export async function json(file) { const handle=await fs.open(file,constants.O_RDONLY|constants.O_NOFOLLOW);try{const stat=await handle.stat();if(!stat.isFile()||stat.size>32*1024**2)fail('invalid or oversized JSON file');return JSON.parse(await handle.readFile('utf8'))}finally{await handle.close()} }
 export async function write(file, data) {
   await fs.mkdir(dirname(file), { recursive: true, mode: 0o700 })
   const tmp = `${file}.${uuid()}.tmp`

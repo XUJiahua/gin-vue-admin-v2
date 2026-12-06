@@ -63,7 +63,7 @@ test('linked allocation rejects unknown/full/occupied slots before build and pre
  const file=join(root,'registry.json'),registry=JSON.parse(await fs.readFile(file));registry.slots=[port];await fs.writeFile(file,JSON.stringify(registry))
  await assert.rejects(env.up({worktree:linked,fixture:'none',slot:port+1}),/unknown or full/)
  await assert.rejects(env.up({worktree:linked,fixture:'none',slot:port}),/occupied port/)
- registry.instances.push({instanceId:'other',worktree:'other',slot:port});await fs.writeFile(file,JSON.stringify(registry))
+ registry.instances.push({instanceId:'11111111-1111-1111-1111-111111111111',allocationId:'22222222-2222-2222-2222-222222222222',worktree:'other',slot:port});await fs.writeFile(file,JSON.stringify(registry))
  await assert.rejects(env.up({worktree:linked,fixture:'none'}),/unknown or full/)
  assert.equal(listener.listening,true)
 })
@@ -83,4 +83,31 @@ test('strict probe rejects wrong-slot, stale build, placeholder HTML and missing
  const origin=`http://127.0.0.1:${server.address().port}`
  assert.equal(await probe(origin,{instanceId},build),'ready')
  for(variant of ['slot','stale','html','missing','js'])await assert.rejects(probe(origin,{instanceId},build))
+})
+
+test('environment identity has no owner/IdP secrets; control material stays in0700/0600 private state',async t=>{
+ const {saveState}=await import('./runtime-env/state.mjs'),p=await temp(t)
+ const d={format:'starter-environment/v1',root:p,state:'preparing',instanceId:'11111111-1111-1111-1111-111111111111',dataset:{datasetId:'22222222-2222-2222-2222-222222222222',passwords:{owner:'private-owner-marker'},ownerDSN:'postgres://owner:private-owner-marker@127.0.0.1/business',appDSN:'postgres://app:private-app-marker@127.0.0.1/business'},idp:{realmId:'realm-id',adminPassword:'private-admin-marker',clientSecret:'private-client-marker',password:'private-user-marker'}}
+ await saveState(d)
+ const publicBytes=await fs.readFile(join(p,'environment.json'),'utf8')
+ for(const secret of ['private-owner-marker','private-app-marker','private-admin-marker','private-client-marker','private-user-marker'])assert.equal(publicBytes.includes(secret),false)
+ assert.equal((await fs.stat(join(p,'private'))).mode&0o777,0o700)
+ assert.equal((await fs.stat(join(p,'private/control.json'))).mode&0o777,0o600)
+ assert.ok((await fs.readFile(join(p,'private/control.json'),'utf8')).includes('private-owner-marker'))
+})
+test('case selection escapes metacharacters and cannot replace a discovered case with another',async()=>{
+ const {escapeCaseTitle,requireCaseIdentity}=await import('./runtime-env/results.mjs')
+ const title='field [zero].create (reader)+ $scope?'
+ const matcher=new RegExp('^'+escapeCaseTitle(title)+'$')
+ assert.equal(matcher.test(title),true);assert.equal(matcher.test('field zeroXcreate reader scope'),false)
+ assert.throws(()=>requireCaseIdentity([{caseId:'wrong'}],['expected']))
+ requireCaseIdentity([{caseId:'expected'}],['expected'])
+})
+test('invalid/conflicting CLI selection creates no registry or resources',async t=>{
+ const {spawnSync}=await import('node:child_process'),p=await temp(t),state=join(p,'never-created')
+ for(const [suite,extra] of [['unknown',{}],['app',{STARTER_E2E_SUITE:'roles'}],['app',{STARTER_E2E_ROLES:'1'}]]){
+  const result=spawnSync(process.execPath,['scripts/test-e2e.mjs','--suite',suite,'--source','a'.repeat(40)],{env:{PATH:process.env.PATH,HOME:process.env.HOME,STARTER_PREVIEW_HOME:state,...extra},encoding:'utf8'})
+  assert.equal(result.status,1);assert.equal(JSON.parse(result.stderr).status,'environment-failed')
+ }
+ assert.equal(await fs.stat(state).then(()=>true,()=>false),false)
 })

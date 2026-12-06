@@ -39,7 +39,7 @@ export async function startDev(manager,d,request){
  d.devSourceRef=ref;d.devSourceId=ref.id;d.devSourceReusable=Boolean(request.runId);d.devDirectory=dir;d.devScratchRoot=scratchRoot;await fs.mkdir(join(d.root,'runtime'),{recursive:true,mode:0o700})
  d.source={commit:source.commit,sourceHash:source.sourceHash,dirty:source.dirty};d.build=null;d.targetKind='dev-fixture';d.backendPort=d.slot+100
  d.dataset={datasetId:uuid(),fixtureVersion:request.suite+'/v1',fixtureCodeSHA256:ref.fixtureSHA256,path:join(d.root,'private')}
- await fs.mkdir(d.dataset.path,{mode:0o700})
+ await fs.mkdir(d.dataset.path,{recursive:true,mode:0o700})
  d.privateEnvironmentFile=join(d.dataset.path,'runtime-env.json')
  const env={PATH:process.env.PATH,HOME:process.env.HOME,TMPDIR:d.dataset.path,STARTER_E2E_INSTANCE:d.instanceId,STARTER_E2E_SOURCE_HASH:source.sourceHash,STARTER_E2E_BACKEND_PORT:String(d.backendPort),STARTER_E2E_WEB_PORT:String(d.slot),STARTER_E2E_PASSWORD:randomBytes(24).toString('hex'),STARTER_E2E_JWT_KEY:randomBytes(32).toString('hex'),VITE_SERVER_PORT:String(d.backendPort),VITE_BASE_API:'/api',VITE_FILE_API:'/api',VITE_BASE_PATH:'http://127.0.0.1',VITE_POSITION:'closed',VITE_CLI_PORT:String(d.slot),STARTER_E2E_ACCESS_STATE:join(d.dataset.path,'access.json')}
  if(request.suite==='provisioning')env.STARTER_E2E_PROVISIONING_STATE=join(d.dataset.path,'provisioning.json')

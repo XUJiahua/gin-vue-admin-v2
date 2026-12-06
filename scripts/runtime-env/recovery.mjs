@@ -29,7 +29,7 @@ export async function restoreDataset(d,build,backup){
  await run('docker',['exec','-i','-e','PGPASSWORD='+d.passwords.owner,d.containerId,'psql','-X','-h','127.0.0.1','-U','owner','-d','business','-v','ON_ERROR_STOP=1','-v','app_role=app'],{input:await fs.readFile(join(build.directory,'release/runtime-grants.sql'))})
  const rows=await rowSnapshot(d)
  if(JSON.stringify(rows)!==JSON.stringify(backup.rows))fail('restored whole database row digests differ')
- d.restoredFrom={sourceDatasetId:backup.sourceDatasetId,backupSHA256:backup.sha256};d.fixtureVersion=backup.fixtureVersion;d.planHashes=backup.planHashes
+ d.schemaReady=true;d.restoredFrom={sourceDatasetId:backup.sourceDatasetId,backupSHA256:backup.sha256};d.fixtureVersion=backup.fixtureVersion;d.planHashes=backup.planHashes
  await write(join(d.path,'dataset.json'),d)
  return rows
 }

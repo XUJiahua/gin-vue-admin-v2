@@ -4,9 +4,11 @@ import { hash, fail, json } from './core.mjs'
 
 export async function probe(origin, instance, build) {
  const fetchExact = async (path,type) => {
+  const limit=type==='javascript'?32*1024**2:type==='text/html'?2*1024**2:65536
   const response=await fetch(new URL(path,origin),{redirect:'manual',signal:AbortSignal.timeout(3000)})
   if(response.status!==200 || (type&&!response.headers.get('content-type')?.includes(type)))fail('probe status/type mismatch: '+path)
-  return Buffer.from(await response.arrayBuffer())
+  if(Number(response.headers.get('content-length'))>limit)fail('oversized probe response')
+  const chunks=[];let size=0;for await(const part of response.body){size+=part.length;if(size>limit)fail('oversized probe response');chunks.push(part)}return Buffer.concat(chunks)
  }
  await fetchExact('/api/health','json');await fetchExact('/readyz')
  const meta=JSON.parse(await fetchExact('/__starter/preview','json'))

@@ -8,14 +8,18 @@ import { home,uuid,run,write,json,hash,fail,installCancellation,withCleanup } fr
 import { build as buildArtifact } from './runtime-env/build.mjs'
 import { loadArtifact } from './runtime-env/artifact.mjs'
 import { prepareEmbeddedSamples } from './runtime-env/embedded-fixture.mjs'
-import { caseResults,requireCompleteResult } from './runtime-env/results.mjs'
+import { caseResults,requireCompleteResult,escapeCaseTitle,requireCaseIdentity } from './runtime-env/results.mjs'
+import { publishServiceLogs,secretValues,secureEvidence } from './runtime-env/evidence.mjs'
 import { fingerprint } from './runtime-env/source.mjs'
 import { probe } from './runtime-env/probe.mjs'
 installCancellation()
-const escapeRegex=value=>value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')
 async function main(){
- const {values}=parseArgs({options:{suite:{type:'string'},source:{type:'string'},artifact:{type:'string'},target:{type:'string'}}})
+ const {values}=parseArgs({options:{suite:{type:'string'},source:{type:'string'},artifact:{type:'string'},target:{type:'string'},case:{type:'string'}}})
  const selected=selectSuites(values.suite)
+ if(process.env.STARTER_E2E_SUITE&&process.env.STARTER_E2E_SUITE!==values.suite)fail('conflicting suite environment and explicit selection')
+ for(const key of ['APPLICATION','ROLES','CUSTOMERS','PROVISIONING','ATTACHMENTS','MEMBERS','ADMIN_BOUNDARY','MODULE'])if(process.env['STARTER_E2E_'+key])fail('retired ambiguous suite flag: STARTER_E2E_'+key)
+ if(process.env.STARTER_E2E_KEYCLOAK_ISSUER)fail('external issuer hint refused; common runner creates its own owned realm/client')
+ if(values.case&&(selected.length!==1||values.target))fail('explicit case requires one suite and a new source/artifact test run')
  if([values.source,values.artifact,values.target].filter(Boolean).length!==1)fail('exactly one source/artifact/target required')
  const manager=new Environment();await manager.init()
  if(values.target){
@@ -67,21 +71,24 @@ async function main(){
     if(!inventory.length)fail('zero matched tests')
     await fs.writeFile(join(suiteRoot,'case-inventory.json'),raw,{mode:0o600})
     // Pure mocked integration has no mutable backend state. Every live case gets a new Dataset/personas.
-    const selections=suite==='frontend-integration'?[null]:inventory
+    let selections=suite==='frontend-integration'?[null]:inventory
+    if(values.case){selections=inventory.filter(c=>c.caseId===values.case||c.title===values.case);if(selections.length!==1)fail('explicit case did not select exactly one discovered case')}
+    await write(join(suiteRoot,'selection.json'),{scope:values.case?'explicit-case':'full-suite',discovered:inventory.map(c=>c.caseId),selected:selections[0]===null?inventory.map(c=>c.caseId):selections.map(c=>c.caseId),uncovered:values.case?inventory.filter(c=>!selections.includes(c)).map(c=>c.caseId):[]})
     for(const selection of selections){
      const attemptId=uuid(),evidence=join(suiteRoot,attemptId);await fs.mkdir(evidence,{mode:0o700})
-     let d=first;first=undefined
+     let d=first,logSecrets=[];first=undefined
      const result={format:'starter-test-result/v1',runId,attemptId,suite,project:suite,sourceCommit,layer:suites[suite].layer,targetKind:suites[suite].kind,selectedCase:selection?.caseId||null,caseCount:selection?1:inventory.length,status:'environment-failed',cleanup:'not-run'}
      try{
       d||=await prepare(suite)
       Object.assign(result,{source:d.source,instanceId:d.instanceId,datasetId:d.dataset.datasetId,origin:d.origins.local,buildId:d.build?.buildId||null,artifactSHA256:d.build?.artifactSHA256||null})
       if(suites[suite].kind==='artifact')await prepareEmbeddedSamples(d)
-      const extra=selection?[selection.file,'--grep',escapeRegex(selection.title)+'$']:[]
+      const extra=selection?[selection.file,'--grep',escapeCaseTitle(selection.title)+'$']:[]
       const command=await playwright(d,suite,evidence,[...extra,'--retries=0','--reporter=json','--output',join(evidence,'browser')])
+      logSecrets=secretValues({...command.env,...await json(d.privateEnvironmentFile)})
       result.command=['corepack',...command.args];result.status='failed'
       const raw=await run('corepack',command.args,{cwd:command.web,env:command.env})
       await fs.writeFile(join(evidence,'raw-result.json'),raw,{mode:0o600});result.rawSHA256=hash(raw)
-      const report=JSON.parse(raw);result.cases=caseResults(report,suite);requireCompleteResult(report,result.caseCount)
+      const report=JSON.parse(raw);result.cases=caseResults(report,suite);requireCompleteResult(report,result.caseCount);requireCaseIdentity(result.cases,selection?[selection.caseId]:inventory.map(c=>c.caseId))
       result.exitCode=0;result.status='passed'
      }catch(e){
       failed=true;result.error=e.message;result.exitCode=e.exitCode??1
@@ -92,7 +99,13 @@ async function main(){
       if(!d){const allocated=(await manager.status()).filter(x=>x.worktree===worktree&&x.mode==='test'&&x.state!=='destroyed');if(allocated.length===1)d=allocated[0]}
       if(!devSourceRef&&d?.devSourceRef)devSourceRef=d.devSourceRef
       try{await close(d);result.cleanup='success'}catch(e){result.cleanup='failed';result.cleanupError=e.message;failed=true}
-      await write(join(evidence,'result.json'),result);results.push(result)
+      if(d&&result.cleanup==='success'){
+       const closed=await manager.select(d.instanceId)
+       result.fixture={version:closed.dataset?.fixtureVersion,codeSHA256:closed.dataset?.fixtureCodeSHA256||null,planHashes:closed.dataset?.planHashes||[]}
+       result.datasetDataSHA256=closed.dataset?.dataSHA256||null
+       try{result.rawLogs=await publishServiceLogs(d,evidence,logSecrets);result.evidenceStatus='passed'}catch(e){result.evidenceStatus='failed';result.evidenceError=e.message;result.status='failed';failed=true}
+      }
+      await write(join(evidence,'result.json'),result);await secureEvidence(evidence);results.push(result)
       console.log(JSON.stringify({suite,caseId:result.selectedCase,status:result.status,cleanup:result.cleanup,evidence}))
      }
     }
@@ -105,7 +118,7 @@ async function main(){
    if(devSourceRef){try{await manager.releaseDevSource(devSourceRef,runId)}catch(e){failed=true;await write(join(root,'source-cleanup.json'),{status:'failed',error:e.message})}}
    await run('git',['worktree','remove','--force',worktree])
   })
-  await write(join(root,'index.json'),{format:'starter-test-index/v1',runId,sourceCommit,status:failed?'failed':'passed',results:results.map(r=>({suite:r.suite,caseId:r.selectedCase,status:r.status,source:r.source,buildId:r.buildId,artifactSHA256:r.artifactSHA256,datasetId:r.datasetId,rawSHA256:r.rawSHA256,cleanup:r.cleanup}))})
+  await write(join(root,'index.json'),{format:'starter-test-index/v1',runId,sourceCommit,scope:values.case?'explicit-case':'full-suites',status:failed?'failed':'passed',results:results.map(r=>({suite:r.suite,caseId:r.selectedCase,status:r.status,source:r.source,buildId:r.buildId,artifactSHA256:r.artifactSHA256,datasetId:r.datasetId,rawSHA256:r.rawSHA256,cleanup:r.cleanup}))})
  }
  process.exitCode=failed?1:0
 }

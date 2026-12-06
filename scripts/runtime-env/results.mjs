@@ -20,3 +20,9 @@ export function requireCompleteResult(raw,expected){
  if(rows.length!==expected||rows.some(r=>r.attempts.length!==1||r.attempts[0].status!=='passed')||raw.stats?.unexpected||raw.stats?.skipped)throw new Error('incomplete, skipped or failing case denominator')
  return rows
 }
+
+export const escapeCaseTitle=value=>value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')
+export function requireCaseIdentity(rows,expectedIds){
+ const actual=rows.map(r=>r.caseId).sort(),expected=[...expectedIds].sort()
+ if(JSON.stringify(actual)!==JSON.stringify(expected))throw new Error('executed case identities differ from frozen selection')
+}

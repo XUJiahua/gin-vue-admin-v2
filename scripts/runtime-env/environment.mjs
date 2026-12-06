@@ -1,10 +1,12 @@
+import {ensureImage,launchArtifact,artifactAlive,retireArtifact} from './artifact-process.mjs'
+import {saveState,publicState,datasetBrief} from './state.mjs'
 import * as fs from 'node:fs/promises'
 import { join, resolve, isAbsolute } from 'node:path'
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:net'
 import { randomBytes } from 'node:crypto'
 import { home, privateRoot, lock, run, json, write, uuid, exists, fail, identity, alive, stopProcess, buildHome, withCleanup, throwIfCancelled, hash } from './core.mjs'
-import { restoreDataset } from './recovery.mjs'
+import { restoreDataset,rowSnapshot } from './recovery.mjs'
 import { loadArtifact } from './artifact.mjs'
 import { migrationPlan, migrateDataset } from './migration.mjs'
 import { build, resumeBuild, budget, stateBudget } from './build.mjs'
@@ -29,12 +31,12 @@ export class Environment {
    if(!await exists(file))await write(file,{format:'starter-registry/v1',managerId:uuid(),task:process.env.STARTER_PREVIEW_TASK||'starter-preview',slots:[31601,31602],instances:[]})
   })
  }
- async registry(){const r=await json(join(this.root,'registry.json'));if(r.format!=='starter-registry/v1')fail('unknown registry format');return r}
- async save(d){d.updatedAt=new Date().toISOString();await write(join(d.root,'environment.json'),d)}
+ async registry(){const r=await json(join(this.root,'registry.json')),id=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;if(r.format!=='starter-registry/v1'||!id.test(r.managerId)||!Array.isArray(r.slots)||r.slots.length<1||r.slots.length>4||new Set(r.slots).size!==r.slots.length||r.slots.some(p=>!Number.isInteger(p)||p<1025||p>65535)||!Array.isArray(r.instances)||r.instances.some(d=>!id.test(d.instanceId)||!id.test(d.allocationId)||typeof d.worktree!=='string')||new Set(r.instances.map(d=>d.instanceId)).size!==r.instances.length)fail('invalid registry format or ownership inventory');return r}
+ async save(d){await saveState(d)}
  async select(instance,worktree=process.cwd()) {
   const r=await this.registry(), matches=r.instances.filter(d=>instance?d.instanceId===instance:d.worktree===resolve(worktree)&&!d.destroyed)
   if(matches.length!==1)fail('instance selector must resolve exactly one allocation')
-  const d=await json(join(this.root,'instances',matches[0].instanceId,'environment.json'));if(d.instanceId!==matches[0].instanceId||d.root!==join(this.root,'instances',d.instanceId)||d.managerId!==r.managerId||d.allocationId!==matches[0].allocationId)fail('descriptor ownership mismatch');await privateRoot(d.root);return d
+  const instanceRoot=join(this.root,'instances',matches[0].instanceId),control=join(instanceRoot,'private/control.json');let d;if(await exists(control)){if(await fs.realpath(join(instanceRoot,'private'))!==join(instanceRoot,'private'))fail('private state symlink refused');d=await json(control)}else d=await json(join(instanceRoot,'environment.json'));if(d.instanceId!==matches[0].instanceId||d.root!==join(this.root,'instances',d.instanceId)||d.managerId!==r.managerId||d.allocationId!==matches[0].allocationId)fail('descriptor ownership mismatch');await privateRoot(d.root);return d
  }
  async operation(id,fn){if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id))fail('invalid instance UUID');return lock(join(this.root,'locks',id+'.lock'),async()=>fn(await this.select(id)))}
  async up(request){
@@ -61,8 +63,9 @@ export class Environment {
    return d
   })
   return this.operation(descriptor.instanceId,async d=>{
+   if(d.cleanupJournal)fail('allocation cleanup is pending; finish exact destroy before any up')
    if(request.fixture&&request.fixture!==d.fixture)fail('needs-fixture-action: existing Dataset is never implicitly reset')
-   if(d.state==='ready'){if(d.targetKind==='dev-fixture'){await probeDev(d);return d}if(!await alive(d.process))fail('registered process is gone; recover explicitly');return d}
+   if(d.state==='ready'){if(d.targetKind==='dev-fixture'){await probeDev(d);return d}if(!await artifactAlive(d))fail('registered artifact process is gone; recover explicitly');await probe(d.origins.local,d,d.build);return d}
    if(d.state!=='allocated'&&d.state!=='stopped')fail('failed/interrupted allocation requires explicit diagnosis; no implicit reset')
    try {
     if(request.targetKind==='dev-fixture')return await startDev(this,d,request)
@@ -76,8 +79,7 @@ export class Environment {
   })
  }
  async start(d,b){
-  throwIfCancelled()
-  await portFree(d.slot)
+  throwIfCancelled();await portFree(d.slot)
   const privateDir=join(d.root,'private');await fs.mkdir(privateDir,{recursive:true,mode:0o700})
   const file=join(privateDir,'runtime-env.json')
   let env
@@ -86,25 +88,23 @@ export class Environment {
    env={STARTER_LISTEN:`127.0.0.1:${d.slot}`,STARTER_PUBLIC_URL:d.origins.local,STARTER_LOOPBACK_TEST:'1',STARTER_DATABASE_DSN:d.dataset.appDSN,STARTER_JWT_KEY:randomBytes(32).toString('hex'),STARTER_OBSERVE_TOKEN:randomBytes(32).toString('hex'),STARTER_PREVIEW_INSTANCE:d.instanceId}
    await write(file,env)
   }
-  d.state='starting';await this.save(d)
-  await fs.mkdir(join(d.root,'runtime'),{recursive:true,mode:0o700})
-  const log=await fs.open(join(d.root,'runtime',b.buildId+'-'+uuid()+'.log'),'wx',0o600)
-  const child=spawn(join(b.directory,'release/starterd'),[],{env,detached:true,stdio:['ignore',log.fd,log.fd]})
-  await new Promise((yes,no)=>{child.once('spawn',yes);child.once('error',no)})
-  d.process=await identity(child.pid);child.unref();await log.close()
-  d.privateEnvironmentFile=file;await this.save(d)
+  const image=await ensureImage(this,d,b)
+  d.state='starting';d.privateEnvironmentFile=file;await this.save(d)
   try {
+   await launchArtifact(this,d,b,env,image)
    for(let n=0;n<120;n++){
     throwIfCancelled()
-    if(!await alive(d.process))fail('owned starterd exited; retained private runtime log')
+    if(!await artifactAlive(d))fail('owned starterd container exited; private runtime log retained')
     try{await probe(d.origins.local,d,b);d.activeBuildId=b.buildId;d.state='ready';d.readiness.local='ready';d.source={commit:b.source.commit,sourceHash:b.source.sourceHash,dirty:b.source.dirty};await this.save(d);return}catch(e){if(n===119)throw e}
     await new Promise(r=>setTimeout(r,250))
    }
-  }catch(e){if(await alive(d.process))await stopProcess(d.process);d.process=null;throw e}
+  }catch(e){await withCleanup(()=>retireArtifact(this,d));throw e}
  }
  async recover(id,buildId){return this.operation(id,async d=>{
+  if(d.cleanupJournal)fail('cleanup is pending; finish exact destroy, never rebootstrap')
   if(d.targetKind!=='artifact'||d.state==='destroyed')fail('recover requires an owned artifact allocation')
-  if(d.process&&await alive(d.process))fail('live owned process requires explicit stop before recovery')
+  if(await artifactAlive(d))fail('live owned artifact requires explicit stop before recovery')
+  if(d.artifactContainer)await retireArtifact(this,d)
   d.process=null
   try {
    if(d.build&&(!buildId||buildId===d.build.buildId))d.build={...d.build,...await loadArtifact(join(d.build.directory,'release/manifest.json'),{allowDirty:true})}
@@ -118,6 +118,7 @@ export class Environment {
  async migrate(id,expectedPlan){return this.operation(id,async d=>{
   const {plan,planSHA256,candidate}=await migrationPlan(d)
   if(expectedPlan!==planSHA256)fail('offline migration requires exact reviewed plan SHA256')
+  if(d.artifactContainer)await retireArtifact(this,d)
   if(d.process&&await alive(d.process))await stopProcess(d.process)
   d.process=null;d.state='recovery-required';d.readiness.local='not-ready';d.migrationJournal={planSHA256,plan,state:'applying'};await this.save(d)
   try{await migrateDataset(d,candidate,planSHA256);d.migrationJournal.state='applied';await this.save(d);await this.start(d,candidate);d.previousBuild=d.build;d.build=candidate;d.pendingBuild=null;await this.save(d);return d}
@@ -133,6 +134,8 @@ export class Environment {
     const candidate=await build(this.root,d.worktree,join(d.root,'builds'),request)
     d.pendingBuild={buildId:candidate.buildId,state:'checking'};await this.save(d)
     await checkDataset(d.dataset,candidate)
+    await ensureImage(this,d,candidate)
+    if(d.artifactContainer)await retireArtifact(this,d)
     if(await alive(d.process))await stopProcess(d.process)
     d.process=null
     try{await this.start(d,candidate);d.previousBuild=old;d.build=candidate;d.pendingBuild=null;await this.save(d)}
@@ -146,27 +149,49 @@ export class Environment {
   for(const entry of r.instances.filter(e=>id?e.instanceId===id:!e.destroyed)){
    const d=await this.select(entry.instanceId)
    if(d.state==='ready'){
-    try{if(d.targetKind==='dev-fixture')await probeDev(d);else {if(!await alive(d.process))fail('process identity lost');await probe(d.origins.local,d,d.build)}}catch(e){d.observedState='orphaned-or-unready';d.readiness.local='failed';d.observedError=e.message}
+    try{if(d.targetKind==='dev-fixture')await probeDev(d);else {if(!await artifactAlive(d))fail('artifact container identity lost');await probe(d.origins.local,d,d.build)}}catch(e){d.observedState='orphaned-or-unready';d.readiness.local='failed';d.observedError=e.message}
    }
    if(await exists(d.worktree)&&d.source)d.sourceChanged=(await fingerprint(d.worktree)).sourceHash!==d.source.sourceHash
    out.push(d)
   }
   return out
  }
- async stop(id){return this.cleanupOperation(id,async d=>{for(const p of (d.processes||[]).toReversed())if(await alive(p))await stopProcess(p);if(d.process&&await alive(d.process))await stopProcess(d.process);d.process=null;d.state='stopped';d.readiness.local='not-ready';await this.save(d);return d})}
+ async stop(id){return this.cleanupOperation(id,async d=>{if(d.state==='destroyed'||d.cleanupJournal)return d;if(d.artifactContainer)await retireArtifact(this,d);for(const p of (d.processes||[]).toReversed())if(await alive(p))await stopProcess(p);if(d.process&&await alive(d.process))await stopProcess(d.process);d.process=null;d.state='stopped';d.readiness.local='not-ready';await this.save(d);return d})}
  async destroy(id,allocation,stoppedBefore){return this.cleanupOperation(id,async d=>{
-  if(stoppedBefore&&(d.state!=='stopped'||Date.parse(d.updatedAt)>stoppedBefore))fail('GC candidate changed; cleanup refused')
   if(!allocation||d.allocationId!==allocation)fail('destroy requires exact expected allocation')
-  if(d.process&&await alive(d.process))await stopProcess(d.process)
-  for(const p of (d.processes||[]).toReversed())if(await alive(p))await stopProcess(p)
-  if(d.targetKind==='dev-fixture'&&d.dataset){const stateFile=join(d.dataset.path,'access.json');if(await exists(stateFile)){const fixtureState=await json(stateFile);if(typeof fixtureState.dsn!=='string'||!fixtureState.dsn.startsWith(d.dataset.path+'/')||await fs.realpath(fixtureState.dsn)!==fixtureState.dsn)fail('dev Dataset path ownership mismatch');d.dataset.dataSHA256=hash(await fs.readFile(fixtureState.dsn))}}
-  if(d.idp)await destroyDevIdP(d.idp)
-  if(d.dataset&&d.targetKind==='artifact')await destroyDataset(d.dataset)
-  d.state='destroyed';d.process=null;d.readiness.local='not-ready';d.destroyed=new Date().toISOString();await this.save(d)
-  await this.registryLock(async()=>{const r=await this.registry();const entry=r.instances.find(e=>e.instanceId===id);entry.destroyed=d.destroyed;await write(join(this.root,'registry.json'),r)})
-  // Keep tombstone/evidence; secrets removed only after exact owned resource cleanup succeeded.
-  if(d.devDirectory&&!d.devSourceReusable){if(d.devDirectory!==join(d.devScratchRoot,d.devSourceId)||await fs.realpath(d.devScratchRoot)!==d.devScratchRoot)fail('dev scratch ownership mismatch');const s=await fs.lstat(d.devDirectory);if(!s.isDirectory()||s.isSymbolicLink()||s.uid!==process.getuid())fail('dev scratch identity mismatch');await fs.rm(d.devDirectory,{recursive:true})}
+  if(stoppedBefore&&(d.state!=='stopped'||Date.parse(d.updatedAt)>stoppedBefore))fail('GC candidate changed; cleanup refused')
+  if(d.state!=='destroyed'&&d.cleanupJournal?.stage!=='resources-removed'){
+   d.cleanupJournal={stage:'stopping',allocationId:allocation};d.readiness.local='not-ready';await this.save(d)
+   if(d.artifactContainer)await retireArtifact(this,d)
+   if(d.process&&await alive(d.process))await stopProcess(d.process)
+   for(const p of (d.processes||[]).toReversed())if(await alive(p))await stopProcess(p)
+   if(d.targetKind==='dev-fixture'&&d.dataset){
+    for(const name of ['access.json','provisioning.json']){
+     const file=join(d.dataset.path,name);if(!await exists(file))continue
+     const fixture=await json(file)
+     if(typeof fixture.dsn!=='string'||!fixture.dsn.startsWith(d.dataset.path+'/')||await fs.realpath(fixture.dsn)!==fixture.dsn)fail('dev Dataset path ownership mismatch')
+     d.dataset.dataSHA256=hash(await fs.readFile(fixture.dsn));break
+    }
+   }
+   if(d.idp)await destroyDevIdP(d.idp)
+   if(d.dataset&&d.targetKind==='artifact'){
+    if(d.mode==='test'&&d.dataset.schemaReady){d.dataset.rowHashes=await rowSnapshot(d.dataset);d.dataset.dataSHA256=hash(JSON.stringify(d.dataset.rowHashes))}
+    await destroyDataset(d.dataset)
+    // Keep diagnostics/plan hashes, remove operator/app DSNs and passwords.
+    await write(join(d.dataset.path,'dataset.json'),datasetBrief(d.dataset))
+    await fs.rm(join(d.dataset.path,'personas.json'),{force:true})
+   }
+   if(d.devDirectory&&!d.devSourceReusable){
+    if(d.devDirectory!==join(d.devScratchRoot,d.devSourceId)||await fs.realpath(d.devScratchRoot)!==d.devScratchRoot)fail('dev scratch ownership mismatch')
+    const stat=await fs.lstat(d.devDirectory);if(!stat.isDirectory()||stat.isSymbolicLink()||stat.uid!==process.getuid())fail('dev scratch identity mismatch')
+    await fs.rm(d.devDirectory,{recursive:true})
+   }
+   d.cleanupJournal.stage='resources-removed';d.state='recovery-required';d.process=null;await this.save(d)
+  }
+  // The public retirement journal allows a crash after secret deletion to finish safely.
   await fs.rm(join(d.root,'private'),{recursive:true,force:true})
+  d.state='destroyed';d.destroyed||=new Date().toISOString();await this.save(d)
+  await this.registryLock(async()=>{const r=await this.registry();r.instances.find(e=>e.instanceId===id).destroyed=d.destroyed;await write(join(this.root,'registry.json'),r)})
   return {instanceId:id,cleanup:'success',retainedEvidenceRoot:d.root}
  })}
  async gc({dryRun=true}={}){const cutoff=Date.now()-7*86400000;const candidates=(await this.status()).filter(d=>d.state==='stopped'&&Date.parse(d.updatedAt)<cutoff);return dryRun?candidates.map(d=>({instanceId:d.instanceId,allocationId:d.allocationId,updatedAt:d.updatedAt})):Promise.all(candidates.map(d=>this.destroy(d.instanceId,d.allocationId,cutoff)))}
@@ -180,4 +205,4 @@ export class Environment {
  async closeRun(id,allocation){const d=await this.select(id);if(d.mode!=='test')fail('human preview cannot be closed as test run');return this.destroy(id,allocation)}
 }
 // Public descriptors never serialize Dataset owner credentials or host-private plans.
-export function describe(d){const {dataset,build,previousBuild,root,idp,devSourceRef,...safe}=d;return {...safe,idp:idp?{issuer:idp.issuer,realmId:idp.realmId,clientId:idp.clientId,clientUUID:idp.clientUUID}:null,dataset:dataset?{datasetId:dataset.datasetId,fixtureVersion:dataset.fixtureVersion}:null,build:build?{buildId:build.buildId,artifactSHA256:build.artifactSHA256,manifestPath:join(build.directory,'release/manifest.json')}:null}}
+export function describe(d){const {dataset,build,previousBuild,root,idp,devSourceRef,...safe}=d;return {...publicState(safe),idp:idp?{issuer:idp.issuer,realmId:idp.realmId,clientId:idp.clientId,clientUUID:idp.clientUUID}:null,dataset:dataset?{datasetId:dataset.datasetId,fixtureVersion:dataset.fixtureVersion}:null,build:build?{buildId:build.buildId,artifactSHA256:build.artifactSHA256,manifestPath:join(build.directory,'release/manifest.json')}:null}}

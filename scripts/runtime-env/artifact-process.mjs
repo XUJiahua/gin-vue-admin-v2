@@ -1,0 +1,50 @@
+import * as fs from 'node:fs/promises'
+import { join } from 'node:path'
+import { run,json,write,exists,fail,uuid,hash } from './core.mjs'
+import { startOwned,inspectOwned,removeOwned } from './containers.mjs'
+export async function ensureImage(manager,d,build){
+ const file=join(manager.root,'images',build.buildId+'.json'),tag='starter-preview-'+d.managerId+'-'+build.buildId
+ if(await exists(file)){
+  const ref=await json(file)
+  const image=JSON.parse(await run('docker',['image','inspect',ref.id||ref.tag]))[0]
+  if(image.Config.Labels?.['starter.manager']!==d.managerId||image.Config.Labels?.['starter.artifact']!==build.artifactSHA256||image.Config.Labels?.['starter.build']!==build.buildId||(ref.id&&image.Id!==ref.id))fail('artifact image ownership mismatch')
+  return {...ref,id:image.Id}
+ }
+ const ref={tag,managerId:d.managerId,buildId:build.buildId,artifactSHA256:build.artifactSHA256}
+ await write(file,ref)
+ await run('docker',['build','--label','task='+d.task,'--label','starter.manager='+d.managerId,'--label','starter.build='+build.buildId,'--label','starter.artifact='+build.artifactSHA256,'-t',tag,join(build.directory,'release')])
+ const image=JSON.parse(await run('docker',['image','inspect',tag]))[0];ref.id=image.Id
+ await write(file,ref);return ref
+}
+export async function launchArtifact(manager,d,build,environment,image){
+ const allowed=new Set(['STARTER_LISTEN','STARTER_PUBLIC_URL','STARTER_LOOPBACK_TEST','STARTER_DATABASE_DSN','STARTER_JWT_KEY','STARTER_OBSERVE_TOKEN','STARTER_PREVIEW_INSTANCE','STARTER_TRUSTED_PROXIES','STARTER_OIDC_CONFIG','STARTER_SESSION_KEY','STARTER_OIDC_SECRET','STARTER_TLS_SESSION_KEY','STARTER_TLS_OIDC_SECRET','SSL_CERT_FILE'])
+ if(Object.entries(environment).some(([key,value])=>!allowed.has(key)||typeof value!=='string'))fail('unapproved app runtime environment key/type')
+ if(environment.STARTER_DATABASE_DSN!==d.dataset.appDSN||environment.STARTER_PREVIEW_INSTANCE!==d.instanceId)fail('app runtime credential/instance mismatch')
+ const args=['--network','host','--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--memory=256m','--cpus=1','--pids-limit=128','--label','starter.instance='+d.instanceId,'--label','starter.build='+build.buildId,'--label','starter.artifact='+build.artifactSHA256]
+ for(const key of Object.keys(environment))args.push('-e',key)
+ args.push(image.id)
+ const ref=await startOwned({name:'starter-app-'+d.instanceId+'-'+build.buildId,allocationId:d.allocationId,managerId:d.managerId,task:d.task,args,env:{...process.env,...environment},record:async resource=>{d.artifactContainer={...resource,imageId:image.id,buildId:build.buildId,artifactSHA256:build.artifactSHA256};await manager.save(d)}})
+ const c=await inspectOwned(ref)
+ d.artifactContainer={...d.artifactContainer,id:ref.id,pid:c.State.Pid,startedAt:c.State.StartedAt,boot:(await fs.readFile('/proc/sys/kernel/random/boot_id','utf8')).trim()}
+ await manager.save(d);return d.artifactContainer
+}
+export async function artifactAlive(d){
+ if(!d.artifactContainer)return false
+ try{
+  const ref=d.artifactContainer,c=await inspectOwned(ref)
+  return c.State.Running&&c.Image===ref.imageId&&c.State.Pid===ref.pid&&c.State.StartedAt===ref.startedAt&&ref.boot===(await fs.readFile('/proc/sys/kernel/random/boot_id','utf8')).trim()&&c.Config.Labels['starter.instance']===d.instanceId&&c.Config.Labels['starter.build']===ref.buildId&&c.Config.Labels['starter.artifact']===ref.artifactSHA256
+ }catch{return false}
+}
+export async function retireArtifact(manager,d){
+ const ref=d.artifactContainer;if(!ref)return
+ const c=await inspectOwned(ref,{allowAbsent:true})
+ if(c){
+  if(c.Image!==ref.imageId||c.Config.Labels['starter.instance']!==d.instanceId||c.Config.Labels['starter.build']!==ref.buildId)fail('artifact container identity mismatch; no signal sent')
+  if(c.State.Running)await run('docker',['stop','--time','10',ref.id])
+  const raw=await run('docker',['logs',ref.id],{combined:true}),file=join(d.root,'runtime','artifact-'+ref.buildId+'-'+uuid()+'.log')
+  await fs.mkdir(join(d.root,'runtime'),{recursive:true,mode:0o700});await fs.writeFile(file,raw,{mode:0o600,flag:'wx'})
+  ;(d.runtimeLogEvidence||=[]).push({file,sha256:hash(raw),containerId:ref.id,buildId:ref.buildId})
+  await removeOwned(ref)
+ }
+ d.artifactContainer=null;await manager.save(d)
+}

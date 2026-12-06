@@ -1,3 +1,4 @@
+import {saveState} from './state.mjs'
 import * as fs from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
@@ -14,7 +15,7 @@ export async function createDevIdP(instance,templates){
  for(const client of realm.clients){client.id=d.clientUUID;client.secret=d.clientSecret;client.redirectUris=[instance.origins.local+'/api/starter/auth/oidc/keycloak/callback'];client.webOrigins=[instance.origins.local]}
  for(const user of realm.users)for(const credential of user.credentials||[])if(credential.type==='password')credential.value=d.password
  const imports=join(path,'import');await fs.mkdir(imports,{mode:0o700});await write(join(imports,'realm.json'),realm)
- const record=async resource=>{d.resource=resource;instance.idp=d;await write(join(path,'idp.json'),d);await write(join(instance.root,'environment.json'),instance)}
+ const record=async resource=>{d.resource=resource;instance.idp=d;await write(join(path,'idp.json'),d);await saveState(instance)}
  const env={...process.env,KC_BOOTSTRAP_ADMIN_USERNAME:d.adminUsername,KC_BOOTSTRAP_ADMIN_PASSWORD:d.adminPassword}
  await startOwned({name:'starter-idp-'+instance.dataset.datasetId,allocationId:instance.allocationId,managerId:instance.managerId,task:instance.task,args:['--user','0:0','--cap-drop=ALL','--cap-add=DAC_OVERRIDE','--security-opt=no-new-privileges','--memory=1g','--cpus=2','--pids-limit=512','-p',`127.0.0.1:${port}:8080`,'-e','KC_BOOTSTRAP_ADMIN_USERNAME','-e','KC_BOOTSTRAP_ADMIN_PASSWORD','-v',imports+':/opt/keycloak/data/import:ro','quay.io/keycloak/keycloak:26.8.2','start-dev','--import-realm','--hostname='+d.origin],env,record})
  for(let n=0;n<180;n++){
@@ -22,7 +23,7 @@ export async function createDevIdP(instance,templates){
   try{const response=await fetch(d.issuer+'/.well-known/openid-configuration',{redirect:'error',signal:AbortSignal.timeout(2000)});if(response.status===200&&(await response.json()).issuer===d.issuer)break;if(n===179)fail('IdP discovery mismatch')}catch(e){if(n===179)throw e}
   await new Promise(r=>setTimeout(r,500))
  }
- await verifyDevRealm(d);d.ready=true;await write(join(path,'idp.json'),d);await write(join(instance.root,'environment.json'),instance)
+ await verifyDevRealm(d);d.ready=true;await write(join(path,'idp.json'),d);await saveState(instance)
  return d
 }
 export async function verifyDevRealm(d){

@@ -45,7 +45,7 @@ try{
  await http(a,'/api/starter/tenants/alpha/projects',{token:reader,expected:403})
  checks.push({id:'PV06/PV09',status:'passed',oldBuild,newBuild:a.build.buildId,rowHashes:before,revocation:'preserved',origin})
  // Real process crash and stopped PG restart, with the same owned persistent data.
- process.kill(a.process.pid,'SIGKILL');for(let n=0;n<100&&await alive(a.process);n++)await new Promise(r=>setTimeout(r,25))
+ await run('docker',['kill','--signal=KILL',a.artifactContainer.id])
  await run('docker',['stop',a.dataset.containerId]);await manager.recover(a.instanceId)
  a=await manager.select(a.instanceId);assert.deepEqual(await rowSnapshot(a.dataset),before);await http(a,'/api/starter/tenants/alpha/projects',{token:reader,expected:403})
  checks.push({id:'PV07',status:'passed',event:'owned process crash and owned PG stop/restart; no rebootstrap'})
