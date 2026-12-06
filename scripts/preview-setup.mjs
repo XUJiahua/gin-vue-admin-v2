@@ -3,12 +3,12 @@
 import { parseArgs } from 'node:util'
 import * as fs from 'node:fs/promises'
 import { home,buildHome,privateRoot,run } from './runtime-env/core.mjs'
-import { budget } from './runtime-env/build.mjs'
+import { budget,stateBudget } from './runtime-env/build.mjs'
 const {values}=parseArgs({options:{home:{type:'string'},json:{type:'boolean'},'build-home':{type:'string'}}})
 if(values['build-home'])process.env.STARTER_PREVIEW_BUILD_HOME=values['build-home']
 const root=values.home||home(),checks=[]
 try{
- await fs.lstat(root);await privateRoot(root);const state=await fs.statfs(root);if(state.bavail*state.bsize<5*1024**3)throw new Error('low persistent state disk');const scratch=buildHome();await fs.lstat(scratch);await privateRoot(scratch);await budget(scratch);checks.push('persistent private owned state, separate private build tmpfs <=8GiB and >=5GiB free')
+ await fs.lstat(root);await privateRoot(root);await stateBudget(root);const scratch=buildHome();await fs.lstat(scratch);await privateRoot(scratch);await budget(scratch);checks.push('persistent private owned state, separate private build tmpfs <=8GiB and >=5GiB free')
  for(const [name,args] of [['node',['--version']],['flock',['--version']],['docker',['version','--format','{{.Server.Version}}']],['python3',['--version']],['openssl',['version']],['curl',['--version']]]){const raw=(await run(name,args)).toString().split('\n')[0];checks.push(name+': '+raw)}
  const go=(await run('go',['version'],{cwd:new URL('../server/',import.meta.url)})).toString().trim()
  const pnpm=(await run('corepack',['pnpm','--version'],{cwd:new URL('../web/',import.meta.url)})).toString().trim()

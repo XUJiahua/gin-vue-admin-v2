@@ -3,7 +3,7 @@ async function signIn(page, username) {
   await page.goto('/#/starter/projects')
   await expect(page).toHaveURL(/#\/login/)
   await page.getByPlaceholder('请输入用户名').fill(username)
-  await page.getByPlaceholder('请输入密码', { exact: true }).fill('starter-e2e-password')
+  await page.getByPlaceholder('请输入密码', { exact: true }).fill((process.env.STARTER_E2E_PASSWORD || 'starter-e2e-password'))
   await page.getByRole('button', { name: /登\s*录/ }).click()
   await expect(page.getByRole('heading', { name: '项目管理' })).toBeVisible()
   return page.evaluate(() => localStorage.getItem('token'))

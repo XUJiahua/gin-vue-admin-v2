@@ -1,16 +1,19 @@
 import { test, expect } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+const realm = new URL(process.env.STARTER_E2E_KEYCLOAK_ISSUER).pathname.split('/').at(-1)
+const idpUsername = process.env.STARTER_E2E_KEYCLOAK_ADMIN_USERNAME || 'starter-ci-admin'
+const idpPassword = process.env.STARTER_E2E_KEYCLOAK_ADMIN_PASSWORD || 'starter-ci-admin-password'
 
 async function assertRealmAdministrator(request, subject) {
-  const root = process.env.STARTER_E2E_KEYCLOAK_ISSUER.replace('/realms/starter-test', '')
-  const login = await request.post(`${root}/realms/master/protocol/openid-connect/token`, { form: { grant_type: 'password', client_id: 'admin-cli', username: 'starter-ci-admin', password: 'starter-ci-admin-password' } })
+  const root = new URL(process.env.STARTER_E2E_KEYCLOAK_ISSUER).origin
+  const login = await request.post(`${root}/realms/master/protocol/openid-connect/token`, { form: { grant_type: 'password', client_id: 'admin-cli', username: idpUsername, password: idpPassword } })
   expect(login.ok()).toBe(true)
   const headers = { Authorization: `Bearer ${(await login.json()).access_token}` }
-  const clients = await request.get(`${root}/admin/realms/starter-test/clients`, { headers, params: { clientId: 'realm-management' } })
+  const clients = await request.get(`${root}/admin/realms/${realm}/clients`, { headers, params: { clientId: 'realm-management' } })
   expect(clients.ok()).toBe(true)
   const management = (await clients.json())[0]
-  const mappings = await request.get(`${root}/admin/realms/starter-test/users/${subject}/role-mappings/clients/${management.id}/composite`, { headers })
+  const mappings = await request.get(`${root}/admin/realms/${realm}/users/${subject}/role-mappings/clients/${management.id}/composite`, { headers })
   expect(mappings.ok()).toBe(true)
   expect((await mappings.json()).map((r) => r.name)).toContain('realm-admin')
 }
@@ -19,19 +22,19 @@ async function oidcSignIn(page, username) {
   await page.goto('/#/starter/projects')
   await expect(page).toHaveURL(/#\/login/)
   await page.getByRole('button', { name: '使用 Keycloak 登录' }).click()
-  await expect(page).toHaveURL(/\/realms\/starter-test\/protocol\/openid-connect\/auth/)
+  await expect(page).toHaveURL((url) => url.origin === new URL(process.env.STARTER_E2E_KEYCLOAK_ISSUER).origin && url.pathname === new URL(process.env.STARTER_E2E_KEYCLOAK_ISSUER).pathname + '/protocol/openid-connect/auth')
   const authURL = new URL(page.url())
   expect(authURL.searchParams.get('code_challenge_method')).toBe('S256')
   expect(Boolean(authURL.searchParams.get('state'))).toBe(true)
   expect(Boolean(authURL.searchParams.get('nonce'))).toBe(true)
   await page.getByRole('textbox', { name: /username|email/i }).fill(username)
-  await page.getByLabel('Password', { exact: true }).fill('starter-oidc-password')
+  await page.getByLabel('Password', { exact: true }).fill(process.env.STARTER_E2E_OIDC_PASSWORD || 'starter-oidc-password')
   await page.getByRole('button', { name: /sign in/i }).click()
 }
 
 test('external-only Keycloak browser login, scoped CRUD, CSRF rejection and logout', async ({ page }) => {
   test.setTimeout(60000)
-  const local = await page.request.post('/api/base/login', { data: { username: 'alice', password: 'starter-e2e-password' } })
+  const local = await page.request.post('/api/base/login', { data: { username: 'alice', password: (process.env.STARTER_E2E_PASSWORD || 'starter-e2e-password') } })
   const denied = await local.json()
   expect(denied.code).not.toBe(0)
   expect(denied.data?.token).toBeFalsy()
@@ -103,14 +106,14 @@ test('external realm-admin with matching email is not automatically bound', asyn
 test('disabling the Keycloak account rejects its next business request', async ({ page, request }) => {
   await oidcSignIn(page, 'oidc-alice')
   await expect(page.getByRole('heading', { name: '项目管理' })).toBeVisible()
-  const root = process.env.STARTER_E2E_KEYCLOAK_ISSUER.replace('/realms/starter-test', '')
+  const root = new URL(process.env.STARTER_E2E_KEYCLOAK_ISSUER).origin
   const login = await request.post(`${root}/realms/master/protocol/openid-connect/token`, {
-    form: { grant_type: 'password', client_id: 'admin-cli', username: 'starter-ci-admin', password: 'starter-ci-admin-password' }
+    form: { grant_type: 'password', client_id: 'admin-cli', username: idpUsername, password: idpPassword }
   })
   expect(login.ok()).toBe(true)
   const credentials = await login.json()
   const headers = { Authorization: `Bearer ${credentials.access_token}` }
-  const userURL = `${root}/admin/realms/starter-test/users/00000000-0000-0000-0000-000000000001`
+  const userURL = `${root}/admin/realms/${realm}/users/00000000-0000-0000-0000-000000000001`
   try {
     expect((await request.put(userURL, { headers, data: { enabled: false } })).ok()).toBe(true)
     expect((await page.request.get('/api/starter/tenants/alpha/access/roles')).status()).toBe(401)
@@ -159,7 +162,7 @@ test('password and Keycloak share local role management; external roles grant no
   for (const headers of [{}, { Origin: 'https://foreign.example' }]) expect((await page.request.post('/api/starter/access/platform/roles/preview', { headers, data: validPlatformPreview })).status()).toBe(403)
   await assertRealmAdministrator(page.request, '00000000-0000-0000-0000-000000000003')
   const peerContext = await browser.newContext(), peer = await peerContext.newPage()
-  const local = await peer.request.post('/api/base/login', { data: { username: 'local.bob', password: 'starter-e2e-password' } })
+  const local = await peer.request.post('/api/base/login', { data: { username: 'local.bob', password: (process.env.STARTER_E2E_PASSWORD || 'starter-e2e-password') } })
   const logged = await local.json(); expect(logged.code).toBe(0)
   const localHeaders = { 'x-token': logged.data.token }
   // The same exact local principal is explicitly bound to this provider's sub.

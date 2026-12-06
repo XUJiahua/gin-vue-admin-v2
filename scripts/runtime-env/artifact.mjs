@@ -6,6 +6,7 @@ export async function loadArtifact(path,{sourceCommit,allowDirty=false}={}){
  const manifest=await json(path),release=dirname(path),source=await json(join(release,'source.json'))
  if(manifest.format!=='starter-release/v1'||source.format!=='starter-source/v1')fail('unknown artifact/source format')
  if(!/^[a-f0-9-]{36}$/.test(manifest.buildId)||!/^[a-f0-9]{64}$/.test(manifest.sourceHash))fail('artifact requires immutable build identity')
+ if(hash(JSON.stringify(source.files))!==source.sourceHash||source.sourceDateEpoch!==manifest.sourceDateEpoch)fail('artifact source inventory hash/epoch mismatch')
  if(source.sourceHash!==manifest.sourceHash||source.commit!==manifest.revision||(sourceCommit&&source.commit!==sourceCommit)||(!allowDirty&&source.dirty))fail('artifact source mismatch or dirty gate source')
  for(const name of ['starterd','starterctl','assets.json','runtime-grants.sql','source.json','e2e-fixture.py','starter_fixture.py'])if(!manifest.files[name])fail('artifact inventory missing '+name)
  for(const [name,digest] of Object.entries(manifest.files)){

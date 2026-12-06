@@ -3,13 +3,14 @@ import { join, resolve, isAbsolute } from 'node:path'
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:net'
 import { randomBytes } from 'node:crypto'
-import { home, privateRoot, lock, run, json, write, uuid, exists, fail, identity, alive, stopProcess, buildHome, withCleanup, throwIfCancelled } from './core.mjs'
+import { home, privateRoot, lock, run, json, write, uuid, exists, fail, identity, alive, stopProcess, buildHome, withCleanup, throwIfCancelled, hash } from './core.mjs'
 import { restoreDataset } from './recovery.mjs'
 import { loadArtifact } from './artifact.mjs'
 import { migrationPlan, migrateDataset } from './migration.mjs'
-import { build, resumeBuild, budget } from './build.mjs'
+import { build, resumeBuild, budget, stateBudget } from './build.mjs'
 import { fingerprint } from './source.mjs'
 import { createDataset, checkDataset, destroyDataset, reconcileDataset } from './dataset.mjs'
+import { destroyDevIdP } from './idp.mjs'
 import { startDev, probeDev } from './dev-fixture.mjs'
 import { probe } from './probe.mjs'
 
@@ -37,6 +38,7 @@ export class Environment {
  }
  async operation(id,fn){if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id))fail('invalid instance UUID');return lock(join(this.root,'locks',id+'.lock'),async()=>fn(await this.select(id)))}
  async up(request){
+  if(request.build){const checked=await loadArtifact(join(request.build.directory,'release/manifest.json'),{allowDirty:request.mode!=='test'});if(checked.buildId!==request.build.buildId||checked.artifactSHA256!==request.build.artifactSHA256)fail('supplied build identity mismatch');request={...request,build:{...request.build,...checked}}}
   if(request.restoreBackup&&request.mode!=='test')fail('restore requires explicit isolated test allocation')
   await this.init()
   const worktree=await fs.realpath(request.worktree||process.cwd())
@@ -51,7 +53,7 @@ export class Environment {
    const port=request.slot?Number(request.slot):r.slots.find(p=>!used.includes(p))
    if(!r.slots.includes(port)||used.includes(port))fail('unknown or full slot')
    await portFree(port)
-   await budget(buildHome());await privateRoot(buildHome());const free=await fs.statfs(this.root);if(free.bavail*free.bsize<5*1024**3)fail('low persistent state disk; allocation refused')
+   await budget(buildHome());await privateRoot(buildHome());await stateBudget(this.root)
    const instanceId=uuid(),root=join(this.root,'instances',instanceId)
    await fs.mkdir(root,{recursive:true,mode:0o700})
    const d={format:'starter-environment/v1',instanceId,allocationId:uuid(),managerId:r.managerId,task:r.task||'starter-preview',root,worktree,slot:port,mode:request.mode||'preview',targetKind:'artifact',state:'allocated',fixture:request.fixture,origins:{local:`http://127.0.0.1:${port}`,public:null},readiness:{local:'not-ready',public:'not-configured'},activeBuildId:null}
@@ -127,6 +129,7 @@ export class Environment {
    const old=d.build
    d.pendingBuild={state:'building'};await this.save(d)
    try{
+    await fs.mkdir(join(d.root,'builds'),{recursive:true,mode:0o700})
     const candidate=await build(this.root,d.worktree,join(d.root,'builds'),request)
     d.pendingBuild={buildId:candidate.buildId,state:'checking'};await this.save(d)
     await checkDataset(d.dataset,candidate)
@@ -140,7 +143,7 @@ export class Environment {
  }
  async status(id){
   await this.init();const r=await this.registry(),out=[]
-  for(const entry of r.instances.filter(e=>!id||e.instanceId===id)){
+  for(const entry of r.instances.filter(e=>id?e.instanceId===id:!e.destroyed)){
    const d=await this.select(entry.instanceId)
    if(d.state==='ready'){
     try{if(d.targetKind==='dev-fixture')await probeDev(d);else {if(!await alive(d.process))fail('process identity lost');await probe(d.origins.local,d,d.build)}}catch(e){d.observedState='orphaned-or-unready';d.readiness.local='failed';d.observedError=e.message}
@@ -156,17 +159,25 @@ export class Environment {
   if(!allocation||d.allocationId!==allocation)fail('destroy requires exact expected allocation')
   if(d.process&&await alive(d.process))await stopProcess(d.process)
   for(const p of (d.processes||[]).toReversed())if(await alive(p))await stopProcess(p)
+  if(d.targetKind==='dev-fixture'&&d.dataset){const stateFile=join(d.dataset.path,'access.json');if(await exists(stateFile)){const fixtureState=await json(stateFile);if(typeof fixtureState.dsn!=='string'||!fixtureState.dsn.startsWith(d.dataset.path+'/')||await fs.realpath(fixtureState.dsn)!==fixtureState.dsn)fail('dev Dataset path ownership mismatch');d.dataset.dataSHA256=hash(await fs.readFile(fixtureState.dsn))}}
+  if(d.idp)await destroyDevIdP(d.idp)
   if(d.dataset&&d.targetKind==='artifact')await destroyDataset(d.dataset)
   d.state='destroyed';d.process=null;d.readiness.local='not-ready';d.destroyed=new Date().toISOString();await this.save(d)
   await this.registryLock(async()=>{const r=await this.registry();const entry=r.instances.find(e=>e.instanceId===id);entry.destroyed=d.destroyed;await write(join(this.root,'registry.json'),r)})
   // Keep tombstone/evidence; secrets removed only after exact owned resource cleanup succeeded.
-  if(d.devDirectory){if(d.devDirectory!==join(d.devScratchRoot,d.instanceId)||await fs.realpath(d.devScratchRoot)!==d.devScratchRoot)fail('dev scratch ownership mismatch');const s=await fs.lstat(d.devDirectory);if(!s.isDirectory()||s.isSymbolicLink()||s.uid!==process.getuid())fail('dev scratch identity mismatch');await fs.rm(d.devDirectory,{recursive:true})}
+  if(d.devDirectory&&!d.devSourceReusable){if(d.devDirectory!==join(d.devScratchRoot,d.devSourceId)||await fs.realpath(d.devScratchRoot)!==d.devScratchRoot)fail('dev scratch ownership mismatch');const s=await fs.lstat(d.devDirectory);if(!s.isDirectory()||s.isSymbolicLink()||s.uid!==process.getuid())fail('dev scratch identity mismatch');await fs.rm(d.devDirectory,{recursive:true})}
   await fs.rm(join(d.root,'private'),{recursive:true,force:true})
   return {instanceId:id,cleanup:'success',retainedEvidenceRoot:d.root}
  })}
  async gc({dryRun=true}={}){const cutoff=Date.now()-7*86400000;const candidates=(await this.status()).filter(d=>d.state==='stopped'&&Date.parse(d.updatedAt)<cutoff);return dryRun?candidates.map(d=>({instanceId:d.instanceId,allocationId:d.allocationId,updatedAt:d.updatedAt})):Promise.all(candidates.map(d=>this.destroy(d.instanceId,d.allocationId,cutoff)))}
- async prepareRun(target,fixture,options={}){if(!options.clean)fail('test runs require clean pinned source');return this.up({...options,fixture,mode:'test'})}
+ async releaseDevSource(ref,runId){return withCleanup(async()=>{
+  if(ref.managerId!==(await this.registry()).managerId||ref.runId!==runId||ref.directory!==join(buildHome(),ref.id))fail('dev source release identity mismatch')
+  for(const entry of (await this.registry()).instances.filter(d=>!d.destroyed)){const active=await this.select(entry.instanceId);if(active.devSourceRef?.id===ref.id)fail('dev source still referenced by a live allocation')}
+  const stored=await json(join(ref.directory,'dev-source.json'));if(JSON.stringify(stored)!==JSON.stringify(ref))fail('dev source registration changed')
+  await privateRoot(ref.directory);await fs.rm(ref.directory,{recursive:true})
+ })}
+ async prepareRun(target,fixture,options={}){if(!options.clean)fail('test runs require clean pinned source');const expected=typeof target==='string'?target:target.source.commit;if(!/^[a-f0-9]{40}$/.test(expected)||(await run('git',['rev-parse','HEAD'],{cwd:options.worktree})).toString().trim()!==expected)fail('test source pin mismatch');if(options.devSourceRef&&options.devSourceRef.source.commit!==expected)fail('dev source pin mismatch');return this.up({...options,fixture,mode:'test'})}
  async closeRun(id,allocation){const d=await this.select(id);if(d.mode!=='test')fail('human preview cannot be closed as test run');return this.destroy(id,allocation)}
 }
 // Public descriptors never serialize Dataset owner credentials or host-private plans.
-export function describe(d){const {dataset,build,previousBuild,root,...safe}=d;return {...safe,dataset:dataset?{datasetId:dataset.datasetId,fixtureVersion:dataset.fixtureVersion}:null,build:build?{buildId:build.buildId,artifactSHA256:build.artifactSHA256,manifestPath:join(build.directory,'release/manifest.json')}:null}}
+export function describe(d){const {dataset,build,previousBuild,root,idp,devSourceRef,...safe}=d;return {...safe,idp:idp?{issuer:idp.issuer,realmId:idp.realmId,clientId:idp.clientId,clientUUID:idp.clientUUID}:null,dataset:dataset?{datasetId:dataset.datasetId,fixtureVersion:dataset.fixtureVersion}:null,build:build?{buildId:build.buildId,artifactSHA256:build.artifactSHA256,manifestPath:join(build.directory,'release/manifest.json')}:null}}

@@ -32,7 +32,7 @@ try {
  for(const name of ['ca.key','server.key'])await fs.chmod(join(root,name),0o600)
  await inspectDataset(d.dataset)
  for(const name of ['server.key','server.crt'])await run('docker',['cp',join(root,name),d.dataset.containerId+':/var/lib/postgresql/'+name])
- await run('docker',['exec','-u','0',d.dataset.containerId,'chown','1000:1000','/var/lib/postgresql/server.key','/var/lib/postgresql/server.crt'])
+ await run('docker',['exec','-u','0',d.dataset.containerId,'chown',`${process.getuid()}:${process.getgid()}`,'/var/lib/postgresql/server.key','/var/lib/postgresql/server.crt'])
  for(const setting of ["ssl='on'","ssl_cert_file='/var/lib/postgresql/server.crt'","ssl_key_file='/var/lib/postgresql/server.key'"])await sql(d.dataset,'ALTER SYSTEM SET '+setting+';')
  await sql(d.dataset,'SELECT pg_reload_conf();')
  for(let n=0;n<100;n++){try{await sql(d.dataset,'SELECT 1');break}catch(e){if(n===99)throw e;await new Promise(r=>setTimeout(r,250))}}
@@ -46,7 +46,7 @@ try {
  const realm=await json(join(keycloakRoot,'realm.json'));realm.realm='starter-'+d.dataset.datasetId;realm.id=uuid();realm.sslRequired='all';realm.users=await json(join(keycloakRoot,'users.json'));realm.clients=await json(join(keycloakRoot,'clients.json'))
  for(const c of realm.clients){c.secret=clientSecret;c.redirectUris=[origin+'/api/starter/auth/oidc/keycloak/callback'];c.webOrigins=[origin]}
  const imports=join(root,'import');await fs.mkdir(imports,{mode:0o700});await write(join(imports,'realm.json'),realm)
- const kc=await owned('keycloak',['--network','host','--memory=1g','--cpus=2','-v',imports+':/opt/keycloak/data/import:ro','-v',root+':/tls:ro','quay.io/keycloak/keycloak:26.8.2','start','--import-realm','--hostname=https://localhost:31690','--https-port=31690','--https-certificate-file=/tls/server.crt','--https-certificate-key-file=/tls/server.key','--http-enabled=false'])
+ const kc=await owned('keycloak',['--user','0:0','--cap-drop=ALL','--security-opt=no-new-privileges','--network','host','--memory=1g','--cpus=2','-v',imports+':/opt/keycloak/data/import:ro','-v',join(root,'server.crt')+':/tls/server.crt:ro','-v',join(root,'server.key')+':/tls/server.key:ro','quay.io/keycloak/keycloak:26.8.2','start','--import-realm','--hostname=https://localhost:31690','--https-port=31690','--https-certificate-file=/tls/server.crt','--https-certificate-key-file=/tls/server.key','--http-enabled=false'])
  for(let n=0;n<180;n++){try{await run('curl',['--fail','--silent','--cacert',join(root,'ca.crt'),issuer+'/.well-known/openid-configuration']);break}catch(e){if(n===179)throw e;await new Promise(r=>setTimeout(r,500))}}
  const ownerDSN=new URL(d.dataset.ownerDSN);ownerDSN.searchParams.set('sslmode','verify-full');ownerDSN.searchParams.set('sslrootcert',join(root,'ca.crt'))
  const personas=await json(join(d.dataset.path,'personas.json'))
@@ -57,7 +57,7 @@ try {
  const runtime={STARTER_LISTEN:`127.0.0.1:${d.slot}`,STARTER_PUBLIC_URL:origin,STARTER_DATABASE_DSN:appDSN.href,STARTER_PREVIEW_INSTANCE:d.instanceId,STARTER_JWT_KEY:randomBytes(32).toString('hex'),STARTER_OBSERVE_TOKEN:randomBytes(32).toString('hex'),STARTER_TLS_SESSION_KEY:randomBytes(32).toString('base64'),STARTER_TLS_OIDC_SECRET:clientSecret,STARTER_OIDC_CONFIG:'/tls/oidc.json',SSL_CERT_FILE:'/tls/ca.crt'}
  await write(join(root,'runtime.json'),runtime)
  // Use explicit bind files, never mount the Dataset operator credential directory into app.
- const args=['--network','host','--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--user','1000:1000','-v',join(d.build.directory,'release/starterd')+':/starterd:ro']
+ const args=['--network','host','--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--user',`${process.getuid()}:${process.getgid()}`,'-v',join(d.build.directory,'release/starterd')+':/starterd:ro']
  for(const name of ['ca.crt','oidc.json'])args.push('-v',join(root,name)+':/tls/'+name+':ro')
  for(const key of Object.keys(runtime))args.push('-e',key)
  args.push('--entrypoint','/starterd','ubuntu:24.04')

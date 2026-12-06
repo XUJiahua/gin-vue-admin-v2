@@ -73,6 +73,12 @@ func testIdentity(engine *gin.Engine) {
 		c.JSON(200, gin.H{"instanceId": id, "sourceHash": source})
 	})
 }
+func fixtureEnv(key, fallback string) string {
+	if value := os.Getenv(key); value != "" {
+		return value
+	}
+	return fallback
+}
 func main() {
 	root, err := os.MkdirTemp("", "starter-browser-")
 	must(err)
@@ -80,7 +86,7 @@ func main() {
 	db, err := openFixtureDatabase(filepath.Join(root, "fixture.sqlite"))
 	must(err)
 	cfg := config.Server{}
-	cfg.JWT = config.JWT{SigningKey: "browser-fixture-test-only-key-32-bytes", Issuer: "fixture", ExpiresTime: "1h", BufferTime: "0s"}
+	cfg.JWT = config.JWT{SigningKey: fixtureEnv("STARTER_E2E_JWT_KEY", "browser-fixture-test-only-key-32-bytes"), Issuer: fixtureEnv("STARTER_E2E_INSTANCE", "fixture"), ExpiresTime: "1h", BufferTime: "0s"}
 	cfg.Captcha = config.Captcha{OpenCaptcha: 99999, OpenCaptchaTimeOut: 60, KeyLong: 6, ImgWidth: 240, ImgHeight: 80}
 
 	must(migrate.Install(context.Background(), db))
@@ -115,7 +121,7 @@ func main() {
 	orders := workorders.New(db)
 	users := map[string]fixtureAccount{}
 	for _, name := range []string{"alice", "bob", "reader", "operator", "newmember", "manager"} {
-		user := fixtureAccount{UUID: uuid.New(), Username: name, Password: passwordHash("starter-e2e-password"), NickName: name, Enable: 1}
+		user := fixtureAccount{UUID: uuid.New(), Username: name, Password: passwordHash(fixtureEnv("STARTER_E2E_PASSWORD", "starter-e2e-password")), NickName: name, Enable: 1}
 		if name == "bob" {
 			user.Username = "local.bob"
 		}
@@ -200,8 +206,12 @@ func main() {
 	_, err = customerimport.Run(context.Background(), db, customerPath, checkedCustomers.PlanSHA256, true)
 	must(err)
 	if issuer := os.Getenv("STARTER_E2E_KEYCLOAK_ISSUER"); issuer != "" {
-		must(os.Setenv("STARTER_E2E_OIDC_KEY", base64.StdEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef"))))
-		must(os.Setenv("STARTER_E2E_OIDC_SECRET", "starter-e2e-client-secret"))
+		if os.Getenv("STARTER_E2E_OIDC_KEY") == "" {
+			must(os.Setenv("STARTER_E2E_OIDC_KEY", base64.StdEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef"))))
+		}
+		if os.Getenv("STARTER_E2E_OIDC_SECRET") == "" {
+			must(os.Setenv("STARTER_E2E_OIDC_SECRET", "starter-e2e-client-secret"))
+		}
 		cfg.Starter.OIDC = config.StarterOIDC{PublicBaseURL: "http://127.0.0.1:" + webPort() + "/api", SessionKeyEnv: "STARTER_E2E_OIDC_KEY", Providers: []config.StarterOIDCProvider{{ID: "keycloak", Label: "Keycloak", Issuer: issuer, ClientID: "starter-web", ClientSecretEnv: "STARTER_E2E_OIDC_SECRET"}}}
 		must(externalauth.Bind(context.Background(), db, issuer, "00000000-0000-0000-0000-000000000001", "gva:"+aliceUUID, false))
 		must(externalauth.Bind(context.Background(), db, issuer, "00000000-0000-0000-0000-000000000003", subject("bob"), false))

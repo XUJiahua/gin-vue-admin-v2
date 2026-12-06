@@ -53,3 +53,8 @@ export async function snapshot(root, destination, { clean = false } = {}) {
   await write(resolve(destination, '../source.json'), metadata)
   return metadata
 }
+
+export async function verifyFrozen(root,source){
+ if(source.format!=='starter-source/v1'||hash(JSON.stringify(source.files))!==source.sourceHash)fail('frozen source manifest mismatch')
+ for(const file of source.files){const {data,stat}=await sourceFile(root,file.path);if(hash(data)!==file.sha256||(stat.mode&0o777)!==file.mode)fail('frozen source bytes changed')}
+}

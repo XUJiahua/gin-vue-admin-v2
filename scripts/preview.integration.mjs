@@ -10,6 +10,7 @@ import { json,write,uuid,run,hash,identity,stopProcess,alive,fail } from './runt
 import { rowSnapshot,backupDataset } from './runtime-env/recovery.mjs'
 import { sql,inspectDataset } from './runtime-env/dataset.mjs'
 import { probe } from './runtime-env/probe.mjs'
+const {installCancellation}=await import('./runtime-env/core.mjs');installCancellation()
 const {values}=parseArgs({options:{artifact:{type:'string'}}})
 const build=await loadArtifact(values.artifact),manager=new Environment();await manager.init()
 const runId=uuid(),root=join(manager.root,'integration',runId);await fs.mkdir(root,{recursive:true,mode:0o700})

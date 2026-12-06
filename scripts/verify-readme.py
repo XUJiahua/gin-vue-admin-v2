@@ -23,7 +23,9 @@ def main():
     repo=out/'copy';repo.mkdir()
     with tarfile.open(fileobj=io.BytesIO(archive)) as source:source.extractall(repo,filter='data')
     blocks=re.findall(r'```bash\n(.*?)```',(repo/'README.md').read_text(),re.S)
-    assert len(blocks)==3, 'review README execution block changes'
+    assert len(blocks)==4, 'review README execution block changes'
+    assert 'sudo mount -t tmpfs' in blocks[3] and 'STARTER_PREVIEW_BUILD_HOME' in blocks[3] and 'preview-setup.mjs' in blocks[3], 'review explicit preview operator setup block'
+    # Block4 requires explicit operator privilege and is separately replayed by CI setup.
     # Keep environment exports in one shell; supervise the documented long-lived server.
     start='(cd server && go run ./cmd/starterdev)'
     assert blocks[1].count(start)==1

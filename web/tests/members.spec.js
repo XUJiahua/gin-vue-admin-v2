@@ -5,7 +5,7 @@ async function signIn(page, username = 'alice') {
   await page.goto('/#/starter/projects')
   await expect(page).toHaveURL(/#\/login/)
   await page.getByPlaceholder('请输入用户名').fill(username)
-  await page.getByPlaceholder('请输入密码', { exact: true }).fill('starter-e2e-password')
+  await page.getByPlaceholder('请输入密码', { exact: true }).fill((process.env.STARTER_E2E_PASSWORD || 'starter-e2e-password'))
   await page.getByRole('button', { name: /登\s*录/ }).click()
   await expect(page.getByRole('heading', { name: '项目管理' })).toBeVisible()
 }
@@ -51,7 +51,7 @@ test('manager creates and re-enables membership; only explicit current-generatio
   await acknowledge(page)
   await save(page)
   await expect(memberRow(page)).toBeVisible()
-  const login = await request.post(`http://127.0.0.1:${process.env.STARTER_E2E_BACKEND_PORT || 18888}/base/login`, { data: { username: 'newmember', password: 'starter-e2e-password' } })
+  const login = await request.post(`http://127.0.0.1:${process.env.STARTER_E2E_BACKEND_PORT || 18888}/base/login`, { data: { username: 'newmember', password: (process.env.STARTER_E2E_PASSWORD || 'starter-e2e-password') } })
   const logged = await login.json()
   expect(logged.code).toBe(0)
   const targetHeaders = { 'x-token': logged.data.token }

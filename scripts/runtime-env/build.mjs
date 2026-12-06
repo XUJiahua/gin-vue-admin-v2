@@ -20,9 +20,11 @@ async function finish(directory, buildId, scratch) {
  }catch(e){await write(join(directory,'failure-'+uuid()+'.json'),{state:'failed',message:e.message});throw e}
  finally{await log.close()}
 }
+export async function stateBudget(root){const s=await fs.statfs(root);if(s.type===0x1021994)fail('persistent state must be outside tmpfs; configure STARTER_PREVIEW_HOME separately from build scratch');if(s.bavail*s.bsize<5*1024**3)fail('low persistent state disk: allocation/build refused; old service preserved')}
 export async function budget(directory){const s=await fs.statfs(directory);if(s.type!==0x1021994||s.blocks*s.bsize>8*1024**3)fail('private build directory requires a bounded tmpfs of at most 8GiB; provision externally, never use shared unbounded scratch');if(s.bavail*s.bsize<5*1024**3)fail('low disk: build refused; active service preserved')}
 export async function build(root,worktree,directory,{clean=false}={}){
  return lock(join(buildHome(),'build.lock'),async()=>{
+  await stateBudget(root)
   const scratchRoot=buildHome();await budget(scratchRoot);await privateRoot(scratchRoot)
   const buildId=uuid(),dir=join(directory,buildId),scratch=join(scratchRoot,buildId);await fs.mkdir(dir,{mode:0o700});await fs.mkdir(scratch,{mode:0o700})
   const source=await snapshot(worktree,join(scratch,'source'),{clean})
