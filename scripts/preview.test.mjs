@@ -179,6 +179,43 @@ test('build retention preserves current/previous/shared references and failed ev
  assert.deepEqual(await collectBuilds(manager,d,[d,shared],{dryRun:false,now}),[])
 })
 
+test('runtime rejection retention starts at failure time and every live/reference kind wins over expiry',async t=>{
+ const {collectBuilds}=await import('./runtime-env/retention.mjs'),{recordRuntimeFailure}=await import('./runtime-env/runtime-failure.mjs'),{write,uuid}=await import('./runtime-env/core.mjs')
+ const root=await temp(t),id=uuid(),d={root:join(root,'instance'),managerId:uuid(),instanceId:uuid(),allocationId:uuid()},manager={root,save:async()=>{}},directory=join(d.root,'builds',id)
+ const source={sourceHash:hash('source'),commit:'a'.repeat(40)},b={buildId:id,source,artifactSHA256:hash('artifact')},now=Date.now(),failedAt=new Date(now).toISOString()
+ for(const name of ['source','release'])await fs.mkdir(join(directory,name),{recursive:true,mode:0o700})
+ await write(join(directory,'state.json'),{...b,state:'built'});await fs.utimes(join(directory,'state.json'),(now-30*86400000)/1000,(now-30*86400000)/1000)
+ const event=await recordRuntimeFailure(manager,d,b,{phase:'runtime-exit',failedAt,error:new Error('late failure')})
+ assert.deepEqual(await collectBuilds(manager,d,[d],{now}),[])
+ const future=now+8*86400000
+ for(const ref of [{build:b},{previousBuild:b},{pendingBuild:b},{activeBuildId:id},{artifactContainer:b},{resetJournal:{oldBuild:b}}])assert.deepEqual(await collectBuilds(manager,d,[d,ref],{now:future}),[])
+ const plan=await collectBuilds(manager,d,[d],{now:future});assert.equal(plan[0].latestFailureAt,failedAt)
+ await collectBuilds(manager,d,[d],{dryRun:false,now:future});await assert.rejects(fs.stat(join(directory,'release')))
+ assert.equal(hash(await fs.readFile(event.rawLog)),event.rawSHA256)
+ // Unknown provenance cannot authorize deletion even after the retention interval.
+ const journal=d.runtimeFailures[0].file,invalid=JSON.parse(await fs.readFile(journal));invalid.allocationId=uuid();await write(journal,invalid)
+ await assert.rejects(collectBuilds(manager,d,[d],{now:future}),/identity\/time mismatch/)
+})
+
+test('actual fresh unknown-status title is fault-injected in serialized post-run results; project provenance remains separate',async()=>{
+ const {caseResults,requireCompleteResult}=await import('./runtime-env/results.mjs')
+ const source=await fs.readFile('web/tests/fresh-application.spec.js','utf8'),config=await fs.readFile('web/playwright.application.config.js','utf8')
+ assert.ok(config.includes("testMatch: '**/fresh-application.spec.js'"))
+ const titles=[...source.matchAll(/^test\('([^']+)'/gm)].map(match=>match[1]);assert.equal(titles.length,4)
+ const injected=titles.find(title=>title.includes('identifiable unknown status'));assert.ok(injected)
+ assert.ok(source.includes('route.fetch()'));assert.ok(source.includes('route.fulfill({ response, json: body })'))
+ const raw={specs:titles.map((title,n)=>({title,file:'fresh-application.spec.js',tests:[{testId:'case-'+n,status:'expected',results:[{retry:0,status:'passed',duration:1}]}]})),stats:{unexpected:0,skipped:0}}
+ const rows=caseResults(raw,'downstream'),report=JSON.parse(JSON.stringify({cases:rows}))
+ assert.equal(report.cases.find(row=>row.title===injected).networkMode,'fault-injected-live')
+ assert.equal(report.cases.filter(row=>row.networkMode==='live').length,3)
+ assert.equal(requireCompleteResult(raw,4).find(row=>row.title===injected).networkMode,'fault-injected-live')
+ for(const projectName of ['frontend-integration','app','oidc-embedded']){
+  const actual={specs:[{title:injected,tests:[{projectName,results:[]}]}]}
+  const [row]=caseResults(actual,'wrong-fallback');assert.equal(row.project,projectName)
+  assert.equal(row.networkMode,projectName==='frontend-integration'?'mocked':'fault-injected-live')
+ }
+})
+
 test('manager GC includes completed tombstones and retains incomplete retirement diagnostics',async t=>{
  const {write,uuid}=await import('./runtime-env/core.mjs'),root=await temp(t),env=new Environment(root);await env.init()
  const registry=await env.registry(),ids=[uuid(),uuid()],builds=[uuid(),uuid()]

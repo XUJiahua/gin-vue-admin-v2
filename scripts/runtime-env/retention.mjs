@@ -13,6 +13,16 @@ export async function collectBuilds(manager,d,descriptors,{dryRun=true,now=Date.
  const directory=join(d.root,'builds'),references=referencedBuilds(descriptors),results=[]
  if(!await exists(directory))return results
  await privateRoot(directory)
+ const runtimeFailures=[]
+ const runtime=join(d.root,'runtime')
+ if(await exists(runtime)){
+  await privateRoot(runtime)
+  for(const name of await fs.readdir(runtime))if(/^runtime-failure-[a-f0-9-]{36}\.json$/.test(name)){
+   const event=await json(join(runtime,name))
+   if(event.format!=='starter-runtime-failure/v1'||event.managerId!==d.managerId||event.instanceId!==d.instanceId||event.allocationId!==d.allocationId||!idPattern.test(event.buildId)||!Number.isFinite(Date.parse(event.failedAt)))fail('runtime failure retention identity/time mismatch')
+   runtimeFailures.push(event)
+  }
+ }
  for(const id of await fs.readdir(directory)){
   if(!idPattern.test(id)||references.has(id))continue
   const path=join(directory,id);await privateRoot(path)
@@ -21,12 +31,19 @@ export async function collectBuilds(manager,d,descriptors,{dryRun=true,now=Date.
   if(state.buildId!==id)fail('build retention ownership mismatch')
   if(state.retention?.status==='collected')continue
   const failed=(await fs.readdir(path)).filter(name=>/^failure-[a-f0-9-]+\.json$/.test(name))
-  const latest=Math.max((await fs.stat(join(path,'state.json'))).mtimeMs,...await Promise.all(failed.map(async name=>(await fs.stat(join(path,name))).mtimeMs)))
-  if(state.state!=='built'&&(!failed.length||latest>now-7*86400000))continue
-  // A successful but rejected candidate is also a failed attempt: retain its payload for seven days.
-  const runtimeRejected=(d.runtimeLogEvidence||[]).some(log=>log.buildId===id&&log.exitCode!==null&&log.exitCode!==0)
-  if((failed.length||runtimeRejected)&&latest>now-7*86400000)continue
-  const entry={kind:'build-payload',instanceId:d.instanceId,allocationId:d.allocationId,buildId:id,path,sourceHash:state.source?.sourceHash,policy:failed.length||runtimeRejected?'failed>=7days':'outside current/previous/referenced builds',status:dryRun?'candidate':'collecting'}
+  const failureTimes=await Promise.all(failed.map(async name=>{const file=join(path,name),event=await json(file);return event.failedAt?Date.parse(event.failedAt):(await fs.stat(file)).mtimeMs}))
+  for(const event of runtimeFailures.filter(event=>event.buildId===id)){
+   if(event.sourceHash!==state.source?.sourceHash||event.artifactSHA256!==state.artifactSHA256)fail('runtime failure Build provenance mismatch')
+   failureTimes.push(Date.parse(event.failedAt))
+  }
+  // Old descriptors did not distinguish a stopped running container from probe rejection.
+  // Conservatively retain that legacy evidence from its observed log time, never build mtime.
+  for(const log of d.runtimeLogEvidence||[])if(log.buildId===id&&!log.outcome&&(log.exitCode===null||log.exitCode!==0))failureTimes.push(log.observedAt?Date.parse(log.observedAt):(await fs.stat(log.file)).mtimeMs)
+  if(failureTimes.some(time=>!Number.isFinite(time)))fail('invalid failure retention timestamp')
+  if(state.state!=='built'&&!failed.length)continue
+  const rejected=failureTimes.length>0,latestFailureAt=rejected?Math.max(...failureTimes):null
+  if(rejected&&latestFailureAt>now-7*86400000)continue
+  const entry={kind:'build-payload',instanceId:d.instanceId,allocationId:d.allocationId,buildId:id,path,sourceHash:state.source?.sourceHash,latestFailureAt:rejected?new Date(latestFailureAt).toISOString():null,policy:rejected?'failed>=7days':'outside current/previous/referenced builds',status:dryRun?'candidate':'collecting'}
   if(!dryRun){
    // Re-check the exact image and its complete container-use inventory; never force image removal.
    const imageFile=join(manager.root,'images',id+'.json')

@@ -1,4 +1,5 @@
 import {releasePath} from './artifact.mjs'
+import {recordRuntimeFailure} from './runtime-failure.mjs'
 import * as fs from 'node:fs/promises'
 import { join } from 'node:path'
 import { run,json,write,exists,fail,uuid,hash,lock } from './core.mjs'
@@ -37,7 +38,7 @@ export async function launchArtifact(manager,d,build,environment,image){
  }
  for(const key of Object.keys(environment))args.push('-e',key)
  args.push(image.id)
- const ref=await startOwned({name:'starter-app-'+d.instanceId+'-'+build.buildId,allocationId:d.allocationId,managerId:d.managerId,task:d.task,args,env:{...process.env,...environment},record:async resource=>{d.artifactContainer={...resource,imageId:image.id,buildId:build.buildId,artifactSHA256:build.artifactSHA256};await manager.save(d)}})
+ const ref=await startOwned({name:'starter-app-'+d.instanceId+'-'+build.buildId,allocationId:d.allocationId,managerId:d.managerId,task:d.task,args,env:{...process.env,...environment},record:async resource=>{d.artifactContainer={...resource,imageId:image.id,buildId:build.buildId,artifactSHA256:build.artifactSHA256,source:{commit:build.source.commit,sourceHash:build.source.sourceHash}};await manager.save(d)}})
  const c=await inspectOwned(ref)
  d.artifactContainer={...d.artifactContainer,id:ref.id,pid:c.State.Pid,startedAt:c.State.StartedAt,boot:(await fs.readFile('/proc/sys/kernel/random/boot_id','utf8')).trim()}
  await manager.save(d);return d.artifactContainer
@@ -53,11 +54,16 @@ export async function retireArtifact(manager,d){
  const ref=d.artifactContainer;if(!ref)return
  const c=await inspectOwned(ref,{allowAbsent:true})
  if(c){
-  if(c.Image!==ref.imageId||c.Config.Labels['starter.instance']!==d.instanceId||c.Config.Labels['starter.build']!==ref.buildId)fail('artifact container identity mismatch; no signal sent')
+  if(c.Image!==ref.imageId||c.Config.Labels['starter.instance']!==d.instanceId||c.Config.Labels['starter.build']!==ref.buildId||c.Config.Labels['starter.artifact']!==ref.artifactSHA256)fail('artifact container identity mismatch; no signal sent')
+  if(!c.State.Running&&c.State.ExitCode!==0){
+   const b=[d.build,d.pendingBuild,d.previousBuild].find(b=>b?.buildId===ref.buildId&&b.source)||{buildId:ref.buildId,artifactSHA256:ref.artifactSHA256,source:ref.source}
+   if(!b.source||!Number.isFinite(Date.parse(c.State.FinishedAt)))fail('runtime failure identity/time unavailable; retain owned container for diagnosis')
+   await recordRuntimeFailure(manager,d,b,{phase:'runtime-exit',failedAt:c.State.FinishedAt,containerId:ref.id,error:new Error('owned artifact exited with code '+c.State.ExitCode)})
+  }
   if(c.State.Running)await run('docker',['stop','--time','10',ref.id])
   const raw=await run('docker',['logs',ref.id],{combined:true}),file=join(d.root,'runtime','artifact-'+ref.buildId+'-'+uuid()+'.log')
   await fs.mkdir(join(d.root,'runtime'),{recursive:true,mode:0o700});await fs.writeFile(file,raw,{mode:0o600,flag:'wx'})
-  ;(d.runtimeLogEvidence||=[]).push({file,sha256:hash(raw),containerId:ref.id,buildId:ref.buildId,exitCode:c.State.Running?null:c.State.ExitCode})
+  ;(d.runtimeLogEvidence||=[]).push({file,sha256:hash(raw),containerId:ref.id,buildId:ref.buildId,exitCode:c.State.Running?null:c.State.ExitCode,outcome:c.State.Running?'stopped':c.State.ExitCode===0?'exited':'failed',observedAt:new Date().toISOString()})
   await removeOwned(ref)
  }
  d.lastReadyBuildId=d.activeBuildId||d.lastReadyBuildId||null;d.activeBuildId=null;d.artifactContainer=null;await manager.save(d)

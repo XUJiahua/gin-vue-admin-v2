@@ -5,12 +5,16 @@ const injectedTitles=new Set([
  'stale member editor refreshes and never overwrites a newer grant',
  'stale preview retains editor; matrix remains keyboard accessible at a narrow viewport',
  'workorder captions and unknown fallback preserve actual API enum values',
+ 'fresh embedded workorder page uses Chinese captions and identifiable unknown status',
  'two generated instances in one Vue app isolate description IDs through lifecycle changes'
 ])
 export function caseResults(raw,project){
  const rows=[]
  const walk=s=>{
-  for(const spec of s.specs||[])for(const test of spec.tests||[])rows.push({caseId:test.testId||test.id||spec.id,title:spec.title,file:spec.file,line:spec.line,project:test.projectName||project,networkMode:project==='frontend-integration'?'mocked':injectedTitles.has(spec.title)?'fault-injected-live':'live',status:test.status,attempts:(test.results||[]).map(r=>({retry:r.retry,status:r.status,duration:r.duration}))})
+  for(const spec of s.specs||[])for(const test of spec.tests||[]){
+   const actualProject=test.projectName||project
+   rows.push({caseId:test.testId||test.id||spec.id,title:spec.title,file:spec.file,line:spec.line,project:actualProject,networkMode:actualProject==='frontend-integration'?'mocked':injectedTitles.has(spec.title)?'fault-injected-live':'live',status:test.status,attempts:(test.results||[]).map(r=>({retry:r.retry,status:r.status,duration:r.duration}))})
+  }
   for(const child of s.suites||[])walk(child)
  }
  walk(raw);return rows

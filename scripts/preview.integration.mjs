@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import {prepareBrowserSource,releaseBrowserSource} from './runtime-env/browser.mjs'
+import {failureRetentionControl} from './runtime-env/retention-control.mjs'
 import {fileURLToPath} from 'node:url'
 import {withCleanup} from './runtime-env/core.mjs'
 import {datasetPrivate} from './runtime-env/state.mjs'
@@ -87,6 +88,7 @@ try{
  assert.deepEqual(await http(restored,'/api/starter/tenants/alpha/attachments/'+attachment.id+'/content',{token:restoredToken}),bytes)
  await http(restored,'/api/starter/tenants/alpha/projects',{token:restoredReader,expected:403})
  checks.push({id:'E2E07',status:'passed',backupSHA256:backup.sha256,sourceDataset:a.dataset.datasetId,targetDataset:restored.dataset.datasetId,rows:backup.rows})
+ checks.push(await failureRetentionControl(manager,await manager.select(a.instanceId)))
  await manager.stop(a.instanceId);await run('git',['worktree','remove','--force',worktrees[0]]);await manager.recover(a.instanceId)
  checks.push({id:'PV07-deleted-worktree',status:'passed'})
  // Explicit reset allocates and retains; it cannot regrant/reseed the old Dataset.

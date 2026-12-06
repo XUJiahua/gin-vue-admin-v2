@@ -19,7 +19,7 @@ def plan(name,value,command):
 subjects={}
 strict=d['fixtureVersion']=='oidc-strict/v1'
 prefix='module.' if module else 'delivery.' if d['fixtureVersion']=='embedded-delivery/v1' else ''
-names=['alice','bob','reader','operator','newmember','manager','oidc-unbound'] if strict else ['alice','bob','reader','writer','operator'] if module else ['alice','reader','operator','delegate','ungranted']
+names=['alice','bob','reader','operator','newmember','manager','oidc-unbound'] if strict else ['alice','bob','reader','writer','operator','manager'] if module else ['alice','reader','operator','delegate','ungranted']
 usernames={name:('local.bob' if strict and name=='bob' else prefix+name) for name in names}
 for name in names:
  uid='00000000-0000-0000-0000-000000000010' if strict and name=='newmember' else str(uuid.uuid4());subjects[name]='gva:'+uid
@@ -33,8 +33,8 @@ if strict:
  plan('platform-access',platform,'access-apply')
 elif module:
  for tenant in ['alpha','beta']:
-  members=[{'subject':subjects[name],'readScope':read,'writeScope':write} for name,read,write in [('alice','own','own'),('bob','own','own'),('reader','tenant','none'),('writer','none','own')]]
-  value=bootstrap_plan(tenant,subjects['operator'],members,CORE_MODULES+[module])
+  members=[{'subject':subjects[name],'readScope':read,'writeScope':write} for name,read,write in [('alice','own','own'),('bob','own','own'),('reader','tenant','none'),('writer','none','own'),('manager','none','none')]]
+  value=bootstrap_plan(tenant,subjects['operator'],members,CORE_MODULES+[module],manager_subjects=[subjects['manager']])
   value['profiles'][0]['grants'].update(recipe.get('delegation',{}))
   plan(tenant+'-access',value,'access-apply')
 else:

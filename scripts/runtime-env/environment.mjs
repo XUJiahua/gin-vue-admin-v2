@@ -1,4 +1,5 @@
 import {collectBuilds} from './retention.mjs'
+import {recordRuntimeFailure} from './runtime-failure.mjs'
 import {suites} from './suites.mjs'
 import {startDocumented,probeDocumented} from './documented-dev.mjs'
 import {inspectOwned,removeOwned} from './containers.mjs'
@@ -115,15 +116,17 @@ export class Environment {
   if(d.tls)await resumeTLS(this,d)
   const image=await ensureImage(this,d,b)
   d.state='starting';d.privateEnvironmentFile=file;await this.save(d)
+  let launchPhase='launch'
   try {
    await launchArtifact(this,d,b,env,image)
+   launchPhase='probe'
    for(let n=0;n<120;n++){
     throwIfCancelled()
     if(!await artifactAlive(d))fail('owned starterd container exited; private runtime log retained')
     try{await this.probe(d,b);d.activeBuildId=b.buildId;d.state='ready';d.readiness.local='ready';d.source={commit:b.source.commit,sourceHash:b.source.sourceHash,dirty:b.source.dirty};await this.save(d);return}catch(e){if(n===119)throw e}
     await new Promise(r=>setTimeout(r,250))
    }
-  }catch(e){await withCleanup(()=>retireArtifact(this,d));throw e}
+  }catch(e){await withCleanup(async()=>{try{await recordRuntimeFailure(this,d,b,{phase:launchPhase,error:e})}finally{await retireArtifact(this,d)}});throw e}
  }
  async probe(d,b=d.build){if(d.targetKind==='readme-dev')return probeDocumented(d);return d.tls?probeTLS(d,b):probe(d.origins.local,d,b)}
  async recover(id,buildId){return this.operation(id,async d=>{
