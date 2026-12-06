@@ -49,6 +49,8 @@ jobs:
             ${{ runner.temp }}/replay-result.json
       - uses: ./.github/actions/preview-cleanup
         if: always()
+      - uses: ./.github/actions/preview-evidence
+        if: always()
 
   preview-manager:
     needs: release
@@ -73,6 +75,16 @@ jobs:
           name: starter-shared-embedded
           path: ${{ runner.temp }}/shared-release
       - run: node scripts/verify-artifact.mjs --restore-modes "$RUNNER_TEMP/shared-release/manifest.json"
+      - name: Fetch the exact reviewed original-case baseline
+        run: |
+          preview_case_baseline=b1fe4e6f28c833450c38dcab9b7f9512b0cf4eaa
+          git fetch --no-tags --depth=1 origin "$preview_case_baseline"
+          test "$(git rev-parse "$preview_case_baseline^{commit}")" = "$preview_case_baseline"
+      - name: Install the pinned manager browser runtime
+        run: |
+          corepack pnpm install --frozen-lockfile
+          corepack pnpm exec playwright install --with-deps chromium
+        working-directory: web
       - run: node --test scripts/preview.test.mjs
       - run: node scripts/preview-case-map.mjs
       - run: node scripts/preview.integration.mjs --artifact "$RUNNER_TEMP/shared-release/manifest.json"
@@ -82,6 +94,8 @@ jobs:
       - run: node scripts/verify-preview-retention.mjs
       - uses: ./.github/actions/preview-cleanup
         if: always()
+      - uses: ./.github/actions/preview-evidence
+        if: always()
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -90,6 +104,7 @@ jobs:
           retention-days: 7
           path: |
             ${{ runner.temp }}/starter-preview-state/case-maps/**/case-map.json
+            ${{ runner.temp }}/starter-preview-state/case-maps/**/failure.json
             ${{ runner.temp }}/starter-preview-state/integration/**/result.json
             ${{ runner.temp }}/starter-preview-state/integration/**/preview-ui/result.json
             ${{ runner.temp }}/starter-preview-state/chaos/**/result.json
@@ -101,6 +116,7 @@ jobs:
             ${{ runner.temp }}/starter-preview-state/retention-controls/**/retention-control-result.json
             ${{ runner.temp }}/starter-preview-state/runs/**/result.json
             ${{ runner.temp }}/starter-preview-state/runs/**/index.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/suites.json
             ${{ runner.temp }}/starter-preview-state/ci-cleanup-result.json
 
   strict-tls:
@@ -130,6 +146,8 @@ jobs:
       - name: Original OIDC cases against the same production artifact with normal local TLS
         run: node scripts/test-e2e.mjs --suite oidc-embedded --artifact "$RUNNER_TEMP/shared-release/manifest.json"
       - uses: ./.github/actions/preview-cleanup
+        if: always()
+      - uses: ./.github/actions/preview-evidence
         if: always()
       - uses: actions/upload-artifact@v4
         if: always()
@@ -238,6 +256,8 @@ jobs:
           STARTER_UI_EVIDENCE_DIR: ${{ runner.temp }}/starter-application-ui
       - uses: ./.github/actions/preview-cleanup
         if: always()
+      - uses: ./.github/actions/preview-evidence
+        if: always()
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -252,6 +272,7 @@ jobs:
           path: |
             ${{ runner.temp }}/starter-preview-state/runs/**/result.json
             ${{ runner.temp }}/starter-preview-state/runs/**/index.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/suites.json
             ${{ runner.temp }}/starter-preview-state/runs/**/case-inventory.json
             ${{ runner.temp }}/starter-preview-state/runs/**/environment-failure.json
             ${{ runner.temp }}/starter-preview-state/runs/**/public-service-*.log
@@ -286,6 +307,8 @@ jobs:
         working-directory: web
       - uses: ./.github/actions/preview-cleanup
         if: always()
+      - uses: ./.github/actions/preview-evidence
+        if: always()
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -299,6 +322,7 @@ jobs:
           path: |
             ${{ runner.temp }}/starter-preview-state/runs/**/result.json
             ${{ runner.temp }}/starter-preview-state/runs/**/index.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/suites.json
             ${{ runner.temp }}/starter-preview-state/runs/**/case-inventory.json
             ${{ runner.temp }}/starter-preview-state/runs/**/environment-failure.json
             ${{ runner.temp }}/starter-preview-state/runs/**/public-service-*.log
@@ -336,6 +360,8 @@ jobs:
           STARTER_E2E_SUITE: workorders
       - uses: ./.github/actions/preview-cleanup
         if: always()
+      - uses: ./.github/actions/preview-evidence
+        if: always()
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -350,6 +376,7 @@ jobs:
           path: |
             ${{ runner.temp }}/starter-preview-state/runs/**/result.json
             ${{ runner.temp }}/starter-preview-state/runs/**/index.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/suites.json
             ${{ runner.temp }}/starter-preview-state/runs/**/case-inventory.json
             ${{ runner.temp }}/starter-preview-state/runs/**/environment-failure.json
             ${{ runner.temp }}/starter-preview-state/runs/**/public-service-*.log
@@ -384,6 +411,8 @@ jobs:
           STARTER_E2E_SUITE: 'admin-boundary'
       - uses: ./.github/actions/preview-cleanup
         if: always()
+      - uses: ./.github/actions/preview-evidence
+        if: always()
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -397,6 +426,7 @@ jobs:
           path: |
             ${{ runner.temp }}/starter-preview-state/runs/**/result.json
             ${{ runner.temp }}/starter-preview-state/runs/**/index.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/suites.json
             ${{ runner.temp }}/starter-preview-state/runs/**/case-inventory.json
             ${{ runner.temp }}/starter-preview-state/runs/**/environment-failure.json
             ${{ runner.temp }}/starter-preview-state/runs/**/public-service-*.log
@@ -431,6 +461,8 @@ jobs:
           STARTER_E2E_SUITE: 'members'
       - uses: ./.github/actions/preview-cleanup
         if: always()
+      - uses: ./.github/actions/preview-evidence
+        if: always()
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -444,6 +476,7 @@ jobs:
           path: |
             ${{ runner.temp }}/starter-preview-state/runs/**/result.json
             ${{ runner.temp }}/starter-preview-state/runs/**/index.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/suites.json
             ${{ runner.temp }}/starter-preview-state/runs/**/case-inventory.json
             ${{ runner.temp }}/starter-preview-state/runs/**/environment-failure.json
             ${{ runner.temp }}/starter-preview-state/runs/**/public-service-*.log
@@ -478,6 +511,8 @@ jobs:
           STARTER_E2E_SUITE: 'attachments'
       - uses: ./.github/actions/preview-cleanup
         if: always()
+      - uses: ./.github/actions/preview-evidence
+        if: always()
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -491,6 +526,7 @@ jobs:
           path: |
             ${{ runner.temp }}/starter-preview-state/runs/**/result.json
             ${{ runner.temp }}/starter-preview-state/runs/**/index.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/suites.json
             ${{ runner.temp }}/starter-preview-state/runs/**/case-inventory.json
             ${{ runner.temp }}/starter-preview-state/runs/**/environment-failure.json
             ${{ runner.temp }}/starter-preview-state/runs/**/public-service-*.log
@@ -525,6 +561,8 @@ jobs:
           STARTER_E2E_SUITE: 'provisioning'
       - uses: ./.github/actions/preview-cleanup
         if: always()
+      - uses: ./.github/actions/preview-evidence
+        if: always()
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -538,6 +576,7 @@ jobs:
           path: |
             ${{ runner.temp }}/starter-preview-state/runs/**/result.json
             ${{ runner.temp }}/starter-preview-state/runs/**/index.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/suites.json
             ${{ runner.temp }}/starter-preview-state/runs/**/case-inventory.json
             ${{ runner.temp }}/starter-preview-state/runs/**/environment-failure.json
             ${{ runner.temp }}/starter-preview-state/runs/**/public-service-*.log
@@ -572,6 +611,8 @@ jobs:
           STARTER_E2E_SUITE: 'customers'
       - uses: ./.github/actions/preview-cleanup
         if: always()
+      - uses: ./.github/actions/preview-evidence
+        if: always()
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -585,6 +626,7 @@ jobs:
           path: |
             ${{ runner.temp }}/starter-preview-state/runs/**/result.json
             ${{ runner.temp }}/starter-preview-state/runs/**/index.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/suites.json
             ${{ runner.temp }}/starter-preview-state/runs/**/case-inventory.json
             ${{ runner.temp }}/starter-preview-state/runs/**/environment-failure.json
             ${{ runner.temp }}/starter-preview-state/runs/**/public-service-*.log
@@ -655,6 +697,8 @@ jobs:
           git diff --exit-code
       - uses: ./.github/actions/preview-cleanup
         if: always()
+      - uses: ./.github/actions/preview-evidence
+        if: always()
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -678,6 +722,7 @@ jobs:
             ${{ runner.temp }}/starter-fresh/runtime-lifecycle/cleanup-result.json
             ${{ runner.temp }}/starter-preview-state/runs/**/result.json
             ${{ runner.temp }}/starter-preview-state/runs/**/index.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/suites.json
             ${{ runner.temp }}/starter-preview-state/runs/**/case-inventory.json
             ${{ runner.temp }}/starter-preview-state/runs/**/environment-failure.json
             ${{ runner.temp }}/starter-preview-state/runs/**/public-service-*.log
@@ -717,6 +762,8 @@ jobs:
       - run: git diff --exit-code
       - uses: ./.github/actions/preview-cleanup
         if: always()
+      - uses: ./.github/actions/preview-evidence
+        if: always()
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -730,6 +777,7 @@ jobs:
           path: |
             ${{ runner.temp }}/starter-preview-state/runs/**/result.json
             ${{ runner.temp }}/starter-preview-state/runs/**/index.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/suites.json
             ${{ runner.temp }}/starter-preview-state/runs/**/case-inventory.json
             ${{ runner.temp }}/starter-preview-state/runs/**/environment-failure.json
             ${{ runner.temp }}/starter-preview-state/runs/**/public-service-*.log
@@ -764,20 +812,13 @@ jobs:
     needs: [release, preview-manager, strict-tls, backend, postgres, frontend, keycloak, generated, admin-boundary, members, attachments, provisioning, customers, delivery, evolution, dependencies]
     runs-on: ubuntu-latest
     steps:
-      - name: Require all verification jobs
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Require all declared jobs including release and strict TLS
         env:
-          PREVIEW_MANAGER: ${{ needs.preview-manager.result }}
-          BACKEND: ${{ needs.backend.result }}
-          POSTGRES: ${{ needs.postgres.result }}
-          FRONTEND: ${{ needs.frontend.result }}
-          KEYCLOAK: ${{ needs.keycloak.result }}
-          GENERATED: ${{ needs.generated.result }}
-          ADMIN_BOUNDARY: ${{ needs.admin-boundary.result }}
-          MEMBERS: ${{ needs.members.result }}
-          ATTACHMENTS: ${{ needs.attachments.result }}
-          PROVISIONING: ${{ needs.provisioning.result }}
-          CUSTOMERS: ${{ needs.customers.result }}
-          DELIVERY: ${{ needs.delivery.result }}
-          EVOLUTION: ${{ needs.evolution.result }}
-          DEPENDENCIES: ${{ needs.dependencies.result }}
-        run: test "$PREVIEW_MANAGER" = success && test "$BACKEND" = success && test "$POSTGRES" = success && test "$FRONTEND" = success && test "$KEYCLOAK" = success && test "$GENERATED" = success && test "$ADMIN_BOUNDARY" = success && test "$MEMBERS" = success && test "$ATTACHMENTS" = success && test "$PROVISIONING" = success && test "$CUSTOMERS" = success && test "$DELIVERY" = success && test "$EVOLUTION" = success && test "$DEPENDENCIES" = success
+          STARTER_GATE_NEEDS: ${{ toJSON(needs) }}
+        run: node scripts/require-starter-gates.mjs

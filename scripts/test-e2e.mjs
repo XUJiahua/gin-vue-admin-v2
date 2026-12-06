@@ -3,7 +3,7 @@ import {datasetPrivate} from './runtime-env/state.mjs'
 import { parseArgs } from 'node:util'
 import * as fs from 'node:fs/promises'
 import { join,resolve } from 'node:path'
-import { selectSuites,suites,moduleSuite } from './runtime-env/suites.mjs'
+import { selectSuites,suites,moduleSuite,suiteDirectory } from './runtime-env/suites.mjs'
 import { Environment,describe } from './runtime-env/environment.mjs'
 import { home,uuid,run,write,json,hash,fail,installCancellation,withCleanup } from './runtime-env/core.mjs'
 import { build as buildArtifact } from './runtime-env/build.mjs'
@@ -46,6 +46,7 @@ async function main(){
  if(selected.some(s=>['smoke','downstream'].includes(s)))fail('smoke requires target; downstream uses generated-application adapter')
  const runId=uuid(),root=join(home(),'runs',runId);await fs.mkdir(root,{recursive:true,mode:0o700})
  const worktree=join(root,'worktree'),results=[]
+ await write(join(root,'suites.json'),{format:'starter-suite-paths/v1',entries:selected.map(suite=>({suite,directory:suiteDirectory(suite)}))})
  await checkoutSource(process.cwd(),worktree,sourceCommit,artifact?.source)
  let failed=false,devSourceRef,browserSourceRef
  async function prepare(suite){
@@ -71,7 +72,7 @@ async function main(){
   if(selected.some(s=>definitions[s].kind==='artifact'))browserSourceRef=await prepareBrowserSource(manager,worktree,artifact.source,runId)
   for(const suite of selected){
    let first
-   const suiteRoot=join(root,suite);await fs.mkdir(suiteRoot,{mode:0o700})
+   const suiteRoot=join(root,suiteDirectory(suite));await fs.mkdir(suiteRoot,{mode:0o700})
    try{
     first=await prepare(suite)
     const listCommand=await playwright(first,suite,suiteRoot,['--list','--reporter=json'])
@@ -86,7 +87,7 @@ async function main(){
     for(const selection of selections){
      const attemptId=uuid(),evidence=join(suiteRoot,attemptId);await fs.mkdir(evidence,{mode:0o700})
      let d=first,logSecrets=[];first=undefined
-     const result={format:'starter-test-result/v1',runId,attemptId,suite,project:suite,sourceCommit,layer:definitions[suite].layer,targetKind:definitions[suite].kind,selectedCase:selection?.caseId||null,caseCount:selection?1:inventory.length,status:'environment-failed',cleanup:'not-run'}
+     const result={format:'starter-test-result/v1',runId,attemptId,suite,suiteDirectory:suiteDirectory(suite),project:suite,sourceCommit,layer:definitions[suite].layer,targetKind:definitions[suite].kind,selectedCase:selection?.caseId||null,caseCount:selection?1:inventory.length,status:'environment-failed',cleanup:'not-run'}
      try{
       d||=await prepare(suite)
       Object.assign(result,{source:d.source,instanceId:d.instanceId,datasetId:d.dataset.datasetId,origin:d.origins.local,buildId:d.build?.buildId||null,artifactSHA256:d.build?.artifactSHA256||null})
@@ -130,7 +131,7 @@ async function main(){
    try{await run('git',['worktree','remove','--force',worktree])}catch(error){failed=true;const raw=String(error.cause||error.stack);await fs.writeFile(join(root,'worktree-cleanup.log'),raw,{mode:0o600});await write(join(root,'worktree-cleanup.json'),{status:'cleanup-failed',sourceCommit,error:error.message,rawLogSHA256:hash(raw)})}
   })
   failed||=!results.length
-  await write(join(root,'index.json'),{format:'starter-test-index/v1',runId,sourceCommit,scope:values.case?'explicit-case':'full-suites',status:failed||!results.length?'failed':'passed',results:results.map(r=>({suite:r.suite,caseId:r.selectedCase,status:r.status,source:r.source,buildId:r.buildId,artifactSHA256:r.artifactSHA256,datasetId:r.datasetId,rawSHA256:r.rawSHA256,cleanup:r.cleanup}))})
+  await write(join(root,'index.json'),{format:'starter-test-index/v1',runId,sourceCommit,scope:values.case?'explicit-case':'full-suites',status:failed||!results.length?'failed':'passed',results:results.map(r=>({suite:r.suite,suiteDirectory:suiteDirectory(r.suite),caseId:r.selectedCase,status:r.status,source:r.source,buildId:r.buildId,artifactSHA256:r.artifactSHA256,datasetId:r.datasetId,rawSHA256:r.rawSHA256,cleanup:r.cleanup}))})
  }
  process.exitCode=failed?1:0
 }

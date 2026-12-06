@@ -5,8 +5,14 @@ runs:
   using: composite
   steps:
     - shell: bash
+      env:
+        STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       run: |
         set -euo pipefail
+        if [[ -z "$STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY" ]]; then
+          echo 'Configure Actions variable STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY with the diagnostics operator RSA3072+ public key; keep its private key off CI. See docs/starter/preview.md.' >&2
+          exit 1
+        fi
         preview_state="$RUNNER_TEMP/starter-preview-state"
         preview_build="$RUNNER_TEMP/starter-preview-build"
         mkdir -m 0700 "$preview_state" "$preview_build"

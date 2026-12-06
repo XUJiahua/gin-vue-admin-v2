@@ -9,7 +9,7 @@ if(values['build-home'])process.env.STARTER_PREVIEW_BUILD_HOME=values['build-hom
 const root=values.home||home(),checks=[]
 try{
  await fs.lstat(root);await privateRoot(root);await stateBudget(root);const scratch=buildHome();await fs.lstat(scratch);await privateRoot(scratch);await budget(scratch);checks.push('persistent private owned state, separate private build tmpfs <=8GiB and >=5GiB free')
- for(const [name,args] of [['node',['--version']],['flock',['--version']],['docker',['version','--format','{{.Server.Version}}']],['python3',['--version']],['openssl',['version']],['curl',['--version']]]){const raw=(await run(name,args)).toString().split('\n')[0];checks.push(name+': '+raw)}
+ for(const [name,args] of [['node',['--version']],['flock',['--version']],['docker',['version','--format','{{.Server.Version}}']],['python3',['--version']],['tar',['--version']],['openssl',['version']],['curl',['--version']]]){const raw=(await run(name,args)).toString().split('\n')[0];checks.push(name+': '+raw)}
  const go=(await run('go',['version'],{cwd:new URL('../server/',import.meta.url)})).toString().trim()
  const pnpm=(await run('corepack',['pnpm','--version'],{cwd:new URL('../web/',import.meta.url)})).toString().trim()
  if(!/^v24\./.test(process.version)||pnpm!=='10.34.8'||!/^go version go1\.(2[7-9]|[3-9][0-9])\./.test(go)&&!/^go version go1\.26\.(1[0-9]|[2-9][0-9])\b/.test(go))throw new Error('requires Node24, pnpm10.34.8 and Go1.26.10+')

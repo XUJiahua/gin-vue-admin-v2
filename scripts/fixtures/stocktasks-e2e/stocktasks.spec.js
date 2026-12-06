@@ -33,7 +33,7 @@ test('module contribution discovers stocktasks; explicit command grant preserves
   expect(role).toBeTruthy()
   const change = { kind: 'role', expectedRevision: roles.namespace.revision, role: { id: role.id, name: role.name, description: role.description, administrative: role.administrative, enabled: role.enabled, version: role.version, permissions: { ...role.permissions, 'stocktasks.activate': 'own' } } }
   const preview = await page.request.post(access + '/roles/preview', { headers, data: change }); expect(preview.status()).toBe(200)
-  const applied = await page.request.put(access + '/roles/' + role.id, { headers, data: { ...change, previewHash: (await preview.json()).data.previewHash } }); expect(applied.status()).toBe(200)
+  const applied = await page.request.patch(access + '/roles/' + role.id, { headers, data: { ...change, previewHash: (await preview.json()).data.previewHash } }); expect(applied.status()).toBe(200)
   await page.getByRole('button', { name: '刷新权限', exact: true }).click()
   await row.getByRole('button', { name: '启用库存任务', exact: true }).click()
   await expect(row.getByRole('cell', { name: 'true', exact: true })).toBeVisible()

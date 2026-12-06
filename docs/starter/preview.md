@@ -3,7 +3,7 @@
 Preview runs the real embedded Vue/starterd release with an exclusive PostgreSQL
 Dataset and the existing application roles. It never deploys or changes public DNS.
 The manager requires Linux, Node24, Go1.26.10+, pnpm10.34.8, Docker, flock,
-Python3 and the normal frontend/build toolchain.
+Python3, tar, OpenSSL, curl and the normal frontend/build toolchain.
 
 Use an isolated linked Git worktree. Create an owned0700 persistent state directory
 outside source and set `STARTER_PREVIEW_HOME` to it. Registry, exact source bytes,
@@ -63,6 +63,8 @@ raw logs, failure records and a hashed collection journal remain. Imported globa
 artifacts and shared caches are retained. Stopped registered allocations older than
 seven days are rechecked under the instance lock before exact ownership cleanup.
 An unknown live listener blocks instance cleanup.
+Completed destroyed allocations remain eligible for build-payload collection;
+an incomplete or unknown retirement journal is retained for explicit diagnosis.
 
 Offline Dataset actions print a bounded plan and require its exact SHA on execution:
 
@@ -94,6 +96,52 @@ results and service logs checked for secrets, never credentials, DB dumps or raw
 browser traces. A dedicated deliberate-failure control verifies those diagnostics
 still exist and hash correctly after successful cleanup; its internally failed
 case remains failed.
+
+CI additionally exports the retained private diagnostics **after cleanup** using
+`.github/actions/preview-evidence`. Before running CI, an evidence operator creates
+an RSA key of at least3072 bits outside the checkout, keeps the private key in an
+owned0700 directory/0600 file, and configures the **public** SPKI PEM as repository
+Actions variable `STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY` (Settings > Secrets and
+variables > Actions > Variables). For example, in a new private operator directory:
+
+```bash
+umask 077
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out operator-private.pem
+openssl pkey -in operator-private.pem -pubout -out operator-public.pem
+gh variable set STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY --repo OWNER/REPO < operator-public.pem
+```
+
+The private key stays with that operator; it is never a CI secret, app credential,
+or build input. This test-diagnostics key grants no application/IdP/database access.
+Missing/invalid public-key configuration fails the export explicitly and leaves
+the original local diagnostics intact. The dedicated tmpfs remains a separate
+external operator prerequisite above; this exporter never mounts or elevates.
+
+Each `private-preview-evidence-JOB` artifact contains an authenticated AES256-GCM
+ciphertext and an RSA-OAEP-SHA256 wrapped key. The envelope binds repository-run
+event/job, complete controller commit/SourceHash, recipient fingerprint and payload
+hash. Its encrypted manifest retains each original relative path, exact bytes/hash
+and a portable opaque filename, including failed attempts and cleanup failures.
+Only finite diagnostic families are exported: runtime credentials/private folders,
+source/build payloads and Git checkouts are excluded. Raw logs, traces and dumps
+stay encrypted in GitHub artifacts, retained seven days; ordinary checked result
+artifacts remain separate. Download before expiry and decrypt locally:
+
+```bash
+gh run download RUN_ID --repo OWNER/REPO --name private-preview-evidence-delivery --dir encrypted-bundle
+node scripts/decrypt-preview-evidence.mjs --bundle encrypted-bundle --key /absolute/operator-private.pem --out /new/private/decrypted-attempt
+```
+
+Decryption requires a new output directory and validates ciphertext authentication,
+recipient and all manifest/file hashes. It writes owned0700/0600 opaque files plus
+`manifest.json`, without restoring arbitrary original paths. Keep this directory
+private because traces/raw logs can contain test session data. A new passing run
+does not replace or repair any missing evidence from an earlier run.
+
+Suite IDs stay logical identifiers such as `module:stocktasks`. Disk directories
+use `suite-` plus lowercase UTF-8 hex; `runs/RUN/suites.json` records the reversible
+map. This avoids NTFS-invalid characters and case-insensitive collisions without
+changing case IDs, titles or projects. Unknown/conflicting selections still fail.
 
 An explicit `up --tls --fixture roles-basic` provisions per-instance local TLS,
 a private CA and a dedicated HTTPS IdP; it uses production Secure Cookies and

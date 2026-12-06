@@ -32,3 +32,15 @@ export async function moduleSuite(repository,commit,suite){
  for(const file of [...files,'modules/'+module+'/fixture.json']){const entry=(await run('git',['ls-tree',commit,'--','web/tests/'+file],{cwd:repository})).toString();if(!/^100644 blob /.test(entry))fail('module suite files must be committed ordinary files')}
  return {module,files,layer:'embedded-e2e',kind:'artifact'}
 }
+
+// Lowercase hex is reversible and collision-safe even on case-insensitive/NTFS artifact stores.
+export function suiteDirectory(suite){
+ const names=selectSuites(suite);if(names.length!==1)fail('one suite required for an evidence directory')
+ return 'suite-'+Buffer.from(suite,'utf8').toString('hex')
+}
+export function suiteFromDirectory(directory){
+ if(typeof directory!=='string'||!/^suite-(?:[a-f0-9]{2}){1,128}$/.test(directory))fail('invalid encoded suite directory')
+ const suite=Buffer.from(directory.slice(6),'hex').toString('utf8')
+ if(suiteDirectory(suite)!==directory)fail('noncanonical suite directory')
+ return suite
+}

@@ -179,6 +179,22 @@ test('build retention preserves current/previous/shared references and failed ev
  assert.deepEqual(await collectBuilds(manager,d,[d,shared],{dryRun:false,now}),[])
 })
 
+test('manager GC includes completed tombstones and retains incomplete retirement diagnostics',async t=>{
+ const {write,uuid}=await import('./runtime-env/core.mjs'),root=await temp(t),env=new Environment(root);await env.init()
+ const registry=await env.registry(),ids=[uuid(),uuid()],builds=[uuid(),uuid()]
+ for(const [index,instanceId]of ids.entries()){
+  const allocationId=uuid(),directory=join(root,'instances',instanceId),build=join(directory,'builds',builds[index])
+  registry.instances.push({instanceId,allocationId,worktree:root,destroyed:new Date().toISOString()})
+  await write(join(directory,'environment.json'),{root:directory,managerId:registry.managerId,instanceId,allocationId,state:'destroyed',destroyed:new Date().toISOString(),cleanupJournal:{stage:index===0?'resources-removed':'stopping'}})
+  await fs.mkdir(join(build,'release'),{recursive:true,mode:0o700});await fs.writeFile(join(build,'release/starterd'),'payload');await write(join(build,'state.json'),{buildId:builds[index],state:'built'});await fs.writeFile(join(build,'original.log'),'retained raw diagnostic')
+ }
+ await write(join(root,'registry.json'),registry)
+ assert.deepEqual((await env.gc({dryRun:true})).map(row=>row.buildId),[builds[0]])
+ await env.gc({dryRun:false});await assert.rejects(fs.stat(join(root,'instances',ids[0],'builds',builds[0],'release')))
+ assert.equal(await fs.readFile(join(root,'instances',ids[0],'builds',builds[0],'original.log'),'utf8'),'retained raw diagnostic')
+ assert.equal(await fs.readFile(join(root,'instances',ids[1],'builds',builds[1],'release/starterd'),'utf8'),'payload')
+})
+
 test('owned process identity survives shell exec and stops its real listener group',async t=>{
  const {startProcess,waitReady}=await import('./runtime-env/process.mjs'),{createServer}=await import('node:net'),p=await temp(t),probe=createServer()
  await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r))
@@ -217,4 +233,33 @@ test('artifact mode restoration refuses an extra parent path before touching out
  await assert.rejects(run(process.execPath,['scripts/verify-artifact.mjs','--restore-modes',path]));assert.equal((await fs.stat(outside)).mode&0o777,0o600)
  delete manifest.modes['../outside'];await write(path,manifest);await run(process.execPath,['scripts/verify-artifact.mjs','--restore-modes',path]);assert.equal((await fs.stat(join(release,'starterd'))).mode&0o777,0o755)
  await fs.symlink(release,join(p,'alias'));await assert.rejects(loadArtifact(join(p,'alias/manifest.json')),/symlink/)
+})
+
+test('all actual CI needs including release/strict TLS reject failure cancelled skipped and missing',async()=>{
+ const {requireAllNeeds}=await import('./require-starter-gates.mjs'),workflow=await fs.readFile('.github/workflows/ci.yaml','utf8'),gate=workflow.split('\n  starter-gate:')[1],jobs=gate.match(/\n    needs: \[([^\]]+)\]/)[1].split(',').map(s=>s.trim())
+ assert.equal(new Set(jobs).size,jobs.length);assert.ok(jobs.includes('release'));assert.ok(jobs.includes('strict-tls'));assert.ok(gate.includes('STARTER_GATE_NEEDS: ${{ toJSON(needs) }}'));assert.ok(gate.includes('run: node scripts/require-starter-gates.mjs'))
+ const declared=[...workflow.split('\njobs:\n')[1].matchAll(/^  ([a-z][a-z0-9-]*):$/gm)].map(match=>match[1]).filter(id=>id!=='starter-gate');assert.deepEqual([...jobs].sort(),declared.sort(),'gate needs must include every declared verification job')
+ const all=Object.fromEntries(jobs.map(id=>[id,{result:'success'}]));assert.deepEqual(requireAllNeeds(all),jobs)
+ for(const id of jobs)for(const result of ['failure','cancelled','skipped',undefined])await assert.rejects(run(process.execPath,['scripts/require-starter-gates.mjs'],{env:{...process.env,STARTER_GATE_NEEDS:JSON.stringify({...all,[id]:{result}})}}))
+ for(const id of ['release','strict-tls']){const missing={...all};delete missing[id];assert.throws(()=>requireAllNeeds(missing))}
+ assert.throws(()=>requireAllNeeds({}));assert.throws(()=>requireAllNeeds(null))
+})
+test('suite evidence paths round-trip without NTFS hazards or case-fold collisions',async()=>{
+ const {suiteDirectory,suiteFromDirectory,suites}=await import('./runtime-env/suites.mjs'),names=[...Object.keys(suites),'module:stocktasks','module:inventory'],paths=names.map(suiteDirectory)
+ assert.equal(new Set(paths.map(path=>path.toLowerCase())).size,names.length)
+ for(const [index,path]of paths.entries()){assert.match(path,/^suite-[a-f0-9]+$/);assert.equal(/[<>:"/\\|?*\x00-\x1f]/.test(path),false);assert.equal(suiteFromDirectory(path),names[index])}
+ for(const name of ['unknown','module:UPPER','module:stocktasks,app','','app,roles'])assert.throws(()=>suiteDirectory(name))
+ for(const path of ['module:stocktasks','suite-ff','suite-6170ZZ','../suite-617070'])assert.throws(()=>suiteFromDirectory(path))
+})
+
+test('private raw diagnostics encrypt after cleanup and decrypt with exact hashes without exporting credentials',async t=>{
+ const {generateKeyPairSync}=await import('node:crypto'),{exportPrivateEvidence}=await import('./runtime-env/private-evidence.mjs'),p=await temp(t),root=join(p,'state'),evidence=join(root,'runs','run','suite-6d6f64756c653a73746f636b7461736b73','attempt'),key=generateKeyPairSync('rsa',{modulusLength:3072,publicKeyEncoding:{type:'spki',format:'pem'},privateKeyEncoding:{type:'pkcs8',format:'pem'}})
+ await fs.mkdir(evidence,{recursive:true,mode:0o700});const raw=Buffer.from('retained failed result/trace raw private marker');await fs.writeFile(join(evidence,'trace.zip'),raw,{mode:0o600});await fs.writeFile(join(evidence,'error-context.md'),'failed assertion DOM context',{mode:0o600});await fs.writeFile(join(evidence,'raw-result.json'),JSON.stringify({status:'failed',cleanup:'success'}),{mode:0o600});await fs.mkdir(join(root,'instances','owned','private'),{recursive:true,mode:0o700});await fs.writeFile(join(root,'instances','owned','private','control.json'),'private credential marker',{mode:0o600})
+ const bundle=await exportPrivateEvidence(root,key.publicKey,{sourceCommit:'a'.repeat(40),runId:'run',event:'unit',job:'unit'}),keyPath=join(p,'operator-private.pem'),out=join(p,'decrypted');await fs.writeFile(keyPath,key.privateKey,{mode:0o600});await fs.chmod(keyPath,0o600)
+ assert.equal((await fs.readFile(join(bundle.output,'private-evidence.aesgcm'))).includes(raw),false)
+ await run(process.execPath,['scripts/decrypt-preview-evidence.mjs','--bundle',bundle.output,'--key',keyPath,'--out',out])
+ const manifest=JSON.parse(await fs.readFile(join(out,'manifest.json'),'utf8'));assert.ok(manifest.entries.some(entry=>entry.path.endsWith('error-context.md')));assert.equal(manifest.entries.some(entry=>entry.path.includes('/private/')),false);const trace=manifest.entries.find(entry=>entry.path.endsWith('trace.zip'));assert.deepEqual(await fs.readFile(join(out,trace.entry)),raw);assert.equal((await fs.stat(join(out,trace.entry))).mode&0o777,0o600);assert.deepEqual(await fs.readFile(join(evidence,'trace.zip')),raw)
+ const payload=join(bundle.output,'private-evidence.aesgcm'),tampered=await fs.readFile(payload);tampered[0]^=1;await fs.writeFile(payload,tampered)
+ await assert.rejects(run(process.execPath,['scripts/decrypt-preview-evidence.mjs','--bundle',bundle.output,'--key',keyPath,'--out',join(p,'rejected')]))
+ await assert.rejects(exportPrivateEvidence(root,''),/public key/)
 })

@@ -116,3 +116,8 @@ setup 检查不安装软件、修改 registry 或提权；缺挂载、剩余空�
 与 Dataset 在持久 state 中保留。停止保留 Dataset，销毁须给出实例与 allocation 两个 UUID。
 完整权限、资源清理和显式测试命令见 [预览手册](docs/starter/preview.md) 与
 [验证分层](docs/starter/testing.md)。dirty 预览结果不等于 exact-head CI，公网未配置不宣称公网通过。
+
+CI 还须由证据 operator 在仓库 Actions Variables 配置
+`STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY`（RSA3072+ 的 SPKI 公钥）。私钥仅在 operator 的
+0700/0600 私有目录保管，不进入 GitHub、应用或构建。cleanup 后的 raw log/result/trace
+以加密 artifact 保留七天；密钥生成、下载与本地解密步骤见[预览手册](docs/starter/preview.md)。

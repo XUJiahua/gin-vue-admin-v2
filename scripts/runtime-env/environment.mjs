@@ -322,9 +322,16 @@ export class Environment {
   if(d.tls){if(await alive(d.tls.gatewayProcess))fail('GC refuses a live TLS gateway');await portFree(d.tls.port)}
  }
  async gc({dryRun=true}={}){
+  await this.init()
   const cutoff=Date.now()-7*86400000,candidates=[],builds=[]
+  // Retired allocations still own build payloads. They must not disappear from GC
+  // merely because status hides tombstones; unknown/incomplete retirement stays intact.
+  const registry=await this.registry()
+  for(const entry of registry.instances){
+   const item={instanceId:entry.instanceId}
+   await this.operation(item.instanceId,async d=>this.registryLock(async()=>{if(entry.destroyed&&(d.state!=='destroyed'||d.cleanupJournal?.stage!=='resources-removed'))return;const descriptors=await Promise.all((await this.registry()).instances.filter(e=>!e.destroyed).map(e=>this.select(e.instanceId)));builds.push(...await collectBuilds(this,d,descriptors,{dryRun}))}))
+  }
   for(const item of await this.status()){
-   await this.operation(item.instanceId,async d=>this.registryLock(async()=>{const descriptors=await Promise.all((await this.registry()).instances.filter(e=>!e.destroyed).map(e=>this.select(e.instanceId)));builds.push(...await collectBuilds(this,d,descriptors,{dryRun}))}))
    if(item.state==='stopped'&&Date.parse(item.updatedAt)<cutoff){try{await this.assertNoLiveRuntime(item);candidates.push(item)}catch{}}
   }
   const instances=dryRun?candidates.map(d=>({kind:'stopped-instance',instanceId:d.instanceId,allocationId:d.allocationId,updatedAt:d.updatedAt})):await Promise.all(candidates.map(d=>this.destroy(d.instanceId,d.allocationId,cutoff)))

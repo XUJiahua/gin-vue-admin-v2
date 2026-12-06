@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // A deliberate failing browser assertion is a control for evidence retention, never a product pass.
+import {suiteDirectory} from './runtime-env/suites.mjs'
 import {checkoutSource} from './runtime-env/source.mjs'
 import assert from 'node:assert/strict'
 import * as fs from 'node:fs/promises'
@@ -25,7 +26,7 @@ try{
  const candidates=[]
  for(const id of await fs.readdir(join(home(),'runs'))){const path=join(home(),'runs',id,'index.json');if(await exists(path)){const index=await json(path);if(index.sourceCommit===variant)candidates.push({id,index})}}
  assert.equal(candidates.length,1)
- const runRoot=join(home(),'runs',candidates[0].id,'oidc'),attempts=(await fs.readdir(runRoot)).filter(n=>/^[a-f0-9-]{36}$/.test(n));assert.equal(attempts.length,1)
+ const runRoot=join(home(),'runs',candidates[0].id,suiteDirectory('oidc')),attempts=(await fs.readdir(runRoot)).filter(n=>/^[a-f0-9-]{36}$/.test(n));assert.equal(attempts.length,1)
  const evidence=join(runRoot,attempts[0]),inner=await json(join(evidence,'result.json'))
  assert.equal(inner.status,'failed');assert.equal(inner.cleanup,'success');assert.equal(inner.caseCount,1);assert.equal(inner.cases[0].attempts[0].status,'failed')
  const raw=await fs.readFile(join(evidence,'raw-result.json'));assert.equal(hash(raw),inner.rawSHA256);assert.ok(raw.includes('diagnostic-retention-marker'))
