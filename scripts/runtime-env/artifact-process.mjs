@@ -60,5 +60,5 @@ export async function retireArtifact(manager,d){
   ;(d.runtimeLogEvidence||=[]).push({file,sha256:hash(raw),containerId:ref.id,buildId:ref.buildId,exitCode:c.State.Running?null:c.State.ExitCode})
   await removeOwned(ref)
  }
- d.artifactContainer=null;await manager.save(d)
+ d.lastReadyBuildId=d.activeBuildId||d.lastReadyBuildId||null;d.activeBuildId=null;d.artifactContainer=null;await manager.save(d)
 }

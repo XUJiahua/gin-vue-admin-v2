@@ -210,10 +210,10 @@ export class Environment {
   await this.ownedDataset(d,retired);if(retired.idp)await destroyDevIdP(retired.idp);await destroyDataset(retired);await write(join(retired.path,'dataset.json'),datasetBrief(retired));if(retired.privatePath)await fs.rm(retired.privatePath,{recursive:true,force:true});else await fs.rm(datasetPrivate(retired,'personas.json'),{force:true})
   d.retiredDatasets=d.retiredDatasets.filter(item=>item.datasetId!==datasetId);await this.save(d);return {datasetId,cleanup:'success'}
  })}
- async migrationPlan(id){return this.operation(id,async d=>{await this.noDatasetLeases(d);const {plan,planSHA256}=await migrationPlan(d);return {plan,planSHA256}})}
- async migrate(id,expectedPlan){return this.operation(id,async d=>{
+ async migrationPlan(id,buildId){return this.operation(id,async d=>{await this.noDatasetLeases(d);const {plan,planSHA256}=await migrationPlan(d,buildId);return {plan,planSHA256}})}
+ async migrate(id,expectedPlan,buildId){return this.operation(id,async d=>{
   await this.noDatasetLeases(d)
-  const {plan,planSHA256,candidate}=await migrationPlan(d)
+  const {plan,planSHA256,candidate}=await migrationPlan(d,buildId)
   if(expectedPlan!==planSHA256)fail('offline migration requires exact reviewed plan SHA256')
   if(d.artifactContainer)await retireArtifact(this,d)
   if(d.process&&await alive(d.process))await stopProcess(d.process)
@@ -255,7 +255,7 @@ export class Environment {
   return out
  }
  runtimeProcesses(d){const unique=new Map();for(const process of [...(d.processes||[]),...(d.listenerProofs||[]).map(item=>item.process)])unique.set([process.pid,process.boot,process.start].join(':'),process);return [...unique.values()]}
- async runtimePortsFree(d){await portFree(d.slot);if(['dev-fixture','readme-dev'].includes(d.targetKind))await portFree(d.backendPort);if(d.tls)await portFree(d.tls.port)}
+ async runtimePortsFree(d){for(const port of [d.slot,...(['dev-fixture','readme-dev'].includes(d.targetKind)?[d.backendPort]:[]),...(d.tls?[d.tls.port]:[])]){for(let n=0;n<50;n++){try{await portFree(port);break}catch(error){if(n===49)throw error;await new Promise(r=>setTimeout(r,100))}}}}
  async stop(id){return this.cleanupOperation(id,async d=>{if(d.state==='destroyed'||d.cleanupJournal)return d;if(d.artifactContainer)await retireArtifact(this,d);if(d.tls)await stopTLS(this,d);for(const p of this.runtimeProcesses(d).toReversed())if(await alive(p))await stopProcess(p);if(d.process&&await alive(d.process))await stopProcess(d.process);await this.runtimePortsFree(d);d.process=null;d.state='stopped';d.readiness.local='not-ready';await this.save(d);return d})}
  async destroy(id,allocation,stoppedBefore){return this.cleanupOperation(id,async d=>{
   if(!allocation||d.allocationId!==allocation)fail('destroy requires exact expected allocation')

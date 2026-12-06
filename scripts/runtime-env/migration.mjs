@@ -2,14 +2,14 @@ import {saveDataset,datasetPrivate} from './state.mjs'
 import * as fs from 'node:fs/promises'
 import { join } from 'node:path'
 import { hash,json,run,write,fail } from './core.mjs'
-import { inspectDataset,sql } from './dataset.mjs'
+import { inspectDataset,sql,assertDatasetIdentity } from './dataset.mjs'
 import { fixtureHash,candidateBuild } from './fixture-action.mjs'
 import { loadArtifact,releasePath } from './artifact.mjs'
 
-export async function migrationPlan(d){
+export async function migrationPlan(d,buildId){
  if(d.cleanupJournal)fail('cleanup in progress')
- if(d.targetKind!=='artifact'||!d.pendingBuild?.buildId)fail('a built candidate is required')
- const id=d.pendingBuild.buildId;if(!/^[a-f0-9-]{36}$/.test(id))fail('invalid candidate build ID')
+ if(d.targetKind!=='artifact'||!(buildId||d.pendingBuild?.buildId))fail('a built candidate is required')
+ const id=buildId||d.pendingBuild.buildId;if(!/^[a-f0-9-]{36}$/.test(id))fail('invalid candidate build ID')
  const candidate=await candidateBuild(d,id)
  if(candidate.buildId!==id)fail('candidate artifact identity mismatch')
  const codeHash=await fixtureHash(candidate,d.dataset.fixtureVersion);if(d.dataset.fixtureVersion!=='none/v1'&&d.dataset.fixtureCodeSHA256!==codeHash&&!(d.dataset.compatibleFixtureHashes||[]).includes(codeHash))fail('fixture compatibility requires separate explicit fixture-plan/fixture-accept')
@@ -18,7 +18,7 @@ export async function migrationPlan(d){
  return {plan,planSHA256:hash(JSON.stringify(plan)),candidate}
 }
 export async function migrateDataset(d,candidate,planSHA256){
- await inspectDataset(d.dataset)
+ await assertDatasetIdentity(d.dataset)
  const actual=(await sql(d.dataset,"SELECT 'db:'||oid FROM pg_database WHERE datname='business' UNION ALL SELECT rolname||':'||oid FROM pg_roles WHERE rolname IN ('owner','app') ORDER BY 1;")).toString()
  if(actual!==d.dataset.objectIdentity)fail('offline migration Dataset OID mismatch')
  const env={...process.env,STARTER_DATABASE_DSN:d.dataset.ownerDSN}
