@@ -5,18 +5,18 @@ node --test scripts/preview.test.mjs
 bash scripts/verify-backend.sh
 (
   cd web
-  pnpm install --frozen-lockfile
-  pnpm run test:state
-  pnpm run lint:starter
-  pnpm run build
-  pnpm run test:e2e
-  STARTER_E2E_SUITE=frontend-integration pnpm run test:e2e
-  STARTER_E2E_SUITE=roles pnpm run test:e2e
-  STARTER_E2E_SUITE=workorders pnpm run test:e2e
-  STARTER_E2E_SUITE=admin-boundary pnpm run test:e2e
-  STARTER_E2E_SUITE=members pnpm run test:e2e
-  STARTER_E2E_SUITE=attachments pnpm run test:e2e
-  STARTER_E2E_SUITE=provisioning pnpm run test:e2e
-  STARTER_E2E_SUITE=customers pnpm run test:e2e
+  corepack pnpm install --frozen-lockfile
+  corepack pnpm run test:state
+  corepack pnpm run lint:starter
+  corepack pnpm run build
+  corepack pnpm run test:e2e
+  STARTER_E2E_SUITE=frontend-integration corepack pnpm run test:e2e
+  STARTER_E2E_SUITE=roles corepack pnpm run test:e2e
+  STARTER_E2E_SUITE=workorders corepack pnpm run test:e2e
+  STARTER_E2E_SUITE=admin-boundary corepack pnpm run test:e2e
+  STARTER_E2E_SUITE=members corepack pnpm run test:e2e
+  STARTER_E2E_SUITE=attachments corepack pnpm run test:e2e
+  STARTER_E2E_SUITE=provisioning corepack pnpm run test:e2e
+  STARTER_E2E_SUITE=customers corepack pnpm run test:e2e
 )
 bash scripts/verify-generated.sh

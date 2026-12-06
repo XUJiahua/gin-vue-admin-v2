@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // A deliberate failing browser assertion is a control for evidence retention, never a product pass.
+import {checkoutSource} from './runtime-env/source.mjs'
 import assert from 'node:assert/strict'
 import * as fs from 'node:fs/promises'
 import { join,resolve } from 'node:path'
@@ -9,14 +10,14 @@ const baseline=(await run('git',['rev-parse','HEAD'])).toString().trim()
 const root=join(home(),'retention-controls',uuid()),worktree=join(root,'variant');await fs.mkdir(root,{recursive:true,mode:0o700})
 const title='external-only Keycloak browser login, scoped CRUD, CSRF rejection and logout'
 let result={format:'starter-retention-control/v1',scope:'deliberate-failure-control',baselineSourceCommit:baseline,status:'failed'}
-await run('git',['worktree','add','--detach',worktree,baseline])
+await checkoutSource(process.cwd(),worktree,baseline)
 try{
  const file=join(worktree,'web/tests/oidc.spec.js'),original=await fs.readFile(file,'utf8')
  const trigger="  await oidcSignIn(page, 'oidc-alice')"
  assert.ok(original.includes(trigger))
  await fs.writeFile(file,original.replace(trigger,trigger+"\n  await expect(page.getByRole('heading', { name: 'diagnostic-retention-marker' })).toBeVisible({ timeout: 1000 })"))
  const diff=await run('git',['diff','--','web/tests/oidc.spec.js'],{cwd:worktree});await fs.writeFile(join(root,'variant.patch'),diff,{mode:0o600})
- await run('git',['add','web/tests/oidc.spec.js'],{cwd:worktree});await run('git',['-c','user.name=Preview fixture','-c','user.email=preview@example.invalid','commit','-m','fixture: deliberate browser failure for private diagnostic retention'],{cwd:worktree})
+ await run('git',['add','web/tests/oidc.spec.js'],{cwd:worktree});await run('git',['-c','core.hooksPath=/dev/null','-c','user.name=Preview fixture','-c','user.email=preview@example.invalid','commit','-m','fixture: deliberate browser failure for private diagnostic retention'],{cwd:worktree})
  const variant=(await run('git',['rev-parse','HEAD'],{cwd:worktree})).toString().trim();result.variantSourceCommit=variant;result.patchSHA256=hash(diff)
  let failed=false
  try{await run(process.execPath,[resolve('scripts/test-e2e.mjs'),'--suite','oidc','--case',title,'--source',variant])}catch(e){assert.equal(e.exitCode,1);failed=true;await fs.writeFile(join(root,'runner.stdout'),e.stdout||'',{mode:0o600})}

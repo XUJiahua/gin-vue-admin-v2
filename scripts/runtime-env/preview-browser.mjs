@@ -6,6 +6,7 @@ const c=JSON.parse(await fs.readFile(process.argv[2],'utf8')),require=createRequ
 const browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE}:{})})
 let context,result={format:'starter-preview-browser-control/v1',status:'failed',source:c.source,oldBuildId:c.oldBuildId,instanceId:c.instanceId,datasetId:c.datasetId},writes=0
 try{
+ result.browserVersion=browser.version()
  context=await browser.newContext();await context.tracing.start({screenshots:true,snapshots:true,sources:true});const page=await context.newPage();await page.clock.install()
  page.on('request',request=>{if(!['GET','HEAD','OPTIONS'].includes(request.method())&&request.url().includes('/starter/tenants/'))writes++})
  await page.goto(c.origin+'/#/starter/projects');await page.getByPlaceholder('请输入用户名').fill(c.username);await page.getByPlaceholder('请输入密码',{exact:true}).fill(c.password);await page.getByRole('button',{name:/登\s*录/}).click();await expect(page.getByRole('heading',{name:'项目管理'})).toBeVisible()
