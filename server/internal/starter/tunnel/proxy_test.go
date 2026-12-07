@@ -74,6 +74,8 @@ func TestProxyPreservesPublicAuthorityWhileVerifyingPrivateSNI(t *testing.T) {
 		}
 		w.Header().Set("X-App", "preserved")
 		w.Header().Set("X-Starter-Tunnel-Error", "spoofed_upstream")
+		w.Header().Set("X-Starter-Tunnel-Stage", "spoofed_stage")
+		w.Header().Set("X-Starter-Tunnel-Request-ID", "spoofed_correlation")
 		w.WriteHeader(201)
 		io.Copy(w, r.Body)
 	}))
@@ -107,6 +109,9 @@ func TestProxyPreservesPublicAuthorityWhileVerifyingPrivateSNI(t *testing.T) {
 	proxy.ServeHTTP(recorder, request)
 	if recorder.Code != 201 || recorder.Body.String() != "preserved body" || recorder.Header().Get("X-App") != "preserved" || recorder.Header().Get("X-Starter-Tunnel-Error") != "" {
 		t.Fatalf("proxy result status %d", recorder.Code)
+	}
+	if recorder.Header().Get("X-Starter-Tunnel-Stage") != "" || recorder.Header().Get("X-Starter-Tunnel-Request-ID") != "" {
+		t.Fatal("upstream forged reserved gateway evidence")
 	}
 	cookies := recorder.Result().Cookies()
 	if len(cookies) != 1 || cookies[0].Name != "__Host-starter_session" || cookies[0].Domain != "" || !cookies[0].Secure {

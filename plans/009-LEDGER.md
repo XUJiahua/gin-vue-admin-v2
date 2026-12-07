@@ -1272,3 +1272,13 @@ No forced-color/ordinary screenshot or lost-response pass yet; preview retained.
 Old80 exact cleanup inspected:15runtime containers+7networks removed;5negative
 containers removed-never-started and exact absence verified. All PID1s stopped,
 IdP143, other14 PID1exit0, no OOM. No inferred child or graceful-exit claim.
+
+Source360f2e11 implements only the documented finite layout exception plus
+direct form submit regression; not browser-verified yet. Before the next fixed
+artifact, add only finite gateway rejection-stage/correlation evidence to locate
+the new canceled-GET progress503: lifecycle, socket, admissions, live auth/fence,
+version/generation or proxy construction. Existing HTTP statuses and auth timing
+are unchanged; reserve and strip upstream imitation of stage/correlation headers,
+and log only finite reason+generated request ID. No transport/IdP fix is inferred,
+no third-party file, worker, budget or retries change. Original245 and new935 red
+remain independently unresolved until evidence identifies each cause.

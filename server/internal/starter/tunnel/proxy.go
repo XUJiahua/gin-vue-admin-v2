@@ -75,6 +75,8 @@ func newApplicationProxy(target Target, dial func(context.Context, string, strin
 			},
 			ModifyResponse: func(response *http.Response) error {
 				response.Header.Del("X-Starter-Tunnel-Error") // Reserved gateway diagnosis cannot be forged by an upstream.
+				response.Header.Del("X-Starter-Tunnel-Stage")
+				response.Header.Del("X-Starter-Tunnel-Request-ID")
 				cookies := response.Cookies()
 				response.Header.Del("Set-Cookie")
 				for _, cookie := range cookies {

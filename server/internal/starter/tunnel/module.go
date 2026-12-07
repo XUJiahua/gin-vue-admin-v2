@@ -26,10 +26,10 @@ import (
 )
 
 type ModuleEvent struct {
-	At                    time.Time
-	Kind, Reason, AgentID string
-	Generation            int64
-	Connection            uint64
+	At                               time.Time
+	Kind, Reason, AgentID, RequestID string
+	Generation                       int64
+	Connection                       uint64
 }
 
 type ModuleOptions struct {
@@ -206,6 +206,16 @@ func gatewayFailure(w http.ResponseWriter, e error) {
 		status, message = 429, "tunnel capacity reached"
 	}
 	http.Error(w, message, status)
+}
+
+// The stage and correlation come only from this compiled gateway, never input.
+// A finite failure marker must not expose the underlying error or target.
+func (m *Module) gatewayReject(w http.ResponseWriter, e error, stage string) {
+	w.Header().Set("X-Starter-Tunnel-Stage", stage)
+	gatewayFailure(w, e)
+	if m.options.Observe != nil {
+		m.options.Observe(ModuleEvent{At: time.Now().UTC(), Kind: "gateway_rejected", Reason: stage + ":" + w.Header().Get("X-Starter-Tunnel-Error"), RequestID: w.Header().Get("X-Starter-Tunnel-Request-ID")})
+	}
 }
 func headersWithinBudget(r *http.Request) bool {
 	n := len(r.Host) + len(r.RequestURI)
@@ -417,20 +427,21 @@ func (m *Module) gateway(w http.ResponseWriter, r *http.Request) {
 	defer ownGatewayBody(w, r)()
 	noStore(w)
 	w.Header().Set("X-Request-ID", uuid.NewString())
+	w.Header().Set("X-Starter-Tunnel-Request-ID", w.Header().Get("X-Request-ID"))
 	if !headersWithinBudget(r) {
 		http.Error(w, "headers too large", 431)
 		return
 	}
 	ctx, finish, e := m.begin(r.Context())
 	if e != nil {
-		gatewayFailure(w, e)
+		m.gatewayReject(w, e, "lifecycle")
 		return
 	}
 	defer finish()
 	// Cancellation/Drain closes and joins a queued request's own frontend too.
 	pendingGuard, e := socketGuard(ctx, r, false)
 	if e != nil {
-		gatewayFailure(w, e)
+		m.gatewayReject(w, e, "pending_socket")
 		return
 	}
 	defer pendingGuard()
@@ -441,7 +452,7 @@ func (m *Module) gateway(w http.ResponseWriter, r *http.Request) {
 		if admission.Err() != nil && ctx.Err() == nil {
 			e = ErrCapacity
 		}
-		gatewayFailure(w, e)
+		m.gatewayReject(w, e, "global_admission")
 		return
 	}
 	defer release()
@@ -451,7 +462,7 @@ func (m *Module) gateway(w http.ResponseWriter, r *http.Request) {
 	}
 	token, e := gatewayCookie(r)
 	if e != nil {
-		gatewayFailure(w, e)
+		m.gatewayReject(w, e, "gateway_cookie")
 		return
 	}
 	var grant GatewayGrant
@@ -471,7 +482,7 @@ func (m *Module) gateway(w http.ResponseWriter, r *http.Request) {
 		return e
 	})
 	if e != nil {
-		gatewayFailure(w, e)
+		m.gatewayReject(w, e, "initial_authorization")
 		return
 	}
 	defer lease.Close()
@@ -480,14 +491,14 @@ func (m *Module) gateway(w http.ResponseWriter, r *http.Request) {
 	app := grant.Application
 	agent, e := m.currentAgent(admission, app)
 	if e != nil || !m.broker.HasSession(machineKey(agent)) {
-		gatewayFailure(w, ErrDeviceAuthentication)
+		m.gatewayReject(w, ErrDeviceAuthentication, "device_binding")
 		return
 	}
 	waitContext, cancelWait := context.WithDeadline(lease.Context(), admissionDeadline)
 	defer cancelWait()
 	unwatch, e := m.watch(waitContext, app, agent, func() { m.cancelRequest(lease) })
 	if e != nil {
-		gatewayFailure(w, e)
+		m.gatewayReject(w, e, "edge_admission")
 		return
 	}
 	defer unwatch()
@@ -497,36 +508,36 @@ func (m *Module) gateway(w http.ResponseWriter, r *http.Request) {
 	defer cancelFence()
 	_, fenced, e := m.authenticateGateway(fenceContext, token, r.Host)
 	if e != nil {
-		gatewayFailure(w, e)
+		m.gatewayReject(w, e, "fence_authorization")
 		return
 	}
 	if fenced.Application.ID != app.ID || fenced.Application.Version != app.Version {
-		gatewayFailure(w, ErrGatewayAuthentication)
+		m.gatewayReject(w, ErrGatewayAuthentication, "application_version")
 		return
 	}
 	current, e := m.currentAgent(fenceContext, app)
 	if e != nil || current != agent {
-		gatewayFailure(w, ErrDeviceAuthentication)
+		m.gatewayReject(w, ErrDeviceAuthentication, "device_generation")
 		return
 	}
 	target, e := ValidateTarget("https://"+app.PublicHost, app.TargetURL, m.options.ConsoleURL, m.options.ApplicationHosts)
 	if e != nil {
-		gatewayFailure(w, e)
+		m.gatewayReject(w, e, "target_configuration")
 		return
 	}
 	proxy, e := newApplicationProxy(target, m.broker.Dialer(machineKey(agent)), m.options.UpstreamRoots)
 	if e != nil {
-		gatewayFailure(w, e)
+		m.gatewayReject(w, e, "proxy_configuration")
 		return
 	}
 	guard, e := socketGuard(lease.Context(), r, true)
 	if e != nil {
-		gatewayFailure(w, e)
+		m.gatewayReject(w, e, "proxy_socket")
 		return
 	}
 	defer guard()
 	if fenceContext.Err() != nil {
-		gatewayFailure(w, ErrCapacity)
+		m.gatewayReject(w, ErrCapacity, "final_admission")
 		return
 	}
 	proxy.ServeHTTP(w, r.WithContext(lease.Context()))

@@ -92,7 +92,7 @@ export class TunnelBrowser {
   page.on('response',r=>{
    if(r.status()<400)return
    const preAuthentication=!authenticated,path=new URL(r.url()).pathname
-   this.responseObservers.push((async()=>{const cookieAbsent=!await r.request().headerValue('cookie');this.events.push({key,kind:'http',path,status:r.status(),at:Date.now(),gatewayCode:await r.headerValue('x-starter-tunnel-error'),expectedPreAuthentication:preAuthentication&&r.status()===401&&['/api/starter/me','/api/starter/capabilities'].includes(path),expectedCredentialOmittingMetadataProbe:path==='/__starter/preview'&&r.status()===401&&cookieAbsent,cookieAbsent})})().catch(()=>this.events.push({key,kind:'observer-error'})))
+   this.responseObservers.push((async()=>{const cookieAbsent=!await r.request().headerValue('cookie');this.events.push({key,kind:'http',path,status:r.status(),at:Date.now(),gatewayCode:await r.headerValue('x-starter-tunnel-error'),gatewayStage:await r.headerValue('x-starter-tunnel-stage'),requestID:await r.headerValue('x-starter-tunnel-request-id'),expectedPreAuthentication:preAuthentication&&r.status()===401&&['/api/starter/me','/api/starter/capabilities'].includes(path),expectedCredentialOmittingMetadataProbe:path==='/__starter/preview'&&r.status()===401&&cookieAbsent,cookieAbsent})})().catch(()=>this.events.push({key,kind:'observer-error'})))
   })
   page.markAuthenticated=()=>{authenticated=true}
   await page.waitForURL(u=>u.origin===origin&&!u.pathname.includes('/_starter/entry'))
