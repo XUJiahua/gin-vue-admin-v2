@@ -632,3 +632,23 @@ check, gzip preservation regression and probe correlation reuse. OIDC capture
 returns its already-authenticated Principal for exact context match, avoiding an
 extra introspection; gateway use still revalidates handle every request/renewal.
 These follow-up changes require a fresh fixed-source run.
+
+## HTTP fences Sourcea51247d9
+
+TunneI/...+externalauth+runtime PG race exit0/60.51s, rawSHA
+4a71c404083e2ec3ea4332363ce8ab7d1a61fbe371644dcdc1449a78da59fdf9,
+http-fences-pg-a51247d94898-1796665174716856121; source clean/unchanged.
+Declared oversize-before-dial and untouched gzip response tests passed, plus
+real module streams/withdrawal and current identity/parent/version suites.
+Independent minimum-role skip remains explicit. Not a real Keycloak/TN08 pass.
+
+M4 API adds site-filtered child lists before pagination and a read-only finite
+agent online status independent of target probe. Added real foreign-parent scope
+negatives. Navigation read action is only an alias depending on sites.read; no
+new tunnel.read permission or implicit connect/manage grant. This keeps the
+existing frontend descriptor entry contract unchanged. Fresh execution pending.
+Modern-web-guidance search first timed out45s, offline cache absent; command-local
+official npm direct retry succeeded. Read guides form-factor-adaptation/dialog/
+forms/accessibility; UI uses44px+ controls,320px wrapping, labels/focus and native
+read-only material dialog, with inline editors to retain existing app navigation.
+No UI source or visual success is claimed at this API checkpoint.

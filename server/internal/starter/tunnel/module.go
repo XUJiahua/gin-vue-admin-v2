@@ -113,7 +113,7 @@ func NewModule(ctx context.Context, db *gorm.DB, options ModuleOptions) (*Module
 	return m, nil
 }
 func (m *Module) ManagementRoutes() []routecontract.Route {
-	return Routes(m.service, HTTPOptions{Capture: m.options.Capture, Probe: m.probe})
+	return Routes(m.service, HTTPOptions{Capture: m.options.Capture, Probe: m.probe, Status: m.agentStatus})
 }
 func (m *Module) Handler(console http.Handler) (http.Handler, error) {
 	u, e := originURL(m.options.ConsoleURL)
@@ -620,4 +620,25 @@ func (m *Module) probe(ctx context.Context, app Application) (ProbeResult, error
 	result.Reachable = true
 	result.Code = "target_reachable"
 	return result, nil
+}
+
+func (m *Module) agentStatus(ctx context.Context, agent Agent) (AgentStatus, error) {
+	if !agent.Enabled {
+		return AgentStatus{State: "disabled"}, nil
+	}
+	if agent.CredentialHash == "" {
+		return AgentStatus{State: "unregistered"}, nil
+	}
+	var enabled int64
+	if e := m.service.db.WithContext(ctx).Model(&Site{}).Where("id = ? AND tenant_id = ? AND enabled = ? AND deleted = ?", agent.SiteID, agent.TenantID, true, false).Count(&enabled).Error; e != nil {
+		return AgentStatus{}, e
+	}
+	if enabled != 1 {
+		return AgentStatus{State: "site_disabled"}, nil
+	}
+	id := AgentIdentity{TenantID: agent.TenantID, SiteID: agent.SiteID, AgentID: agent.ID, Generation: agent.Generation}
+	if m.broker.HasSession(machineKey(id)) {
+		return AgentStatus{Online: true, State: "online"}, nil
+	}
+	return AgentStatus{State: "offline"}, nil
 }

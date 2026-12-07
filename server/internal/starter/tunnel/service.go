@@ -455,3 +455,22 @@ func (s *Service) DeleteApplication(ctx context.Context, tenant, id string, vers
 		return Change{Resource: "applications", ID: id, SiteID: site, Version: row.Version}, e
 	})
 }
+
+// These selectors only narrow the already authorized parent+child query. They
+// are applied in SQL before pagination and never act as membership hints.
+func (s *Service) ListSiteAgents(ctx context.Context, tenant, siteID string, limit, offset int) ([]Agent, error) {
+	rows := []Agent{}
+	q, e := s.read(ctx, tenant, "agents", limit, offset)
+	if e == nil {
+		e = q.Where("site_id = ?", siteID).Find(&rows).Error
+	}
+	return rows, e
+}
+func (s *Service) ListSiteApplications(ctx context.Context, tenant, siteID string, limit, offset int) ([]Application, error) {
+	rows := []Application{}
+	q, e := s.read(ctx, tenant, "applications", limit, offset)
+	if e == nil {
+		e = q.Where("site_id = ?", siteID).Find(&rows).Error
+	}
+	return rows, e
+}

@@ -437,3 +437,29 @@ func TestServiceMutationResponseUsesSingleDecisionDespitePostcommitChanges(t *te
 		})
 	}
 }
+
+func TestSiteSelectorsNarrowParentChildScopeBeforePagination(t *testing.T) {
+	f := setupService(t)
+	own := createSite(t, f, f.alice, "alpha")
+	peer := createSite(t, f, f.bob, "alpha")
+	agent := createAgent(t, f, f.alice, own)
+	createAgent(t, f, f.bob, peer)
+	app := createApp(t, f, f.alice, own, "edge.example")
+	createApp(t, f, f.bob, peer, "other.example")
+	agents, e := f.s.ListSiteAgents(f.alice, "alpha", own.ID, 1, 0)
+	if e != nil || len(agents) != 1 || agents[0].ID != agent.ID {
+		t.Fatal("authorized site agent query failed")
+	}
+	agents, e = f.s.ListSiteAgents(f.alice, "alpha", peer.ID, 1, 0)
+	if e != nil || len(agents) != 0 {
+		t.Fatal("foreign parent agent selector widened scope")
+	}
+	apps, e := f.s.ListSiteApplications(f.alice, "alpha", own.ID, 1, 0)
+	if e != nil || len(apps) != 1 || apps[0].ID != app.ID {
+		t.Fatal("authorized site app query failed")
+	}
+	apps, e = f.s.ListSiteApplications(f.alice, "alpha", peer.ID, 1, 0)
+	if e != nil || len(apps) != 0 {
+		t.Fatal("foreign parent app selector widened scope")
+	}
+}

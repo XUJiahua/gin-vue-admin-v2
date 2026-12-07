@@ -15,6 +15,11 @@ import (
 	"github.com/google/uuid"
 )
 
+type AgentStatus struct {
+	Online bool   `json:"online"`
+	State  string `json:"state"`
+}
+
 type ProbeResult struct {
 	Online    bool   `json:"online"`
 	Reachable bool   `json:"reachable"`
@@ -22,6 +27,7 @@ type ProbeResult struct {
 	RequestID string `json:"requestId"`
 }
 type HTTPOptions struct {
+	Status  func(context.Context, Agent) (AgentStatus, error)
 	Capture func(context.Context, *http.Request) (SessionReference, error)
 	Probe   func(context.Context, Application) (ProbeResult, error)
 }
@@ -137,6 +143,49 @@ func Routes(s *Service, options HTTPOptions) []routecontract.Route {
 			send(c, nil, e)
 		})
 	}
+	group.GET("/sites/:siteID/agents", func(c *gin.Context) {
+		if !validID(c.Param("siteID")) {
+			send(c, nil, ErrInvalid)
+			return
+		}
+		limit, offset, e := pagination(c)
+		if e != nil {
+			send(c, nil, e)
+			return
+		}
+		rows, e := s.ListSiteAgents(c.Request.Context(), c.Param("tenantID"), c.Param("siteID"), limit, offset)
+		send(c, rows, e)
+	})
+	group.GET("/sites/:siteID/applications", func(c *gin.Context) {
+		if !validID(c.Param("siteID")) {
+			send(c, nil, ErrInvalid)
+			return
+		}
+		limit, offset, e := pagination(c)
+		if e != nil {
+			send(c, nil, e)
+			return
+		}
+		rows, e := s.ListSiteApplications(c.Request.Context(), c.Param("tenantID"), c.Param("siteID"), limit, offset)
+		send(c, rows, e)
+	})
+	group.GET("/agents/:id/status", func(c *gin.Context) {
+		if !validID(c.Param("id")) {
+			send(c, nil, ErrInvalid)
+			return
+		}
+		agent, e := s.GetAgent(c.Request.Context(), c.Param("tenantID"), c.Param("id"))
+		if e != nil {
+			send(c, nil, e)
+			return
+		}
+		if options.Status == nil {
+			send(c, nil, ErrDraining)
+			return
+		}
+		status, e := options.Status(c.Request.Context(), agent)
+		send(c, status, e)
+	})
 	group.POST("/sites", func(c *gin.Context) {
 		var body SiteInput
 		if decodeBody(c, &body) != nil {
