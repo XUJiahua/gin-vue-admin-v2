@@ -30,7 +30,11 @@ func TestIntrospectionAvailabilityRetainsOnlyFiniteCause(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	s := &Service{client: server.Client()}
+	client, err := isolatedIntrospectionClient(server.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Service{introspectionClient: client}
 	p := &provider{introspectionURL: server.URL, config: ProviderConfig{ClientID: "owned", ClientSecret: "never-report-client-secret"}}
 	for _, row := range []struct {
 		mode, class string

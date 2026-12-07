@@ -1507,3 +1507,10 @@ Add a real TLS/H2-capable regression before transport correction: use actual
 Service.New discovery, five live/expired/canceled introspections, joined canceled
 server context, exact request count, no redirects, and unchanged ordinary H2/CA
 policy. It must reject H2/reuse on the introspection seam; red run follows.
+
+Real TLS regression Source346f43258700223f3c8e8738185696929cec79d7
+exit1/2.13s: exact assertion introspection shared an H2 or reused connection.
+Raw SHA256d86b887e0f1db58929888304fc5679976c6ba06646474e093d63cd0f261505ea.
+Cancellation completed and independent live check reached its assertion; no
+compile/environment failure substituted for the intended red seam. Implement
+the finite derived client next; original fresh Keycloak reproduction still red.

@@ -202,7 +202,7 @@ func (s *Service) introspect(ctx context.Context, p *provider, accessToken, subj
 	req.SetBasicAuth(p.config.ClientID, p.config.ClientSecret)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
-	res, err := s.client.Do(req)
+	res, err := s.introspectionClient.Do(req)
 	if err != nil {
 		return time.Time{}, trace.unavailable(ctx, "network", 0, err)
 	}
