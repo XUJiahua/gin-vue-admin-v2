@@ -20,12 +20,15 @@ func encodeConnectionIDs(ids []int64) []byte {
 
 // decodeConnectionIDs deserializes a slice of connection IDs
 func decodeConnectionIDs(payload []byte) ([]int64, error) {
-	if len(payload)%8 != 0 {
+	if len(payload)%8 != 0 || len(payload) > 8*MaxSessionStreams {
 		return nil, fmt.Errorf("incorrect data format")
 	}
 	result := make([]int64, 0, len(payload)/8)
 	for x := 0; x < len(payload); x += 8 {
 		id := binary.LittleEndian.Uint64(payload[x : x+8])
+		if id == 0 || id > uint64(1<<63-1) || len(result) > 0 && int64(id) <= result[len(result)-1] {
+			return nil, ErrProtocol
+		}
 		result = append(result, int64(id))
 	}
 	return result, nil

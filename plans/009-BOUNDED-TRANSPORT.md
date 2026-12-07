@@ -131,3 +131,12 @@ be established. The reserved256KiB headroom includes owned kernel socket buffer
 charges; external browser/application heaps are not claimed as module memory.
 No sysctl or unrelated business API socket changes. Gateway-owned sockets use
 the same constraint at later trusted host dispatch integration.
+
+Implementation also adds a Linux-only actual getsockopt test; it is a new patch
+file (no original before hash), not a claim for untested operating systems.
+Original raw32MiB socket writer workload is retained without an oversize
+short-circuit; an additional legal-frame blocked-socket deadline/cancel test
+proves timeout and a distinct queue test proves no late write. The new target
+closer callback uses a completion channel: stop=false waits for completion,
+without waiting from that callback itself. All tests remain pending at this
+implementation checkpoint.

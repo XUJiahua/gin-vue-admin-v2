@@ -44,6 +44,11 @@ func New(auth Authorizer, errorWriter ErrorWriter) *Server {
 }
 
 func (s *Server) ServeHTTP(rw http.ResponseWriter, req *http.Request) {
+	if values := req.Header.Values(ProtocolHeader); len(values) != 1 || values[0] != ProtocolVersion {
+		rw.Header().Set(ProtocolHeader, ProtocolVersion)
+		s.errorWriter(rw, req, http.StatusUpgradeRequired, ErrProtocol)
+		return
+	}
 	clientKey, authed, peer, err := s.auth(req)
 	if err != nil {
 		s.errorWriter(rw, req, 400, err)
@@ -62,7 +67,7 @@ func (s *Server) ServeHTTP(rw http.ResponseWriter, req *http.Request) {
 		Error:            s.errorWriter,
 	}
 
-	wsConn, err := upgrader.Upgrade(rw, req, nil)
+	wsConn, err := upgrader.Upgrade(rw, req, http.Header{ProtocolHeader: []string{ProtocolVersion}})
 	if err != nil {
 		s.errorWriter(rw, req, 400, errors.Wrapf(err, "Error during upgrade for host [%v]", clientKey))
 		return

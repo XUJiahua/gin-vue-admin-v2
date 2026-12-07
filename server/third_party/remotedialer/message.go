@@ -2,11 +2,11 @@ package remotedialer
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
-	"io/ioutil"
 	"math/rand"
 	"strings"
 	"sync/atomic"
@@ -35,6 +35,8 @@ const (
 	// SyncConnections is a message type used to communicate active connection IDs.
 	// The receiver can consider any ID not present in this message as stale and free any associated resource.
 	SyncConnections
+	// WindowAck carries an eight-byte cumulative consumed-byte count.
+	WindowAck
 )
 
 var (
@@ -106,7 +108,7 @@ func newErrorMessage(connID int64, err error) *message {
 		err:         err,
 		connID:      connID,
 		messageType: Error,
-		bytes:       []byte(err.Error()),
+		bytes:       errorPayload(err),
 	}
 }
 
@@ -128,60 +130,92 @@ func newRemoveClient(client string) *message {
 	}
 }
 
+func errorPayload(err error) []byte {
+	if errors.Is(err, io.EOF) {
+		return []byte("EOF")
+	}
+	// Transport diagnostics are finite and never echo arbitrary peer/app errors.
+	for _, known := range []error{ErrProtocol, ErrFrameLimit, ErrBufferLimit, ErrQueueLimit, ErrStreamLimit, ErrClosed, ErrCredit, io.ErrClosedPipe} {
+		if errors.Is(err, known) {
+			return []byte(known.Error())
+		}
+	}
+	return []byte("tunnel stream failed")
+}
+func readControl(reader io.Reader, maximum int) ([]byte, error) {
+	payload, e := io.ReadAll(io.LimitReader(reader, int64(maximum)+1))
+	if e != nil {
+		return nil, e
+	}
+	if len(payload) > maximum {
+		return nil, ErrFrameLimit
+	}
+	return payload, nil
+}
 func newServerMessage(reader io.Reader) (*message, error) {
-	buf := bufio.NewReader(reader)
-
-	id, err := binary.ReadVarint(buf)
-	if err != nil {
-		return nil, err
+	buf := bufio.NewReaderSize(reader, 4096)
+	id, e := binary.ReadVarint(buf)
+	if e != nil {
+		return nil, e
 	}
-
-	connID, err := binary.ReadVarint(buf)
-	if err != nil {
-		return nil, err
+	connID, e := binary.ReadVarint(buf)
+	if e != nil {
+		return nil, e
 	}
-
-	mType, err := binary.ReadVarint(buf)
-	if err != nil {
-		return nil, err
+	kind, e := binary.ReadVarint(buf)
+	if e != nil {
+		return nil, e
 	}
-
-	m := &message{
-		id:          id,
-		messageType: messageType(mType),
-		connID:      connID,
-		body:        buf,
+	m := &message{id: id, connID: connID, messageType: messageType(kind), body: buf}
+	if id <= 0 {
+		return nil, ErrProtocol
 	}
-
-	if m.messageType == Data || m.messageType == Connect {
-		// no longer used, this is the deadline field
-		_, err := binary.ReadVarint(buf)
-		if err != nil {
-			return nil, err
+	if m.messageType == SyncConnections {
+		if connID != 0 {
+			return nil, ErrProtocol
 		}
+	} else if connID <= 0 {
+		return nil, ErrProtocol
 	}
-
+	switch m.messageType {
+	case Data, Connect:
+		if _, e = binary.ReadVarint(buf); e != nil {
+			return nil, e
+		}
+	case Error, SyncConnections, WindowAck:
+	default:
+		return nil, ErrProtocol // No peer/HA or legacy Pause/Resume capability.
+	}
+	if m.messageType == Data {
+		return m, nil
+	}
+	limit := MaxControlPayload
+	switch m.messageType {
+	case Connect:
+		limit = 266
+	case Error:
+		limit = 256
+	case SyncConnections:
+		limit = 8 * MaxSessionStreams
+	case WindowAck:
+		limit = 8
+	}
+	payload, e := readControl(buf, limit)
+	if e != nil {
+		return nil, e
+	}
+	m.bytes = payload
+	m.body = bytes.NewReader(payload)
+	if m.messageType == WindowAck && len(payload) != 8 {
+		return nil, ErrProtocol
+	}
 	if m.messageType == Connect {
-		bytes, err := ioutil.ReadAll(io.LimitReader(buf, 266))
-		if err != nil {
-			return nil, err
+		parts := strings.SplitN(string(payload), "/", 2)
+		if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+			return nil, ErrProtocol
 		}
-		parts := strings.SplitN(string(bytes), "/", 2)
-		if len(parts) != 2 {
-			return nil, fmt.Errorf("failed to parse connect address")
-		}
-		m.proto = parts[0]
-		m.address = parts[1]
-		m.bytes = bytes
-	} else if m.messageType == AddClient || m.messageType == RemoveClient {
-		bytes, err := ioutil.ReadAll(io.LimitReader(buf, 100))
-		if err != nil {
-			return nil, err
-		}
-		m.address = string(bytes)
-		m.bytes = bytes
+		m.proto, m.address = parts[0], parts[1]
 	}
-
 	return m, nil
 }
 
@@ -189,16 +223,10 @@ func (m *message) Err() error {
 	if m.err != nil {
 		return m.err
 	}
-	bytes, err := ioutil.ReadAll(io.LimitReader(m.body, 100))
-	if err != nil {
-		return err
-	}
-
-	str := string(bytes)
-	if str == "EOF" {
+	if string(m.bytes) == "EOF" {
 		m.err = io.EOF
 	} else {
-		m.err = errors.New(str)
+		m.err = errors.New(string(m.bytes))
 	}
 	return m.err
 }
@@ -224,6 +252,9 @@ func (m *message) Read(p []byte) (int, error) {
 }
 
 func (m *message) WriteTo(deadline time.Time, wsConn wsConn) (int, error) {
+	if m.messageType == Data && len(m.bytes) > MaxDataPayload || m.messageType != Data && len(m.bytes) > MaxControlPayload {
+		return 0, ErrFrameLimit
+	}
 	err := wsConn.WriteMessage(websocket.BinaryMessage, deadline, m.Bytes())
 	return len(m.bytes), err
 }

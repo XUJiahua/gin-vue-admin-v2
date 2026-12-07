@@ -3,6 +3,7 @@ package edge
 import (
 	"context"
 	"errors"
+	"github.com/rancher/remotedialer"
 	"net"
 	"net/netip"
 	"strconv"
@@ -93,6 +94,10 @@ func (p *Policy) DialContext(ctx context.Context, network, address string) (net.
 	for _, ip := range ips {
 		c, e := (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).DialContext(ctx, network, net.JoinHostPort(ip.Unmap().String(), port))
 		if e == nil {
+			if err := remotedialer.BoundSocket(c); err != nil {
+				c.Close()
+				return nil, ErrDenied
+			}
 			return c, nil
 		}
 	}

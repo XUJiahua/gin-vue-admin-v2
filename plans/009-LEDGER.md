@@ -297,3 +297,21 @@ Bounded transport design is separately frozen BEFORE any wire/credit edits in
 009-BOUNDED-TRANSPORT.md, including exact original hashes,1MiB allocation, fixed
 queues/workers/version and required real tests. Implementation/hash-after/results
 remain pending. Original23 transport files still unmodified at this checkpoint.
+
+## Bounded transport implementation checkpoint — NOT TESTED
+
+Implemented only the separately frozen profile: fixed ring/window/frame/control
+bounds, one32-slot writer with deadline ownership, nonblocking/coalesced controls,
+5s frame watchdog, fixed protocol handshake,8-stream admission, scoped callback
+join and cancellation. Added real WSS/large-stream/deadline/cancel tests, retaining
+original1000 heartbeat/data and32MiB raw deadline workload with cleanup additions.
+Root edge handshake/ACL socket bounds are adapted. No full transport/runtime
+capacity, WSS regression or new protocol success is claimed before Go execution.
+
+Original23 source receipt remains immutable:13 files unchanged,10 explicitly
+patched,5 new patch files. New before/after/reason overlay is separate. LICENSE,
+README, original PATCHES, go.mod and go.sum stay byte-identical.
+`python3 scripts/verify-tunnel-provenance.py` exit0 verifies that exact tree and
+reports counts honestly; gofmt/diff syntax checks exit0. Next fixed-source
+command is nested `go test -race -count=1 ./...` then root edge tests; failures
+and uncovered windows remain separate. M1 business CRUD/API/UI still pending.

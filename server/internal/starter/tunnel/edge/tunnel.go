@@ -14,6 +14,11 @@ import (
 // Session.Close before its Serve goroutine has necessarily initialized pings,
 // racing pingCancel/WaitGroup when cancellation follows a successful handshake.
 func connectTunnel(ctx context.Context, target string, headers http.Header, dialer *websocket.Dialer, localDialer remotedialer.Dialer, onConnected func()) error {
+	headers = headers.Clone()
+	if headers == nil {
+		headers = make(http.Header)
+	}
+	headers.Set(remotedialer.ProtocolHeader, remotedialer.ProtocolVersion)
 	ws, response, err := dialer.DialContext(ctx, target, headers)
 	if response != nil && response.Body != nil {
 		response.Body.Close()
@@ -23,6 +28,10 @@ func connectTunnel(ctx context.Context, target string, headers http.Header, dial
 			return fmt.Errorf("tunnel handshake %s: %w", response.Status, err)
 		}
 		return err
+	}
+	if response == nil || len(response.Header.Values(remotedialer.ProtocolHeader)) != 1 || response.Header.Get(remotedialer.ProtocolHeader) != remotedialer.ProtocolVersion {
+		ws.Close()
+		return remotedialer.ErrProtocol
 	}
 	serveCtx, cancel := context.WithCancel(ctx)
 	session := remotedialer.NewClientSessionWithDialer(func(proto, address string) bool { return proto == "tcp" || proto == "tcp4" || proto == "tcp6" }, ws, localDialer)

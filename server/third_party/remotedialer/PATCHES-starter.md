@@ -1,0 +1,55 @@
+# Starter bounded transport profile
+
+This is an additional local patch on the exact source documented in PATCHES.md.
+The original writer deadline synchronization patch and its regression workloads
+remain. LICENSE, README, go.mod, go.sum and PATCHES.md are unchanged. The original
+23-file hashes remain in contracts/advanced/remotedialer-provenance.json; the
+separate remotedialer-starter-patches.json lists every before/after/new-file hash.
+Modified files are not described as identical to that source.
+
+Profile starter-tunnel/1 requires X-Starter-Tunnel-Protocol: 1 on both sides of
+upgrade. The Starter edge helper rejects an absent/different response; server
+rejects old/future/duplicate request versions. This is deliberately not a generic
+Rancher/HA drop-in: peer AddClient/RemoveClient, legacy Pause/Resume and unknown
+controls reject. Data/Connect/Error/Sync keep varint framing; WindowAck adds an
+8-byte cumulative consumed-byte counter. Both distributed binaries must use the
+same profile. No new dependency or toolchain metadata is introduced here.
+
+Limits are fixed:8 streams/session,128KiB receive ring,16KiB DATA, bounded control
+payloads/sync8 IDs,32 writer jobs,5s frame/write watchdog. Independent send credit
+prevents in-flight bursts from overflowing a slow stream's fixed ring. Only
+actual reads grant credit; acknowledgements coalesce and reject overgrant or
+regression. A shared reader never waits for application drain or network writes.
+Queues are bounded; saturation/invalid frames close the stream/session explicitly.
+
+One writer owns Gorilla deadline changes under the original writer mutex. It
+does not spawn a writer per call. Queued cancellation clears payload references;
+expired queued work cannot send later. Active canceled writes abort that WS.
+Pong replies coalesce per RFC6455. A generation-checked frame timer terminates
+incomplete frames without imposing a5s idle connection timeout. Read deadlines
+are protected and wake waiters. Local cancellation discards buffered data;
+graceful EOF drains prior data. Close joins the writer and wakes every stream.
+A stopped target's two blocked copies are interrupted by closing only that dial's
+socket with a bounded, joined context.AfterFunc callback.
+
+Owned TCP sockets request8KiB receive/send buffers. Linux effective values are
+measured separately, not inferred from setter parameters. No sysctl is changed.
+The1MiB aggregate/stream,8/edge,16/global and RSS/latency limits remain as frozen
+in plans/009-BOUNDED-TRANSPORT.md. Full integrated two-edge capacity/revocation
+is a separate mandatory gate; these limits do not claim production throughput.
+
+Regression commands (results are recorded against a fixed Source in009-LEDGER):
+
+```
+go test -race -count=1 ./...
+go vet ./...
+```
+
+The nested module is tested explicitly. Original1000 heartbeat/data and32MiB
+blocked writer tests retain their actual workloads/assertions, adding only new
+writer cleanup. The low-level socket wrapper retains that raw write workload;
+logical RPC DATA/frame encoders enforce the new payload limit. Separate tests
+exercise a legal frame on a genuinely blocked TCP socket, deadline/cancellation,
+no late queued write, malformed/huge real WSS frames, partial frame timeout,
+slow consumers/another stream, exact32MiB streaming upload across many ACKs,
+8-stream admission, socket/pipe/callback close and Linux kernel buffer accounting.

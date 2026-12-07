@@ -9,6 +9,7 @@ import (
 )
 
 func clientDial(ctx context.Context, dialer Dialer, conn *connection, message *message) {
+	defer close(conn.pipeDone)
 	defer conn.Close()
 
 	var (
@@ -30,6 +31,14 @@ func clientDial(ctx context.Context, dialer Dialer, conn *connection, message *m
 		return
 	}
 	defer netConn.Close()
+	closed := make(chan struct{})
+	stopClose := context.AfterFunc(conn.ctx, func() { defer close(closed); netConn.Close() })
+	defer func() {
+		if stopClose() {
+			close(closed)
+		}
+		<-closed
+	}()
 
 	pipe(conn, netConn)
 }

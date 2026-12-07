@@ -22,6 +22,7 @@ func TestConcurrentHeartbeatAndDataWriter(t *testing.T) {
 		}
 		defer conn.Close()
 		wrapper := newWSConn(conn)
+		defer wrapper.Close()
 		written := make(chan error, 1)
 		go func() {
 			for range 1000 {
@@ -94,6 +95,7 @@ func TestTimedOutWriteReleasesWriter(t *testing.T) {
 	}
 	defer client.Close()
 	wrapper := newWSConn(client)
+	defer wrapper.Close()
 	err = wrapper.WriteMessage(websocket.BinaryMessage, time.Now().Add(30*time.Millisecond), make([]byte, 32<<20))
 	if err == nil {
 		t.Fatal("blocked writer ignored deadline")

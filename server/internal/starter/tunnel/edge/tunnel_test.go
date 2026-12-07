@@ -9,11 +9,12 @@ import (
 	"testing"
 
 	"github.com/gorilla/websocket"
+	"github.com/rancher/remotedialer"
 )
 
 func TestTunnelImmediateCancellationAfterHandshake(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		c, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
+		c, err := (&websocket.Upgrader{}).Upgrade(w, r, http.Header{remotedialer.ProtocolHeader: []string{remotedialer.ProtocolVersion}})
 		if err != nil {
 			return
 		}

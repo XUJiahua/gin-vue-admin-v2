@@ -2,7 +2,6 @@ package remotedialer
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -18,6 +17,13 @@ import (
 )
 
 type Session struct {
+	ctx              context.Context
+	cancel           context.CancelFunc
+	closeOnce        sync.Once
+	lifecycleMu      sync.Mutex
+	serving          atomic.Bool
+	closed           bool
+	lastRemoteConnID int64
 	sync.RWMutex
 
 	nextConnID       int64
@@ -63,7 +69,8 @@ func NewClientSession(auth ConnectAuthorizer, conn *websocket.Conn) *Session {
 }
 
 func NewClientSessionWithDialer(auth ConnectAuthorizer, conn *websocket.Conn, dialer Dialer) *Session {
-	return &Session{
+	ctx, cancel := context.WithCancel(context.Background())
+	return &Session{ctx: ctx, cancel: cancel,
 		clientKey: "client",
 		conn:      newWSConn(conn),
 		conns:     map[int64]*connection{},
@@ -74,7 +81,8 @@ func NewClientSessionWithDialer(auth ConnectAuthorizer, conn *websocket.Conn, di
 }
 
 func newSession(sessionKey int64, clientKey string, conn wsConn) *Session {
-	return &Session{
+	ctx, cancel := context.WithCancel(context.Background())
+	return &Session{ctx: ctx, cancel: cancel,
 		nextConnID:       1,
 		clientKey:        clientKey,
 		sessionKey:       sessionKey,
@@ -84,15 +92,34 @@ func newSession(sessionKey int64, clientKey string, conn wsConn) *Session {
 	}
 }
 
-// addConnection safely registers a new connection in the connections map
-func (s *Session) addConnection(connID int64, conn *connection) {
+// Admission checks precede receive-ring allocation. This profile has no peers.
+func (s *Session) addConnection(id int64, proto, address string, remote bool) (*connection, error) {
 	s.Lock()
 	defer s.Unlock()
-
-	s.conns[connID] = conn
-	if PrintTunnelData {
-		logrus.Debugf("CONNECTIONS %d %d", s.sessionKey, len(s.conns))
+	if s.closed || s.ctx.Err() != nil {
+		return nil, ErrClosed
 	}
+	if id <= 0 || s.conns[id] != nil || remote && id <= s.lastRemoteConnID {
+		return nil, ErrProtocol
+	}
+	if len(s.conns) >= MaxSessionStreams {
+		return nil, ErrStreamLimit
+	}
+	conn := newConnection(id, s, proto, address)
+	s.conns[id] = conn
+	if remote {
+		s.lastRemoteConnID = id
+	}
+	return conn, nil
+}
+func (s *Session) removeConnectionIfSame(id int64, conn *connection) bool {
+	s.Lock()
+	defer s.Unlock()
+	if s.conns[id] != conn {
+		return false
+	}
+	delete(s.conns, id)
+	return true
 }
 
 // removeConnection safely removes a connection by ID, returning the connection object
@@ -169,6 +196,11 @@ func (s *Session) getSessionKeys(clientKey string) map[int]bool {
 }
 
 func (s *Session) startPings(rootCtx context.Context) {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+	if s.ctx.Err() != nil || rootCtx.Err() != nil {
+		return
+	}
 	ctx, cancel := context.WithCancel(rootCtx)
 	s.pingCancel = cancel
 	s.pingWait.Add(1)
@@ -188,11 +220,13 @@ func (s *Session) startPings(rootCtx context.Context) {
 				return
 			case <-syncConnections.C:
 				if err := s.sendSyncConnections(); err != nil {
-					logrus.WithError(err).Error("Error syncing connections")
+					s.conn.Abort()
+					return
 				}
 			case <-t.C:
 				if err := s.sendPing(); err != nil {
-					logrus.WithError(err).Error("Error writing ping")
+					s.conn.Abort()
+					return
 				}
 				s := ValueFromContext(ctx)
 				if s == "" {
@@ -210,31 +244,36 @@ func (s *Session) sendPing() error {
 }
 
 func (s *Session) stopPings() {
-	if s.pingCancel == nil {
-		return
+	s.lifecycleMu.Lock()
+	if s.pingCancel != nil {
+		s.pingCancel()
 	}
-
-	s.pingCancel()
+	s.lifecycleMu.Unlock()
 	s.pingWait.Wait()
 }
-
 func (s *Session) Serve(ctx context.Context) (int, error) {
+	if !s.serving.CompareAndSwap(false, true) {
+		return 400, ErrProtocol
+	}
+	defer s.Close()
+	stop := context.AfterFunc(ctx, s.conn.Abort)
+	defer stop()
+	if s.ctx.Err() != nil {
+		return 400, ErrClosed
+	}
 	if s.client {
 		s.startPings(ctx)
 	}
-
 	for {
-		msType, reader, err := s.conn.NextReader()
-		if err != nil {
-			return 400, err
+		kind, reader, e := s.conn.NextReader()
+		if e != nil {
+			return 400, e
 		}
-
-		if msType != websocket.BinaryMessage {
+		if kind != websocket.BinaryMessage {
 			return 400, errWrongMessageType
 		}
-
-		if err := s.serveMessage(ctx, reader); err != nil {
-			return 500, err
+		if e = s.serveMessage(ctx, reader); e != nil {
+			return 400, e
 		}
 	}
 }
@@ -262,45 +301,37 @@ func (s *Session) Dial(ctx context.Context, proto, address string) (net.Conn, er
 }
 
 func (s *Session) serverConnectContext(ctx context.Context, proto, address string) (net.Conn, error) {
-	deadline, ok := ctx.Deadline()
-	if ok {
-		return s.serverConnect(deadline, proto, address)
+	if e := ctx.Err(); e != nil {
+		return nil, e
 	}
-
-	result := make(chan connResult, 1)
-	go func() {
-		c, err := s.serverConnect(defaultDeadline(), proto, address)
-		result <- connResult{conn: c, err: err}
-	}()
-
-	select {
-	case <-ctx.Done():
-		// We don't want to orphan an open connection so we wait for the result and immediately close it
-		go func() {
-			r := <-result
-			if r.err == nil {
-				r.conn.Close()
-			}
-		}()
-		return nil, ctx.Err()
-	case r := <-result:
-		return r.conn, r.err
+	id := atomic.AddInt64(&s.nextConnID, 1)
+	conn, e := s.addConnection(id, proto, address, false)
+	if e != nil {
+		return nil, e
 	}
+	msg := newConnect(id, proto, address)
+	if len(msg.bytes) > 266 {
+		conn.Close()
+		return nil, ErrFrameLimit
+	}
+	deadline, _ := ctx.Deadline()
+	if e = s.conn.WriteMessageContext(ctx, websocket.BinaryMessage, deadline, msg.Bytes()); e != nil {
+		conn.Close()
+		return nil, e
+	}
+	return conn, nil
 }
-
-func (s *Session) serverConnect(deadline time.Time, proto, address string) (net.Conn, error) {
-	connID := atomic.AddInt64(&s.nextConnID, 1)
-	conn := newConnection(connID, s, proto, address)
-
-	s.addConnection(connID, conn)
-
-	_, err := s.writeMessage(deadline, newConnect(connID, proto, address))
-	if err != nil {
-		s.closeConnection(connID, err)
-		return nil, err
+func (s *Session) writeData(ctx context.Context, deadline time.Time, msg *message) error {
+	if msg.messageType != Data || len(msg.bytes) > MaxDataPayload {
+		return ErrFrameLimit
 	}
-
-	return conn, err
+	return s.conn.WriteMessageContext(ctx, websocket.BinaryMessage, deadline, msg.Bytes())
+}
+func (s *Session) tryControl(msg *message) error {
+	if len(msg.bytes) > MaxControlPayload {
+		return ErrFrameLimit
+	}
+	return s.conn.TryMessage(s.ctx, func() ([]byte, error) { return msg.Bytes(), nil })
 }
 
 func (s *Session) writeMessage(deadline time.Time, message *message) (int, error) {
@@ -311,15 +342,20 @@ func (s *Session) writeMessage(deadline time.Time, message *message) (int, error
 }
 
 func (s *Session) Close() {
-	s.stopPings()
-
-	s.Lock()
-	defer s.Unlock()
-	for _, connection := range s.conns {
-		connection.tunnelClose(errors.New("tunnel disconnect"))
-	}
-
-	s.conns = map[int64]*connection{}
+	s.closeOnce.Do(func() {
+		s.Lock()
+		s.closed = true
+		conns := s.conns
+		s.conns = map[int64]*connection{}
+		s.Unlock()
+		s.cancel()
+		s.conn.Abort()
+		s.stopPings()
+		for _, conn := range conns {
+			conn.doTunnelClose(ErrClosed)
+		}
+		_ = s.conn.Close()
+	})
 }
 
 func (s *Session) sessionAdded(clientKey string, sessionKey int64) {

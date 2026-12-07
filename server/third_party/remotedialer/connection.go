@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rancher/remotedialer/metrics"
@@ -13,6 +14,13 @@ import (
 )
 
 type connection struct {
+	pipeDone      chan struct{}
+	ctx           context.Context
+	cancel        context.CancelFunc
+	writeMu       sync.Mutex
+	window        *sendWindow
+	consumed      atomic.Uint64
+	creditQueued  atomic.Bool
 	err           error
 	errMu         sync.Mutex
 	writeDeadline time.Time
@@ -25,7 +33,8 @@ type connection struct {
 }
 
 func newConnection(connID int64, session *Session, proto, address string) *connection {
-	c := &connection{
+	ctx, cancel := context.WithCancel(session.ctx)
+	c := &connection{pipeDone: make(chan struct{}), ctx: ctx, cancel: cancel, window: newSendWindow(),
 		addr: addr{
 			proto:   proto,
 			address: address,
@@ -39,28 +48,25 @@ func newConnection(connID int64, session *Session, proto, address string) *conne
 	return c
 }
 
-func (c *connection) tunnelClose(err error) {
-	c.writeErr(err)
-	c.doTunnelClose(err)
-}
-
+func (c *connection) tunnelClose(err error) { c.doTunnelClose(err); c.writeErr(err) }
 func (c *connection) doTunnelClose(err error) {
-	c.errMu.Lock()
-	defer c.errMu.Unlock()
-
-	if c.err != nil {
-		return
-	}
-
-	metrics.IncSMTotalRemoveConnectionsForWS(c.session.clientKey, c.addr.Network(), c.addr.String())
 	if err == nil {
 		err = io.ErrClosedPipe
 	}
-
+	c.errMu.Lock()
+	first := c.err == nil
+	if first || errors.Is(c.err, io.EOF) && !errors.Is(err, io.EOF) {
+		c.err = err
+	}
+	c.errMu.Unlock()
+	if first {
+		metrics.IncSMTotalRemoveConnectionsForWS(c.session.clientKey, c.addr.Network(), c.addr.String())
+	}
+	c.cancel()
+	c.window.close()
 	c.buffer.Close(err)
-	c.err = err
+	c.backPressure.Close()
 }
-
 func (c *connection) OnData(r io.Reader) error {
 	if PrintTunnelData {
 		defer func() {
@@ -71,45 +77,56 @@ func (c *connection) OnData(r io.Reader) error {
 }
 
 func (c *connection) Close() error {
-	c.session.closeConnection(c.connID, io.EOF)
-	c.backPressure.Close()
+	prior := c.Err()
+	removed := c.session.removeConnectionIfSame(c.connID, c)
+	c.doTunnelClose(io.ErrClosedPipe)
+	if removed && prior == nil {
+		c.writeErr(io.ErrClosedPipe)
+	}
 	return nil
 }
-
 func (c *connection) Read(b []byte) (int, error) {
 	n, err := c.buffer.Read(b)
-	metrics.AddSMTotalReceiveBytesOnWS(c.session.clientKey, float64(n))
-	if PrintTunnelData {
-		logrus.Debugf("READ    [%d] %s %d %v", c.connID, c.buffer.Status(), n, err)
+	if n > 0 {
+		c.consumed.Add(uint64(n))
+		c.scheduleCredit()
 	}
+	metrics.AddSMTotalReceiveBytesOnWS(c.session.clientKey, float64(n))
 	return n, err
 }
-
 func (c *connection) Write(b []byte) (int, error) {
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
 	if err := c.Err(); err != nil {
-		if !errors.Is(err, io.ErrClosedPipe) {
-			err = errors.Join(io.ErrClosedPipe, err)
+		return 0, errors.Join(io.ErrClosedPipe, err)
+	}
+	ctx := c.ctx
+	cancel := func() {}
+	deadline := c.GetWriteDeadline()
+	if !deadline.IsZero() {
+		ctx, cancel = context.WithDeadline(ctx, deadline)
+	}
+	defer cancel()
+	total := 0
+	for len(b) > 0 {
+		n := len(b)
+		if n > MaxDataPayload {
+			n = MaxDataPayload
 		}
-		return 0, err
+		if e := c.window.reserve(ctx, n); e != nil {
+			return total, e
+		}
+		msg := newMessage(c.connID, b[:n])
+		if e := c.session.writeData(ctx, deadline, msg); e != nil {
+			c.Close()
+			return total, e
+		}
+		metrics.AddSMTotalTransmitBytesOnWS(c.session.clientKey, float64(n+len(msg.header(0))))
+		total += n
+		b = b[n:]
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	writeDeadline := c.GetWriteDeadline()
-	if !writeDeadline.IsZero() {
-		ctx, cancel = context.WithDeadline(ctx, writeDeadline)
-		go func(ctx context.Context) {
-			<-ctx.Done()
-			if ctx.Err() == context.DeadlineExceeded {
-				c.Close()
-			}
-		}(ctx)
-	}
-
-	c.backPressure.Wait(cancel)
-	msg := newMessage(c.connID, b)
-	metrics.AddSMTotalTransmitBytesOnWS(c.session.clientKey, float64(len(msg.Bytes())))
-	return c.session.writeMessage(writeDeadline, msg)
+	return total, nil
 }
-
 func (c *connection) OnPause() {
 	c.backPressure.OnPause()
 }
@@ -120,25 +137,24 @@ func (c *connection) OnResume() {
 
 func (c *connection) Pause() {
 	msg := newPause(c.connID)
-	_, _ = c.session.writeMessage(c.writeDeadline, msg)
+	_ = c.session.tryControl(msg)
 }
 
 func (c *connection) Resume() {
 	msg := newResume(c.connID)
-	_, _ = c.session.writeMessage(c.writeDeadline, msg)
+	_ = c.session.tryControl(msg)
 }
 
 func (c *connection) writeErr(err error) {
-	if err != nil {
-		msg := newErrorMessage(c.connID, err)
-		metrics.AddSMTotalTransmitErrorBytesOnWS(c.session.clientKey, float64(len(msg.Bytes())))
-		deadline := time.Now().Add(SendErrorTimeout)
-		if _, err2 := c.session.writeMessage(deadline, msg); err2 != nil {
-			logrus.Warnf("[%d] encountered error %q while writing error %q to close remotedialer", c.connID, err2, err)
-		}
+	if err == nil {
+		return
+	}
+	msg := newErrorMessage(c.connID, err)
+	metrics.AddSMTotalTransmitErrorBytesOnWS(c.session.clientKey, float64(len(msg.bytes)+len(msg.header(0))))
+	if e := c.session.tryControl(msg); e != nil {
+		c.session.conn.Abort()
 	}
 }
-
 func (c *connection) LocalAddr() net.Addr {
 	return c.addr
 }
@@ -155,7 +171,7 @@ func (c *connection) SetDeadline(t time.Time) error {
 }
 
 func (c *connection) SetReadDeadline(t time.Time) error {
-	c.buffer.deadline = t
+	c.buffer.SetReadDeadline(t)
 	return nil
 }
 

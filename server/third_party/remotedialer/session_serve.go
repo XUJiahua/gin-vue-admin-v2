@@ -2,7 +2,7 @@ package remotedialer
 
 import (
 	"context"
-	"errors"
+	"encoding/binary"
 	"fmt"
 	"io"
 
@@ -23,35 +23,30 @@ func (s *Session) serveMessage(ctx context.Context, reader io.Reader) error {
 	switch message.messageType {
 	case Connect:
 		return s.clientConnect(ctx, message)
-	case AddClient:
-		return s.addRemoteClient(message.address)
-	case RemoveClient:
-		return s.removeRemoteClient(message.address)
 	case SyncConnections:
 		return s.syncConnections(message.body)
 	case Data:
-		s.connectionData(message.connID, message.body)
-	case Pause:
-		s.pauseConnection(message.connID)
-	case Resume:
-		s.resumeConnection(message.connID)
+		return s.connectionData(message.connID, message.body)
 	case Error:
 		s.closeConnection(message.connID, message.Err())
+	case WindowAck:
+		if conn := s.getConnection(message.connID); conn != nil {
+			return conn.window.acknowledge(binary.LittleEndian.Uint64(message.bytes))
+		}
+	default:
+		return ErrProtocol
 	}
 	return nil
 }
-
-// clientConnect accepts a new connection request, dialing back to establish the connection
 func (s *Session) clientConnect(ctx context.Context, message *message) error {
 	if s.auth == nil || !s.auth(message.proto, message.address) {
-		return errors.New("connect not allowed")
+		return ErrProtocol
 	}
-
-	conn := newConnection(message.connID, s, message.proto, message.address)
-	s.addConnection(message.connID, conn)
-
+	conn, e := s.addConnection(message.connID, message.proto, message.address, true)
+	if e != nil {
+		return e
+	}
 	go clientDial(ctx, s.dialer, conn, message)
-
 	return nil
 }
 
@@ -91,7 +86,7 @@ func (s *Session) removeRemoteClient(address string) error {
 
 // syncConnections closes any session connection that is not present in the IDs received from the client
 func (s *Session) syncConnections(r io.Reader) error {
-	payload, err := io.ReadAll(r)
+	payload, err := readControl(r, 8*MaxSessionStreams)
 	if err != nil {
 		return fmt.Errorf("reading message body: %w", err)
 	}
@@ -108,22 +103,28 @@ func (s *Session) syncConnections(r io.Reader) error {
 // If an error is not provided, io.EOF will be used instead.
 func (s *Session) closeConnection(connID int64, err error) {
 	if conn := s.removeConnection(connID); conn != nil {
-		conn.tunnelClose(err)
+		conn.doTunnelClose(err)
 	}
 }
 
 // connectionData process incoming data from connection by reading the body into an internal readBuffer
-func (s *Session) connectionData(connID int64, body io.Reader) {
-	conn := s.getConnection(connID)
+func (s *Session) connectionData(id int64, body io.Reader) error {
+	conn := s.getConnection(id)
 	if conn == nil {
-		errMsg := newErrorMessage(connID, fmt.Errorf("connection not found %s/%d/%d", s.clientKey, s.sessionKey, connID))
-		_, _ = errMsg.WriteTo(defaultDeadline(), s.conn)
-		return
+		if _, e := readDataFrame(body); e != nil {
+			return e
+		}
+		return s.tryControl(newErrorMessage(id, io.ErrClosedPipe))
 	}
-
-	if err := conn.OnData(body); err != nil {
-		s.closeConnection(connID, err)
+	if e := conn.OnData(body); e != nil {
+		s.removeConnectionIfSame(id, conn)
+		conn.doTunnelClose(e)
+		if e == ErrFrameLimit || e == ErrProtocol {
+			return e
+		}
+		return s.tryControl(newErrorMessage(id, e))
 	}
+	return nil
 }
 
 // pauseConnection activates backPressure for a given connection ID
