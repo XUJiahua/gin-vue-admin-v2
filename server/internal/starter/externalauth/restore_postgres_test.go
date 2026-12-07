@@ -336,7 +336,7 @@ func TestDedicatedPostgresWholeRestoreQuarantinesTrust(t *testing.T) {
 	restoreRequire(t, e, "gateway ticket")
 	entry, e := tunnel.EntryToken(launch.EntryURL)
 	restoreRequire(t, e, "entry token")
-	gateway, e := ts.ConsumeEntry(ctx, entry, host)
+	gateway, e := ts.ConsumeEntry(human, entry, host)
 	restoreRequire(t, e, "gateway cookie")
 	unused, e := ts.Launch(human, "alpha", app.ID, app.Version, reference)
 	restoreRequire(t, e, "unconsumed ticket")
@@ -406,7 +406,7 @@ func TestDedicatedPostgresWholeRestoreQuarantinesTrust(t *testing.T) {
 	if _, e = restored.GatewayReference(ctx, gateway, host); e == nil {
 		t.Fatal("old gateway session accepted")
 	}
-	if _, e = restored.ConsumeEntry(ctx, unusedToken, host); e == nil {
+	if _, e = restored.ConsumeEntry(human, unusedToken, host); e == nil {
 		t.Fatal("old entry ticket accepted")
 	}
 	if _, e = restored.AuthenticateAgent(ctx, credential.Secret); e == nil {

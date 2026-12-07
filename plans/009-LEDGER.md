@@ -1703,3 +1703,19 @@ not continuous worker high-water proof by sampling alone. Actual slow target
 observations incl11 periodic, both-edge WS/SSE progress. Exact capacity/Drain
 and cleanup remain distinct. Implementation head advanced while its immutable
 source ran, so not dc0 or final-source acceptance.
+
+### Recovery fixture first real attempt retained
+
+8a006000 release39c0c1c5-192f-4276-b1e9-cba7320e95e1 build0/15.81s,
+rawa83abb08ede670d27b0a10e92dce847128a7239ab42530ef8344d6e531658e00.
+Dedicated two-PG drill testExit1/runner1, cleanup both independent allocations
+success and source worktree removed. Oracle failed before backup at gateway
+cookie construction: test called ConsumeEntry with background context despite
+its required trusted Principal. Correct the fixture to use its already verified
+human context; production authorization unchanged. Raw attempt retained under
+oracles/tunnel-restore-7e8a3dc8-1adc-44d2-a0ab-83c082ad5f80;
+runner raw58244b02c86b5041f1507ae791e2994f6c08f299545104752a20b71d7a098857.
+This is an executed failing oracle, not successful pg_dump/restore.
+Earlier b0 compile import-cycle failure rawc1ba80001f070d11d8122ac342186242a376c5ac7b683785e91c847e4a4cdf0f
+was corrected by actual starterd subprocess JWT checks; 8a compile exit0/3.54s
+explicitly skipped dedicated test absent context (raw5372deac4963b12bd46651ce74b28360d15b5dff9d93dcf662812fccae8a0a25).
