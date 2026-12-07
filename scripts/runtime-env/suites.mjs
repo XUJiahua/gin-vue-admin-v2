@@ -1,5 +1,6 @@
 import {run,fail} from './core.mjs'
 export const suites = Object.freeze({
+ tunnel:{file:'tunnel',layer:'isolated-tunnel-e2e',kind:'artifact'},
  app:{file:'starter',layer:'live-e2e',kind:'dev-fixture'},
  'frontend-integration':{file:'application',layer:'frontend-integration',kind:'dev-fixture'},
  presentation:{file:'presentation',layer:'frontend-integration',kind:'dev-fixture'},

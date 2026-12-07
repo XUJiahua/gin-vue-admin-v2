@@ -961,3 +961,22 @@ protocol tests, not new cold browser/capacity acceptance. Add real WSS/PG regres
 eight held target streams, ninth authenticated old-version request waiting,
 postcommit app change before watcher registration, fence denies before target
 write, then a fresh ticket/version resumes normal long-stream testing.
+
+## Post-admission real WSS/PG fence Source0e3cebd0
+
+Tunnel/edge/advanced/starterctl PG race exit0/68.02s, raw
+e3cc707b52c5ca8274acfcca5b02101661674375aba00ce2ce26231e926f35e3.
+Source clean/unchanged; minimum-role DML case separately skipped as expected for
+ordinary race DSN. Actual eight held WSS target streams + ninth waiting old
+application version denied before target write after postcommit change; a fresh
+version ticket resumed WS/SSE35s, live role revocation stopped in933ms. This is
+trusted-fixture loopback protocol evidence, not real Keycloak/TN08/capacity.
+
+Next source integrates the real private scripts into finite `tunnel` suite using
+existing Environment.prepareRun/closeRun, source checkout, artifact/browser-source
+pinning, per-case fresh Dataset, unchanged case identity checks and finally
+cleanup. First case covers real UI enrollment/2WSS agents, all-interface network
+matrix and simultaneous cold two-edge OIDC/business with existing WS/SSE and legal
+32MiB upload. No old suite denominator changed; this new case is not the complete
+32AC suite. Raw process/browser material stays private/encrypted; common public
+result carries private log SHA/size/category only, never copies raw tunnel logs.

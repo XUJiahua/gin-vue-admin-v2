@@ -1,0 +1,130 @@
+// Acceptance operator for one finite owned tunnel Dataset. No production import.
+/* global window, document, location, WebSocket, EventSource */
+import * as fs from 'node:fs/promises'
+import {join} from 'node:path'
+import {createRequire} from 'node:module'
+import {createHash} from 'node:crypto'
+import assert from 'node:assert/strict'
+import {Environment} from './environment.mjs'
+import {TunnelResources} from './tunnel-resources.mjs'
+import {json,write,fail} from './core.mjs'
+
+export class TunnelBrowser {
+ static async connect(target,webDirectory,evidence){
+  if(target.mode!=='test'||target.state!=='ready'||target.targetKind!=='tunnel-topology'||target.dataset?.fixtureVersion!=='tunnel/v1')fail('fresh owned tunnel test Dataset required')
+  const manager=new Environment(),d=await manager.select(target.instanceId)
+  for(const key of ['instanceId','allocationId','managerId','task','runId'])assert.equal(d[key],target[key])
+  assert.equal(d.source.sourceHash,target.source.sourceHash);assert.equal(d.build.buildId,target.build.buildId)
+  assert.equal(d.tunnel.browserEndpoint,`http://127.0.0.1:${d.slot+200}`)
+  assert.equal(d.tunnel.preflights.length,15);assert.equal(d.tunnel.beforeLoginMaterialProof.length,15);assert.equal(d.tunnel.preflightNegatives.length,5)
+  const c=await json(join(d.root,'private/tunnel/config.json'))
+  assert.equal(c.instanceId,d.instanceId);assert.equal(c.allocationId,d.allocationId);assert.equal(c.buildId,d.build.buildId)
+  const resources=new TunnelResources(manager,d)
+  for(const ref of d.tunnel.containers){assert.equal((await resources.inspectContainer(ref)).State.Running,true);await resources.endpoints(ref)}
+  const {chromium}=createRequire(join(webDirectory,'package.json'))('@playwright/test')
+  const browser=await chromium.connectOverCDP(d.tunnel.browserEndpoint,{artifactsDir:d.tunnel.browserArtifacts,isLocal:true})
+  const h=new TunnelBrowser();Object.assign(h,{manager,d,c,resources,browser,evidence,context:browser.contexts()[0],sites:{},owned:[],streams:[],events:[],steps:[]})
+  h.page=h.context.pages()[0]||await h.context.newPage()
+  return h
+ }
+ async report(status){await write(join(this.evidence,'tunnel-browser.json'),{format:'starter-tunnel-browser/v1',status,source:this.d.source,buildId:this.d.build.buildId,artifactSHA256:this.d.build.artifactSHA256,instanceId:this.d.instanceId,datasetId:this.d.dataset.datasetId,classification:'real task bridge networks + Keycloak + production embedded browser',steps:this.steps,events:this.events})}
+ async close(){
+  for(const page of this.owned){try{await page.evaluate(()=>{const s=window.tunnelStreams;if(s){clearInterval(s.timer);s.ws.close();s.sse.close()}});await page.close()}catch{/* exact Environment cleanup still owns all processes */}}
+  await this.browser.close()
+ }
+ async login(name='alice'){
+  assert.ok(Object.hasOwn(this.c.people,name));await this.context.clearCookies();await this.page.setViewportSize({width:1440,height:1000})
+  await this.page.goto(this.c.origins.control+'/#/login');await this.page.getByRole('button',{name:'使用 本任务 Keycloak 登录',exact:true}).click()
+  await this.page.locator('#username').fill(this.c.people[name].username);await this.page.locator('#password').fill(this.c.people[name].password);await this.page.locator('#kc-login').click()
+  await this.page.waitForURL(u=>u.origin===this.c.origins.control&&!u.pathname.includes('/callback')&&!u.hash.startsWith('#/login'))
+  const me=await this.page.evaluate(async()=>{const r=await fetch('/api/starter/me');return {status:r.status,body:await r.json()}})
+  assert.equal(me.status,200);assert.equal(me.body.data.principal.subject,this.c.subjects.control[name])
+  this.steps.push({step:'real controller Keycloak login '+name,passed:true})
+ }
+ async seedEdges(){
+  await this.page.getByRole('navigation',{name:'业务导航',exact:true}).getByRole('link',{name:'边缘隧道',exact:true}).click()
+  const created=async(path,button)=>{const pending=this.page.waitForResponse(r=>new URL(r.url()).pathname===path&&r.request().method()==='POST');await this.page.getByRole('button',{name:button,exact:true}).click();const r=await pending,b=await r.json();assert.equal(r.status(),200);assert.equal(b.code,0);await this.page.locator('.tunnel-editor').waitFor({state:'detached'});return b.data}
+  for(const key of ['a','b']){
+   if(key==='b')await this.page.getByRole('link',{name:'返回边缘隧道',exact:true}).click()
+   const title=key==='a'?'边缘 A · '+('LongUnbrokenSiteLabel'.repeat(6)):'边缘 B · 独立内网应用'
+   await this.page.getByRole('button',{name:'新建站点',exact:true}).click();await this.page.getByLabel('站点名称',{exact:true}).fill(title)
+   const site=await created('/api/starter/tenants/alpha/tunnel/sites','保存站点');assert.equal(site.ownerId,this.c.subjects.control.alice);assert.equal(site.tenantId,'alpha');this.sites[key]={site,applications:[]}
+   await this.page.getByRole('link',{name:title,exact:true}).click();await this.page.getByRole('button',{name:'新建设备',exact:true}).click();await this.page.getByLabel('设备名称',{exact:true}).fill('出站 Agent '+key.toUpperCase())
+   const agent=await created('/api/starter/tenants/alpha/tunnel/sites/'+site.id+'/agents','保存设备');this.sites[key].agent=agent
+   for(const transport of [false,true]){
+    const publicHost=new URL(this.c.origins[transport?(key==='a'?'streamA':'streamB'):key]).host,target=transport?'http://echo-'+key+'.internal:8081':'https://app-'+key+'.internal:8444',name=transport?'传输诊断 '+key.toUpperCase():'独立 Starter '+key.toUpperCase()
+    await this.page.getByRole('button',{name:'新建应用',exact:true}).click();await this.page.getByLabel('应用名称',{exact:true}).fill(name);await this.page.getByLabel('公网应用 Host',{exact:true}).fill(publicHost);await this.page.getByLabel('边缘内网目标',{exact:true}).fill(target)
+    this.sites[key].applications.push({...await created('/api/starter/tenants/alpha/tunnel/sites/'+site.id+'/applications','保存应用'),transport})
+   }
+   const rotation=this.page.waitForResponse(r=>new URL(r.url()).pathname==='/api/starter/tenants/alpha/tunnel/agents/'+agent.id+'/rotate'&&r.request().method()==='POST')
+   await this.page.getByRole('button',{name:'注册 / 轮换',exact:true}).click();await this.page.locator('.el-message-box').getByRole('button',{name:'确定',exact:true}).click();assert.equal((await rotation).status(),200)
+   const dialog=this.page.locator('dialog[open]');await dialog.getByRole('heading',{name:'一次性注册材料',exact:true}).waitFor()
+   const pending=this.page.waitForEvent('download');await dialog.getByRole('button',{name:'下载注册材料',exact:true}).click();const download=await pending,path=join(this.d.root,'private/tunnel-data','agent-'+key,'enrollment.json');await download.saveAs(path);await fs.chmod(path,0o600)
+   const material=await json(path);assert.equal(material.agentId,agent.id);assert.equal(material.siteId,site.id);assert.equal(material.tenantId,'alpha')
+   await dialog.getByRole('button',{name:'关闭并清除',exact:true}).click();await dialog.waitFor({state:'hidden'})
+   assert.equal(await this.page.locator('dialog.tunnel-material input').inputValue(),'');assert.equal(await this.page.evaluate(()=>document.activeElement?.tagName==='BUTTON'&&document.activeElement.textContent.trim()==='注册 / 轮换'),true)
+   const ref=this.d.tunnel.containers.find(r=>r.key==='agent-'+key)
+   const cli=JSON.parse(await this.resources.exec(ref,['/release/starteredge','register','-config','/fixture/edge.json','-enrollment-file','/agent-state/enrollment.json']));assert.equal(cli.status,'registered')
+   await fs.unlink(path);await this.resources.exec(ref,['touch','/tmp/start-agent']);await this.page.getByRole('button',{name:'刷新详情',exact:true}).click()
+   const card=this.page.locator('.tunnel-card').filter({has:this.page.getByRole('heading',{name:'出站 Agent '+key.toUpperCase(),exact:true})})
+   for(let i=0;;i++){await card.getByRole('button',{name:'刷新连接状态',exact:true}).click();if((await card.locator('dd').allTextContents()).includes('在线'))break;if(i>=29)fail('real agent WSS did not become online');await this.page.waitForTimeout(100)}
+   this.steps.push({step:'UI approved enrollment, cleared dialog/native focus, standalone real WSS '+key,passed:true,generation:material.generation})
+  }
+  await write(join(this.evidence,'tunnel-resource-ids.json'),this.sites)
+ }
+ async launch(key,transport){
+  const f=this.sites[key],app=f.applications.find(a=>a.transport===transport),origin=this.c.origins[transport?(key==='a'?'streamA':'streamB'):key]
+  await this.page.goto(this.c.origins.control+'/#/starter/tunnel/sites/'+f.site.id+'?tenant=alpha')
+  const card=this.page.locator('.tunnel-card').filter({has:this.page.getByRole('heading',{name:app.title,exact:true})})
+  await card.getByRole('button',{name:'探测目标',exact:true}).click();await card.getByText('目标可达',{exact:true}).waitFor()
+  const pending=this.context.waitForEvent('page');await card.getByRole('button',{name:'打开应用',exact:true}).click();const page=await pending;this.owned.push(page)
+  page.on('pageerror',()=>this.events.push({key,kind:'pageerror'}))
+  let authenticated=false
+  page.on('response',r=>{const path=new URL(r.url()).pathname;if(r.status()>=400)this.events.push({key,kind:'http',path,status:r.status(),expectedPreAuthentication:!authenticated&&r.status()===401&&['/api/starter/me','/api/starter/capabilities'].includes(path)})})
+  page.markAuthenticated=()=>{authenticated=true}
+  await page.waitForURL(u=>u.origin===origin&&!u.pathname.includes('/_starter/entry'))
+  return page
+ }
+ async startStreams(){
+  for(const key of ['a','b']){
+   const page=await this.launch(key,true)
+   await page.evaluate(()=>{const s={wsCount:0,sseCount:0,wsClosed:false,sseErrors:0,start:performance.now()};window.tunnelStreams=s;s.ws=new WebSocket(location.origin.replace('https:','wss:')+'/ws');s.ws.onmessage=()=>s.wsCount++;s.ws.onclose=()=>s.wsClosed=true;s.timer=setInterval(()=>{if(s.ws.readyState===WebSocket.OPEN)s.ws.send('bounded-progress')},100);s.sse=new EventSource('/sse');s.sse.onmessage=()=>s.sseCount++;s.sse.onerror=()=>s.sseErrors++})
+   await page.waitForFunction(()=>window.tunnelStreams.wsCount>0&&window.tunnelStreams.sseCount>0,null,{timeout:10000});this.streams.push({key,page})
+  }
+ }
+ async coldBootstrap(){
+  const cdp=await this.context.newCDPSession(this.page);await cdp.send('Network.clearBrowserCache');await cdp.detach()
+  await this.startStreams()
+  const pages=[];for(const key of ['a','b']){const page=await this.launch(key,false);await page.getByRole('button',{name:'使用 本任务 Keycloak 登录',exact:true}).waitFor();pages.push({key,page})}
+  const upload=this.streams[0].page.evaluate(async()=>{const r=await fetch('/upload?file=bounded',{method:'POST',body:new Uint8Array(32*1024*1024)});return {status:r.status,body:await r.json()}}).then(value=>({value}),()=>({failed:true}))
+  await Promise.all(pages.map(async({key,page})=>{
+   const redirects=[];page.on('request',r=>{const u=new URL(r.url());if(r.isNavigationRequest()&&u.origin===this.c.origins.idp&&u.searchParams.has('client_id'))redirects.push({clientId:u.searchParams.get('client_id'),redirectURI:u.searchParams.get('redirect_uri')})})
+   await page.getByRole('button',{name:'使用 本任务 Keycloak 登录',exact:true}).click();await page.waitForURL(u=>u.origin===this.c.origins[key]&&!u.pathname.includes('/callback')&&!u.hash.startsWith('#/login'));await page.getByRole('button',{name:'新建项目',exact:true}).waitFor();page.markAuthenticated()
+   const me=await page.evaluate(async()=>{const r=await fetch('/api/starter/me');return {status:r.status,body:await r.json()}});assert.equal(me.status,200);assert.equal(me.body.data.principal.subject,this.c.subjects[key].alice);assert.notEqual(me.body.data.principal.subject,this.c.subjects.control.alice)
+   assert.ok(redirects.some(v=>v.clientId===this.c.clients[key].clientId&&v.redirectURI===this.c.origins[key]+'/api/starter/auth/oidc/keycloak/callback'))
+   this.steps.push({step:'concurrent cold edge independent OIDC/client/public callback '+key,passed:true,redirects})
+  }))
+  const uploaded=await upload;assert.equal(uploaded.failed,undefined);assert.equal(uploaded.value.status,200);assert.equal(uploaded.value.body.bytes,32*1024*1024);assert.equal(uploaded.value.body.method,'POST');assert.equal(uploaded.value.body.query,'file=bounded')
+  const digest=createHash('sha256'),chunk=Buffer.alloc(65536);for(let i=0;i<512;i++)digest.update(chunk);assert.equal(uploaded.value.body.sha256,digest.digest('hex'))
+  this.steps.push({step:'legal32MiB upload while both cold bootstraps and existing WS/SSE progress',passed:true,bytes:uploaded.value.body.bytes})
+  for(const {key,page}of pages){
+   await page.getByRole('button',{name:'新建项目',exact:true}).click();await page.getByRole('textbox',{name:'项目名称',exact:true}).fill('真实隧道业务 '+key)
+   const saved=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/starter/tenants/alpha/projects'&&r.request().method()==='POST');await page.getByRole('dialog').getByRole('button',{name:'确定',exact:true}).click();const r=await saved,b=await r.json();assert.equal(r.status(),200);assert.equal(b.code,0);assert.equal(b.data.ownerId,this.c.subjects[key].alice)
+   const cookies=(await this.context.cookies(this.c.origins[key])).map(({name,domain,secure,httpOnly,sameSite})=>({name,domain,secure,httpOnly,sameSite}));assert.ok(cookies.some(c=>c.name==='__Host-starter_session'&&c.domain===new URL(this.c.origins[key]).hostname&&c.secure&&c.httpOnly));assert.ok(!cookies.some(c=>c.name==='__Host-starter_control_session'))
+   this.steps.push({step:'independent edge business UI mutation/standard cookie isolated '+key,passed:true,cookies})
+  }
+  const elapsed=await this.streams[0].page.evaluate(()=>performance.now()-window.tunnelStreams.start);if(elapsed<35500)await this.page.waitForTimeout(35500-elapsed)
+  for(const {key,page}of this.streams){const metrics=await page.evaluate(()=>{const s=window.tunnelStreams;return {milliseconds:performance.now()-s.start,wsCount:s.wsCount,sseCount:s.sseCount,wsClosed:s.wsClosed,sseErrors:s.sseErrors}});assert.equal(metrics.wsClosed,false);assert.equal(metrics.sseErrors,0);assert.ok(metrics.wsCount>50&&metrics.sseCount>50&&metrics.milliseconds>=35000);this.steps.push({step:'real WS/SSE35s across bootstrap/upload '+key,passed:true,metrics})}
+  assert.deepEqual(this.events.filter(e=>!e.expectedPreAuthentication),[])
+ }
+ async isolation(){
+  const ref=key=>this.d.tunnel.containers.find(v=>v.key===key),ips={},inventory={networks:[],components:[],checks:[]}
+  for(const n of this.d.tunnel.networks){const actual=await this.resources.inspectNetwork(n);inventory.networks.push({id:n.id,key:n.key,internal:actual.Internal,ipv6:actual.EnableIPv6,driver:actual.Driver})}
+  for(const component of this.d.tunnel.containers){const actual=await this.resources.inspectContainer(component),endpoints=await this.resources.endpoints(component);ips[component.key]=endpoints.map(e=>e.ipv4);inventory.components.push({key:component.key,id:component.id,endpoints,published:Object.entries(actual.NetworkSettings.Ports||{}).filter(([,v])=>v!==null).map(([port,bindings])=>({port,bindings}))})}
+  const targets=[];for(const key of ['a','b'])for(const [role,port]of [['starter-',8080],['edge-tls-',8444],['echo-',8081],['pg-',5432]])for(const ip of ips[role+key])targets.push(ip+':'+port)
+  const probe=async(component,targets,expect)=>{const p=JSON.parse(await this.resources.exec(ref(component),['/release/tunnel-fixture','-probe-stdin'],{input:JSON.stringify({mode:'probe',targets})}));inventory.checks.push({component,expect,...p});assert.ok(p.probes.every(v=>v.connected===expect))}
+  await probe('browser',targets,false);await probe('starter-control',targets,false)
+  for(const key of ['a','b']){const edge=this.d.tunnel.networks.find(n=>n.key==='edge-'+key),egress=this.d.tunnel.networks.find(n=>n.key==='egress-'+key),other=key==='a'?'b':'a';await probe('agent-'+key,[this.resources.ip(edge,9)+':8444',this.resources.ip(edge,6)+':8081',this.resources.ip(egress,2)+':8443',this.resources.ip(egress,7)+':8443'],true);await probe('agent-'+key,[...ips['edge-tls-'+other].map(ip=>ip+':8444'),...ips.browser.map(ip=>ip+':9223')],false);await probe('starter-'+key,[this.resources.ip(egress,3)+':8080'],false)}
+  await write(join(this.evidence,'tunnel-interface-proof.json'),inventory);this.steps.push({step:'all actual edge NIC/ports isolated; only own target/control/IdP positive',passed:true})
+ }
+}

@@ -51,7 +51,7 @@ async function main(){
  let failed=false,devSourceRef,browserSourceRef
  async function prepare(suite){
   const embedded=definitions[suite].kind==='artifact'
-  const d=await manager.prepareRun(embedded?artifact:sourceCommit,embedded?(definitions[suite].module?'module:'+definitions[suite].module:'embedded-delivery'):'dev:'+suite,{worktree,clean:true,targetKind:embedded?'artifact':'dev-fixture',build:embedded?artifact:undefined,suite,runId,devSourceRef:embedded?undefined:devSourceRef})
+  const d=await manager.prepareRun(embedded?artifact:sourceCommit,suite==='tunnel'?'tunnel/v1':embedded?(definitions[suite].module?'module:'+definitions[suite].module:'embedded-delivery'):'dev:'+suite,{worktree,clean:true,targetKind:suite==='tunnel'?'tunnel-topology':embedded?'artifact':'dev-fixture',build:embedded?artifact:undefined,suite,runId,devSourceRef:embedded?undefined:devSourceRef})
   if(d.devSourceRef)devSourceRef=d.devSourceRef
   return d
  }
@@ -63,7 +63,7 @@ async function main(){
   const testEnv=d.testEnvironmentFile?await json(d.testEnvironmentFile):{}
   const env={...process.env,...runtime,...testEnv,STARTER_E2E_SUITE:suite,STARTER_E2E_TARGET:target,...(embedded?{STARTER_E2E_PERSONAS:datasetPrivate(d.dataset,'personas.json'),...(definitions[suite].module?{STARTER_E2E_MODULE_FILES:JSON.stringify(definitions[suite].files)}:{})}:{})}
   const web=embedded?join(browserSourceRef.directory,'source/web'):join(d.devDirectory,'source/web')
-  const config=embedded?['--config=playwright.artifact.config.js']:[]
+  const config=embedded?['--config='+ (suite==='tunnel'?'playwright.tunnel.config.js':'playwright.artifact.config.js')]:[]
   return {env,web,args:['pnpm','exec','playwright','test',...config,'--project='+suite,...extra]}
  }
  try{
@@ -94,7 +94,7 @@ async function main(){
       if(suite==='embedded')await prepareEmbeddedSamples(d)
       const extra=selection?[selection.file,'--grep',escapeCaseTitle(selection.title)+'$']:[]
       const command=await playwright(d,suite,evidence,[...extra,'--retries=0','--reporter=json','--output',join(evidence,'browser')])
-      logSecrets=secretValues({...command.env,...await json(d.privateEnvironmentFile)})
+      logSecrets= suite==='tunnel'?[]:secretValues({...command.env,...await json(d.privateEnvironmentFile)})
       result.command=['corepack',...command.args];result.status='failed'
       const raw=await run('corepack',command.args,{cwd:command.web,env:command.env})
       await fs.writeFile(join(evidence,'raw-result.json'),raw,{mode:0o600});result.rawSHA256=hash(raw)
@@ -114,7 +114,7 @@ async function main(){
        result.fixture={version:closed.dataset?.fixtureVersion,codeSHA256:closed.dataset?.fixtureCodeSHA256||null,planHashes:closed.dataset?.planHashes||[]}
        result.datasetDataSHA256=closed.dataset?.dataSHA256||null
        result.privateServiceLogs=closed.dataset?.logEvidence||[]
-       try{result.rawLogs=await publishServiceLogs(d,evidence,logSecrets);result.evidenceStatus='passed'}catch(e){result.evidenceStatus='failed';result.evidenceError=e.message;result.status='failed';failed=true}
+       try{result.rawLogs=suite==='tunnel'?(closed.tunnel.logEvidence||[]).map(({key,sha256,bytes})=>({key,sha256,bytes,classification:'private original only; never published as raw log'})):await publishServiceLogs(d,evidence,logSecrets);result.evidenceStatus='passed'}catch(e){result.evidenceStatus='failed';result.evidenceError=e.message;result.status='failed';failed=true}
       }
       await write(join(evidence,'result.json'),result);await secureEvidence(evidence);results.push(result)
       console.log(JSON.stringify({suite,caseId:result.selectedCase,status:result.status,cleanup:result.cleanup,evidence}))
