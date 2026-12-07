@@ -159,6 +159,11 @@ def doctor(args):
     if digest(regular(path.parent / 'installation.patch')) != p['patchSha256']:
         raise ValueError('plan patch hash mismatch')
     errors = []
+    if getattr(args, 'stage', 'installed') == 'source':
+        if source(repo) != p['sourceFiles'] or run(repo, 'git', 'rev-parse', 'HEAD').decode().strip() != p['sourceCommit']:
+            raise ValueError('stale plan: exact source commit/files required before explicit git apply')
+        print('source preflight passed; installation/database/authorization pending')
+        return 0
     for change in p['changes']:
         safe(change['path'])
         try:
@@ -184,6 +189,7 @@ def main():
     command = commands.add_parser('doctor')
     for arg in ('repo', 'plan'):
         command.add_argument('--' + arg, required=True)
+    command.add_argument('--stage', choices=('source', 'installed'), default='installed')
     args = parser.parse_args()
     try:
         return plan(args) if args.command == 'plan' else doctor(args)

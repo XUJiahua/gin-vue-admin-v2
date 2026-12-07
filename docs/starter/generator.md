@@ -51,6 +51,7 @@ PG另外运行两连接barrier混合快照反例和split-key mutant，无sleep�
 ```bash
 python3 scripts/module-install.py plan --repo /absolute/downstream --candidate /absolute/candidate --verification /absolute/report.json --out /absolute/new-plan
 # 审阅plan.json、installation.patch、单独pg-grant-review.sql与待批准key。
+python3 scripts/module-install.py doctor --repo /absolute/downstream --plan /absolute/new-plan/plan.json --stage source
 git -C /absolute/downstream apply --check /absolute/new-plan/installation.patch
 git -C /absolute/downstream apply /absolute/new-plan/installation.patch
 python3 scripts/module-install.py doctor --repo /absolute/downstream --plan /absolute/new-plan/plan.json

@@ -20,3 +20,5 @@
 - 首次`pnpm run test:state`13/13 exit0；后续lint因并行依赖安装尚未完成出现eslint not found exit1，m2-lint-attempt1.log保留，build未执行。下载使用本任务tmpfs独立store/virtual-store，不复用004/005缓存；安装仍在进行。
 - modern-web-guidance沿父已有search检索，已读取所用forms/form-factor-adaptation/breadcrumbs/accessibility原文；遵循上方label、流式空间、native details与live反馈。breadcrumbs当前非链接依用户契约优先于guide的current link建议。未声称native200/Orca通过。
 - 新suite module-quality明确embedded layer，320/390/1280真实CRUD、caption与键盘展开/复制检查已接线，尚未执行。fixed28+14未改。
+- 安装source preflight新增`doctor --stage source`，应用前精确commit+全source hash且clean校验，避免git apply的上下文匹配被误认为source hash检查。
+- `m1-workorders-verify-attempt1.json`真实失败0/28+0/14：在新增preflight/verify脚本尚未commit时误启动，clean guard正确拒绝；保留原报告。修正为先commit再用新report重跑，不改guard。

@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 node --test scripts/preview.test.mjs
+python3 scripts/module-install.test.py
 bash scripts/verify-backend.sh
 (
   cd web
