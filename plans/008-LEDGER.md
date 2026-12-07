@@ -177,3 +177,9 @@ M0：合同/DECISIONS/LEDGER提交后开始源码。M1/M2代表Source+Build预�
 - 现有malformed-display原case仍保留其身份与真实Clipboard权限拒绝；手机先通过实际默认详情复制/粘贴原ID，再回列表验证异常长/空ID。模板/内置消费者增加有限display ID检查：坏ID显示完整EntityId与可纠正提示，不创建缺param的RouterLink或开写；服务继续独立验证ID，正常记录密度不增加。读取失败新增实际GET重试，与reset query和unknown锁分开；客户详情动作也显式保持unknown守卫。
 - 加强生成/无enum开关Enter后的写计数0/Save后1；rich既有65案例加20×两语言生产查询/交互与资源测量附件（仍同一个case身份）。新增管理role/member各一项真实提交后502故障case，原4+4保留单列。fixture自身新context明确zh-CN，不借浏览器系统语言猜测测试文案。
 - 原preview reporting结构测试的漏分类已修正，新定向36/36pass（原35/36失败原件保留），web lint/25state pass；新头完整浏览器/最低PG16/native与CI仍pending。
+
+### M6 8be 串行复验与首次PR事件CI
+
+- 固定 `8be94efc7196bfa04dbfae35c2ea5f2804b89ab6`：本地 run `6de90a99-a229-4897-82c9-721c766ccbfc` 串行 frontend27/27、product8/8、workorders5/5、roles5/5、members5/5、attachments4/4、app3/3 全通过，cleanup success。分类含原mock和新增真实提交后502 fault；不是全部69/embedded/native验收。私有日志 `live-cumulative-candidate.log`。同头专属PG17 `go test -race -count=1 ./internal/starter/... ./cmd/starterctl ./cmd/starterd ./cmd/starterdev` exit0，日志 `postgres-full-8be94efc.log`，不充作最小PG16。
+- Draft PR25 叠加PR23固定3cb，PR23仍未合并。首次CI `47825059820` event=`pull_request` attempt1；generated失败为首次verifier缺少私有runs目录，evolution为改label漏同步zh caption，case-map为原69与新增2个admin fault未分列。修正使用明确新增标题白名单保留原69逐项身份断言，不删测试。verifier只创建当前owner0700 runs，拒绝已有不安全目录/符号链接，不自动修权限。新增CLI测试验证首次运行和拒绝行为。
+- strictTLS同头0case、docker125、cleanup success，底层待诊断，不标通过。保留GitHub原run与private artifact；本地结构化索引归 `ci-8be/strict-tls.zip`。fresh工具同步两语言模块标题及现有静态操作插入点，保留unknown/ID/权限门；evolution独立报告同时要求query12全通过。所有这些修正只归后续新候选。

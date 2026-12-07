@@ -30,7 +30,13 @@ try{
  const key=row=>row.file.split('/').at(-1)+'\0'+row.title
  assert.equal(new Set(old.cases.map(key)).size,old.cases.length)
  for(const before of old.cases){const matches=current.cases.filter(after=>key(before)===key(after));assert.equal(matches.length,1,before.title);const after=matches[0];rows.push({file:before.file.split('/').at(-1),title:before.title,oldCaseId:before.caseId,newCaseId:after.caseId,project:after.project,networkMode:after.networkMode,coverageNote:before.title.includes('matching email')?'Historical title. Real same-username local password positive plus unbound SSO refusal. No local email column/collision evidence; separate Go email-claim exclusion assertion.':'Original assertions retained; fixture/lifecycle wiring changed.'})}
- assert.equal(rows.length,current.cases.length);result={format:'starter-case-migration/v1',status:'passed',scope:'discovery-only; no live test PASS implied',baseline:old.source.commit,source:current.source.commit,oldInventorySHA256:old.rawSHA256,newInventorySHA256:current.rawSHA256,denominator:rows.length,rows}
+ const originalKeys=new Set(old.cases.map(key)),additional=current.cases.filter(row=>!originalKeys.has(key(row)))
+ assert.deepEqual(additional.map(row=>row.title).sort(),[
+  'fault-injected-live committed membership create with gateway 502 keeps the form locked after reading',
+  'fault-injected-live committed role create with gateway 502 locks confirmation until manual resolution'
+ ].sort(),'unexpected additions to original-suite inventory')
+ assert.ok(additional.every(row=>row.networkMode==='fault-injected-live'))
+ assert.equal(rows.length+additional.length,current.cases.length);result={format:'starter-case-migration/v1',status:'passed',scope:'discovery-only; no live test PASS implied',baseline:old.source.commit,source:current.source.commit,oldInventorySHA256:old.rawSHA256,newInventorySHA256:current.rawSHA256,denominator:rows.length,rows,additionalDenominator:additional.length,additional}
  const identity=rows=>rows.map(({file,title,oldCaseId,newCaseId,project})=>({file,title,oldCaseId,newCaseId,project}));assert.deepEqual(identity(rows),identity(expected.rows),'original case IDs/projects differ from reviewed map')
  await write(join(root,'case-map.json'),result)
  console.log(JSON.stringify({status:'passed',denominator:rows.length,evidence:root}))

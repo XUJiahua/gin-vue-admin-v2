@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -58,7 +59,7 @@ func main() {
 	// Standalone invocations use a private sibling outside source/candidate.
 	logs := report + ".private"
 	if home := os.Getenv("STARTER_PREVIEW_HOME"); home != "" {
-		logs, err = os.MkdirTemp(filepath.Join(home, "runs"), "independent-verifier-")
+		logs, err = environmentLogs(home)
 	} else {
 		err = os.Mkdir(logs, 0700)
 	}
@@ -87,4 +88,31 @@ func main() {
 		fmt.Fprintln(os.Stderr, result.Error)
 		os.Exit(1)
 	}
+}
+
+// A fresh environment has no runs yet. Create only the owned private child;
+// never repair permissions or follow an existing symlink supplied as state.
+func environmentLogs(home string) (string, error) {
+	privateDirectory := func(path string) error {
+		info, err := os.Lstat(path)
+		if err != nil {
+			return err
+		}
+		owner, ok := info.Sys().(*syscall.Stat_t)
+		if !info.IsDir() || info.Mode().Perm() != 0700 || !ok || owner.Uid != uint32(os.Getuid()) {
+			return fmt.Errorf("unsafe private evidence directory")
+		}
+		return nil
+	}
+	if err := privateDirectory(home); err != nil {
+		return "", err
+	}
+	runs := filepath.Join(home, "runs")
+	if err := os.Mkdir(runs, 0700); err != nil && !os.IsExist(err) {
+		return "", err
+	}
+	if err := privateDirectory(runs); err != nil {
+		return "", err
+	}
+	return os.MkdirTemp(runs, "independent-verifier-")
 }
