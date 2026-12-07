@@ -31,9 +31,10 @@ test('PX05 real 65-row authorized query restores sorting and page after detail',
     const response = await page.request.post('/api/starter/tenants/alpha/customers', { headers: { 'x-token': token }, data: { name: `Product ${String(i).padStart(2, '0')}`, phone: '' } })
     expect(response.status()).toBe(200)
   }
+  await expect(page.getByRole('search', { name: '查找客户名称' })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: '方向', exact: true })).toBeVisible()
   await page.getByRole('searchbox', { name: '查找客户名称' }).fill('Product')
-  await page.getByRole('combobox', { name: '排序', exact: true }).click()
-  await page.getByRole('option', { name: '客户名称', exact: true }).click()
+  await page.getByRole('combobox', { name: '排序', exact: true }).selectOption('name')
   await page.getByRole('button', { name: '查找', exact: true }).click()
   await expect(page.getByRole('link', { name: 'Product 00', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '下一页' }).click()

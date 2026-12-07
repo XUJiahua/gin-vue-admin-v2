@@ -104,3 +104,6 @@ M0：合同/DECISIONS/LEDGER提交后开始源码。M1/M2代表Source+Build预�
 
 - 5f33ae46新run d215dfc3-6e97-4ade-82ee-f80756527b30：5例中4pass/1fail（unknown真实提交丢响应与409对照均pass，清理全部success）；查询仍fail。新增原生动态search被全局Search图标解析为img，非输入角色问题；改为ListToolbar用Vue公开h('search')生成原生节点，避免组件解析，待重跑。保留两轮真实失败，不把只读通过当查询通过。
 - 并行启动Build与dev suite触发本任务build.lock unavailable，run0c90e0fd环境失败保留；改串行调度，不放宽锁。preview CLI refresh传全局Build id失败未停止旧成品，随后使用已有Environment.refresh({build:loadArtifact(...)})显式切换成功。
+
+- 67d96500定向query run55a0eaff：原生search/输入框已存在，随后排序input点击被EP suffix SVG拦截而fail，cleanup success；失败trace保留。有限排序/方向改原生select，保持标签与完整键鼠交互；新增search landmark明确断言。不是force点击或绕API放宽入口。
+- trace也确认EP内部combobox带tabindex=0，因此只移除input通用选择器不足；继续移除全局[tabindex]命中内部控件，保留自有region/main/native控件与按钮链接焦点。所有实际业务/生成表单公开根class在forced-colors提供outline替代，默认使用EP边界。

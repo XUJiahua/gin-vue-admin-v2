@@ -20,7 +20,7 @@
               @keyup.enter="submitForm"
             >
               <el-form-item prop="username" :label="t('login.username')" class="mb-6">
-                <el-input
+                <el-input class="starter-control"
                   v-model="loginFormData.username"
                   autocomplete="username" autocapitalize="none" autocorrect="off" :spellcheck="false"
                   size="large"
@@ -29,7 +29,7 @@
                 />
               </el-form-item>
               <el-form-item prop="password" :label="t('login.password')" class="mb-6">
-                <el-input
+                <el-input class="starter-control"
                   v-model="loginFormData.password"
                   autocomplete="current-password"
                   show-password
@@ -48,7 +48,7 @@
                     v-model="loginFormData.captcha"
                     :placeholder="t('login.captcha')"
                     size="large"
-                    class="flex-1 mr-5"
+                    class="starter-control flex-1 mr-5"
                   />
                   <div class="w-1/3 h-11 bg-[#c3d4f2] rounded">
                     <img

@@ -35,16 +35,16 @@
       <el-alert v-if="error && dialog" :title="error" type="error" :closable="false" />
       <el-form :inert="!available" label-position="top" @submit.prevent="save">
         <el-form-item label="账号标识">
-          <el-input v-model="subject" aria-label="账号标识" placeholder="gva:用户UUID" :maxlength="40" :disabled="!available || (loading || !!editing)" />
+          <el-input class="starter-control" v-model="subject" aria-label="账号标识" placeholder="gva:用户UUID" :maxlength="40" :disabled="!available || (loading || !!editing)" />
         </el-form-item>
         <p v-if="!editing" class="hint">请输入已有账号的标识；可由本人或可信管理员提供。此处不会创建账号。</p>
         <template v-if="!revoking">
           <el-form-item label="启用成员" :for="`${formPrefix}-enabled`"><input :id="`${formPrefix}-enabled`" v-model="memberEnabled" type="checkbox" role="switch" aria-label="启用成员" :disabled="!available || loading"></el-form-item>
           <el-form-item label="读取范围">
-            <el-select v-model="readScope" aria-label="读取范围" :disabled="!available || (loading)"><el-option v-for="(label, value) in scopeLabels" :key="value" :value="value" :label="label" /></el-select>
+            <el-select class="starter-control" v-model="readScope" aria-label="读取范围" :disabled="!available || (loading)"><el-option v-for="(label, value) in scopeLabels" :key="value" :value="value" :label="label" /></el-select>
           </el-form-item>
           <el-form-item label="写入范围">
-            <el-select v-model="writeScope" aria-label="写入范围" :disabled="!available || (loading)"><el-option v-for="(label, value) in scopeLabels" :key="value" :value="value" :label="label" /></el-select>
+            <el-select class="starter-control" v-model="writeScope" aria-label="写入范围" :disabled="!available || (loading)"><el-option v-for="(label, value) in scopeLabels" :key="value" :value="value" :label="label" /></el-select>
           </el-form-item>
         </template>
         <p v-else>停用后该账号无法访问此租户；重新启用不会复活旧角色绑定，需重新审批分配。</p>

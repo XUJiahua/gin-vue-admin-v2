@@ -32,7 +32,7 @@
     </section>
     <el-dialog align-center class="starter-form-dialog" width="min(40rem, calc(100vw - 2rem))" v-model="dialog" :title="editing ? '编辑项目' : '新建项目'" :close-on-click-modal="false">
       <el-alert v-if="error" :title="error" type="error" :closable="false" />
-      <el-form label-position="top" :inert="!available" @submit.prevent="save"><el-form-item label="项目名称"><el-input v-model="title" aria-label="项目名称" :maxlength="200" /></el-form-item>
+      <el-form label-position="top" :inert="!available" @submit.prevent="save"><el-form-item label="项目名称"><el-input class="starter-control" v-model="title" aria-label="项目名称" :maxlength="200" /></el-form-item>
         <FormActions>
         <el-button @click="dialog = false">取消</el-button><el-button native-type="submit" type="primary" :disabled="!available || (loading || !title.trim())">确定</el-button>
         </FormActions>

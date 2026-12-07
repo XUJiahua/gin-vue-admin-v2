@@ -68,7 +68,7 @@ html.dark:has(.starter-application) { color-scheme: dark; }
 .starter-application {
   :where(h1, h2, h3) { text-wrap: balance; }
   :where(a, code) { overflow-wrap: anywhere; }
-  :where(a, button, summary, [tabindex], .starter-native-field):focus-visible { outline: 2px solid var(--starter-focus); outline-offset: 2px; }
+  :where(a, button, summary, [role="region"][tabindex], main[tabindex], .starter-native-field):focus-visible { outline: 2px solid var(--starter-focus); outline-offset: 2px; }
   :where(button, input, select, textarea) { font: inherit; }
   :where(.el-button, .starter-button, .starter-icon-action, button:not([class])) { min-block-size: max(44px, 2.75rem); max-inline-size: 100%; }
   :where(input, select, textarea) { max-inline-size: 100%; }
@@ -99,4 +99,9 @@ html.dark:has(.starter-application) { color-scheme: dark; }
 @media (forced-colors: active) {
   .starter-application, .dark .starter-application { --starter-page: Canvas; --starter-surface: Canvas; --starter-raised: Canvas; --starter-text: CanvasText; --starter-muted: CanvasText; --starter-border: CanvasText; --starter-input-border: ButtonText; --starter-accent: LinkText; --starter-focus: Highlight; --starter-tint: Canvas; --starter-success: CanvasText; --starter-warning: CanvasText; --starter-danger: CanvasText; }
   .starter-application .el-button { border: 1px solid ButtonText; }
+}
+
+.starter-application .starter-native-field { font: inherit; min-block-size: 2.75rem; border: 1px solid var(--starter-input-border); border-radius: .5rem; padding: .5rem; }
+@media (forced-colors: active) {
+  .starter-application .starter-control:focus-within { outline: 2px solid Highlight; outline-offset: 2px; }
 }

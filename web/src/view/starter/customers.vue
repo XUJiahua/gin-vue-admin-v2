@@ -31,9 +31,9 @@
       <ListToolbar v-if="canRead" :label="t('customers.search')">
         <el-form label-position="top" @submit.prevent="submitSearch">
           <div class="toolbar">
-            <el-form-item :label="t('customers.search')" for="customer-search"><el-input id="customer-search" v-model="searchText" type="search" :maxlength="100" /></el-form-item>
-            <el-form-item :label="t('common.sort')" for="customer-sort"><el-select id="customer-sort" v-model="sortField"><el-option :label="t('common.id')" value="id" /><el-option :label="t('customers.name')" value="name" /><el-option :label="t('common.updatedAt')" value="updatedAt" /><el-option :label="t('common.createdAt')" value="createdAt" /></el-select></el-form-item>
-            <el-form-item :label="t('common.direction')" for="customer-direction"><el-select id="customer-direction" v-model="direction"><el-option :label="t('common.ascending')" value="asc" /><el-option :label="t('common.descending')" value="desc" /></el-select></el-form-item>
+            <el-form-item :label="t('customers.search')" for="customer-search"><el-input class="starter-control" id="customer-search" v-model="searchText" type="search" :maxlength="100" /></el-form-item>
+            <el-form-item :label="t('common.sort')" for="customer-sort"><select id="customer-sort" class="starter-native-field" v-model="sortField"><option value="id">{{ t('common.id') }}</option><option value="name">{{ t('customers.name') }}</option><option value="updatedAt">{{ t('common.updatedAt') }}</option><option value="createdAt">{{ t('common.createdAt') }}</option></select></el-form-item>
+            <el-form-item :label="t('common.direction')" for="customer-direction"><select id="customer-direction" class="starter-native-field" v-model="direction"><option value="asc">{{ t('common.ascending') }}</option><option value="desc">{{ t('common.descending') }}</option></select></el-form-item>
             <el-button native-type="submit" :disabled="!available || loading">{{ t('common.search') }}</el-button>
             <el-button :disabled="!available || loading" @click="resetQuery">{{ t('common.reset') }}</el-button>
           </div>
@@ -79,12 +79,12 @@
       <el-form label-position="top" :inert="!available" @submit.prevent="save">
         <el-form-item :label="t('customers.nameRequired')" for="customer-name" :error="fieldErrors.name ? t(fieldErrors.name) : ''">
           <p id="customer-name-help">{{ t('customers.nameHelp') }}</p>
-          <el-input id="customer-name" ref="nameInput" v-model="name" :aria-label="t('customers.name')" :aria-describedby="fieldErrors.name ? 'customer-name-help customer-name-error' : 'customer-name-help'" :aria-invalid="!!fieldErrors.name" :maxlength="200" :disabled="!available || loading" @input="fieldErrors.name = ''" />
+          <el-input class="starter-control" id="customer-name" ref="nameInput" v-model="name" :aria-label="t('customers.name')" :aria-describedby="fieldErrors.name ? 'customer-name-help customer-name-error' : 'customer-name-help'" :aria-invalid="!!fieldErrors.name" :maxlength="200" :disabled="!available || loading" @input="fieldErrors.name = ''" />
           <template #error="{ error: message }"><p id="customer-name-error" role="alert">{{ message }}</p></template>
         </el-form-item>
         <el-form-item :label="t('customers.phone')" for="customer-phone" :error="fieldErrors.phone ? t(fieldErrors.phone) : ''">
           <p id="customer-phone-help">{{ t('customers.phoneHelp') }}</p>
-          <el-input id="customer-phone" ref="phoneInput" v-model="phone" :aria-label="t('customers.phone')" :aria-describedby="fieldErrors.phone ? 'customer-phone-help customer-phone-error' : 'customer-phone-help'" :aria-invalid="!!fieldErrors.phone" :maxlength="64" :disabled="!available || loading" @input="fieldErrors.phone = ''" />
+          <el-input class="starter-control" id="customer-phone" ref="phoneInput" v-model="phone" :aria-label="t('customers.phone')" :aria-describedby="fieldErrors.phone ? 'customer-phone-help customer-phone-error' : 'customer-phone-help'" :aria-invalid="!!fieldErrors.phone" :maxlength="64" :disabled="!available || loading" @input="fieldErrors.phone = ''" />
           <template #error="{ error: message }"><p id="customer-phone-error" role="alert">{{ message }}</p></template>
         </el-form-item>
         <FormActions>

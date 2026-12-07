@@ -38,7 +38,7 @@
     <el-dialog align-center class="starter-form-dialog" width="min(40rem, calc(100vw - 2rem))" v-model="dialog" title="重命名附件" :close-on-click-modal="false" :show-close="!loading">
       <el-alert v-if="error && dialog" :title="error" type="error" :closable="false" />
       <el-form label-position="top" :inert="!available" @submit.prevent="saveName">
-        <el-form-item label="文件名称"><el-input v-model="name" aria-label="文件名称" :maxlength="200" :disabled="!available || (loading)" /></el-form-item>
+        <el-form-item label="文件名称"><el-input class="starter-control" v-model="name" aria-label="文件名称" :maxlength="200" :disabled="!available || (loading)" /></el-form-item>
         <el-button :disabled="!available || (loading)" @click="dialog = false">取消</el-button>
         <el-button type="primary" native-type="submit" :disabled="!available || (loading || !name.trim())">保存</el-button>
       </el-form>

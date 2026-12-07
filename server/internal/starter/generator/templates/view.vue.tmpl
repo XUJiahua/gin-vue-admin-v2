@@ -36,13 +36,13 @@
       <el-alert v-if="error" :title="error" type="error" :closable="false" role="alert" />
       <el-form :inert="!available" label-position="top" @submit.prevent="save">
 {{range .Fields}}        <el-form-item label="{{html .Label}}">
-{{if .Enum}}{{$field := .}}          <el-select v-model="form.{{.Name}}" v-select-description="!enumFields.{{.Name}}.values.includes(form.{{.Name}}) ? enumHintId('{{.Name}}') : undefined" aria-label="{{html .Label}}" :placeholder="enumText('{{.Name}}', form.{{.Name}})" :disabled="!available || (loading)">
+{{if .Enum}}{{$field := .}}          <el-select class="starter-control" v-model="form.{{.Name}}" v-select-description="!enumFields.{{.Name}}.values.includes(form.{{.Name}}) ? enumHintId('{{.Name}}') : undefined" aria-label="{{html .Label}}" :placeholder="enumText('{{.Name}}', form.{{.Name}})" :disabled="!available || (loading)">
             <el-option v-if="form.{{.Name}} != null && form.{{.Name}} !== '' && !enumFields.{{.Name}}.values.includes(form.{{.Name}})" :label="enumText('{{.Name}}', form.{{.Name}})" :value="form.{{.Name}}" disabled />
 {{range .Enum}}            <el-option :label="enumText('{{$field.Name}}', '{{.}}')" value="{{.}}" />
 {{end}}          </el-select>
           <p v-if="!enumFields.{{.Name}}.values.includes(form.{{.Name}})" :id="enumHintId('{{.Name}}')" class="enum-hint" v-text="enumText('{{.Name}}', form.{{.Name}})" />
-{{else if eq .Type "string"}}          <el-input v-model="form.{{.Name}}" aria-label="{{html .Label}}" :maxlength="{{.MaxLength}}" :disabled="!available || (loading)" />
-{{else if eq .Type "integer"}}          <el-input-number v-model="form.{{.Name}}" aria-label="{{html .Label}}" :min="{{.Minimum}}" :max="{{.Maximum}}" :precision="0" :disabled="!available || (loading)" />
+{{else if eq .Type "string"}}          <el-input class="starter-control" v-model="form.{{.Name}}" aria-label="{{html .Label}}" :maxlength="{{.MaxLength}}" :disabled="!available || (loading)" />
+{{else if eq .Type "integer"}}          <el-input-number class="starter-control" v-model="form.{{.Name}}" aria-label="{{html .Label}}" :min="{{.Minimum}}" :max="{{.Maximum}}" :precision="0" :disabled="!available || (loading)" />
 {{else}}          <el-switch v-model="form.{{.Name}}" aria-label="{{html .Label}}" :disabled="!available || (loading)" @keydown.enter.prevent />
 {{end}}        </el-form-item>
 {{end}}        <el-button :disabled="!available || (loading)" @click="dialog = false">取消</el-button>

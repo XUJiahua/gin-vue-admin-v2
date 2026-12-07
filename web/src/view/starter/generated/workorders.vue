@@ -39,10 +39,10 @@
       <el-alert v-if="error" :title="error" type="error" :closable="false" role="alert" />
       <el-form :inert="!available" label-position="top" @submit.prevent="save">
         <el-form-item label="标题">
-          <el-input v-model="form.title" aria-label="标题" :maxlength="160" :disabled="!available || (loading)" />
+          <el-input class="starter-control" v-model="form.title" aria-label="标题" :maxlength="160" :disabled="!available || (loading)" />
         </el-form-item>
         <el-form-item label="状态">
-          <el-select v-model="form.status" v-select-description="!enumFields.status.values.includes(form.status) ? enumHintId('status') : undefined" aria-label="状态" :placeholder="enumText('status', form.status)" :disabled="!available || (loading)">
+          <el-select class="starter-control" v-model="form.status" v-select-description="!enumFields.status.values.includes(form.status) ? enumHintId('status') : undefined" aria-label="状态" :placeholder="enumText('status', form.status)" :disabled="!available || (loading)">
             <el-option v-if="form.status != null && form.status !== '' && !enumFields.status.values.includes(form.status)" :label="enumText('status', form.status)" :value="form.status" disabled />
             <el-option :label="enumText('status', 'open')" value="open" />
             <el-option :label="enumText('status', 'in_progress')" value="in_progress" />
@@ -51,7 +51,7 @@
           <p v-if="!enumFields.status.values.includes(form.status)" :id="enumHintId('status')" class="enum-hint" v-text="enumText('status', form.status)" />
         </el-form-item>
         <el-form-item label="优先级">
-          <el-input-number v-model="form.priority" aria-label="优先级" :min="1" :max="5" :precision="0" :disabled="!available || (loading)" />
+          <el-input-number class="starter-control" v-model="form.priority" aria-label="优先级" :min="1" :max="5" :precision="0" :disabled="!available || (loading)" />
         </el-form-item>
         <el-form-item label="紧急">
           <el-switch v-model="form.urgent" aria-label="紧急" :disabled="!available || (loading)" @keydown.enter.prevent />
