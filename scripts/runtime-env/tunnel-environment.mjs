@@ -37,7 +37,7 @@ function accessPlan(tenant,subjects,control){
  const plan={format:'starter-access-plan/v1',tenant,expectedRevision:0,bootstrap:true,members:[{subject:subjects.operator,enabled:true,readScope:'none',writeScope:'none',version:0}],roles:[{id:admin,name:'Explicit tunnel fixture operator',description:'Offline task-owned administrative profile',administrative:true,enabled:true,version:0,permissions:administrative}],profiles:[{roleId:admin,version:0,grants:all,administrativeRoles:[admin],canEditRoles:true,canBindRoles:true,membershipRead:'tenant',membershipWrite:'tenant'}],bindings:[{subject:subjects.operator,setHash:empty,items:[{roleId:admin,enabled:true}]}],managers:[{subject:subjects.operator,enabled:true}]}
  for(const name of ['alice','reader','manager','connector','foreignowner']){
   if(tenant==='beta'&&name!=='alice')continue
-  const subject=subjects[name],range=name==='reader'||name==='manager'?'tenant':'own',grants={}
+  const subject=subjects[name],range=name==='reader'||name==='manager'||control&&name==='connector'?'tenant':'own',grants={}
   const writable=!['reader','connector'].includes(name)
   plan.members.push({subject,enabled:true,readScope:range,writeScope:writable?range:'none',version:0})
   if(control){

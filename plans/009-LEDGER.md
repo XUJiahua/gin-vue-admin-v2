@@ -993,3 +993,19 @@ Transport dial failure can return before reading body. A tracked no-cache body
 expires reads before early Close, joins its underlying Close, and preserves EOF
 for successful normal uploads. Real raw TCP cases cover those three failures,
 including zero dials on Origin/oversize and one nonreplayed failed dial.
+
+## First formal suite Source8df3f3b8: environment failure only
+
+`node scripts/test-e2e.mjs --suite tunnel --source 8df3f3b83d9420012364aa154057d0136fecad2d`
+exit1/38.24s; empty wrapper stdout SHAe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855.
+Run7d4ddfbe-9c28-4b7f-9982-5544375788bf retains environment-failure.json/log.
+Docker sixth network create: all predefined address pools fully subnetted.
+Instance60b3d65f-5fe3-4638-8b11-064687ca627d/allocation7323c19d... had0components:
+5network IDs exactly removed and sixth attempted name exactly absent; registry
+destroyed. No browser/login/acceptance test executed and no production failure
+claimed. Old80 preview retained for parent's independent UI inspection. Read-only
+Docker IPAM+host route preflight exit0 finds fixed10.203.0.0/16 nonoverlapping.
+Finite explicit subnet selection documented above; actual new source remains to
+run. Source8df slow-body complete focused race exit0/11.4s raw
+3945530f70aed6897f485efe8aa17654809050797257bcf75c982480ca52fb3e,
+clean/unchanged. No skip in this focused command.

@@ -605,3 +605,23 @@ legal streaming upload progress; queue16 saturation/17th rejection, shared2s
 expiry, cancellation/Drain, no dial/write before admission, and generation/version
 changes committed while waiting. Preserve all old failure reports unchanged.
 No bundling/preload modification is selected to mask resource admission failure.
+
+## Finite fixture subnet allocation after actual Docker pool exhaustion
+
+Source8df formal suite failed before component creation: concurrent old preview
+plus existing host networks left only five default Docker subnets; sixth create
+was rejected. Retire only own exact intents/IDs (five removed, sixth exact absent).
+No daemon/network cleanup for other tasks. New tunnel fixtures use explicit /24
+subnets from fixed10.203.0.0/16, excluding all actual Docker IPv4 IPAM networks
+and nondefault host IPv4 routes. Read-only inspection found the whole finite block
+nonoverlapping on this host. Select deterministically per allocation, re-read
+before each create and let Docker reject races. No caller override, host routing
+mutation, daemon pool change or broad retry. Exhaustion/invalid inventory fails
+closed; actual subnet must equal requested receipt before creating components.
+This supports keeping the parent's old preview during new test cases. It does
+not replace actual interface/port isolation tests on each new topology.
+
+The connector test persona explicitly has tenant read/connect in the control
+fixture, own membership and zero projects permission on each edge. Previously
+control own-only plus no created resources could not demonstrate TN19's positive
+control connect premise. This is an explicit fixture grant, not a product bypass.

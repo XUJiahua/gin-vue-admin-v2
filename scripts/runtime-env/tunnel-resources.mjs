@@ -4,6 +4,7 @@ import * as fs from 'node:fs/promises'
 import {join} from 'node:path'
 import {run,write,hash,fail,uuid,withCleanup,lock} from './core.mjs'
 import {inspectOwned,removeOwned} from './containers.mjs'
+import {chooseTunnelSubnet} from './tunnel-subnets.mjs'
 export const tunnelPurpose='tunnel-acceptance'
 const idPattern=/^[a-f0-9]{64}$/
 export function networkAbsent(error,selector){
@@ -17,14 +18,14 @@ export class TunnelResources {
  async save(){await this.manager.save(this.d)}
  async network(key,{internal=true}={}){
   if(!['public','control','edge-a','edge-b','egress-a','egress-b','browser-setup'].includes(key)||internal!==!['public','browser-setup'].includes(key))fail('unreviewed tunnel network')
-  const d=this.d,ref={key,name:'starter-tn-'+d.allocationId.slice(0,8)+'-'+key,internal,creationAttempted:true}
+  const d=this.d,subnetProof=await chooseTunnelSubnet(d.allocationId),ref={subnetProof,key,name:'starter-tn-'+d.allocationId.slice(0,8)+'-'+key,internal,creationAttempted:true}
   d.tunnel.networks.push(ref);await this.save()
-  const raw=await run('docker',['network','create','--driver','bridge','--internal='+internal,'--ipv6=false','--label','task='+d.task,'--label','purpose='+tunnelPurpose,'--label','starter.manager='+d.managerId,'--label','starter.allocation='+d.allocationId,'--label','starter.instance='+d.instanceId,ref.name])
+  const raw=await run('docker',['network','create','--driver','bridge','--subnet',subnetProof.subnet,'--internal='+internal,'--ipv6=false','--label','task='+d.task,'--label','purpose='+tunnelPurpose,'--label','starter.manager='+d.managerId,'--label','starter.allocation='+d.allocationId,'--label','starter.instance='+d.instanceId,ref.name])
   ref.id=raw.toString().trim();if(!idPattern.test(ref.id))fail('invalid created network ID');await this.save()
   const actual=await this.inspectNetwork(ref)
   if(actual.Driver!=='bridge'||actual.Internal!==internal||actual.EnableIPv6!==false)fail('network isolation shape mismatch')
   const ranges=actual.IPAM?.Config?.filter(item=>/^\d+\.\d+\.\d+\.\d+\/\d+$/.test(item.Subnet))
-  if(ranges?.length!==1)fail('one explicit IPv4 subnet required')
+  if(ranges?.length!==1||ranges[0].Subnet!==subnetProof.subnet)fail('one exact explicit IPv4 subnet required')
   ref.subnet=ranges[0].Subnet;await this.save();return ref
  }
  async inspectNetwork(ref,{allowAbsent=false}={}){
