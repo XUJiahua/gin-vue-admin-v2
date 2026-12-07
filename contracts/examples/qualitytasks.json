@@ -26,6 +26,11 @@
         "open": "待处理 & \"复核\"",
         "in_progress": "处理中（已受理）",
         "closed": "已关闭 / 完成"
+      },
+      "enumTones": {
+        "open": "info",
+        "in_progress": "warning",
+        "closed": "success"
       }
     },
     {

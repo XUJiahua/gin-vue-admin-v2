@@ -15,7 +15,9 @@ const emit = defineEmits(['navigate'])
 </script>
 <style scoped>
 .application-nav { display: grid; gap: .25rem; padding: .5rem; }
-a { display: flex; align-items: center; gap: .75rem; padding: .9rem; color: inherit; text-decoration: none; border-inline-start: 3px solid transparent; border-radius: var(--el-border-radius-base); }
-a[aria-current] { border-inline-start-color: var(--el-color-primary); background: var(--el-color-primary-light-9); font-weight: 600; }
+a { display: flex; align-items: center; gap: .75rem; padding: .9rem; color: var(--starter-muted); text-decoration: none; border-inline-start: 3px solid transparent; border-radius: .5rem; min-block-size: 2.75rem; box-sizing: border-box; }
+a[aria-current] { border-inline-start-color: var(--el-color-primary); background: var(--starter-tint); color: var(--starter-text); font-weight: 650; }
 .collapsed a span { display: none; }
+a:hover { color: var(--starter-accent); background: var(--starter-raised); }
+@media (forced-colors: active) { a[aria-current] { border-color: Highlight; } }
 </style>

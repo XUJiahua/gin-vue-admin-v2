@@ -19,6 +19,7 @@
   })
 </script>
 <style lang="scss">
+  @use '@/style/starter-application.scss';
   // 引入初始化样式
   #app {
     height: 100vh;

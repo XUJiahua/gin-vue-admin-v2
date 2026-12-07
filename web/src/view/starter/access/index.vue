@@ -1,15 +1,16 @@
 <template>
   <PageContainer title="角色与授权" :notice="notice">
-    <p>业务角色决定允许的操作；成员范围仍是数据上限。行政角色与委派范围由离线审阅计划创建，普通业务角色在此管理。</p>
-    <p>不能审批自己的新增权限。单管理员需要另一名合格管理员审批；Manager 交接需先离线授新、验证，再撤旧。</p>
-    <el-alert v-if="error" :title="error" type="error" :closable="false" />
-    <div class="toolbar">
+    <template #filters>
       <label :for="`${prefix}-namespace`">授权作用域</label>
       <select :id="`${prefix}-namespace`" :value="namespace?.namespace.id" :disabled="busy || !available" @change="selectNamespace($event.target.value)">
         <option v-for="entry in namespaces" :key="entry.namespace.id" :value="entry.namespace.id">{{ entry.namespace.kind === 'platform' ? '平台授权' : `租户 ${entry.namespace.tenantId}` }}</option>
       </select>
-      <el-button :disabled="busy || !available" @click="reload">刷新授权</el-button>
-    </div>
+      <IconAction :icon="Refresh" label="刷新授权" :disabled="busy || !available" @click="reload" />
+    </template>
+    <p>业务角色决定允许的操作；成员范围仍是数据上限。行政角色与委派范围由离线审阅计划创建，普通业务角色在此管理。</p>
+    <p>不能审批自己的新增权限。单管理员需要另一名合格管理员审批；Manager 交接需先离线授新、验证，再撤旧。</p>
+    <el-alert v-if="error" :title="error" type="error" :closable="false" />
+
     <template v-if="catalog && namespace">
       <div class="toolbar">
         <el-button :disabled="busy || !available || !canEdit" @click="editRole()">创建业务角色</el-button>
@@ -19,7 +20,7 @@
       <template v-if="mode === 'roles'">
         <div class="table-region" role="region" aria-label="角色列表" tabindex="0">
           <table><caption>当前作用域的角色；停用不删除历史绑定。</caption><thead><tr><th scope="col">角色</th><th scope="col">类型</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead>
-            <tbody><tr v-for="role in catalog.roles" :key="role.id"><th scope="row">{{ role.name }}</th><td>{{ role.administrative ? '固定行政角色' : '业务角色' }}</td><td>{{ role.enabled ? '启用' : '停用' }}</td><td><el-button link :disabled="busy || !available" @click="editRole(role)">{{ role.administrative || !canEdit ? '查看矩阵' : '编辑矩阵' }}</el-button><el-button v-if="!role.administrative" link type="danger" :disabled="busy || !available || !canEdit" @click="editRole(role, true)">删除</el-button></td></tr></tbody>
+            <tbody><tr v-for="role in catalog.roles" :key="role.id"><th scope="row">{{ role.name }}</th><td>{{ role.administrative ? '固定行政角色' : '业务角色' }}</td><td><StatusBadge :label="role.enabled ? '启用' : '停用'" :tone="role.enabled ? 'success' : 'neutral'" /></td><td><el-button link :disabled="busy || !available" @click="editRole(role)">{{ role.administrative || !canEdit ? '查看矩阵' : '编辑矩阵' }}</el-button><el-button v-if="!role.administrative" link type="danger" :disabled="busy || !available || !canEdit" @click="editRole(role, true)">删除</el-button></td></tr></tbody>
           </table>
         </div>
       </template>
@@ -70,6 +71,9 @@
 <script setup>
 import { computed, onMounted, ref, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import IconAction from '@/components/starter/IconAction.vue'
+import StatusBadge from '@/components/starter/StatusBadge.vue'
+import { Refresh } from '@element-plus/icons-vue'
 import PageContainer from '@/components/starter/PageContainer.vue'
 import { useDirty, usePageContext, usePageLoader, errorText } from '@/starter/page'
 import { application, refreshContext } from '@/starter/context'

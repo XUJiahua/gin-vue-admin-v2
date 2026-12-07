@@ -3,6 +3,7 @@ import { ElMessageBox } from 'element-plus'
 import { application, chooseTenant, commitNavigation, refreshContext } from './context'
 import { pages } from './modules'
 import { canEnter } from './modules/registry'
+import { pauseForModal } from './presentation'
 let navigationSeq = 0
 let confirmation = null
 let cancelConfirmation = null
@@ -10,10 +11,11 @@ const proposals = new WeakMap()
 export const requestNavigation = (router, location) => router.push(location)
 function confirmNavigation() {
   if (confirmation) return confirmation
+  const release = pauseForModal()
   const pending = Promise.race([
     ElMessageBox.confirm('尚有未保存修改，离开将丢失输入。', '离开页面', { confirmButtonText: '离开', cancelButtonText: '继续编辑', closeOnHashChange: false, type: 'warning' }),
     new Promise((_, reject) => { cancelConfirmation = () => reject(new Error('视图已失效')) })
-  ]).finally(() => { if (confirmation === pending) { confirmation = null; cancelConfirmation = null } })
+  ]).finally(() => { release(); if (confirmation === pending) { confirmation = null; cancelConfirmation = null } })
   confirmation = pending
   return pending
 }

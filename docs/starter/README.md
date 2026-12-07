@@ -20,3 +20,5 @@
 旧管理控制台、Casbin/active-role、插件、在线菜单/生成器与旧MCP退役；当前平台与租户角色统一在 access 管理。
 只保留一个当前模型，新安装与后续追加迁移不读取历史兼容模式。历史SQL字节保留，不自动drop或导入旧授权。
 开户、OIDC绑定、member、role/binding与Manager分别明确审批。
+
+默认页面、主题、图标、关于与许可及原生大字/读屏维护见[视觉系统](visual-system.md)；枚举caption/有限tone与主字段声明、只读安装plan/doctor见[离线生成](generator.md)。

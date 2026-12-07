@@ -26,6 +26,11 @@
         "closed": "已关闭",
         "in_progress": "处理中",
         "open": "待处理"
+      },
+      "enumTones": {
+        "closed": "success",
+        "in_progress": "warning",
+        "open": "info"
       }
     },
     {

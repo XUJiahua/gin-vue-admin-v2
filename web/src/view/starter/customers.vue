@@ -1,16 +1,18 @@
 <template>
   <PageContainer :notice="notice" title="客户管理">
+    <template #actions>
+        <IconAction :icon="Refresh" label="刷新数据" :disabled="!available || (loading)" @click="refresh" />
+        <el-button type="primary" :disabled="!available || (loading || !canCreate)" @click="create">新建客户</el-button>
+    </template>
     <el-alert v-if="error && !dialog" :title="error" type="error" :closable="false" />
     <el-empty v-if="!loading && !enabled" description="客户管理尚未启用。" />
     <el-empty v-else-if="!loading && !memberships.length" description="你还没有客户访问权限，请联系管理员。" />
     <section v-else>
-      <div class="toolbar">
-        <el-button :disabled="!available || (loading)" @click="refresh">刷新数据</el-button>
-        <el-button type="primary" :disabled="!available || (loading || !canCreate)" @click="create">新建客户</el-button>
-      </div>
+
       <el-alert v-if="!canRead" title="当前授权不允许读取客户列表。" type="info" :closable="false" />
-      <el-table v-else v-loading="loading" :data="rows" empty-text="暂无可访问的客户">
-        <el-table-column prop="name" label="客户名称" min-width="220" />
+      <div v-else class="starter-table-region" role="region" aria-label="客户列表，可横向滚动" tabindex="0">
+      <el-table v-loading="loading" :data="rows" empty-text="暂无可访问的客户" :cell-style="{ padding: '1rem 0' }">
+        <el-table-column prop="name" label="客户名称" min-width="220" ><template #default="{ row }"><span class="starter-record-name">{{ row.name || '未命名记录' }}</span></template></el-table-column>
         <el-table-column prop="phone" label="联系方式" min-width="200" />
         <el-table-column prop="updatedAt" label="更新时间" min-width="220" />
         <el-table-column label="完整标识" min-width="220"><template #default="{ row }"><EntityId :value="row.id" /></template></el-table-column>
@@ -19,6 +21,7 @@
           <el-button link type="danger" :disabled="!available || (loading || !canDelete(row))" @click="remove(row)">删除</el-button>
         </template></el-table-column>
       </el-table>
+      </div>
       <div v-if="canRead" class="toolbar"><el-button :disabled="!available || (loading || offset === 0)" @click="page(-20)">上一页</el-button><el-button :disabled="!available || (loading || rows.length < 20 || offset >= 100000)" @click="page(20)">下一页</el-button></div>
     </section>
     <el-dialog width="min(40rem, calc(100vw - 2rem))" v-model="dialog" :title="editing ? '编辑客户' : '新建客户'" :close-on-click-modal="false" :show-close="!loading">
@@ -35,6 +38,9 @@
 import { actionScope, canAct } from '@/starter/permissions'
 import EntityId from '@/components/starter/EntityId.vue'
 import PageContainer from '@/components/starter/PageContainer.vue'
+import IconAction from '@/components/starter/IconAction.vue'
+import { Refresh } from '@element-plus/icons-vue'
+import { useModalPause } from '@/starter/presentation'
 import { usePageContext, confirmAction, useDirty, usePageLoader, errorText } from '@/starter/page'
 const { memberships, tenant, capabilities, available } = usePageContext()
 
@@ -43,6 +49,7 @@ import { listCustomers, createCustomer, updateCustomer, deleteCustomer } from '@
 const notice = ref('')
 const rows = ref([]), enabled = computed(() => capabilities.value.customers)
 const loading = ref(false), error = ref(''), offset = ref(0), dialog = ref(false), name = ref(''), phone = ref(''), editing = ref(null)
+useModalPause(dialog)
 useDirty(() => dialog.value && (name.value !== (editing.value?.name || '') || phone.value !== (editing.value?.phone || '')))
 let targetTenant = '', requestId = 0
 const canRead = computed(() => actionScope('customers', 'read') !== 'none')
@@ -84,7 +91,5 @@ onMounted(refresh)
 </script>
 <style scoped>
 
-header { margin-bottom: 20px; }
-.toolbar { display: flex; gap: 12px; align-items: center; margin: 20px 0; }
 .el-select { width: 220px; }
 </style>

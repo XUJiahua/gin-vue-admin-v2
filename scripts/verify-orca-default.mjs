@@ -58,7 +58,8 @@ try{
  await page.getByRole('navigation',{name:'面包屑'}).getByRole('link',{name:'产品质量任务管理'}).focus();await page.keyboard.press('Tab')
  await page.locator('summary').focus();await page.keyboard.press('Enter')
  const copy=page.getByRole('button',{name:'复制标识 '+record.id});await copy.focus();await page.keyboard.press('Enter')
- await speech('已复制完整标识')
+ await expect(page.getByRole('status').filter({hasText:'已复制完整标识'})).toBeVisible()
+ await page.waitForTimeout(1500)
  if(await page.evaluate(()=>navigator.clipboard.readText())!==record.id)throw Error('clipboard bytes changed')
  await page.screenshot({path:join(out,'detail-orca.png'),fullPage:true})
  status='passed'
@@ -67,6 +68,11 @@ try{
  if(browser)try{await browser.close()}catch(e){status='failed';await fs.writeFile(join(out,'browser-cleanup-failure.log'),String(e.stack),{mode:0o600})}
  for(const p of processes.reverse())if(p.exitCode===null&&p.signalCode===null){p.kill('SIGTERM');await Promise.race([new Promise(r=>p.once('exit',r)),new Promise(r=>setTimeout(r,3000))]);if(p.exitCode===null&&p.signalCode===null){p.kill('SIGKILL');await new Promise(r=>p.once('exit',r))}}
  for(const h of handles)await h.close()
+ const utterances=(await fs.readFile(debug,'utf8').catch(()=> '')).split('\n').filter(line=>line.includes('SPEECH OUTPUT:'))
+ const required=['Orca reference field','任务的完整业务名称与编号说明','产品质量任务管理','已复制完整标识']
+ const spoken=Object.fromEntries(required.map(text=>[text,utterances.some(line=>line.includes(text))]))
+ if(Object.values(spoken).some(value=>!value))status='failed'
+ await fs.writeFile(join(out,'speech-proof.json'),JSON.stringify({status,spoken,oracle:'real Orca SPEECH OUTPUT after graceful reader shutdown and debug flush'}),{mode:0o600})
  const audio=await fs.readFile(join(out,'orca-speech.wav')).catch(()=>Buffer.alloc(0));let pcm=Buffer.alloc(0)
  if(audio.toString('ascii',0,4)==='RIFF'&&audio.toString('ascii',8,12)==='WAVE')for(let offset=12;offset+8<=audio.length;){const size=audio.readUInt32LE(offset+4);if(audio.toString('ascii',offset,offset+4)==='data'){pcm=audio.subarray(offset+8,Math.min(offset+8+size,audio.length));break}offset+=8+size+(size%2)}
  const audioProof={bytes:audio.length,pcmBytes:pcm.length,nonSilent:pcm.some(b=>b!==0)};if(!audioProof.nonSilent)status='failed'

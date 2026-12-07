@@ -37,3 +37,13 @@
 |VIS12|loading/空/无权/网络/409/unknown分层|待最终Build验收|
 |VIS13|同HEAD全门禁/starter-gate/provenance|待最终验收|
 |VIS14|文档/旧字节/双轴review/无merge部署|待父review|
+
+## V2/V3 第一实现检查点（未最终验收）
+
+- 本人独立执行modern-web-guidance五个search（accessible icon buttons / confirmation modal dialog / responsive data table / dark color theme / accessible form labels）均exit0；retrieve并完整分段读取icons/dialog/responsive-table/form-factor-adaptation/dark-mode/color/accessibility/forms/navbar/copy-button，共2741行，私有007-web-guides.txt。原npm镜像/代理下载超时与残包保留；官方registry直连完整包1.0.3成功。无新依赖/框架。
+- 编码前微调关于为native dialog，原因/接口已更新DECISIONS；tokens/Header/PageContainer/IconAction/StatusBadge、实际工作台/五业务页/access/登录接入；不改变controller或权限语义。modal展示状态仅暂停PreviewVersion轮询。完整LICENSE用root raw import，原BottomInfo与文件头原文保留。
+- `go test ./internal/starter/modulecontract ./internal/starter/generator ./internal/starter/verifier` exit0（三包）；严格拒绝非法/未知tone key、非enum空map，五种tone与部分/省略声明合法。007-go-attempt2/3.log。
+- workorders双生成a/b逐文件字节一致；c在新增只写列表提示后再次生成，当前生成Vue由c原字节同步。历史SQL与三保护文件从8855674f读取逐字比较15/15相同。当前manifest与qualitytasks示例增加显式tone，API/SQL稳定key未改。
+- 第一轮页面接线把v-else放在新的wrapper内导致lint/build失败；007-lint-attempt2与build-attempt1原件保留。修正条件归wrapper，不改权限/预期；007-lint-attempt3/4及build-attempt2通过。
+- 当前定向批次逐命令留json/exit：007-go-attempt3三包exit0、007-install-tool-attempt1综合负例exit0、007-state-attempt2 13/13、007-lint-attempt5 exit0、007-build-attempt3 exit0。均在908ccab0+未提交实现上运行，不冒充最终HEAD。新视觉suite5case加原质量3case=8，尚待真实embedded。
+- 006 Orca attempt8仍整体failed，原生校准/表单/导航/复制实际SPEECH OUTPUT已在结束后日志和非静音7433836bytes WAV中核见；失败是尾部debug stream未及时flush。新harness在优雅结束reader后核最终所需SPEECH OUTPUT，不把实际朗读换ARIA树；下一次运行仍待。

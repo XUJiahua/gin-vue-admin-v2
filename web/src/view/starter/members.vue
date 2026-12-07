@@ -1,19 +1,21 @@
 <template>
   <PageContainer :notice="notice" title="成员管理">
+    <template #actions>
+        <IconAction :icon="Refresh" label="重新检查权限" :disabled="!available || (loading)" @click="refresh" />
+        <el-button type="primary" :disabled="!available || (loading || !tenant || !canManage)" @click="open()">添加成员</el-button>
+    </template>
     <el-alert v-if="error && !dialog" :title="error" type="error" :closable="false" show-icon />
     <el-alert title="成员身份限定租户与数据范围上限；业务操作还需分配角色。Manager 委派单独由离线计划管理。" type="warning" :closable="false" />
     <el-empty v-if="!loading && !enabled" description="成员管理尚未启用。" />
     <el-empty v-else-if="!loading && !tenants.length" description="你没有成员管理权限，请联系管理员。" />
     <section v-else>
-      <div class="toolbar">
-        <el-button :disabled="!available || (loading)" @click="refresh">重新检查权限</el-button>
-        <el-button type="primary" :disabled="!available || (loading || !tenant || !canManage)" @click="open()">添加成员</el-button>
-      </div>
-      <el-table v-loading="loading" :data="rows" empty-text="该租户还没有成员">
+
+      <div class="starter-table-region" role="region" aria-label="成员列表，可横向滚动" tabindex="0">
+      <el-table v-loading="loading" :data="rows" empty-text="该租户还没有成员" :cell-style="{ padding: '1rem 0' }">
         <el-table-column prop="subject" label="账号标识" min-width="330" />
         <el-table-column label="读取范围" min-width="120"><template #default="{ row }">{{ scopeLabels[row.readScope] }}</template></el-table-column>
         <el-table-column label="写入范围" min-width="120"><template #default="{ row }">{{ scopeLabels[row.writeScope] }}</template></el-table-column>
-        <el-table-column label="状态" min-width="100"><template #default="{ row }">{{ revoked(row) ? '已撤销' : '有效' }}</template></el-table-column>
+        <el-table-column label="状态" min-width="100"><template #default="{ row }"><StatusBadge :label="revoked(row) ? '已撤销' : '有效'" :tone="revoked(row) ? 'neutral' : 'success'" /></template></el-table-column>
         <el-table-column label="操作" width="160">
           <template #default="{ row }">
             <el-button link :disabled="!available || (loading || !canManage)" @click="open(row)">编辑</el-button>
@@ -21,6 +23,7 @@
           </template>
         </el-table-column>
       </el-table>
+      </div>
       <div class="toolbar">
         <el-button :disabled="!available || (loading || offset === 0)" @click="page(-20)">上一页</el-button>
         <el-button :disabled="!available || (loading || rows.length < 20 || offset >= 100000)" @click="page(20)">下一页</el-button>
@@ -56,6 +59,10 @@
 <script setup>
 import { actionScope } from '@/starter/permissions'
 import PageContainer from '@/components/starter/PageContainer.vue'
+import StatusBadge from '@/components/starter/StatusBadge.vue'
+import IconAction from '@/components/starter/IconAction.vue'
+import { Refresh } from '@element-plus/icons-vue'
+import { useModalPause } from '@/starter/presentation'
 import { usePageContext, useDirty, usePageLoader, errorText } from '@/starter/page'
 const { tenant, capabilities, available } = usePageContext()
 const tenants = computed(() => capabilities.value.managedTenants || [])
@@ -72,6 +79,7 @@ const memberEnabled = ref(true)
 const canManage = computed(() => actionScope('members', 'manage') !== 'none')
 const subject = ref(''), readScope = ref('own'), writeScope = ref('none'), ack = ref(false)
 const editing = ref(null), revoking = ref(false)
+useModalPause(dialog)
 useDirty(() => dialog.value && (subject.value !== (editing.value?.subject || '') || readScope.value !== (editing.value?.readScope || 'own') || writeScope.value !== (editing.value?.writeScope || 'none') || memberEnabled.value !== (editing.value?.enabled ?? true) || ack.value))
 let targetTenant = '', requestId = 0
 const revoked = (row) => !row.enabled
@@ -127,8 +135,6 @@ onMounted(refresh)
 
 <style scoped>
 
-header { margin-bottom: 20px; }
-.toolbar { display: flex; gap: 12px; align-items: center; margin: 20px 0; }
 .el-select { width: 220px; }
-.hint { margin-bottom: 16px; color: #606266; }
+.hint { margin-bottom: 16px; color: var(--starter-muted); }
 </style>

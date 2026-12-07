@@ -26,6 +26,7 @@ type Field struct {
 	MaxLength  int               `json:"maxLength,omitempty"`
 	Enum       []string          `json:"enum,omitempty"`
 	EnumLabels map[string]string `json:"enumLabels,omitempty"`
+	EnumTones  map[string]string `json:"enumTones,omitempty"`
 	Minimum    *int64            `json:"minimum,omitempty"`
 	Maximum    *int64            `json:"maximum,omitempty"`
 }
@@ -144,6 +145,23 @@ func (m Manifest) Validate() error {
 			}
 			if !found || !validLabel(caption) {
 				return fmt.Errorf("invalid enum caption for %s", f.Name)
+			}
+		}
+		if f.EnumTones != nil && len(f.Enum) == 0 {
+			return fmt.Errorf("enumTones requires an enum for %s", f.Name)
+		}
+		for key, tone := range f.EnumTones {
+			found := false
+			for _, value := range f.Enum {
+				found = found || value == key
+			}
+			if !found {
+				return fmt.Errorf("unknown enumTones key for %s", f.Name)
+			}
+			switch tone {
+			case "neutral", "info", "success", "warning", "danger":
+			default:
+				return fmt.Errorf("invalid enum tone for %s", f.Name)
 			}
 		}
 		seen[f.Name] = true

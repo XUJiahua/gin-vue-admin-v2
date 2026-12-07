@@ -66,6 +66,10 @@ func TestZeroAndFalseAreValid(t *testing.T) {
 
 func TestDisplayDeclarations(t *testing.T) {
 	for name, change := range map[string]func(*Manifest){
+		"unknown tone key":       func(m *Manifest) { m.Fields[1].EnumTones = map[string]string{"other": "info"} },
+		"invalid tone":           func(m *Manifest) { m.Fields[1].EnumTones = map[string]string{"open": "red"} },
+		"empty tone":             func(m *Manifest) { m.Fields[1].EnumTones = map[string]string{"open": ""} },
+		"nonenum tone":           func(m *Manifest) { m.Fields[0].EnumTones = map[string]string{} },
 		"missing caption":        func(m *Manifest) { delete(m.Fields[1].EnumLabels, "open") },
 		"extra caption":          func(m *Manifest) { m.Fields[1].EnumLabels["other"] = "其他" },
 		"control caption":        func(m *Manifest) { m.Fields[1].EnumLabels["open"] = "待\n处理" },
@@ -91,6 +95,24 @@ func TestDisplayDeclarations(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.DisplayField = ""
+	if err := m.Validate(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEnumTonesAreOptionalFinitePresentation(t *testing.T) {
+	for _, tone := range []string{"neutral", "info", "success", "warning", "danger"} {
+		m := example(t)
+		m.Fields[1].EnumTones = map[string]string{"open": tone}
+		if err := m.Validate(); err != nil {
+			t.Fatal(err)
+		}
+		if err := m.ValidateValues(m.Acceptance.Create); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := example(t)
+	m.Fields[1].EnumTones = nil
 	if err := m.Validate(); err != nil {
 		t.Fatal(err)
 	}

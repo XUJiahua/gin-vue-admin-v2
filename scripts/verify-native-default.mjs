@@ -9,7 +9,8 @@ import {checkoutSource} from './runtime-env/source.mjs'
 import {datasetPrivate} from './runtime-env/state.mjs'
 import {write,run,hash,installCancellation,withCleanup,fail} from './runtime-env/core.mjs'
 installCancellation()
-const {values}=parseArgs({options:{artifact:{type:'string'},repo:{type:'string'},out:{type:'string'},orca:{type:'boolean'}}})
+const {values}=parseArgs({options:{artifact:{type:'string'},repo:{type:'string'},out:{type:'string'},orca:{type:'boolean'},help:{type:'boolean'}}})
+if(values.help){console.log('usage: verify-native-default.mjs --artifact FILE --repo DOWNSTREAM --out NEW_PRIVATE_DIR [--orca]');process.exit(0)}
 if(!values.artifact||!values.repo||!values.out)fail('usage: verify-native-default.mjs --artifact FILE --repo DOWNSTREAM --out NEW_PRIVATE_DIR')
 const repo=resolve(values.repo),out=resolve(values.out)
 if(out===repo||out.startsWith(repo+'/')||out.startsWith(process.cwd()+'/')||await fs.realpath(dirname(out))!==dirname(out))fail('native evidence must be new and outside source under an ordinary parent')

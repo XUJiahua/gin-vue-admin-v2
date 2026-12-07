@@ -1,0 +1,100 @@
+/* Starter-only semantic theme. Element Plus is themed through its public variables. */
+.starter-application {
+  --starter-page: #f5f7fb;
+  --starter-surface: #fff;
+  --starter-raised: #f8faff;
+  --starter-text: #202e43;
+  --starter-muted: #5f6f85;
+  --starter-border: #dfe5ee;
+  --starter-input-border: #8290a4;
+  --starter-accent: #175dc5;
+  --starter-tint: #edf4ff;
+  --starter-focus: #175dc5;
+  --starter-success: #18734f;
+  --starter-warning: #895916;
+  --starter-danger: #a32c35;
+  --starter-radius: .75rem;
+  --starter-space: .5rem;
+  --el-bg-color: var(--starter-surface);
+  --el-bg-color-overlay: var(--starter-surface);
+  --el-bg-color-page: var(--starter-page);
+  --el-text-color-primary: var(--starter-text);
+  --el-text-color-regular: var(--starter-text);
+  --el-text-color-secondary: var(--starter-muted);
+  --el-color-primary: var(--starter-accent);
+  --el-color-primary-light-9: var(--starter-tint);
+  --el-border-color: var(--starter-input-border);
+  --el-border-color-light: var(--starter-border);
+  --el-border-color-lighter: var(--starter-border);
+  --el-fill-color-blank: var(--starter-surface);
+  --el-fill-color-light: var(--starter-raised);
+  --el-font-size-base: .875rem;
+  --el-font-size-small: .8125rem;
+  --el-font-size-large: 1.125rem;
+  --el-component-size: 2.75rem;
+  --el-component-size-large: 3rem;
+  --el-table-header-bg-color: var(--starter-raised);
+  --el-table-row-hover-bg-color: var(--starter-raised);
+  --el-color-danger: var(--starter-danger);
+  --el-color-warning: var(--starter-warning);
+  --el-color-success: var(--starter-success);
+  color: var(--starter-text);
+  background: var(--starter-page);
+  font-size: .875rem;
+  line-height: 1.5;
+  overflow-wrap: break-word;
+  min-inline-size: 0;
+  accent-color: var(--starter-accent);
+}
+.dark .starter-application {
+  --starter-page: #111924;
+  --starter-surface: #1b2635;
+  --starter-raised: #202e41;
+  --starter-text: #edf2fa;
+  --starter-muted: #adbbcf;
+  --starter-border: #354458;
+  --starter-input-border: #8c9db4;
+  --starter-accent: #8ebaff;
+  --starter-tint: #223b5b;
+  --starter-focus: #8ebaff;
+  --starter-success: #8bd5b6;
+  --starter-warning: #f3cd8c;
+  --starter-danger: #ffadb1;
+}
+html:has(.starter-application) { color-scheme: light; }
+html.dark:has(.starter-application) { color-scheme: dark; }
+#app:has(.starter-application) { height: auto; min-block-size: 100dvh; overflow: visible; }
+.starter-application {
+  :where(h1, h2, h3) { text-wrap: balance; }
+  :where(a, code) { overflow-wrap: anywhere; }
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--starter-focus); outline-offset: 2px; }
+  :where(button, input, select, textarea) { font: inherit; }
+  :where(button, select, input:not([type='checkbox'], [type='radio'])) { min-block-size: 2.75rem; max-inline-size: 100%; }
+  :where(button) { white-space: normal; line-height: 1.5; height: auto; }
+  :where(select, textarea, input:not([type='checkbox'], [type='radio'])) { background: var(--starter-surface); color: var(--starter-text); }
+  .starter-button, .starter-page button:not(.el-button, .starter-icon-action, [role]) { border: 1px solid var(--starter-input-border); border-radius: .5rem; background: var(--starter-surface); color: var(--starter-text); padding: .5rem .875rem; cursor: pointer; }
+  .starter-page button:disabled { cursor: not-allowed; }
+  .el-button { margin-inline-start: 0; }
+  .el-button--primary { --el-button-bg-color: #175dc5; --el-button-border-color: #175dc5; --el-button-text-color: white; --el-button-hover-bg-color: #124da4; --el-button-hover-border-color: #124da4; --el-button-hover-text-color: white; }
+  .starter-page { min-inline-size: 0; }
+  .starter-page-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-block-end: 1.5rem; }
+  .starter-page-intro { min-inline-size: 0; }
+  .starter-page-header h1 { font-size: 1.625rem; line-height: 1.4; font-weight: 700; margin: 0; }
+  .starter-page-header p { margin-block: .5rem 0; color: var(--starter-muted); max-inline-size: 60ch; }
+  .starter-page-actions, .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+  .starter-page-actions { flex: none; max-inline-size: 100%; }
+  .starter-page-filters, .toolbar { margin-block: 1rem; }
+  .starter-success { color: var(--starter-success); padding-block: .5rem; overflow-wrap: anywhere; }
+  .starter-table-region, .table-region { overflow: auto; max-inline-size: 100%; border: 1px solid var(--starter-border); border-radius: var(--starter-radius); background: var(--starter-surface); }
+  .starter-table-region > .el-table { min-inline-size: 45rem; }
+  .starter-record-name { font-weight: 650; color: var(--starter-accent); overflow-wrap: anywhere; }
+  .starter-detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 1rem; }
+  .starter-panel { padding: 1.25rem; background: var(--starter-surface); border: 1px solid var(--starter-border); border-radius: var(--starter-radius); min-inline-size: 0; }
+  .starter-panel h2 { font-size: 1.125rem; line-height: 1.5; font-weight: 650; margin-block: 0 1rem; }
+  .starter-panel p { margin-block: .75rem; }
+  .starter-page .el-dialog { max-inline-size: calc(100vw - 1.5rem); }
+}
+@media (forced-colors: active) {
+  .starter-application { --starter-page: Canvas; --starter-surface: Canvas; --starter-raised: Canvas; --starter-text: CanvasText; --starter-muted: CanvasText; --starter-border: CanvasText; --starter-input-border: ButtonText; --starter-accent: LinkText; --starter-focus: Highlight; --starter-tint: Canvas; --starter-success: CanvasText; --starter-warning: CanvasText; --starter-danger: CanvasText; }
+  .starter-application .el-button { border: 1px solid ButtonText; }
+}

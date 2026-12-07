@@ -2,15 +2,16 @@
   <PageContainer title="产品质量任务详情" :notice="notice">
     <el-alert v-if="error" :title="error" type="error" :closable="false" role="alert" />
     <p v-if="loading">正在加载任务…</p>
-    <template v-if="record">
+    <template #actions><router-link :to="{ name: 'StarterQualitytasks', query: { tenant } }">返回产品质量任务</router-link></template>
+    <template v-if="record"><div class="starter-detail-grid"><section class="starter-panel">
       <h2>{{ record.title || '未命名任务' }}</h2>
       <EntityId :value="record.id" />
-      <p>状态：{{ captions[record.status] || `未知状态（${record.status ?? '空值'}）` }}</p>
+      <StatusBadge :label="captions[record.status] || `未知状态（${record.status ?? '空值'}）`" :tone="tones[record.status] || 'neutral'" /></section><section class="starter-panel"><h2>业务内容</h2>
       <el-form label-position="top" @submit.prevent="save">
         <el-form-item label="任务的完整业务名称与编号说明（必填）"><el-input v-model="title" aria-label="任务的完整业务名称与编号说明（必填）" :disabled="!available || loading || !canAct('qualitytasks', 'update', record)" /></el-form-item>
         <el-button native-type="submit" :disabled="!available || loading || !canAct('qualitytasks', 'update', record)">保存详情</el-button>
       </el-form>
-    </template>
+    </section></div></template>
   </PageContainer>
 </template>
 <script setup>
@@ -18,6 +19,7 @@
 import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import PageContainer from '@/components/starter/PageContainer.vue'
+import StatusBadge from '@/components/starter/StatusBadge.vue'
 import EntityId from '@/components/starter/EntityId.vue'
 import request from '@/api/starter/client'
 import { canAct } from '@/starter/permissions'
@@ -26,6 +28,7 @@ import * as api from '@/api/starter/generated/qualitytasks'
 const route = useRoute()
 const { tenant, available } = usePageContext()
 const record = ref(null), title = ref(''), loading = ref(false), error = ref(''), notice = ref('')
+const tones = { open: 'info', in_progress: 'warning', closed: 'success' }
 const captions = { open: '待处理 & "复核"', in_progress: '处理中（已受理）', closed: '已关闭 / 完成' }
 useDirty(() => !!record.value && title.value !== record.value.title)
 let generation = 0

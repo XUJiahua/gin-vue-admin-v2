@@ -13,7 +13,7 @@
 1. 唯一当前Field新增可选`enumTones: {stableKey: neutral|info|success|warning|danger}`。只允许Enum真实key；可部分声明，未声明neutral；非enum连空map拒绝。EnumLabels仍完整，API/SQL稳定key原字节不变；不接受CSS/class/HTML/表达式。仍starter-crud/v1与bundle/v3，原因是纯静态展示扩展，无receipt结构变化；无双reader，所有当前fixture/生成/verify同步。
 2. Starter根作用域语义tokens与Element公开变量联动，rem/unitless，自然高度header/grid。PageContainer增加有实际消费者时的filters slot；不建立通用CRUD配置器。普通列表保留单份语义table，窄屏必要二维区域有名称且键盘可滚动，与原型卡片差异是保留生产完整字段与表头关系。
 3. IconAction明确icon/必需label/disabled/loading/可选pressed，click仅透传；静态已有Element图标，44px目标，hover/focus提示。StatusBadge仅label+五种tone，未知状态文字仍保留。关键业务操作继续文字。
-4. 关于采用公开ElementPlus el-dialog（统一一种机制），本地状态、无路由/请求/epoch变动；用未改BottomInfo和完整原声明/链接、打包根LICENSE原文。记录原文来源，不改写法律含义。登录和业务chrome共用；Esc/上下关闭/focus返回/大字滚动实测。PreviewVersion暂停由显式展示modal状态提供，原dirty/auth保护保留。
+4. 关于最初拟用公开el-dialog；本人完整读取dialog/accessibility guidance后、编码前改选原生`dialog.showModal()`，浏览器负责inert/Esc/focus返回，不叠加focus trap。原有业务el-dialog不改机制。关于仅本地状态、无路由/请求/epoch变动；用未改BottomInfo和完整原声明/链接、直接raw打包根LICENSE原文。记录原文来源，不改写法律含义。登录和业务chrome共用；Esc/上下关闭/focus返回/大字滚动实测。PreviewVersion暂停由显式展示modal状态提供，原dirty/auth保护保留。
 5. 保留006EntityId完整原字节、键盘展开/复制和失败选中回退；只把辅助复制换统一图标。真实消费者使用自身名称/编号；不新增名称查询。navOwner/guard/权限不变。
 6. 所有公共页面（工作台/五业务页/access/登录）消费同一作用域样式和组件；无真实筛选API就不造搜索，无真实总量不造统计。至少两处真实详情需同语义才引InfoSection，否则普通Vue分组。
 

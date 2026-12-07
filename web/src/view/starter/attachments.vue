@@ -1,19 +1,21 @@
 <template>
   <PageContainer :notice="notice" title="业务附件">
+    <template #actions>
+        <IconAction :icon="Refresh" label="刷新数据" :disabled="!available || (loading)" @click="refresh" />
+    </template>
     <el-alert v-if="error && !dialog" :title="error" type="error" :closable="false" />
     <el-empty v-if="!loading && !enabled" description="业务附件尚未启用。" />
     <el-empty v-else-if="!loading && !memberships.length" description="你还没有附件访问权限，请联系管理员。" />
     <section v-else>
-      <div class="toolbar">
-        <el-button :disabled="!available || (loading)" @click="refresh">刷新数据</el-button>
-      </div>
+
       <div class="toolbar">
         <input ref="fileInput" type="file" aria-label="选择附件" :disabled="!available || (loading || !canUpload)" @change="pickFile">
         <el-button type="primary" :disabled="!available || (loading || !canUpload || !file)" @click="upload">上传附件</el-button>
       </div>
       <el-alert v-if="!canRead" title="当前授权不允许读取附件列表。" type="info" :closable="false" />
-      <el-table v-else v-loading="loading" :data="rows" empty-text="暂无可访问的附件">
-        <el-table-column prop="name" label="文件名称" min-width="240" />
+      <div v-else class="starter-table-region" role="region" aria-label="附件列表，可横向滚动" tabindex="0">
+      <el-table v-loading="loading" :data="rows" empty-text="暂无可访问的附件" :cell-style="{ padding: '1rem 0' }">
+        <el-table-column prop="name" label="文件名称" min-width="240" ><template #default="{ row }"><span class="starter-record-name">{{ row.name || '未命名记录' }}</span></template></el-table-column>
         <el-table-column label="大小" width="130"><template #default="{ row }">{{ row.sizeBytes }} bytes</template></el-table-column>
         <el-table-column prop="createdAt" label="创建时间" min-width="220" />
         <el-table-column label="完整标识" min-width="220"><template #default="{ row }"><EntityId :value="row.id" /></template></el-table-column>
@@ -25,6 +27,7 @@
           </template>
         </el-table-column>
       </el-table>
+      </div>
       <div class="toolbar" v-if="canRead">
         <el-button :disabled="!available || (loading || offset === 0)" @click="page(-20)">上一页</el-button>
         <el-button :disabled="!available || (loading || rows.length < 20 || offset >= 100000)" @click="page(20)">下一页</el-button>
@@ -44,6 +47,9 @@
 import { actionScope, canAct } from '@/starter/permissions'
 import EntityId from '@/components/starter/EntityId.vue'
 import PageContainer from '@/components/starter/PageContainer.vue'
+import IconAction from '@/components/starter/IconAction.vue'
+import { Refresh } from '@element-plus/icons-vue'
+import { useModalPause } from '@/starter/presentation'
 import { usePageContext, confirmAction, useDirty, usePageLoader, errorText } from '@/starter/page'
 const { memberships, tenant, capabilities, available } = usePageContext()
 
@@ -54,6 +60,7 @@ import { listAttachments, uploadAttachment, downloadAttachment, renameAttachment
 const notice = ref('')
 const rows = ref([]), enabled = computed(() => capabilities.value.attachments)
 const loading = ref(false), error = ref(''), offset = ref(0), dialog = ref(false), name = ref(''), file = ref(null), fileInput = ref(null)
+useModalPause(dialog)
 useDirty(() => !!file.value || (dialog.value && name.value !== (editing?.name || '')))
 let editing = null, targetTenant = '', requestId = 0
 const canRead = computed(() => actionScope('attachments', 'read') !== 'none')
@@ -120,7 +127,5 @@ onMounted(refresh)
 </script>
 <style scoped>
 
-header { margin-bottom: 20px; }
-.toolbar { display: flex; gap: 12px; align-items: center; margin: 20px 0; }
 .el-select { width: 220px; }
 </style>
