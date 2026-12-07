@@ -287,3 +287,29 @@ base runtime-grants again revokes optional privileges while retaining data.
 New schema tests exercise real FK/unique constraints and live index drift.
 Module Spec declares parent+read dependencies and independent connect/probe keys;
 compiled registry/runtime assembly remain a subsequent step, not yet installed.
+
+## Review hardening: finite catalog and exact minimum DML
+
+Parent review identified 0671 CheckSchema only proved SELECT and substring
+index matching. Replace it with read-only per-privilege has_table_privilege
+checks: resources S/I/U only, ephemeral enrollment/ticket/session S/I/U/D.
+Never use PostgreSQL comma-list ANY semantics as an ALL check; never startup
+trial-write/DDL or widen resource DELETE/default grants.
+PG catalog checks table identity, exact ordered keys, btree/default ordering,
+uniqueness, ready/valid/no-INCLUDE and exact finite partial predicate. SQLite
+uses sqlite_master table identity plus index_list/index_xinfo and the exact
+finite predicate. Predicate normalization preserves quoted literals, removing
+only outside-literal formatting and known ::text casts; literal '(' must not
+normalize to empty string. Real drift counterexamples cover wrong table/order/
+DESC/nonunique/extra predicate/missing nonempty/wrong literal.
+
+Independent real minimum-login-role proof uses scripts/verify-tunnel-grants.py
+with its own bounded PG17 container, internal bridge, task/purpose/allocation
+labels and exact-ID finally cleanup. It does not borrow the race PG or replace
+full production delivery/restore. Public postgres registry index digest verified
+remotely as sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9;
+the runner re-verifies that digest before pulling. Local image IDs are separate.
+STARTER_TEST_TUNNEL_GRANTS_DSN is private and scoped to the new required case.
+Ordinary Go runs without this independent fixture report that new case skipped;
+the dedicated runner requires its exact case PASS with zero skip, and will be
+a distinct mandatory tunnel CI gate. All other existing case IDs remain intact.

@@ -232,3 +232,17 @@ All pre-existing migration SQL compared byte-for-byte with baseline867f41b: unch
 No runtime enablement, migration execution in HTTP/startup, automatic seeds or
 production resource action. Next fixed-head commands run tunnel+migrate with
 both dedicated PostgreSQL and disposable SQLite. Full M1 CRUD is still pending.
+
+## 0671 schema result and subsequent review fix (not yet tested)
+
+Source0671b9aae713dd76feeb29057b3c194329715abb:
+- tunnel+migrate race on dedicated PostgreSQL exit0/13.71s; private
+  schema-postgres-0671b9aae713-1796655177, raw SHA
+  51e490ee0c2bae73ed2757dc74a2f14cc8220cb9956e5d6a70b30981dd0443fc.
+- same command SQLite exit0/13.07s; schema-sqlite-0671b9aae713-1796655190,
+  raw SHA6529d15d16213adcac27601bd74ded7098b5edce66d067138bac5373b870db5d.
+These results do not certify the subsequent stricter catalog/DML implementation.
+Parent review fix and independent minimum-grants runner/tests are now authored,
+not yet executed. Startup still does not mutate tables or expand default grants.
+Remote postgres:17 registry manifest inspection exit0 returned pinned digest97fb...;
+no dedicated grants container/network has been created yet at this checkpoint.

@@ -86,3 +86,37 @@ func TestTunnelPermissionsRequireParentAndIndependentActions(t *testing.T) {
 		t.Fatal("implicit manage action accepted")
 	}
 }
+
+func TestTunnelRejectsRealIndexCatalogDrift(t *testing.T) {
+	cases := []struct{ name, index, ddl string }{
+		{"same name wrong table", "starter_tunnel_agents_scope", "CREATE INDEX starter_tunnel_agents_scope ON starter_tunnel_sites(tenant_id,owner_id,id)"},
+		{"wrong key order", "starter_tunnel_apps_scope", "CREATE INDEX starter_tunnel_apps_scope ON starter_tunnel_applications(tenant_id,id,owner_id)"},
+		{"descending key", "starter_tunnel_sites_scope", "CREATE INDEX starter_tunnel_sites_scope ON starter_tunnel_sites(tenant_id,owner_id DESC,id)"},
+		{"missing uniqueness", "starter_tunnel_active_agent", "CREATE INDEX starter_tunnel_active_agent ON starter_tunnel_agents(site_id) WHERE deleted=FALSE"},
+		{"extra predicate", "starter_tunnel_active_agent", "CREATE UNIQUE INDEX starter_tunnel_active_agent ON starter_tunnel_agents(site_id) WHERE deleted=FALSE AND enabled=FALSE"},
+		{"credential wrong literal", "starter_tunnel_credential", "CREATE UNIQUE INDEX starter_tunnel_credential ON starter_tunnel_agents(credential_hash) WHERE credential_hash<>'(' AND deleted=FALSE"},
+		{"credential missing nonempty", "starter_tunnel_credential", "CREATE UNIQUE INDEX starter_tunnel_credential ON starter_tunnel_agents(credential_hash) WHERE deleted=FALSE"},
+		{"credential extra predicate", "starter_tunnel_credential", "CREATE UNIQUE INDEX starter_tunnel_credential ON starter_tunnel_agents(credential_hash) WHERE credential_hash<>'' AND deleted=FALSE AND enabled=FALSE"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			db := testutil.Open(t)
+			ctx := context.Background()
+			if e := migrate.Install(ctx, db); e != nil {
+				t.Fatal(e)
+			}
+			if e := CheckSchema(ctx, db); e != nil {
+				t.Fatal(e)
+			}
+			if e := db.Exec("DROP INDEX " + c.index).Error; e != nil {
+				t.Fatal(e)
+			}
+			if e := db.Exec(c.ddl).Error; e != nil {
+				t.Fatal(e)
+			}
+			if e := CheckSchema(ctx, db); e == nil {
+				t.Fatal("drift accepted")
+			}
+		})
+	}
+}

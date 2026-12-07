@@ -1,0 +1,167 @@
+package tunnel
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"net/url"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/migrate"
+	"github.com/google/uuid"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+)
+
+// The mandatory dedicated grants runner provides its own disposable cluster.
+// Ordinary race DSNs need only CREATE SCHEMA and are not reused as this fixture.
+func TestPostgresRequiredDMLGrants(t *testing.T) {
+	dsn := os.Getenv("STARTER_TEST_TUNNEL_GRANTS_DSN")
+	if dsn == "" {
+		t.Skip("run scripts/verify-tunnel-grants.py for the independent required grants fixture")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	admin, e := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Discard})
+	if e != nil {
+		t.Fatal("dedicated grants PG unavailable")
+	}
+	pool, e := admin.DB()
+	if e != nil {
+		t.Fatal("dedicated grants pool unavailable")
+	}
+	pool.SetMaxOpenConns(1)
+	pool.SetMaxIdleConns(1)
+	t.Cleanup(func() { pool.Close() })
+	suffix := strings.ReplaceAll(uuid.NewString(), "-", "")
+	schema := "tunnel_grants_" + suffix
+	role := "tunnel_app_" + suffix
+	if e = admin.WithContext(ctx).Exec("CREATE SCHEMA " + schema).Error; e != nil {
+		t.Fatal("grants schema creation failed")
+	}
+	roleCreated := false
+	var roleOID int64
+	t.Cleanup(func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stop()
+		if e := admin.WithContext(cleanup).Exec("DROP SCHEMA " + schema + " CASCADE").Error; e != nil {
+			t.Error("grants schema cleanup failed")
+		}
+		if roleCreated {
+			var current int64
+			if e := admin.WithContext(cleanup).Raw("SELECT oid::bigint FROM pg_roles WHERE rolname=?", role).Scan(&current).Error; e != nil || current != roleOID {
+				t.Error("grants role identity changed; retained")
+				return
+			}
+			if e := admin.WithContext(cleanup).Exec("DROP ROLE " + role).Error; e != nil {
+				t.Error("grants role cleanup failed")
+			}
+		}
+	})
+	if e = admin.WithContext(ctx).Exec("SET search_path TO " + schema).Error; e != nil {
+		t.Fatal("grants search path failed")
+	}
+	if e = migrate.Install(ctx, admin); e != nil {
+		t.Fatal("grants fixture installation failed")
+	}
+	secret := make([]byte, 32)
+	if _, e = rand.Read(secret); e != nil {
+		t.Fatal("grants credential entropy failed")
+	}
+	// Only generated hex/UUID identifiers enter this utility SQL; logger is Discard.
+	if e = admin.WithContext(ctx).Exec("CREATE ROLE " + role + " LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS NOREPLICATION PASSWORD '" + hex.EncodeToString(secret) + "'").Error; e != nil {
+		t.Fatal("grants role creation failed")
+	}
+	roleCreated = true
+	if e = admin.WithContext(ctx).Raw("SELECT oid::bigint FROM pg_roles WHERE rolname=?", role).Scan(&roleOID).Error; e != nil || roleOID == 0 {
+		t.Fatal("grants role identity unavailable")
+	}
+	if e = admin.WithContext(ctx).Exec("GRANT USAGE ON SCHEMA " + schema + " TO " + role).Error; e != nil {
+		t.Fatal("grants schema usage failed")
+	}
+	u, e := url.Parse(dsn)
+	if e != nil {
+		t.Fatal("grants fixture DSN invalid")
+	}
+	u.User = url.UserPassword(role, hex.EncodeToString(secret))
+	q := u.Query()
+	q.Set("search_path", schema)
+	u.RawQuery = q.Encode()
+	app, e := gorm.Open(postgres.Open(u.String()), &gorm.Config{Logger: logger.Discard})
+	if e != nil {
+		t.Fatal("minimum app login failed")
+	}
+	appPool, e := app.DB()
+	if e != nil {
+		t.Fatal("minimum app pool failed")
+	}
+	defer appPool.Close()
+	appPool.SetMaxOpenConns(1)
+	var current string
+	if e = app.WithContext(ctx).Raw("SELECT current_user").Scan(&current).Error; e != nil || current != role {
+		t.Fatal("minimum role not in use")
+	}
+	cases := []struct {
+		name, table, missing string
+		readOnly             bool
+	}{
+		{name: "exact minimum accepted"},
+		{name: "resource insert missing", table: "starter_tunnel_sites", missing: "INSERT"},
+		{name: "resource update missing", table: "starter_tunnel_agents", missing: "UPDATE"},
+		{name: "app insert missing", table: "starter_tunnel_applications", missing: "INSERT"},
+		{name: "enrollment delete missing", table: "starter_tunnel_enrollments", missing: "DELETE"},
+		{name: "ticket delete missing", table: "starter_tunnel_tickets", missing: "DELETE"},
+		{name: "session delete missing", table: "starter_tunnel_sessions", missing: "DELETE"},
+		{name: "read only rejected", readOnly: true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if e := admin.WithContext(ctx).Exec("REVOKE ALL ON ALL TABLES IN SCHEMA " + schema + " FROM " + role).Error; e != nil {
+				t.Fatal("fixture grant reset failed")
+			}
+			for table := range schemaColumns {
+				privileges := []string{"SELECT"}
+				if !c.readOnly {
+					privileges = append(privileges, "INSERT", "UPDATE")
+					switch table {
+					case "starter_tunnel_enrollments", "starter_tunnel_tickets", "starter_tunnel_sessions":
+						privileges = append(privileges, "DELETE")
+					}
+				}
+				selected := []string{}
+				for _, p := range privileges {
+					if table != c.table || p != c.missing {
+						selected = append(selected, p)
+					}
+				}
+				if e := admin.WithContext(ctx).Exec("GRANT " + strings.Join(selected, ",") + " ON " + schema + "." + table + " TO " + role).Error; e != nil {
+					t.Fatal("fixture grant assignment failed")
+				}
+			}
+			err := CheckSchema(ctx, app)
+			if c.table == "" && !c.readOnly {
+				if err != nil {
+					t.Fatal("exact minimum grants refused")
+				}
+				for _, table := range []string{"starter_tunnel_sites", "starter_tunnel_agents", "starter_tunnel_applications"} {
+					var allowed bool
+					if e := app.WithContext(ctx).Raw("SELECT has_table_privilege(current_user,CAST(? AS regclass),'DELETE')", table).Scan(&allowed).Error; e != nil || allowed {
+						t.Fatal("resource DELETE privilege expanded")
+					}
+				}
+			} else if err == nil {
+				t.Fatal("missing DML accepted by enabled schema preflight")
+			}
+			for table := range schemaColumns {
+				var count int64
+				if e := app.WithContext(ctx).Table(table).Count(&count).Error; e != nil || count != 0 {
+					t.Fatal("read-only preflight wrote data")
+				}
+			}
+		})
+	}
+}
