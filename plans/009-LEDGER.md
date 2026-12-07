@@ -1292,3 +1292,48 @@ redirect/API401. No external token/cookie is read and no identity fallback added
 The expiry is fault-injected-live SQL in the exact fixture PG, not a production
 session-reset acknowledgement while HTTP is running. Existing EnrollmentDialog
 available watcher/clearing remains unchanged. Results are still pending.
+
+## Sourceb153 actual evidence and recovery409
+
+UI explicit case exit1/362.77s (180s case timeout), cleanup success,
+raw3d69bf41362a713f61a710051362cc2f24f77d6b6faa3e3f4d37f3de72b581ae,
+case rawffb0aed4046f23f6b065eabe0fdffd600da180a3f935191943362715cd765cdf.
+Eight ordinary normal/forced-color focus PNGs at1440/1280/390/320 exist with
+pre-capture focus/single-ring/overflow assertions, material closed/cleared. Index
+state/worker-browser-evidence/b153-ordinary-index.json SHA
+da21de4081dcd3ffdd9aedde940704787335021dd2bc2a5e6abce54460ec468f.
+Worker viewed normal1440/320; parent independently verified8hashes and viewed
+normal/forced1440/320: double focus resolved in those images, not whole UI pass.
+Controller log78d7b103be431c00480502130cdd8ff2416ec0fd9ea9749d85ce42f7598343b3
+shows seed rotations200, lost response mutation200, then explicit new rotate409.
+Capabilities became ready before local fresh agent row loaded, enabling an old
+version. Do not retry or change409. Require both not-loading and a successful
+current snapshot for local controls/original handlers. Failed reload keeps that
+snapshot invalid, even after loading=false. Header refresh remains usable.
+Stale/unmounted editor submit returns without mutation; draft text/focus stays.
+New real regression holds agent list after caps ready and proves physical/synthetic
+click sends no rotate until fresh version arrives, then one explicit new rotation.
+Also revoke only this fixture app role's existing SELECT on agents to produce a
+real local500 while caps stays valid, require writes/old credential action locked,
+and restore exactly SELECT in finally. No resource DELETE grants expanded.
+Browser waits now capped10s per phase with sanitized progress receipts; total180s
+and every product deadline remain unchanged. Role/expiry steps were not reached.
+
+b153 targeted PG race0/49.93s raw2d3775742e355e11a77cb30184fa4d4171eee7b21d1e04139d8e59b106f89fac;
+lint0/2.78s. Incorrect state script name exit254 retained (raw519d361a...);
+actual package.json test:state exit0/0.65s raw8fde9a210089332c692036a1f363e1368446d73c9f8b69992aa55979f1188e8f.
+935 original frozen-hook retirement0/12.86s raw6f927150ac5173c07475c0d53849d57d77dfc2473798a4db0200b4c964d0297b,
+15runtime CID+7NID removed; actual IdP PID1exit143, other14exit0.
+
+New b153 preview instance4041cbc6-1bc2-40e5-8c03-30c541704cf0/allocation
+3438a075-659b-4ca8-87d8-8298918fa9de, Build7cb0d1b5-43a8-4800-8690-6429d4ce9116,
+sourceHashd272a95fa125a7d400ec722c6a307b71d5cbe36e393fbc395e7c962761eb99c9,
+artifact5b77f20b8c0ef01b538f4326d712c27e5ae89334843435945cc4c37e742e1c07,
+startup0/146.24s raw5d0a07b9d0448ac0592041eb73489083f7b27d6e9be98e66bd7d188f20f4a8a3.
+Its independent cancel diagnostic exit1/16.9s rawe8de3b21fa43dd126e9fa18adaba42adeb050cf5273feee4c4d709385a62bc1c:
+first non-canceled progress503 wave1 at1796678830772, requestID
+4db9add2-eadf-475d-a9b3-a299151ee907, stage initial_authorization. No edge Dial,
+credit or target proxy had started. This stage still contains gateway DB reference,
+trusted Verify (local DB+IdP), and Decision DB checks; do not assume Keycloak.
+Split finite substages/error classes/context state/elapsed next, no live-check cache.
+Original245 WSS disconnect remains a separate unresolved red.

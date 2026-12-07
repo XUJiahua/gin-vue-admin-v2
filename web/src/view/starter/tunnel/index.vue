@@ -2,10 +2,10 @@
   <PageContainer class="tunnel-page" title="边缘隧道" description="管理经批准的边缘设备与应用。访问经中控转发，边缘业务仍使用独立登录与权限。" :notice="notice">
     <template #actions>
       <el-button ref="refreshButton" :disabled="!available || loading || busy" @click="load">刷新站点</el-button>
-      <el-button v-if="allowed('create')" type="primary" :disabled="!available || busy || !!editor" @click="edit(null, $event)">新建站点</el-button>
+      <el-button v-if="allowed('create')" type="primary" :disabled="!available || !snapshotReady || loading || busy || !!editor" @click="edit(null, $event)">新建站点</el-button>
     </template>
     <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
-    <RecordEditor v-if="editor" kind="sites" :row="editor.row" :available="available && allowed(editor.row ? 'update' : 'create', editor.row)" :busy="busy" :error="editError" @save="save" @cancel="cancelEdit" />
+    <RecordEditor v-if="editor" kind="sites" :row="editor.row" :available="available && snapshotReady && !loading && allowed(editor.row ? 'update' : 'create', editor.row)" :busy="busy" :error="editError" @save="save" @cancel="cancelEdit" />
     <p v-if="!memberships.length">你还没有租户访问权限，请联系管理员。</p>
     <p v-else-if="!allowed('read')">当前授权不允许读取站点。</p>
     <p v-else-if="loading && !rows.length" role="status">正在加载站点…</p>
@@ -16,13 +16,13 @@
         <dl><dt>完整标识</dt><dd><EntityId :value="row.id" /></dd><dt>更新时间</dt><dd>{{ row.updatedAt }}</dd><dt>版本</dt><dd>{{ row.version }}</dd></dl>
         <div class="tunnel-actions">
           <RouterLink class="tunnel-back" :to="detailLocation(row)" :aria-label="`查看详情：${row.title}`">查看详情</RouterLink>
-          <el-button v-if="allowed('update', row)" :disabled="!available || busy || !!editor" @click="edit(row, $event)">编辑站点</el-button>
-          <el-button v-if="allowed('delete', row)" type="danger" plain :disabled="!available || busy || !!editor" @click="remove(row)">删除站点</el-button>
+          <el-button v-if="allowed('update', row)" :disabled="!available || !snapshotReady || loading || busy || !!editor" @click="edit(row, $event)">编辑站点</el-button>
+          <el-button v-if="allowed('delete', row)" type="danger" plain :disabled="!available || !snapshotReady || loading || busy || !!editor" @click="remove(row)">删除站点</el-button>
         </div>
       </li>
     </ul>
     <div v-if="allowed('read')" class="tunnel-actions tunnel-pagination" aria-label="站点分页">
-      <el-button :disabled="!available || loading || busy || !!editor || offset === 0" @click="page(-20)">上一页</el-button><span>第 {{ offset / 20 + 1 }} 页</span><el-button :disabled="!available || loading || busy || !!editor || rows.length < 20 || offset >= 100000" @click="page(20)">下一页</el-button>
+      <el-button :disabled="!available || !snapshotReady || loading || busy || !!editor || offset === 0" @click="page(-20)">上一页</el-button><span>第 {{ offset / 20 + 1 }} 页</span><el-button :disabled="!available || !snapshotReady || loading || busy || !!editor || rows.length < 20 || offset >= 100000" @click="page(20)">下一页</el-button>
     </div>
     <p class="tunnel-help">在线状态与目标可达性分别显示在站点详情。只读权限不会授予注册、探测或应用访问权限。目前此模块提供中文界面。</p>
   </PageContainer>
@@ -41,14 +41,16 @@ import './tunnel.css'
 const { available, memberships, tenant } = usePageContext()
 const route = useRoute(), router = useRouter(), refreshButton = ref(null)
 let editorInvoker
+const snapshotReady = ref(false)
 const rows = ref([]), loading = ref(false), busy = ref(false), offset = ref(0), editor = ref(null), error = ref(''), editError = ref(''), notice = ref('')
 let sequence = 0, mounted = true
 const allowed = (action, row) => canAct('tunnel', `sites.${action}`, row)
 async function load() {
   const seq = ++sequence
+  snapshotReady.value = false
   if (!available.value || !tenant.value || !allowed('read')) return
   loading.value = true; error.value = ''
-  try { const result = await listSites(tenant.value, offset.value); if (mounted && seq === sequence) rows.value = result.data || [] } catch (err) { if (mounted && seq === sequence) error.value = errorText(err) } finally { if (mounted && seq === sequence) loading.value = false }
+  try { const result = await listSites(tenant.value, offset.value); if (mounted && seq === sequence) { rows.value = result.data || []; snapshotReady.value = true } } catch (err) { if (mounted && seq === sequence) error.value = errorText(err) } finally { if (mounted && seq === sequence) loading.value = false }
 }
 function detailLocation(row) {
   return { name: 'StarterTunnelSite', params: { id: row.id }, query: { ...route.query, tenant: tenant.value }, state: { starterTunnelList: { tenant: tenant.value, offset: offset.value } } }
@@ -65,8 +67,9 @@ async function cancelEdit() {
 }
 function page(delta) { offset.value += delta; load() }
 async function save(fields) {
+  if (!editor.value) return
   const stamp = session.capture(), row = editor.value?.row, target = tenant.value
-  if (busy.value || !available.value || !allowed(row ? 'update' : 'create', row)) return
+  if (busy.value || loading.value || !snapshotReady.value || !available.value || !allowed(row ? 'update' : 'create', row)) return
   busy.value = true; editError.value = ''
   try {
     if (row) await updateRecord(target, 'sites', row, fields)
@@ -75,7 +78,7 @@ async function save(fields) {
   } catch (err) { if (mounted && session.current(stamp)) editError.value = errorText(err) } finally { if (mounted) busy.value = false }
 }
 async function remove(row) {
-  if (busy.value || !available.value || !allowed('delete', row)) return
+  if (busy.value || loading.value || !snapshotReady.value || !available.value || !allowed('delete', row)) return
   try {
     await confirmAction(`删除站点“${row.title}”？请先删除该站点下的应用和设备。`, '删除站点', { type: 'warning' })
     const stamp = session.capture(); busy.value = true

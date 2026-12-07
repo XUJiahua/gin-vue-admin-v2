@@ -6,9 +6,9 @@
     <p v-if="loading && !site" role="status">正在加载站点…</p>
     <template v-if="site">
       <dl class="tunnel-summary"><dt>站点状态</dt><dd>{{ site.enabled ? '已启用' : '已停用' }}</dd><dt>完整标识</dt><dd><EntityId :value="site.id" /></dd><dt>所有者</dt><dd><EntityId :value="site.ownerId" /></dd><dt>版本</dt><dd>{{ site.version }}</dd></dl>
-      <RecordEditor v-if="editor" :key="`${editor.kind}-${editor.row?.id || 'new'}`" :kind="editor.kind" :row="editor.row" :available="available && can(editor.kind, editor.row ? 'update' : 'create', editor.row || site)" :busy="busy" :error="editError" @save="save" @cancel="cancelEdit" />
+      <RecordEditor v-if="editor" :key="`${editor.kind}-${editor.row?.id || 'new'}`" :kind="editor.kind" :row="editor.row" :available="available && snapshotReady && !loading && can(editor.kind, editor.row ? 'update' : 'create', editor.row || site)" :busy="busy" :error="editError" @save="save" @cancel="cancelEdit" />
       <section v-for="kind in kinds" :key="kind.key" class="tunnel-section" :aria-labelledby="`${sectionId}-${kind.key}`">
-        <header class="tunnel-section-heading"><div><h2 :id="`${sectionId}-${kind.key}`">{{ kind.title }}</h2><p class="tunnel-help">{{ kind.help }}</p></div><el-button v-if="can(kind.key, 'create', site)" type="primary" :disabled="!available || busy || !!editor || !site.enabled || (kind.key === 'agents' && records.agents.length > 0)" @click="edit(kind.key, null, $event)">新建{{ kind.label }}</el-button></header>
+        <header class="tunnel-section-heading"><div><h2 :id="`${sectionId}-${kind.key}`">{{ kind.title }}</h2><p class="tunnel-help">{{ kind.help }}</p></div><el-button v-if="can(kind.key, 'create', site)" type="primary" :disabled="!available || !snapshotReady || loading || busy || !!editor || !site.enabled || (kind.key === 'agents' && records.agents.length > 0)" @click="edit(kind.key, null, $event)">新建{{ kind.label }}</el-button></header>
         <p v-if="!can(kind.key, 'read')">当前授权不允许读取{{ kind.title }}。</p>
         <p v-else-if="sectionErrors[kind.key]" role="alert">{{ sectionErrors[kind.key] }}</p>
         <p v-else-if="!loading && !records[kind.key].length">暂无可访问的{{ kind.label }}。</p>
@@ -22,20 +22,20 @@
             </dl>
             <div class="tunnel-actions">
               <template v-if="kind.key === 'agents'">
-                <el-button :disabled="!available || busy" @click="checkStatus(row)">刷新连接状态</el-button>
-                <el-button v-if="can('agents', 'credential', row)" :disabled="!available || busy || !!editor || !site.enabled || !row.enabled" @click="rotate(row, $event)">注册 / 轮换</el-button>
-                <el-button v-if="can('agents', 'credential', row)" type="danger" plain :disabled="!available || busy || !!editor" @click="revoke(row)">撤销凭据</el-button>
+                <el-button :disabled="!available || !snapshotReady || loading || busy" @click="checkStatus(row)">刷新连接状态</el-button>
+                <el-button v-if="can('agents', 'credential', row)" :disabled="!available || !snapshotReady || loading || busy || !!editor || !site.enabled || !row.enabled" @click="rotate(row, $event)">注册 / 轮换</el-button>
+                <el-button v-if="can('agents', 'credential', row)" type="danger" plain :disabled="!available || !snapshotReady || loading || busy || !!editor" @click="revoke(row)">撤销凭据</el-button>
               </template>
               <template v-else>
-                <el-button v-if="can('applications', 'connect', row)" type="primary" :disabled="!available || busy || !!editor || !site.enabled || !row.enabled" @click="launch(row)">打开应用</el-button>
-                <el-button v-if="can('applications', 'probe', row)" :disabled="!available || busy || !site.enabled || !row.enabled" @click="probe(row)">探测目标</el-button>
+                <el-button v-if="can('applications', 'connect', row)" type="primary" :disabled="!available || !snapshotReady || loading || busy || !!editor || !site.enabled || !row.enabled" @click="launch(row)">打开应用</el-button>
+                <el-button v-if="can('applications', 'probe', row)" :disabled="!available || !snapshotReady || loading || busy || !site.enabled || !row.enabled" @click="probe(row)">探测目标</el-button>
               </template>
-              <el-button v-if="can(kind.key, 'update', row)" :disabled="!available || busy || !!editor" @click="edit(kind.key, row, $event)">编辑{{ kind.label }}</el-button>
-              <el-button v-if="can(kind.key, 'delete', row)" type="danger" plain :disabled="!available || busy || !!editor" @click="remove(kind, row)">删除{{ kind.label }}</el-button>
+              <el-button v-if="can(kind.key, 'update', row)" :disabled="!available || !snapshotReady || loading || busy || !!editor" @click="edit(kind.key, row, $event)">编辑{{ kind.label }}</el-button>
+              <el-button v-if="can(kind.key, 'delete', row)" type="danger" plain :disabled="!available || !snapshotReady || loading || busy || !!editor" @click="remove(kind, row)">删除{{ kind.label }}</el-button>
             </div>
           </li>
         </ul>
-        <div v-if="can(kind.key, 'read')" class="tunnel-actions tunnel-pagination" :aria-label="`${kind.title}分页`"><el-button :disabled="!available || loading || busy || !!editor || offsets[kind.key] === 0" @click="page(kind.key, -20)">上一页</el-button><span>第 {{ offsets[kind.key] / 20 + 1 }} 页</span><el-button :disabled="!available || loading || busy || !!editor || records[kind.key].length < 20 || offsets[kind.key] >= 100000" @click="page(kind.key, 20)">下一页</el-button></div>
+        <div v-if="can(kind.key, 'read')" class="tunnel-actions tunnel-pagination" :aria-label="`${kind.title}分页`"><el-button :disabled="!available || !snapshotReady || loading || busy || !!editor || offsets[kind.key] === 0" @click="page(kind.key, -20)">上一页</el-button><span>第 {{ offsets[kind.key] / 20 + 1 }} 页</span><el-button :disabled="!available || !snapshotReady || loading || busy || !!editor || records[kind.key].length < 20 || offsets[kind.key] >= 100000" @click="page(kind.key, 20)">下一页</el-button></div>
       </section>
     </template>
     <EnrollmentDialog ref="materialDialog" />
@@ -56,6 +56,7 @@ import './tunnel.css'
 const { available, tenant } = usePageContext()
 const route = useRoute(), router = useRouter(), sectionId = useId(), refreshButton = ref(null)
 let editorInvoker
+const snapshotReady = ref(false)
 const site = ref(null), loading = ref(false), busy = ref(false), error = ref(''), notice = ref(''), editor = ref(null), editError = ref(''), materialDialog = ref(null)
 const records = reactive({ agents: [], applications: [] }), offsets = reactive({ agents: 0, applications: 0 }), sectionErrors = reactive({ agents: '', applications: '' }), statuses = reactive({}), probes = reactive({})
 const kinds = [ { key: 'agents', title: '边缘设备', label: '设备', help: '每个站点一个 Agent。注册材料一次显示，设备运行凭据不会返回给管理界面。' }, { key: 'applications', title: '应用目标', label: '应用', help: '设备在线不等于目标可达。打开应用需要独立连接权限，边缘应用仍单独认证。' } ]
@@ -65,6 +66,7 @@ const statusText = (state) => ({ online: '在线', offline: '离线', unregister
 const probeText = (value) => !value ? '尚未探测' : value.reachable ? '目标可达' : value.online ? '设备在线，目标不可达' : '设备离线'
 async function load() {
   const seq = ++sequence
+  snapshotReady.value = false
   if (!available.value || !tenant.value) return
   loading.value = true; error.value = ''
   try {
@@ -77,6 +79,7 @@ async function load() {
       if (!can(key, 'read')) { records[key] = []; return }
       try { const response = await listChildren(target, id, key, offsets[key]); if (mounted && seq === sequence) records[key] = response.data || [] } catch (err) { if (mounted && seq === sequence) { records[key] = []; sectionErrors[key] = errorText(err) } }
     }))
+    if (mounted && seq === sequence) snapshotReady.value = kinds.every(({ key }) => !sectionErrors[key])
   } catch (err) { if (mounted && seq === sequence) { error.value = errorText(err); site.value = null } } finally { if (mounted && seq === sequence) loading.value = false }
 }
 function page(kind, delta) { offsets[kind] += delta; load() }
@@ -97,23 +100,24 @@ async function cancelEdit() {
 }
 async function operation(work, success, targetError = error) {
   const stamp = session.capture()
-  if (!available.value || busy.value) return
+  if (!available.value || !snapshotReady.value || loading.value || busy.value) return
   busy.value = true; targetError.value = ''; notice.value = ''
   try { const response = await work(); if (mounted && session.current(stamp)) { await success(response); return true } } catch (err) { if (mounted && session.current(stamp)) targetError.value = errorText(err) } finally { if (mounted) busy.value = false }
   return false
 }
 async function save(fields) {
+  if (!editor.value || !available.value || !snapshotReady.value || loading.value || busy.value) return
   const { kind, row } = editor.value, target = tenant.value
   if (!can(kind, row ? 'update' : 'create', row || site.value)) return
   await operation(() => row ? updateRecord(target, kind, row, fields) : createRecord(target, kind, fields, site.value), async () => { editor.value = null; notice.value = '已保存。'; await load() }, editError)
 }
 async function remove(kind, row) {
-  if (!available.value || busy.value || !can(kind.key, 'delete', row)) return
+  if (!available.value || !snapshotReady.value || loading.value || busy.value || !can(kind.key, 'delete', row)) return
   try { await confirmAction(`确认删除${kind.label}“${row.title}”？相关连接和访问将停止。`, `删除${kind.label}`, { type: 'warning' }); await operation(() => deleteRecord(tenant.value, kind.key, row), async () => { notice.value = '已删除。'; await load() }) } catch (err) { if (err !== 'cancel' && err !== 'close') error.value = errorText(err) }
 }
 async function checkStatus(row) { await operation(() => agentStatus(tenant.value, row.id), (response) => { statuses[row.id] = response.data }) }
 async function rotate(row, event) {
-  if (!can('agents', 'credential', row)) return
+  if (!available.value || !snapshotReady.value || loading.value || busy.value || !can('agents', 'credential', row)) return
   const invoker = event.currentTarget, stamp = session.capture()
   try {
     await confirmAction('生成新的一次性注册材料会撤销旧设备凭据并断开旧连接。响应丢失后需再次轮换，不能取回原材料。', '注册 / 轮换设备', { type: 'warning' })
@@ -126,7 +130,7 @@ async function rotate(row, event) {
   } catch (err) { if (err !== 'cancel' && err !== 'close') error.value = errorText(err) }
 }
 async function revoke(row) {
-  if (!can('agents', 'credential', row)) return
+  if (!available.value || !snapshotReady.value || loading.value || busy.value || !can('agents', 'credential', row)) return
   try { await confirmAction('撤销后旧凭据和待注册材料失效，当前设备连接会断开。', '撤销设备凭据', { type: 'warning' }); await operation(() => revokeAgent(tenant.value, row), async () => { notice.value = '凭据已撤销。'; statuses[row.id] = { state: 'offline' }; await load() }) } catch (err) { if (err !== 'cancel' && err !== 'close') error.value = errorText(err) }
 }
 async function probe(row) {
@@ -134,7 +138,7 @@ async function probe(row) {
   await operation(() => probeApplication(tenant.value, row), (response) => { probes[row.id] = response.data })
 }
 async function launch(row) {
-  if (!available.value || busy.value || !can('applications', 'connect', row)) return
+  if (!available.value || !snapshotReady.value || loading.value || busy.value || !can('applications', 'connect', row)) return
   const popup = window.open('about:blank', '_blank')
   if (!popup) { error.value = '浏览器阻止了新窗口，请允许本站打开应用后重试。'; return }
   popup.opener = null
