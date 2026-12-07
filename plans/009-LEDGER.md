@@ -1340,7 +1340,7 @@ Original245 WSS disconnect remains a separate unresolved red.
 
 After UI recovery fix8ed4b2d9, add the documented finite failure-only substage
 diagnosis. Real DB regression exercises reference rejection before Verify,
-Verify failure, and valid different principal rejected by the grant Decision.
+Verify failure, and actual live connect permission withdrawal rejected by the Decision.
 Hostile error SQLState/category text is rejected rather than echoed. Runtime
 preserves original error identity, labels only known provider/identity/storage
 classes. Original live checks/timing/statuses and source remotedialer unchanged.

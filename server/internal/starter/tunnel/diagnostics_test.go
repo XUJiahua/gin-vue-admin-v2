@@ -57,7 +57,8 @@ func TestAuthorizationDiagnosticSubstageUsesActualGatewayDatabase(t *testing.T) 
 				if phase == "control_session" {
 					return identity.Principal{}, hostileDiagnosticError{}
 				}
-				return identity.FromContext(f.bob) // A valid different principal cannot consume Alice's grant.
+				f.removePermission(t, "tunnel.applications.connect")
+				return identity.FromContext(f.alice)
 			}}}
 			host := "edge.example"
 			if phase == "reference" {
