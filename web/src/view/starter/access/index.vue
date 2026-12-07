@@ -177,7 +177,7 @@ onMounted(load)
 <style scoped>
 p { margin-block: .75rem; overflow-wrap: anywhere; }
 .toolbar, .binding-row { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-block: 1rem; }
-input:not([type=checkbox]), select, textarea, button { border: 1px solid var(--el-border-color); border-radius: .25rem; padding: .5rem; background: var(--el-bg-color); color: var(--el-text-color-primary); max-inline-size: 100%; }
+input:not([type=checkbox]), select, textarea, button { min-block-size: max(44px, 2.75rem); border: 1px solid var(--el-border-color); border-radius: .25rem; padding: .5rem; background: var(--el-bg-color); color: var(--el-text-color-primary); max-inline-size: 100%; }
 button { cursor: pointer; } button:disabled { cursor: default; opacity: .6; }
 input[type=checkbox] { margin-inline-end: .5rem; }
 fieldset { display: grid; gap: .75rem; margin-block: 1rem; padding: 1rem; border: 1px solid var(--el-border-color); }

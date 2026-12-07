@@ -22,4 +22,4 @@ node scripts/verify-native-default.mjs --artifact PRIVATE_MANIFEST --repo DOWNST
 node scripts/verify-native-default.mjs --artifact PRIVATE_MANIFEST --repo DOWNSTREAM --out ANOTHER_PRIVATE_REPORT --orca
 ```
 
-module-quality包含原3档真实CRUD/ID及新增6项视觉任务（包含单列的剪贴板拒绝/异常展示负例），独立于固定28+14安全套件；新下游qualitytasks8case保留6normal-live+2fault-injected-live分类。原生Firefox实际textZoom=2、fullZoom=1与14→28等几何另记；CSS字体放大与DSF不能替代。Orca先原生HTML校准，再核实际SPEECH OUTPUT和非静音monitor录音，正常结束后读取已刷新的完整日志。mock/fault/live/strict/native/人工review分开，不以截图存在或ARIA树代替任务。
+module-quality包含原3档真实CRUD/ID及新增6项视觉任务（包含单列的剪贴板拒绝/异常展示负例），独立于固定28+14安全套件；新下游qualitytasks8case保留6normal-live+2fault-injected-live分类。原生Firefox实际textZoom=2、fullZoom=1与14→28等几何另记；CSS字体放大与DSF不能替代。Orca先原生HTML校准，再核实际SPEECH OUTPUT和非静音monitor录音，正常结束后读取已刷新的完整日志。读屏使用本任务私有Orca配置，显式选择实际可用的Mandarin（latin as English）语音并核实际输出中的cmn，不能把默认英文音频或非静音本身当作中文朗读通过。mock/fault/live/strict/native/人工review分开，不以截图存在或ARIA树代替任务。

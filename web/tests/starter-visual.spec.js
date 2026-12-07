@@ -60,6 +60,8 @@ for (const width of [1440, 390, 320]) test(`real chrome, icons and about preserv
 test('login about is static and available when authentication endpoints fail', async ({ page }) => {
   await page.route('**/api/**', (route) => route.abort('failed'))
   await page.goto('/#/login')
+  // Establish the login bootstrap boundary before measuring About's own work.
+  await page.waitForLoadState('networkidle')
   const url = page.url(); let requests = 0; page.on('request', () => requests++)
   await about(page); expect(page.url()).toBe(url); expect(requests).toBe(0)
   await expect(page.getByPlaceholder('请输入用户名')).toBeVisible()
@@ -94,7 +96,10 @@ test('fault-injected-live clipboard denial and malformed display values retain e
   const response = await created; expect(response.status()).toBe(200); const record = (await response.json()).data
   await expect(page.getByRole('cell', { name: longName, exact: true })).toBeVisible()
   const cdp = await context.newCDPSession(page)
-  await cdp.send('Browser.setPermission', { permission: { name: 'clipboard-write' }, setting: 'denied', origin: new URL(page.url()).origin })
+  const { targetInfo } = await cdp.send('Target.getTargetInfo')
+  expect(targetInfo.browserContextId).toBeTruthy()
+  await cdp.send('Browser.setPermission', { browserContextId: targetInfo.browserContextId, permission: { name: 'clipboard-write' }, setting: 'denied', origin: new URL(page.url()).origin })
+  expect(await page.evaluate(async () => (await navigator.permissions.query({ name: 'clipboard-write' })).state)).toBe('denied')
   await page.getByRole('button', { name: `复制标识 ${record.id}`, exact: true }).focus(); await page.keyboard.press('Enter')
   const fallback = page.getByRole('textbox', { name: '完整标识，可选中复制' })
   await expect(fallback).toBeFocused(); await expect(fallback).toHaveValue(record.id)

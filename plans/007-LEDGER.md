@@ -65,3 +65,13 @@
 - 新EntityId复制失败保留可宣布消息并聚焦只读、全选的原ID文本框；新case用真实Chrome clipboard-write denied，再键盘复制/粘贴核原字节。超长/缺失ID及空主名只在真实GET后的fault-injected-live回包中检查，不当正常API/DB证据。module-quality当前分母9（7normal live+2fault），新的第9项尚未运行；旧8/8不重标新分母。
 - Enum caption追加拒绝Unicode格式控制符（含双向文本控制）；原本的中文、引号、&普通文本仍合法，无API/SQL变化。定向Go三包exit0；lint/build最新exit0（007-go-attempt4、007-lint-attempt9、007-build-attempt6）。preview新增当前fault标题分类回归，总36/36通过；PR22原分类和私有上传机制保持。
 - gh默认解析upstream导致只读variables查询403；改显式目标XUJiahua/gin-vue-admin-v2，实际存在STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY配置名，仅查询名称、不读取私钥。`verify-delivery.py --help`不是支持入口，未配置env时KeyError终止，未启动环境/DB；实际最终命令按现有operations执行，不把此help失败算delivery结果。
+
+## 新下游与真实辅助技术
+
+- e0d190c7下质量suite run e3477499-fd35-4f62-812c-f1b425aff9bf：7/9 passed，全部cleanup success；Build75d57e21-3ccf-4f4f-8fd2-f108c9484288，artifact980bc03aa0cca45ffba4b476c268e0ad42e1a401af43b012cd530341b526ead8。两项失败为新测试的边界：登录route已有captcha/providers异步初始化被计入About请求；CDP省略browserContextId落在default context。原trace已核仅路径；新测试先settle bootstrap，且Target.getTargetInfo取当前context精确deny，保持About零请求与真实clipboard拒绝断言。
+- 用独立、无DB的本任务localhost31718浏览器能力校准，Chrome真实当前context结果write=denied/read=granted/writeText=NotAllowedError，原生键盘复制/粘贴原字节成功；这是浏览器前置校准，不当产品通过。官方Browser.pdl确认省略context使用default；无读node_modules实现。
+- 007-default-downstream-attempt1完整passed：foundation e0d190c7d30ee51cc5f6db692021e3cf8eea09c1→application46ec1b0e854e14eb867aa95afebe8788f10d82a7。双生成逐字一致、独立28/28+14/14、plan/source preflight/git apply/doctor、原样generated列表与8/8实际case（6normal-live+2fault-injected-live）全通过且cleanup success。run1ae0f883-e0aa-482d-854e-4b7c5d4e4f6e，SourceHash52fbee0244c81e0148f2afff684df828757a8fd30b6e8eb2a1047de8b8610d91，Build62305be1-a964-48d5-883f-01f0658dada3，artifact3bcef19cfc89bc2ed2f00314e66ec2755962c05dc2ba8260ebf068186a79b79d。
+- 对上述不可变Build运行007-native-attempt1：真实Firefox fullZoom1/textZoom2、14→28校准通过，但1280首档label/input几何拒绝（Select内部透明输入框被公共input minheight放大至77px、越过label）。已实际查看截图，原fail和几何保留；不改断言，移除对Element内部input的宽泛高度，只给自有native控件与按钮设置目标。390/320本次未到，保持pending。
+- 同一Build的007-orca-attempt1 exit0/cleanup success：Orca46.1先native HTML label校准，再真实中文form label、owner导航、精确copy/live status、native关于close/focus返回；实际输出cmn Mandarin（latin as English）voice=true。逐项SPEECH OUTPUT、speech-proof、assertions最终状态与audio-proof一致passed；WAV4420320bytes/非静音PCM，SHA256069cddb11998281bcb8d2ff95d2e4c6a0163232257c5c9495d5b27e8aa57e68d。harness为e0d190c7+修改，三文件hash在result中独立记录，未冒充最终HEAD产品验收。
+- Orca断言文件现仅在reader优雅关闭/日志flush及音频检查后写最终passed；显式Mandarin配置与真实语音输出核对，保留此前英文/尾部缓冲失败。未读/改宿主Pulse/Orca设置。
+- 最新lint/build exit0（007-lint-attempt11、007-build-attempt7）；后续须新Build重测style修正。最终完整verify/PG/Keycloak/strict/delivery/CI与父review仍未完成。

@@ -33,9 +33,12 @@ try{
  await page.getByRole('button',{name:/登\s*录/}).click()
  await page.getByRole('button',{name:'新建产品质量任务'}).waitFor()
  await page.goto('data:text/html,<html lang="en"><title>Orca calibration</title><label for="reference">Orca reference field</label><input id="reference"><button>Reference action</button></html>')
+ const voice={established:true,family:{name:'Chinese (Mandarin, latin as English)',lang:'cmn',dialect:'',variant:''}}
+ await fs.mkdir(join(out,'orca'),{mode:0o700})
+ await fs.writeFile(join(out,'orca/user-settings.conf'),JSON.stringify({general:{enableSpeech:true,enableBraille:false,speechServerFactory:'speechdispatcherfactory',voices:{default:voice,system:voice,hyperlink:voice,uppercase:voice},startingProfile:['Default','default'],activeProfile:['Default','default']},profiles:{default:{profile:['Default','default'],pronunciations:{},keybindings:{}}},pronunciations:{},keybindings:{}}),{mode:0o600})
  await launch('orca',['--user-prefs',join(out,'orca'),'--enable','speech','--debug-file',debug]);await speech('Screen reader on.')
  await speech('Orca calibration')
- await page.locator('input').click();await page.keyboard.press('Tab');await page.keyboard.press('Shift+Tab');await speech('Orca reference field')
+ await page.locator('input').click();await page.keyboard.press('Tab');await page.keyboard.press('Shift+Tab');await speech('Orca reference field');await page.waitForTimeout(3000)
  await fs.writeFile(join(out,'native-label-calibration.json'),JSON.stringify({status:'passed',oracle:'real Orca SPEECH OUTPUT for native HTML label/input'}),{mode:0o600})
  await page.goto(target.origins.local+'/#/starter/qualitytasks')
  await page.getByRole('heading',{name:'产品质量任务管理'}).waitFor()
@@ -43,7 +46,7 @@ try{
  const create=page.getByRole('button',{name:'新建产品质量任务'})
  await create.focus();await page.keyboard.press('Enter')
  const dialog=page.getByRole('dialog'),field=dialog.getByRole('textbox',{name:'任务的完整业务名称与编号说明（必填）'})
- await field.click();await expect(field).toBeFocused();await page.keyboard.press('Tab');await page.keyboard.press('Shift+Tab');await expect(field).toBeFocused();await speech('任务的完整业务名称与编号说明')
+ await field.click();await expect(field).toBeFocused();await page.keyboard.press('Tab');await page.keyboard.press('Shift+Tab');await expect(field).toBeFocused();await speech('任务的完整业务名称与编号说明');await page.waitForTimeout(6000)
  await dialog.getByRole('button',{name:'取消',exact:true}).focus();await page.keyboard.press('Enter')
  await dialog.waitFor({state:'hidden'});if(!await create.evaluate(el=>el===document.activeElement))throw Error('dialog focus did not return to its native keyboard invoker')
  await page.keyboard.press('Enter');await field.fill('真实读屏任务 O-006')
@@ -54,12 +57,12 @@ try{
  await page.getByRole('heading',{name:'真实读屏任务 O-006'}).waitFor()
  const owner=page.getByRole('navigation',{name:'业务导航'}).getByRole('link',{name:'产品质量任务管理',exact:true})
  if(await owner.getAttribute('aria-current')!=='location')throw Error('hidden detail navigation ownership missing')
- const navigationStart=(await fs.readFile(debug,'utf8')).length;await owner.focus();await speech('产品质量任务管理',navigationStart)
+ const navigationStart=(await fs.readFile(debug,'utf8')).length;await owner.focus();await speech('产品质量任务管理',navigationStart);await page.waitForTimeout(3500)
  await page.getByRole('navigation',{name:'面包屑'}).getByRole('link',{name:'产品质量任务管理'}).focus();await page.keyboard.press('Tab')
  await page.locator('summary').focus();await page.keyboard.press('Enter')
  const copy=page.getByRole('button',{name:'复制标识 '+record.id});await copy.focus();await page.keyboard.press('Enter')
  await expect(page.getByRole('status').filter({hasText:'已复制完整标识'})).toBeVisible()
- await page.waitForTimeout(1500)
+ await page.waitForTimeout(3500)
  if(await page.evaluate(()=>navigator.clipboard.readText())!==record.id)throw Error('clipboard bytes changed')
  await page.screenshot({path:join(out,'detail-orca.png'),fullPage:true})
  const about=page.getByRole('button',{name:'关于与许可',exact:true})
@@ -67,11 +70,11 @@ try{
  const licenseDialog=page.getByRole('dialog',{name:'关于与许可',exact:true})
  await expect(licenseDialog).toBeVisible()
  await expect(licenseDialog.getByRole('button',{name:'关闭关于与许可'})).toBeFocused()
- await page.waitForTimeout(1500)
+ await page.waitForTimeout(3500)
  await page.keyboard.press('Escape');await expect(about).toBeFocused()
  await page.screenshot({path:join(out,'about-focus-return-orca.png'),fullPage:true})
  status='passed'
- await fs.writeFile(join(out,'assertions.json'),JSON.stringify({status,source:target.source,build:target.build,checks:['real Orca form label speech','native keyboard cancel returns focus','real CRUD','hidden owner location and breadcrumb traversal','real Orca copy status speech','exact original clipboard bytes']},null,2),{mode:0o600})
+ await fs.writeFile(join(out,'assertions.json'),JSON.stringify({status:'ui-tasks-completed-speech-proof-pending',source:target.source,build:target.build,checks:['real Orca form label speech','native keyboard cancel returns focus','real CRUD','hidden owner location and breadcrumb traversal','real Orca copy status speech','exact original clipboard bytes']},null,2),{mode:0o600})
 }finally{
  if(browser)try{await browser.close()}catch(e){status='failed';await fs.writeFile(join(out,'browser-cleanup-failure.log'),String(e.stack),{mode:0o600})}
  for(const p of processes.reverse())if(p.exitCode===null&&p.signalCode===null){p.kill('SIGTERM');await Promise.race([new Promise(r=>p.once('exit',r)),new Promise(r=>setTimeout(r,3000))]);if(p.exitCode===null&&p.signalCode===null){p.kill('SIGKILL');await new Promise(r=>p.once('exit',r))}}
@@ -79,12 +82,14 @@ try{
  const utterances=(await fs.readFile(debug,'utf8').catch(()=> '')).split('\n').filter(line=>line.includes('SPEECH OUTPUT:'))
  const required=['Orca reference field','任务的完整业务名称与编号说明','产品质量任务管理','已复制完整标识','关闭关于与许可']
  const spoken=Object.fromEntries(required.map(text=>[text,utterances.some(line=>line.includes(text))]))
- if(Object.values(spoken).some(value=>!value))status='failed'
- await fs.writeFile(join(out,'speech-proof.json'),JSON.stringify({status,spoken,oracle:'real Orca SPEECH OUTPUT after graceful reader shutdown and debug flush'}),{mode:0o600})
+ const mandarinVoice=utterances.some(line=>line.includes("'lang': 'cmn'")&&line.includes('SPEECH OUTPUT:'))
+ if(Object.values(spoken).some(value=>!value)||!mandarinVoice)status='failed'
+ await fs.writeFile(join(out,'speech-proof.json'),JSON.stringify({status,spoken,mandarinVoice,voice:'Chinese (Mandarin, latin as English)',oracle:'real Orca SPEECH OUTPUT after graceful reader shutdown and debug flush'}),{mode:0o600})
  const audio=await fs.readFile(join(out,'orca-speech.wav')).catch(()=>Buffer.alloc(0));let pcm=Buffer.alloc(0)
  if(audio.toString('ascii',0,4)==='RIFF'&&audio.toString('ascii',8,12)==='WAVE')for(let offset=12;offset+8<=audio.length;){const size=audio.readUInt32LE(offset+4);if(audio.toString('ascii',offset,offset+4)==='data'){pcm=audio.subarray(offset+8,Math.min(offset+8+size,audio.length));break}offset+=8+size+(size%2)}
  const audioProof={bytes:audio.length,pcmBytes:pcm.length,nonSilent:pcm.some(b=>b!==0)};if(!audioProof.nonSilent)status='failed'
  await fs.writeFile(join(out,'audio-proof.json'),JSON.stringify(audioProof),{mode:0o600})
+ const assertionsFile=join(out,'assertions.json');const assertions=JSON.parse(await fs.readFile(assertionsFile,'utf8').catch(()=> '{}'));assertions.status=status;assertions.spoken=spoken;assertions.audio=audioProof;await fs.writeFile(assertionsFile,JSON.stringify(assertions,null,2),{mode:0o600})
  await fs.writeFile(join(out,'status.json'),JSON.stringify({status,kind:'real-chrome-orca',browser:'/usr/bin/google-chrome'}),{mode:0o600})
 }
 

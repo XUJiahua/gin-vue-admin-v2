@@ -9,7 +9,7 @@
     <section v-else>
 
       <div class="toolbar">
-        <input ref="fileInput" type="file" aria-label="选择附件" :disabled="!available || (loading || !canUpload)" @change="pickFile">
+        <input ref="fileInput" class="starter-file-input" type="file" aria-label="选择附件" :disabled="!available || (loading || !canUpload)" @change="pickFile">
         <el-button type="primary" :disabled="!available || (loading || !canUpload || !file)" @click="upload">上传附件</el-button>
       </div>
       <el-alert v-if="!canRead" title="当前授权不允许读取附件列表。" type="info" :closable="false" />
@@ -128,6 +128,7 @@ usePageLoader(load)
 onMounted(refresh)
 </script>
 <style scoped>
+.starter-file-input { min-block-size: max(44px, 2.75rem); }
 
 .el-select { width: 220px; }
 </style>
