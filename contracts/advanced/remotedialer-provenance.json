@@ -1,0 +1,98 @@
+{
+  "sourceCommit": "405d6e542a67555f04196eacc0b1cab51480a813",
+  "upstreamVersion": "v0.6.2-0.20261014155149-1e594259f9fc",
+  "files": [
+    {
+      "path": "LICENSE",
+      "sha256": "809fa1ed21450f59827d1e9aec720bbc4b687434fa22283c6cb5dd82a47ab9c0"
+    },
+    {
+      "path": "PATCHES.md",
+      "sha256": "afab8cebe6a271261b8a6cc97a4f2840a0e4303a8f92b0794c96a4c0d382bfeb"
+    },
+    {
+      "path": "README.md",
+      "sha256": "ae623e807fe260379bdfd79769726145006d506a9df18dbe3254f9522fbe839a"
+    },
+    {
+      "path": "back_pressure.go",
+      "sha256": "f6a823f1d7790e1177b8cb53cebff8ebf6436626f415667628a77b7b67c72316"
+    },
+    {
+      "path": "backoff.go",
+      "sha256": "cfbde09336601c709080cd61a0b69d31cf5261f93fdaca78245521ff3b3db46b"
+    },
+    {
+      "path": "client.go",
+      "sha256": "461003d53940e16aae7eacee52afd0638bcfe68d5fabb50e56c18e6ee5f79ce4"
+    },
+    {
+      "path": "client_dialer.go",
+      "sha256": "fd288dc57aa69cdcac55c240cb7f0f4b04c0156b612d57c5f9b44d00980dcf76"
+    },
+    {
+      "path": "connection.go",
+      "sha256": "feab2907080f86ea195a5b57ad70790316392663dc3efece0ddb5cf143c9c338"
+    },
+    {
+      "path": "dialer.go",
+      "sha256": "13b52964d9efd421c56a1076fcad3badbe8c2054836911f7c5875c52c7d6ec0e"
+    },
+    {
+      "path": "go.mod",
+      "sha256": "3ee2c3e077678f3cb41bca89e2aa05699fa74346a660c746ba01a93567cc342e"
+    },
+    {
+      "path": "go.sum",
+      "sha256": "f93ae5a383a71d348d31d2bebf6e76d3ad63aaddf896847967afe9c573aea2a8"
+    },
+    {
+      "path": "message.go",
+      "sha256": "6cca89ba8fd4c31a14dcd065e5bdc18619ff56b556aed82b34e758ecd5b64a84"
+    },
+    {
+      "path": "metrics/session_manager.go",
+      "sha256": "5fdb12aff74af90c8d108bcf45ec487aef7f5c074c8d8c2b5055f80e26b87885"
+    },
+    {
+      "path": "peer.go",
+      "sha256": "72e07f166901f61e126416fd18caa2f69edcfc33196cd1831528abba55cc08aa"
+    },
+    {
+      "path": "readbuffer.go",
+      "sha256": "f946895a62f3b710d82346800e78ad52c13d6e473bffbc1665fdd6e67bfc2b91"
+    },
+    {
+      "path": "server.go",
+      "sha256": "08dc609730c51bf1b1afd70deefe9695d24d3df2e545a729a59191643588ca05"
+    },
+    {
+      "path": "session.go",
+      "sha256": "d708be78490e4474e476d6bbd9b12ec2c6622d08bbe5e02f944d7b32cd7a0128"
+    },
+    {
+      "path": "session_manager.go",
+      "sha256": "4743a27ae2f06b778ac55f1e2d08ecb7435adaece28d4b31bb61b93d225d2bc4"
+    },
+    {
+      "path": "session_serve.go",
+      "sha256": "ce547ab5bb9e2bf7775d27838546493fe845de72dc7bd8f342f0139e97ee43b4"
+    },
+    {
+      "path": "session_sync.go",
+      "sha256": "bafcd48922ba9b35f38e05507497b4ad459aa78980ff40dbc0795b5be3ba18a0"
+    },
+    {
+      "path": "types.go",
+      "sha256": "21bb944abc9415d73994a2c3b9206149ac10362f41dc7129e5fbbda816be3be8"
+    },
+    {
+      "path": "wsconn.go",
+      "sha256": "e569fbc02dbc30e5bac4322be1538b5e2f5651f4179e0daed2c2e8919f7ab29f"
+    },
+    {
+      "path": "wsconn_patch_test.go",
+      "sha256": "f80c1bf5fd1b9759ad87a59f55e40f55bdb802cf55a41a8e274f51df03c7f518"
+    }
+  ]
+}

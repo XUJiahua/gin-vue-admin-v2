@@ -58,3 +58,36 @@ All entries identify tested source. Dirty protocol experiments are separate from
 committed acceptance. No skipped PG, fake IdP, loopback topology, screenshot,
 or previous build result substitutes for the required dedicated real tests.
 No CI runs, PR, build artifacts or cleanup actions yet.
+
+## M0 toolchain follow-up
+
+- Toolchain declarations commit b9b1d39b, no Go test pass claim.
+- `node --check scripts/preview-setup.mjs`: exit 0.
+- `git diff --check` before toolchain commit: exit 0.
+- Official module-proxy metadata investigation: exit 0; exact directives in DECISIONS.
+- Official Go1.27.2 bootstrap uses task modcache/cache/tmp, session 83384; still downloading.
+- Parent superseded its own Go1.26.10 attempt; evidence remains private in state.
+- `node --test scripts/preview.test.mjs`: exit 0, 36/36, no skips. Tested b9b1d39b
+  with dirty advanced/edge files not read by this suite; this is runner unit evidence only.
+- Original remotedialer copy: 23/23 file SHA256 identical to source. See versioned
+  contracts/advanced/remotedialer-provenance.json. Not protocol evidence.
+- New advanced/edge/WSS/lease Go tests have NOT RUN yet. No SSO/network isolation evidence.
+
+## M0 transport foundation checkpoint — NOT ACCEPTED
+
+- Official direct Go1.27.2 archive attempt: curl exit 28 after 118811 ms,
+  1019517 of 70590635 bytes. Private toolchains/attempt2.json records URLs, HTTP,
+  partial size/hash and installed=false. Partial archive retained; not unpacked.
+- Module zip attempt was superseded using exact pidfd identity and exit 130.
+  It was not a compiler/test failure.
+- Official SHA metadata retrieval is pending; no archive verification claimed.
+- `python3 scripts/verify-tunnel-provenance.py`: exit 0, 23 exact files.
+- `git diff --cached --check`: exit 2, only preserved original third-party
+  LICENSE line178 blank EOF. This intentional upstream byte is not removed;
+  it is included in the exact source SHA receipt. Other source diff check is separate.
+- Go tests, Go baseline/race/vet, real WSS, dual Keycloak, Docker isolation and
+  all integrated acceptance gates have NOT RUN; toolchain download is an environment failure.
+- No database migration, container/network/Dataset, runtime route or worker was
+  started by this checkpoint. No PR/CI/Ready/merge/deploy action.
+- Parent notified of exact environment failure and requested dedicated toolchain
+  download handling. All TN01–TN32 remain NOT VERIFIED.

@@ -109,3 +109,22 @@ measurement in runtime-dependencies.md stays explicitly historical.
 Scope includes current README/deploy/rules toolchain text because otherwise
 they would instruct a toolchain incapable of building the reviewed dependency.
 Download and all subsequent checks use only task-owned cache/tmp.
+
+## M0 implementation evidence boundaries
+
+`python3 scripts/verify-tunnel-provenance.py` is the exact preserved-file gate.
+`go test -race -count=1 ./internal/starter/advanced ./internal/starter/tunnel/...`
+is the initial declaration/lease/lifecycle/real-WSS protocol command. The WSS
+test uses a real TLS controller and TCP HTTP target, but remains loopback
+protocol evidence, never TN08 isolation or Starter/Keycloak identity evidence.
+The source remotedialer nested race/vet remains a separate mandatory command.
+No tunnel routes, workers, config flag or migrations are installed by this
+foundation commit; it cannot yet enable the module.
+
+The reviewed manifest is intentionally an exact compiled declaration: even
+valid-looking but unreviewed entries, dependency sets, secret references and
+resource changes fail. Changes require a normal source diff, not a runtime
+manifest interpreter. Lease implementation uses an 8s absolute watchdog, with
+2s renewal/authorization budgets inside the <=10s external ceiling. Device
+connection cleanup compares generation plus connection sequence. Both require
+real integrated fault/revocation tests before acceptance.

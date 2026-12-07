@@ -3,6 +3,8 @@ module github.com/flipped-aurora/gin-vue-admin/server
 go 1.27.2
 
 require (
+	github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674
+	github.com/rancher/remotedialer v0.6.2-0.20261014155149-1e594259f9fc
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/gin-gonic/gin v1.10.0
 	github.com/glebarez/sqlite v1.11.0
@@ -66,3 +68,6 @@ require (
 	modernc.org/memory v1.11.0 // indirect
 	modernc.org/sqlite v1.42.2 // indirect
 )
+
+// Preserve the reviewed upstream writer synchronization patch.
+replace github.com/rancher/remotedialer => ./third_party/remotedialer
