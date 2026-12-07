@@ -1,28 +1,29 @@
 <template>
   <div class="starter-about-entry">
-    <IconAction :icon="InfoFilled" label="关于与许可" @click="show" />
+    <IconAction :icon="InfoFilled" :label="t('about.title')" @click="show" />
     <dialog ref="dialog" class="starter-about" :aria-labelledby="heading" @close="opened = false">
-      <header class="starter-about-heading"><h1 :id="heading">关于与许可</h1><IconAction v-if="opened" :icon="Close" label="关闭关于与许可" autofocus @click="dialog.close()" /></header>
-      <div class="starter-about-content" role="region" aria-label="许可全文，可滚动" tabindex="0">
-        <BottomInfo class="starter-about-branding" />
+      <header class="starter-about-heading"><h1 :id="heading">{{ t('about.title') }}</h1><IconAction v-if="opened" :icon="Close" :label="t('about.close')" autofocus @click="dialog.close()" /></header>
+      <div class="starter-about-content" role="region" :aria-label="t('about.region')" tabindex="0">
+        <BottomInfo lang="zh-CN" class="starter-about-branding" />
         <p>Copyright 2019 北京翻转极光科技有限责任公司 · <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a></p>
-        <p class="starter-about-source">以下原文来自已批准的V2设计声明；保留其来源措辞。</p>
-        <p>版权所有方：flipped-aurora开源团队。剔除授权标识需购买<a href="https://plugin.gin-vue-admin.com/license">商用授权</a>。未经授权的商用使用可能导致后续索赔，索赔金额将不低于高级授权费的十倍；授权联系微信 shouzi_1994。本研究保留上游声明，不代表新的商用授权。</p>
-        <h2>上游文件声明</h2>
-        <p class="starter-about-source">来源：未修改的 bottomInfo.vue 文件头。以下保留其完整原文。</p>
-        <pre>{{ originalNotice }}</pre>
-        <nav aria-label="项目资源" class="starter-resource-links">
-          <a href="https://www.gin-vue-admin.com/">项目文档</a><a href="https://support.qq.com/product/371961">客服</a><a href="https://github.com/flipped-aurora/gin-vue-admin">GitHub</a><a href="https://space.bilibili.com/322210472">视频站</a>
+        <p class="starter-about-source">{{ t('about.source') }}</p>
+        <p lang="zh-CN">版权所有方：flipped-aurora开源团队。剔除授权标识需购买<a href="https://plugin.gin-vue-admin.com/license">商用授权</a>。未经授权的商用使用可能导致后续索赔，索赔金额将不低于高级授权费的十倍；授权联系微信 shouzi_1994。本研究保留上游声明，不代表新的商用授权。</p>
+        <h2>{{ t('about.upstream') }}</h2>
+        <p class="starter-about-source">{{ t('about.original') }}</p>
+        <pre lang="zh-CN">{{ originalNotice }}</pre>
+        <nav :aria-label="t('about.resources')" class="starter-resource-links">
+          <a href="https://www.gin-vue-admin.com/">{{ t('about.docs') }}</a><a href="https://support.qq.com/product/371961">{{ t('about.support') }}</a><a href="https://github.com/flipped-aurora/gin-vue-admin">GitHub</a><a href="https://space.bilibili.com/322210472">{{ t('about.video') }}</a>
         </nav>
-        <h2>Apache License 2.0 完整文本</h2>
-        <p class="starter-about-source">来源：仓库根 LICENSE，随本应用构建打包。</p>
+        <h2>{{ t('about.license') }}</h2>
+        <p class="starter-about-source">{{ t('about.licenseSource') }}</p>
         <pre lang="en">{{ license }}</pre>
       </div>
-      <footer><button type="button" class="starter-button" @click="dialog.close()">关闭</button></footer>
+      <footer><button type="button" class="starter-button" @click="dialog.close()">{{ t('common.close') }}</button></footer>
     </dialog>
   </div>
 </template>
 <script setup>
+import { t } from '@/starter/locale'
 import { nextTick, ref, useId } from 'vue'
 import { Close, InfoFilled } from '@element-plus/icons-vue'
 import IconAction from './IconAction.vue'

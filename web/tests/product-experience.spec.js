@@ -115,3 +115,22 @@ test('PX09 real version conflict requires reading and explicitly adopting a vers
   expect(record.version).toBe(original.version + 2)
   expect(record.phone).toBe('my preserved draft')
 })
+
+test('PX11 switching language keeps a customer draft and does not replay writes', async ({ page }) => {
+  await login(page)
+  let writes = 0
+  page.on('request', request => { if (request.url().includes('/customers') && ['POST', 'PATCH', 'DELETE'].includes(request.method())) writes++ })
+  await page.getByRole('button', { name: '新建客户' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('textbox', { name: '客户名称', exact: true }).fill('Language draft')
+  await dialog.getByRole('textbox', { name: '联系方式' }).fill('unchanged-contact')
+  await dialog.getByRole('combobox', { name: '语言', exact: true }).selectOption('en-US')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en-US')
+  await expect(dialog.getByRole('textbox', { name: 'Customer name', exact: true })).toHaveValue('Language draft')
+  await expect(dialog.getByRole('textbox', { name: 'Contact details', exact: true })).toHaveValue('unchanged-contact')
+  await expect(dialog.getByRole('button', { name: 'Save', exact: true })).toBeVisible()
+  expect(writes).toBe(0)
+  await dialog.getByRole('combobox', { name: 'Language', exact: true }).selectOption('zh-CN')
+  await expect(dialog.getByRole('textbox', { name: '客户名称', exact: true })).toHaveValue('Language draft')
+  expect(writes).toBe(0)
+})

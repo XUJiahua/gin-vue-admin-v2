@@ -107,3 +107,6 @@ M0：合同/DECISIONS/LEDGER提交后开始源码。M1/M2代表Source+Build预�
 
 - 67d96500定向query run55a0eaff：原生search/输入框已存在，随后排序input点击被EP suffix SVG拦截而fail，cleanup success；失败trace保留。有限排序/方向改原生select，保持标签与完整键鼠交互；新增search landmark明确断言。不是force点击或绕API放宽入口。
 - trace也确认EP内部combobox带tabindex=0，因此只移除input通用选择器不足；继续移除全局[tabindex]命中内部控件，保留自有region/main/native控件与按钮链接焦点。所有实际业务/生成表单公开根class在forced-colors提供outline替代，默认使用EP边界。
+
+- 固定345238de定向PX05 run17ad7756-7ace-4789-8419-61899fd4a69d/2acc0a88-9752-4732-9064-08be1b0cda35：normal-live1pass，search landmark/搜索/原生排序和方向/65条跨页→详情→返回offset及改查询归0通过；cleanup success。仅归属此定向case，其他case列uncovered。
+- dirty公共翻译扩展：EntityId/About控制/PreviewVersion与安全error key+请求ID；保护原文保留并标lang。state20pass，曾因scanner误将动态error.前缀当完整key fail，改为有限安全错误键映射和独立SQL消息不泄露测试后通过，不放宽缺key校验。

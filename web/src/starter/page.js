@@ -1,3 +1,5 @@
+import { locale } from './locale'
+import { errorMessage } from './errors'
 import { computed, onUnmounted, watch } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import { epochs, session } from './session'
@@ -18,7 +20,7 @@ export function useDirty(value) {
   watch(value, (dirty) => { application.dirty = dirty }, { flush: 'sync' })
   onUnmounted(() => { application.dirty = false })
 }
-export const errorText = (err) => err.stale ? '' : err.response?.status === 409 ? '版本已变化。输入已保留，请刷新并重新确认后操作。' : !err.response && !err.stale ? '请求结果未知，请刷新确认；系统不会自动重试写入。' : err.response?.data?.msg || err.message || '请求失败，请重试'
+export const errorText = err => errorMessage(err, locale.value)
 
 export function usePageLoader(load) {
   watch(() => application.status, (status, before) => { if (status === 'ready' && before !== 'ready') load() })

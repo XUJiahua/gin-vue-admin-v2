@@ -44,3 +44,18 @@ test('every literal translation key in application source exists in both resourc
   }
   await visit(root.pathname)
 })
+
+test('safe localized errors never expose a server SQL message and preserve request correlation', async () => {
+  const { errorMessage } = await import('../../src/starter/errors.js')
+  const error = { response: { status: 500, data: { msg: 'SELECT secret FROM credentials', error: { key: 'constructor' } }, headers: { 'x-request-id': 'request-123' } } }
+  const en = errorMessage(error, 'en-US')
+  assert.ok(en.includes('Request reference: request-123'))
+  assert.ok(!en.includes('SELECT'))
+  assert.equal(errorMessage({ stale: true }, 'en-US'), '')
+  for (const key of ['invalid_request', 'invalid_field', 'unauthenticated', 'forbidden', 'not_found', 'conflict', 'unavailable', 'internal']) {
+    for (const language of ['zh-CN', 'en-US']) {
+      const text = errorMessage({ response: { status: 400, data: { error: { key } } } }, language)
+      assert.ok(text && !text.startsWith('['), key)
+    }
+  }
+})
