@@ -317,14 +317,32 @@ func TestServiceEnrollmentExpiryDisabledAndAuditFailure(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if e = f.db.Model(&enrollment{}).Where("agent_id = ?", agent.ID).Update("expires_at", time.Now().Add(-time.Second)).Error; e != nil {
+	if e = f.db.Model(&enrollment{}).Where("agent_id = ?", agent.ID).Update("expires_at", time.Now().UTC().Add(-time.Second)).Error; e != nil {
 		t.Fatal(e)
+	}
+	var expired enrollment
+	if e = f.db.Where("agent_id = ?", agent.ID).Take(&expired).Error; e != nil || !expired.ExpiresAt.Before(time.Now().UTC()) {
+		t.Fatal("expiry fixture did not persist a past UTC timestamp")
 	}
 	_, e = f.s.RegisterAgent(context.Background(), "alpha", site.ID, agent.ID, m.Token)
 	requireError(t, e, ErrDeviceAuthentication)
 	m, e = f.s.RotateAgent(f.alice, "alpha", agent.ID, 2)
 	if e != nil {
 		t.Fatal(e)
+	}
+	for _, model := range []any{&Site{}, &Agent{}} {
+		id := site.ID
+		if _, ok := model.(*Agent); ok {
+			id = agent.ID
+		}
+		if e = f.db.Model(model).Where("id = ?", id).Update("enabled", false).Error; e != nil {
+			t.Fatal(e)
+		}
+		_, e = f.s.RegisterAgent(context.Background(), "alpha", site.ID, agent.ID, m.Token)
+		requireError(t, e, ErrDeviceAuthentication)
+		if e = f.db.Model(model).Where("id = ?", id).Update("enabled", true).Error; e != nil {
+			t.Fatal(e)
+		}
 	}
 	if e = f.db.Migrator().DropTable(&audit.Event{}); e != nil {
 		t.Fatal(e)

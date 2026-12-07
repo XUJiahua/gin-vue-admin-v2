@@ -391,3 +391,15 @@ creates a distinct hashed credential and audit atomically; DB binding is authori
 Postcommit callbacks carry old generation/version and are not called on rollback.
 Tests now cover real disposable storage scope/dependencies/revocation/versions/
 audit rollback and machine binding/replay/rotation. No HTTP/runtime/SSO/UI yet.
+
+## Service PG attempt1 Sourced388eb9d
+
+Go -race tunnel package exit1/16.45s: only expiry fixture failed; all other
+service scope/permissions/version/audit/replay/rotation cases pass. RawSHA
+286e145a05d156f8f7805271fa70e08922bf427c3fb2a376fad029384c0bf664,
+service-pg-d388eb9dea30-1796660418616934468. Fixture wrote local+08 wall time
+into a timestamp-without-timezone column; production writes and expiry queries
+already use UTC. Correct the expired fixture to UTC and explicitly check the
+persisted timestamp is in the past before registration. Add disabled site and
+agent registration negatives. No production expiry check/TTL changed. Fresh fixed
+source verification required; not counted as whole service pass.
