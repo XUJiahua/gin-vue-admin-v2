@@ -132,3 +132,14 @@ No CI runs, PR, build artifacts or cleanup actions yet.
   prepopulating that proxy or performing parallel zip downloads.
 - Dual-Starter cookie naming collision investigated using actual session.go and
   source auth.go/proxy.go; required runtime profile difference recorded.
+
+## Public Host/Origin and private SNI protocol implementation
+
+Added an unregistered internal proxy handler and real TLS upstream tests; it
+separates fixed upstream TLS name from configured public HTTP Host, preserves
+public Origin, drops forwarded/identity/control credentials and reserved
+control/gateway session+flow cookies, preserves edge session+flow cookies,
+and strips response Cookie Domain/blocks reserved Set-Cookie. Transports are
+per request with keepalive disabled, request-context socket closure and no
+environment proxy. This is not a running gateway or trusted session adapter.
+The new test commit must be tested before any protocol pass claim.
