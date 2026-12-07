@@ -91,3 +91,14 @@ No CI runs, PR, build artifacts or cleanup actions yet.
   started by this checkpoint. No PR/CI/Ready/merge/deploy action.
 - Parent notified of exact environment failure and requested dedicated toolchain
   download handling. All TN01–TN32 remain NOT VERIFIED.
+
+## Fixed foundation Source 395662595c41054bd8eab9b4f6f2a3f5e75d83f9
+
+- `node --test scripts/preview.test.mjs`: exit 0, 36/36, no skip, rerun on this
+  exact clean HEAD (session77055); unit evidence only, no product Build.
+- `python3 scripts/verify-tunnel-provenance.py`: exit 0, 23/23 SHA verification.
+- `git status --short`: exit 0, clean at the time of these checks.
+- `git diff --check HEAD^ HEAD -- . ':!server/third_party/remotedialer'`: exit 0.
+- Source proxy/Starter Origin protocol comparison completed; incompatible source
+  rewrite identified and adaptation recorded in DECISIONS.
+- Subsequent documentation-only checkpoint does not relabel these source results.

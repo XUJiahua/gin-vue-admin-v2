@@ -128,3 +128,23 @@ manifest interpreter. Lease implementation uses an 8s absolute watchdog, with
 2s renewal/authorization budgets inside the <=10s external ceiling. Device
 connection cleanup compares generation plus connection sequence. Both require
 real integrated fault/revocation tests before acceptance.
+
+## Source gateway investigation and integration differences
+
+Source `internal/control/proxy.go:239-240` rewrites the configured public Origin
+to the private upstream Origin. Starter `externalauth/session.go:264-266`
+requires its configured PUBLIC origin on cookie writes. Blindly transplanting
+that rewrite would break the dual-Starter CSRF contract. For the Starter edge
+profile preserve the exact configured public Origin, use the configured public
+Host, and discard client Forwarded/identity headers. TLS verification/SNI still
+uses the explicitly approved HTTPS upstream target. Test this using real edge
+OIDC callback and authenticated mutation; no claim from source tests alone.
+
+Current Starter Authenticate only reads its own host cookie then rechecks
+DB session/binding/live-account and decrypts token for live introspection.
+A gateway cannot manufacture a subject string or expect the console host-only
+cookie to be sent cross-host. The integration needs an explicit trusted runtime
+session-reference adapter reusing those same checks, with a gateway cookie
+resolving an audited server-side session reference. No raw console token in
+gateway cookie/URL, and no duplication that bypasses introspection. This adapter
+is not yet implemented in the foundation checkpoint.
