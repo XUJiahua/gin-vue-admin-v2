@@ -63,6 +63,11 @@ test('hidden detail deep link, refresh, Back, invalid IDs and dirty tenant cance
   await page.reload()
   await expect(page.getByRole('heading', { name: '质量任务编号 Q-006' })).toBeVisible()
   await page.getByRole('textbox', { name: nameLabel }).fill('尚未保存')
+  const refreshed = page.waitForResponse((res) => res.url().endsWith('/starter/capabilities'))
+  await page.getByRole('button', { name: '刷新权限', exact: true }).click()
+  await (await refreshed).finished()
+  await page.evaluate(() => new Promise(requestAnimationFrame))
+  await expect(page.getByRole('textbox', { name: nameLabel })).toHaveValue('尚未保存')
   await page.getByRole('combobox', { name: '当前租户' }).press('Enter')
   await page.getByRole('option', { name: 'beta', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: '继续编辑' }).click()
@@ -130,6 +135,7 @@ test('fault-injected-live late detail response cannot restore revoked data or na
     await delayed
     await route.fulfill({ response })
   })
+  const lateResponse = page.waitForResponse((res) => res.url().endsWith('/qualitytasks/' + record.id) && res.request().method() === 'GET')
   await page.goto(`/#/starter/qualitytasks/detail/${record.id}?tenant=alpha`)
   await barrier
   const applied = await page.request.patch(access + '/roles/' + role.id, { headers, data: change })
@@ -137,6 +143,8 @@ test('fault-injected-live late detail response cannot restore revoked data or na
   await page.getByRole('button', { name: '刷新权限', exact: true }).click()
   await expect(page.getByText('403：没有此租户的页面访问权限')).toBeVisible()
   release()
+  await (await lateResponse).finished()
+  await page.evaluate(() => new Promise(requestAnimationFrame))
   await expect(page.getByRole('heading', { name: '质量任务编号 Q-006' })).toHaveCount(0)
   await expect(page.getByRole('navigation', { name: '业务导航' }).getByRole('link', { name: '产品质量任务管理' })).not.toHaveAttribute('aria-current', 'location')
   await expect(page).toHaveURL(new RegExp(record.id + '[?]tenant=alpha$'))

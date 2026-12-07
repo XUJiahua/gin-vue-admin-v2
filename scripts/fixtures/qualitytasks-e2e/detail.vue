@@ -30,6 +30,9 @@ const captions = { open: '待处理 & "复核"', in_progress: '处理中（已�
 useDirty(() => !!record.value && title.value !== record.value.title)
 let generation = 0
 async function load() {
+  // Unchanged-context refresh preserves editing and its original version.
+  // Confirmed permission changes already invalidate this component via viewEpoch.
+  if (record.value && title.value !== record.value.title) return
   const current = ++generation, id = route.params.id
   record.value = null; error.value = ''
   if (typeof id !== 'string' || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)) { error.value = '任务标识缺失或格式不正确'; return }

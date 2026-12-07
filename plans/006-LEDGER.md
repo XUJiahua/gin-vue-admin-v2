@@ -42,3 +42,8 @@
 - Firefox/Chrome Orca目前仅标题输出，不能标label/nav/feedback通过；Chrome/Orca原生HTML对照正在执行以判断环境边界。原生测量与真实读屏分开，不以ARIA树补缺。
 - 当前依赖gate `dependencies-attempt1/report.json` passed：production0项，full有1 moderate、0 high/critical，完整扫描保留。
 - 原生新driver将Firefox窗口最小500限制与layout viewport分开：标准BiDi仅设置layout尺寸、无devicePixelRatio override，native15/16实际1280/390/320均28px。native unknown/error专项已加入但尚未执行；Chrome/Orca现有两次label失败和两次原生HTML对照失败保留，下一次对照先加载静态原生HTML再启动Orca以排除初始化与导航竞争，仍不冒充读屏通过。
+- 48525d85完整verify首次exit1：preview35/35、工具结构负例及后端vet/build/race均执行；pnpm由于初始root web的定制virtual-store元数据，在无TTY清理确认处拒绝，未进入UI/generation，不计完整通过。用相同10.34.8、专属store、CI=true恢复常规node_modules布局，非降低验证阈值。
+- 代码检查发现本模块fixture详情的普通权限刷新会覆盖dirty编辑，新增仅在当前记录dirty时保留原输入/原version（权限变化仍由既有viewEpoch失效）。deep-link case新增真实refresh完成后保留输入断言；迟到回包case增加等待真实response.finished及浏览器下一帧，确保不是在释放响应前就结束断言。
+- Orca对照attempt6（先native HTML后Orca）仍未宣布label。真实speechd日志显示Pulse音频设备/模块打开失败，宿主无pulseaudio binary（有parec/pactl和pipewire）。已向父operator请求task私有Pulse/null-sink/monitor资源，不借宿主用户音频、不用dummy。读屏验收保持未通过，继续独立门禁。
+- m4-install-layout-attempt1 exit0（2.5s，pnpm10.34.8，CI=true，正常web/node_modules/.pnpm，仍使用006专属store）；m2-lint-attempt6 exit0。
+- 父通知后续007将顺序追加到本worktree；未收到完整方案前不做007视觉编码，不为006中间head push重复CI。006全部12AC、历史失败/source/Build归属继续独立保留。
