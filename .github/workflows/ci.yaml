@@ -927,6 +927,7 @@ jobs:
             ${{ runner.temp }}/starter-preview-state/runs/**/result.json
             ${{ runner.temp }}/starter-preview-state/runs/**/tunnel-browser.json
             ${{ runner.temp }}/starter-preview-state/runs/**/tunnel-interface-proof.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/ordinary-ui-source-*.png
             ${{ runner.temp }}/starter-preview-state/tunnel-minimum/summary.json
             ${{ runner.temp }}/starter-preview-state/ci-cleanup-result.json
 

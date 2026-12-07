@@ -25,7 +25,17 @@ export class TunnelBrowser {
   h.page=h.context.pages()[0]||await h.context.newPage()
   return h
  }
- async report(status){await write(join(this.evidence,'tunnel-browser.json'),{format:'starter-tunnel-browser/v1',status,source:this.d.source,buildId:this.d.build.buildId,artifactSHA256:this.d.build.artifactSHA256,instanceId:this.d.instanceId,datasetId:this.d.dataset.datasetId,classification:'real task bridge networks + Keycloak + production embedded browser',steps:this.steps,events:this.events})}
+ async report(status){
+  let deviceState={status:'not-collected'}
+  try{
+   const ref=this.d.tunnel.containers.find(r=>r.key==='pg-control'),actual=await this.resources.inspectContainer(ref)
+   const ids=Object.values(this.sites).map(s=>s.agent?.id).filter(Boolean)
+   if(actual.State.Running&&!actual.State.Paused&&ids.length&&ids.every(id=>/^[a-f0-9-]{36}$/.test(id))){
+    const sql=`SELECT coalesce(json_agg(json_build_object('id',a.id,'generation',a.generation,'version',a.version,'enabled',a.enabled,'deleted',a.deleted,'credentialPresent',a.credential_hash<>'','siteEnabled',s.enabled,'siteDeleted',s.deleted)),'[]'::json) FROM starter_tunnel_agents a JOIN starter_tunnel_sites s ON s.id=a.site_id WHERE a.id IN (${ids.map(id=>"'"+id+"'").join(',')});`
+    deviceState={status:'actual-db',at:Date.now(),rows:JSON.parse(await this.resources.exec(ref,['psql','-X','-U','operator','-d','business','-At','-v','ON_ERROR_STOP=1'],{input:sql}))}
+   }
+  }catch{deviceState={status:'unavailable'}}
+  await write(join(this.evidence,'tunnel-browser.json'),{format:'starter-tunnel-browser/v1',status,source:this.d.source,buildId:this.d.build.buildId,artifactSHA256:this.d.build.artifactSHA256,instanceId:this.d.instanceId,datasetId:this.d.dataset.datasetId,classification:'real task bridge networks + Keycloak + production embedded browser',lastLocalIdentity:this.lastLocalIdentity||null,deviceState,steps:this.steps,events:this.events})}
  async close(){
   for(const page of this.owned){try{await page.evaluate(()=>{const s=window.tunnelStreams;if(s){clearInterval(s.timer);s.ws.close();s.sse.close()}});await page.close()}catch{/* exact Environment cleanup still owns all processes */}}
   await this.browser.close()
@@ -37,6 +47,7 @@ export class TunnelBrowser {
   await this.page.waitForURL(u=>u.origin===this.c.origins.control&&!u.pathname.includes('/callback')&&!u.hash.startsWith('#/login'))
   const me=await this.page.evaluate(async()=>{const r=await fetch('/api/starter/me');return {status:r.status,body:await r.json()}})
   assert.equal(me.status,200);assert.equal(me.body.data.principal.subject,this.c.subjects.control[name])
+  this.lastLocalIdentity={person:name,subject:me.body.data.principal.subject,memberships:me.body.data.memberships}
   this.steps.push({step:'real controller Keycloak login '+name,passed:true})
  }
  async seedEdges(){
@@ -155,6 +166,67 @@ export class TunnelBrowser {
   const denied=await edge.evaluate(async()=>{const me=await fetch('/api/starter/me'),read=await fetch('/api/starter/tenants/alpha/projects'),write=await fetch('/api/starter/tenants/alpha/projects',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:'control connect does not grant edge write'})});return {meStatus:me.status,me:await me.json(),read:read.status,write:write.status}})
   assert.equal(denied.meStatus,200);assert.equal(denied.me.data.principal.subject,this.c.subjects.a.connector);assert.equal(denied.read,403);assert.equal(denied.write,403)
   this.steps.push({step:'positive control connect with independent edge local binding but zero business permissions',passed:true})
+ }
+ async ui(){
+  const page=this.page,base=this.c.origins.control,listHash='#/starter/tunnel?tenant=alpha',site=this.sites.a
+  await page.goto(base+'/'+listHash)
+  // Return state is module-local history state; canonical tenant URL stays stable.
+  for(let i=0;i<19;i++){
+   const created=await page.evaluate(async(i)=>{const r=await fetch('/api/starter/tenants/alpha/tunnel/sites',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:'分页站点 '+i,enabled:true})});return {status:r.status,body:await r.json()}},i)
+   assert.equal(created.status,200);assert.equal(created.body.code,0)
+  }
+  await page.getByRole('button',{name:'刷新站点',exact:true}).click()
+  await page.getByRole('button',{name:'下一页',exact:true}).click();await page.getByText('第 2 页',{exact:true}).waitFor()
+  await page.locator('.tunnel-card').first().getByRole('link',{name:/^查看详情：/}).click();await page.getByRole('link',{name:'返回边缘隧道',exact:true}).click();await page.getByText('第 2 页',{exact:true}).waitFor()
+  assert.equal(new URL(page.url()).hash,listHash)
+  const tabs=await page.getByRole('navigation',{name:'已打开页面',exact:true}).getByRole('link',{name:'边缘隧道',exact:true}).count();assert.equal(tabs,1)
+  this.steps.push({step:'canonical tenant list/detail/back; page2 restored without duplicate list tab',passed:true})
+  const card=page.locator('.tunnel-card').first(),original=await card.getByRole('heading').textContent()
+  await card.getByRole('button',{name:'编辑站点',exact:true}).click()
+  const field=page.getByRole('textbox',{name:'站点名称',exact:true})
+  assert.equal(await field.evaluate(el=>el===document.activeElement),true)
+  await field.fill(original+' 键盘草稿');const draft=await field.inputValue()
+  const refreshed=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/starter/capabilities');await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await refreshed
+  assert.equal(await field.inputValue(),draft);assert.equal(await field.evaluate(el=>el===document.activeElement),true)
+  await field.press('Tab');await page.keyboard.press('Shift+Tab')
+  const screenshot=async(mode,width)=>{
+   await page.setViewportSize({width,height:1000});await field.scrollIntoViewIfNeeded();await field.focus()
+   assert.equal(await page.locator('dialog[open]').count(),0)
+   if(await page.locator('dialog.tunnel-material input').count())assert.equal(await page.locator('dialog.tunnel-material input').inputValue(),'')
+   const metrics=await field.evaluate(el=>{const inner=getComputedStyle(el),outer=getComputedStyle(el.closest('.el-input__wrapper'));return {innerStyle:inner.outlineStyle,innerWidth:inner.outlineWidth,wrapperStyle:outer.outlineStyle,wrapperWidth:outer.outlineWidth,wrapperShadow:outer.boxShadow,wrapperColor:outer.outlineColor,overflow:document.documentElement.scrollWidth>innerWidth,active:el===document.activeElement}})
+   assert.equal(metrics.active,true);assert.equal(metrics.wrapperStyle,'solid');assert.ok(parseFloat(metrics.wrapperWidth)>=2);assert.equal(metrics.wrapperShadow,'none');assert.ok(metrics.innerStyle==='none'||parseFloat(metrics.innerWidth)===0);assert.equal(metrics.overflow,false)
+   const path=join(this.evidence,'ordinary-ui-source-'+this.d.source.commit+'-build-'+this.d.build.buildId+'-'+mode+'-'+width+'.png');await page.screenshot({path});const sha256=createHash('sha256').update(await fs.readFile(path)).digest('hex')
+   this.steps.push({step:'ordinary keyboard editor focus '+mode+' '+width,passed:true,source:this.d.source,buildId:this.d.build.buildId,path,sha256,category:'ordinary material-free editor focus',metrics})
+  }
+  for(const mode of ['normal','forced-colors']){await page.emulateMedia({forcedColors:mode==='normal'?'none':'active'});for(const width of [1440,1280,390,320])await screenshot(mode,width)}
+  await page.emulateMedia({forcedColors:'none'});await page.setViewportSize({width:1440,height:1000})
+  await page.locator('.tunnel-editor').getByRole('button',{name:'取消',exact:true}).click()
+  await page.waitForFunction(()=>document.activeElement?.tagName==='BUTTON'&&document.activeElement.textContent.trim()==='编辑站点')
+  assert.equal(await page.locator('.tunnel-editor').count(),0)
+  this.steps.push({step:'explicit editor initial focus; background refresh preserves draft/focus; Cancel restores invoker',passed:true})
+  await page.goto(base+'/#/starter/tunnel/sites/'+site.site.id+'?tenant=alpha')
+  const app=site.applications.find(a=>!a.transport),appCard=page.locator('.tunnel-card').filter({has:page.getByRole('heading',{name:app.title,exact:true})})
+  await appCard.getByRole('button',{name:'编辑应用',exact:true}).click();assert.equal(await page.getByRole('textbox',{name:'应用名称',exact:true}).evaluate(el=>el===document.activeElement),true)
+  const target=page.getByRole('textbox',{name:'边缘内网目标',exact:true}),example=await target.getAttribute('placeholder');assert.equal(example,'https://app.internal:8443');await target.fill(example);assert.equal(await target.evaluate(el=>el.checkValidity()),true)
+  await page.locator('.tunnel-editor').getByRole('button',{name:'取消',exact:true}).click();await page.waitForFunction(()=>document.activeElement?.textContent?.trim()==='编辑应用')
+  this.steps.push({step:'visible target example accepts origin syntax; application Cancel restores invoker',passed:true})
+  const agentPath='/api/starter/tenants/alpha/tunnel/agents/'+site.agent.id
+  const readAgent=()=>page.evaluate(async(path)=>{const r=await fetch(path);return {status:r.status,body:await r.json()}},agentPath)
+  const before=await readAgent();assert.equal(before.status,200)
+  const cdp=await this.context.newCDPSession(page);let lostStatus,resolveLoss;const lost=new Promise(resolve=>{resolveLoss=resolve})
+  cdp.on('Fetch.requestPaused',event=>{void(async()=>{lostStatus=event.responseStatusCode;await cdp.send('Fetch.failRequest',{requestId:event.requestId,errorReason:'Aborted'});resolveLoss()})()})
+  await cdp.send('Fetch.enable',{patterns:[{urlPattern:base+agentPath+'/rotate',requestStage:'Response'}]})
+  try{
+   await page.getByRole('button',{name:'注册 / 轮换',exact:true}).click();await page.locator('.el-message-box').getByRole('button',{name:'确定',exact:true}).click();await lost;assert.equal(lostStatus,200)
+   await page.waitForFunction(()=>[...document.querySelectorAll('.tunnel-page button')].some(b=>b.textContent.trim()==='注册 / 轮换'&&b.disabled))
+  }finally{await cdp.send('Fetch.disable');await cdp.detach()}
+  const after=await readAgent();assert.equal(after.status,200);assert.equal(after.body.data.generation,before.body.data.generation+1)
+  assert.equal(await page.locator('dialog[open]').count(),0)
+  const refresh=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/starter/capabilities');await page.getByRole('button',{name:'刷新权限',exact:true}).click();await refresh
+  await page.getByRole('button',{name:'注册 / 轮换',exact:true}).click();await page.locator('.el-message-box').getByRole('button',{name:'确定',exact:true}).click();const material=page.locator('dialog[open]');await material.getByRole('heading',{name:'一次性注册材料',exact:true}).waitFor()
+  const fresh=await readAgent();assert.equal(fresh.body.data.generation,after.body.data.generation+1)
+  await material.getByRole('button',{name:'关闭并清除',exact:true}).click();await material.waitFor({state:'hidden'});assert.equal(await page.locator('dialog.tunnel-material input').inputValue(),'')
+  this.steps.push({step:'fault-injected live committed rotation response lost; writes lock; refresh+explicit new rotation only',passed:true,firstGeneration:before.body.data.generation,lostGeneration:after.body.data.generation,newGeneration:fresh.body.data.generation})
  }
  async isolation(){
   const ref=key=>this.d.tunnel.containers.find(v=>v.key===key),ips={},inventory={networks:[],components:[],checks:[]}

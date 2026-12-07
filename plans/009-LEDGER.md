@@ -1149,3 +1149,23 @@ dceb9113c44460274439f3ae2ebe5a7e4cdf36cce16f9480a4177760fc3167a1;
 CIDd655bbe3b0524bc21c09a1375ea3f0923eaeef6a7b4ea6b7714d134db1488e39
 and NIDd8742a39a06ed8d15252410ec6f1328536385704dde3f84812cadf787d79d05b
 both removed. Only that source's minimum proof, not final current-head acceptance.
+
+## Source3e80a9ae focused evidence and new UI case
+
+Focused admission/typed-agent protocol race exit0/5.35s raw
+7399f8a962f2bce637ec54ee2653e7533c271cbd7192cb35e415028626b2ddbf,
+clean/unchanged. This fixes test completion ordering only; the genuine245 AgentA
+503/reconnect remains unresolved until a new real case records its finite cause.
+Add current-generation/enabled/deleted/site state and last verified local identity
+to the private structured case report, excluding credential hash/value. Timestamped
+Agent/controller logs + per-response gateway tag/correlation remain required.
+
+Append independent third fresh-Dataset UI case, explicitly fault-injected-live:
+canonical tenant/detail/back with page2 state and no duplicate tab, initial input
+focus, draft/focus through live background refresh, Cancel focus, one input ring
+at4 widths/forced-colors, and server-valid target example. CDP response-stage abort
+occurs only AFTER an actual rotate HTTP200, discards material response (never
+reads/displays it), requires locked writes and refresh+explicit NEW rotation.
+No request retry or material screenshot. Ordinary screenshots require closed/
+cleared material and carry Source/Build/hash/category; only their fixed prefix is
+allowed in the public CI artifact. This new case is not yet run or passed.

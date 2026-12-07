@@ -1,6 +1,7 @@
 // Reporting classification never changes test selection or assertions.
 const mockedProjects=new Set(['frontend-integration','presentation'])
 const injectedTitles=new Set([
+ 'fault-injected-live tunnel keyboard focus canonical navigation and lost registration response',
  'fault-injected-live clipboard denial and malformed display values retain exact identifiers',
  'fault-injected-live unknown enum stays identifiable and is never silently replaced',
  'fault-injected-live late detail response cannot restore revoked data or navigation ownership',
