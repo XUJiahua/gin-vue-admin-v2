@@ -134,7 +134,7 @@ func (m Manifest) Validate() error {
 		if !regexp.MustCompile(`^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$`).MatchString(f.Name) || len(f.Name) > 32 || seen[f.Name] || goNames[f.GoName()] || reserved[strings.ReplaceAll(f.Name, "_", "")] || !validLabel(f.Label) {
 			return fmt.Errorf("invalid, duplicate or reserved field %q", f.Name)
 		}
-		if len(f.EnumLabels) != len(f.Enum) {
+		if (f.EnumLabels != nil && len(f.Enum) == 0) || len(f.EnumLabels) != len(f.Enum) {
 			return fmt.Errorf("enumLabels must exactly cover enum for %s", f.Name)
 		}
 		for key, caption := range f.EnumLabels {

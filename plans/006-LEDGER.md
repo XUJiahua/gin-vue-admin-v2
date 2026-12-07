@@ -25,3 +25,4 @@
 - m1-workorders-verify-attempt2在6f8068fe源码实际28/28+14/14，但Vue检查仍因eslint未完成安装失败；整体status=failed，未重标绿。
 - 新的有限qualitytasks fixture显式长中文标签/特殊普通文本caption/displayField，与无enum numeric/boolean的inventory第二形状分开；验证脚本复用starter-app/独立verify/plan/git apply/doctor/005Environment，generated列表原字节不修改，详情仅模块本地静态贡献。命令`python3 scripts/verify-default-experience.py --out NEW_PRIVATE_DOWNSTREAM`；native200/Orca仍必须另外真实运行。
 - CI delivery已显式接`module-quality`复用共享embedded artifact；新下游stocktasks安装改走工具，保留现有domain command/安全fixture。
+- 细化caption声明：非enum连显式空map也拒绝；工具碰撞测试分别确认source mismatch和真实installed collision（非单一前置失败掩盖）。定向Go两包和工具结构测试exit0（m3-tool-test-attempt3.log）。

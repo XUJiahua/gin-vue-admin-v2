@@ -75,8 +75,13 @@ class InstallationTest(unittest.TestCase):
             path.write_bytes(data)
             git('add', '.')
             git('-c', 'user.name=fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'install')
-            # A report for another source and installed collisions are both refused.
-            with self.assertRaises(ValueError):
+            # A report for another source and installed collisions are separately refused.
+            with self.assertRaisesRegex(ValueError, 'source mismatch'):
+                installer.plan(args)
+            reported = json.loads(report.read_text())
+            reported['baselineCommit'] = git('rev-parse', 'HEAD').decode().strip()
+            report.write_text(json.dumps(reported))
+            with self.assertRaisesRegex(ValueError, 'collides'):
                 installer.plan(args)
             # Candidate byte tampering, extra path and symlink cannot be certified by old report.
             target = candidate / 'files' / next(iter(receipt['files']))

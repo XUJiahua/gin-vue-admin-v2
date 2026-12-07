@@ -66,15 +66,16 @@ func TestZeroAndFalseAreValid(t *testing.T) {
 
 func TestDisplayDeclarations(t *testing.T) {
 	for name, change := range map[string]func(*Manifest){
-		"missing caption":       func(m *Manifest) { delete(m.Fields[1].EnumLabels, "open") },
-		"extra caption":         func(m *Manifest) { m.Fields[1].EnumLabels["other"] = "其他" },
-		"control caption":       func(m *Manifest) { m.Fields[1].EnumLabels["open"] = "待\n处理" },
-		"markup caption":        func(m *Manifest) { m.Fields[1].EnumLabels["open"] = "<b>待处理</b>" },
-		"long caption":          func(m *Manifest) { m.Fields[1].EnumLabels["open"] = strings.Repeat("长", 61) },
-		"missing display field": func(m *Manifest) { m.DisplayField = "missing" },
-		"enum display field":    func(m *Manifest) { m.DisplayField = "status" },
-		"numeric display field": func(m *Manifest) { m.DisplayField = "priority" },
-		"nonenum captions":      func(m *Manifest) { m.Fields[0].EnumLabels = map[string]string{"title": "标题"} },
+		"missing caption":        func(m *Manifest) { delete(m.Fields[1].EnumLabels, "open") },
+		"extra caption":          func(m *Manifest) { m.Fields[1].EnumLabels["other"] = "其他" },
+		"control caption":        func(m *Manifest) { m.Fields[1].EnumLabels["open"] = "待\n处理" },
+		"markup caption":         func(m *Manifest) { m.Fields[1].EnumLabels["open"] = "<b>待处理</b>" },
+		"long caption":           func(m *Manifest) { m.Fields[1].EnumLabels["open"] = strings.Repeat("长", 61) },
+		"missing display field":  func(m *Manifest) { m.DisplayField = "missing" },
+		"enum display field":     func(m *Manifest) { m.DisplayField = "status" },
+		"numeric display field":  func(m *Manifest) { m.DisplayField = "priority" },
+		"empty nonenum captions": func(m *Manifest) { m.Fields[0].EnumLabels = map[string]string{} },
+		"nonenum captions":       func(m *Manifest) { m.Fields[0].EnumLabels = map[string]string{"title": "标题"} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := example(t)

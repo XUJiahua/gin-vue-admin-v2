@@ -78,3 +78,18 @@ identity. This covers a username collision, **not a same-email collision**. The
 independent Go `TestEmailAndRoleClaimsCannotReplaceExplicitBinding` validates
 that signed email/role claims cannot replace an explicit binding. Results are
 reported separately.
+
+## 默认生成产品质量回归
+
+该回归独立于固定28+14权限分母，沿同一Environment、不可变source/Build与每case Dataset。
+
+```bash
+node scripts/test-e2e.mjs --suite module-quality --source "$(git rev-parse HEAD)"
+# 新下游：两次原样生成、独立verify、只读安装plan、精确source preflight、显式patch应用、doctor、真实Build与embedded suite。
+python3 scripts/verify-default-experience.py --out /absolute/new-default-product-downstream
+python3 scripts/module-install.test.py
+```
+
+`module-quality`验证当前原样工单生成页的中文caption/CRUD/320、390、桌面/键盘展开和复制原ID。
+新下游qualitytasks仅贡献普通静态详情页与显式module suite，原生成列表字节不改；长标签、特殊文本、隐藏归属/深链/刷新/Back/无效ID/独立权限与dirty取消单独验证。unknown enum回包属fault-injected-live测试，不计为正常live响应。
+这些自动case不等同于原生text-only 200%或Orca通过：后两项须记录真实浏览器字体/几何和读屏输出，禁止deviceScaleFactor/rootCSS代替。
