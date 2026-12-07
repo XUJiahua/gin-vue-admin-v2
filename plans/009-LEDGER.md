@@ -415,3 +415,13 @@ This source pass does not cover that contract violation. Add a real SQL barrier
 regression for all three methods before fixing it: after commit, a joined
 competing worker changes the title/version and revokes read; return must remain
 this transaction's row and exactly one SELECT a.live snapshot. Red run pending.
+
+## Mutation response regression red Source69c3c312
+
+Actual SQL/barrier regression -race exit1/3.28s; sites/agents/applications all
+failed the transaction-response invariant. rawSHA
+39ffc73e712f81ef38e277d1da1efd5fb389e6f14d36198ad8185b9b1d298a54,
+service-response-red-69c3c312425d-1796660557048778953. Fix each final-row read
+inside mutate's transaction using its existing Decision; postcommit is only the
+old-version/generation callback. No response Get/second AuthorizeAll remains.
+Same red-capable regression and complete PG/SQLite package reruns pending.

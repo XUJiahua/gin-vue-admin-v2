@@ -345,20 +345,25 @@ func updateRecord(tx *gorm.DB, d access.Decision, resource string, row Record, v
 	return nil
 }
 func (s *Service) UpdateSite(ctx context.Context, tenant, id string, input SiteInput, version int64) (Site, error) {
+	var result Site
 	e := s.mutate(ctx, tenant, "sites", id, "update", version, func(tx *gorm.DB, d access.Decision, row Record, site string) (Change, error) {
 		clean, e := title(input.Title)
 		if e != nil {
 			return Change{}, e
 		}
 		e = updateRecord(tx, d, "sites", row, map[string]any{"title": clean, "enabled": input.Enabled})
+		if e == nil {
+			e = scopedResource(tx, d, "sites").Where("id = ?", id).Take(&result).Error
+		}
 		return Change{Resource: "sites", ID: id, SiteID: site, Version: row.Version}, e
 	})
 	if e != nil {
 		return Site{}, e
 	}
-	return s.GetSite(ctx, tenant, id)
+	return result, nil
 }
 func (s *Service) UpdateAgent(ctx context.Context, tenant, id string, input AgentInput, version int64) (Agent, error) {
+	var result Agent
 	e := s.mutate(ctx, tenant, "agents", id, "update", version, func(tx *gorm.DB, d access.Decision, row Record, site string) (Change, error) {
 		clean, e := title(input.Title)
 		if e != nil {
@@ -377,14 +382,18 @@ func (s *Service) UpdateAgent(ctx context.Context, tenant, id string, input Agen
 			}
 		}
 		e = updateRecord(tx, d, "agents", row, values)
+		if e == nil {
+			e = scopedResource(tx, d, "agents").Where("id = ?", id).Take(&result).Error
+		}
 		return Change{Resource: "agents", ID: id, SiteID: site, Generation: agent.Generation, Version: row.Version}, e
 	})
 	if e != nil {
 		return Agent{}, e
 	}
-	return s.GetAgent(ctx, tenant, id)
+	return result, nil
 }
 func (s *Service) UpdateApplication(ctx context.Context, tenant, id string, input ApplicationInput, version int64) (Application, error) {
+	var result Application
 	e := s.mutate(ctx, tenant, "applications", id, "update", version, func(tx *gorm.DB, d access.Decision, row Record, site string) (Change, error) {
 		clean, e := title(input.Title)
 		if e != nil {
@@ -402,12 +411,15 @@ func (s *Service) UpdateApplication(ctx context.Context, tenant, id string, inpu
 			return Change{}, ErrConflict
 		}
 		e = updateRecord(tx, d, "applications", row, map[string]any{"title": clean, "enabled": input.Enabled, "public_host": input.PublicHost, "public_hostname": target.public.Hostname(), "target_url": input.TargetURL})
+		if e == nil {
+			e = scopedResource(tx, d, "applications").Where("id = ?", id).Take(&result).Error
+		}
 		return Change{Resource: "applications", ID: id, SiteID: site, Version: row.Version}, e
 	})
 	if e != nil {
 		return Application{}, e
 	}
-	return s.GetApplication(ctx, tenant, id)
+	return result, nil
 }
 func (s *Service) DeleteSite(ctx context.Context, tenant, id string, version int64) error {
 	return s.mutate(ctx, tenant, "sites", id, "delete", version, func(tx *gorm.DB, d access.Decision, row Record, site string) (Change, error) {
