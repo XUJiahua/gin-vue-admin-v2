@@ -533,3 +533,17 @@ SessionReference. Revalidation freezes initial target and version; persistent
 changes cancel only matching old version/generation. Enabled validates topology,
 secrets and offline grants before IdP/module initialization. No worker starts in
 constructor. None of this checkpoint is a claimed enabled runtime/SSO pass yet.
+
+## Runtime assembly Source4059a445
+
+PG race tunnel/...+routecontract+runtime+starterd+starteredge exit0/57.79s,
+rawSHA a45ec55596a85c7f70b4afba4103c04d238cfd68565fc52e583b4a7b3ed80bf4,
+runtime-assembly-pg-4059a4452006-1796662104621600057; source clean/unchanged.
+Default disabled actual startup with every tunnel table removed and invalid unused
+tunnel secret passed; no machine/gateway entry appeared. Missing/conflicting
+enabled topology and engine-only misuse rejected before IdP initialization.
+No real enabled gateway test existed in that run, so no enabled HTTP/stream claim.
+Added next real module protocol test: normal private CA frontend HTTPS, actual
+approved registration/WSS and tunneled HTTP/WS/SSE,35s streaming beyond default
+business deadline, real DB connect revocation and owned Close. Its human identity
+verifier is an explicitly trusted fixture, not real Keycloak/TN08; pending run.
