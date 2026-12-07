@@ -76,3 +76,14 @@ Agent 不要求安装中控、数据库或 Vue。先校验整个发布清单，�
 `Dockerfile.edge` 可在同一发布目录构建独立 scratch 镜像；私有 CA/配置与凭据由
 只读/可写的精确挂载提供。边缘仅需到中控和 IdP 的出站路由；不能用任意 IdP 反代
 补足网络前提。所有应用流量由中控解密并转发，部署者须信任中控并按冻结预算验收容量。
+
+## 固定准入预算
+
+声明中的 `pendingRequests:16` 是预准入等待请求名额，`admissionMilliseconds:2000`
+是从网关 handler 到达开始的单次绝对截止；不是监听层总 TCP 连接保证，也不能由客户端或
+运行配置扩容。保留 global16 已准入请求、edge8 活跃转发流；全局等待、边缘等待、初次
+认证与 watcher 后的 live fence 共用截止，不能叠成4秒。满额、超时或取消在拨号前拒绝，
+不预读 body，不另建队列 goroutine。拒绝慢 body 时中止读取，避免 HTTP 隐式 drain
+留住已退出记账的 handler。停止时取消并 join 等待者；活跃会话继续使用独立授权租约。
+这些名额的 header/socket/handler 内存和 workers 纳入原 RSS/worker 预算。
+2秒上限不是时延通过线；仍须实测新增HTTP p95<=100ms、双边缘冷启动/长流/上传及饱和。

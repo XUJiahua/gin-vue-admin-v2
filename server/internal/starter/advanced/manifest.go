@@ -19,13 +19,15 @@ type Entry struct {
 	Name string `json:"name"`
 }
 type Budget struct {
-	Edges                int   `json:"edges"`
-	Streams              int   `json:"streams"`
-	StreamsPerEdge       int   `json:"streamsPerEdge"`
-	BodyBytes            int64 `json:"bodyBytes"`
-	HeaderBytes          int   `json:"headerBytes"`
-	BufferBytesPerStream int   `json:"bufferBytesPerStream"`
-	LeaseSeconds         int   `json:"leaseSeconds"`
+	Edges                 int   `json:"edges"`
+	Streams               int   `json:"streams"`
+	StreamsPerEdge        int   `json:"streamsPerEdge"`
+	BodyBytes             int64 `json:"bodyBytes"`
+	HeaderBytes           int   `json:"headerBytes"`
+	BufferBytesPerStream  int   `json:"bufferBytesPerStream"`
+	LeaseSeconds          int   `json:"leaseSeconds"`
+	PendingRequests       int   `json:"pendingRequests"`
+	AdmissionMilliseconds int   `json:"admissionMilliseconds"`
 }
 type Manifest struct {
 	Format       string   `json:"format"`
@@ -48,7 +50,7 @@ func Tunnel() Manifest {
 		Entries:      []Entry{{"authenticated", "management"}, {"machine", "enroll"}, {"machine", "connect"}, {"virtualhost", "gateway"}},
 		Secrets:      []string{"STARTER_TUNNEL_SESSION_KEY"},
 		Workers:      []string{"leases", "sessions"},
-		Budget:       Budget{2, 16, 8, 32 << 20, 64 << 10, 1 << 20, 10},
+		Budget:       Budget{Edges: 2, Streams: 16, StreamsPerEdge: 8, BodyBytes: 32 << 20, HeaderBytes: 64 << 10, BufferBytesPerStream: 1 << 20, LeaseSeconds: 10, PendingRequests: 16, AdmissionMilliseconds: 2000},
 	}
 }
 

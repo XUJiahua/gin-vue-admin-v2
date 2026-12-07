@@ -57,6 +57,7 @@ type Module struct {
 	perSite         map[string]int
 	capacityChanged chan struct{}
 	streams         chan struct{}
+	pending         chan struct{}
 	enrollment      chan struct{}
 	wg              sync.WaitGroup
 	closeOnce       sync.Once
@@ -96,7 +97,7 @@ func NewModule(ctx context.Context, db *gorm.DB, options ModuleOptions) (*Module
 	}
 	options.ApplicationHosts = append([]string(nil), options.ApplicationHosts...)
 	root, cancel := context.WithCancel(context.Background())
-	m := &Module{options: options, devices: NewConnections(), root: root, cancel: cancel, requests: map[uint64]activeRequest{}, deviceRequests: map[uint64]activeDevice{}, deviceGate: make(chan struct{}, 2), perSite: map[string]int{}, streams: make(chan struct{}, 16), enrollment: make(chan struct{}, 4), closed: make(chan struct{})}
+	m := &Module{options: options, devices: NewConnections(), root: root, cancel: cancel, requests: map[uint64]activeRequest{}, deviceRequests: map[uint64]activeDevice{}, deviceGate: make(chan struct{}, 2), perSite: map[string]int{}, streams: make(chan struct{}, 16), pending: make(chan struct{}, pendingRequestLimit), enrollment: make(chan struct{}, 4), closed: make(chan struct{})}
 	m.service = NewService(db, ServiceOptions{ConsoleURL: options.ConsoleURL, AllowedHosts: options.ApplicationHosts, OnChange: m.changed})
 	m.broker = remotedialer.New(func(r *http.Request) (string, bool, error) {
 		secret, e := machineSecret(r)
@@ -204,10 +205,10 @@ func socketGuard(ctx context.Context, r *http.Request, clearDeadlines bool) (fun
 	if !ok {
 		return nil, ErrDraining
 	}
+	if e := remotedialer.BoundSocket(conn); e != nil {
+		return nil, e
+	}
 	if clearDeadlines {
-		if e := remotedialer.BoundSocket(conn); e != nil {
-			return nil, e
-		}
 		if e := conn.SetDeadline(time.Time{}); e != nil {
 			return nil, e
 		}
@@ -389,17 +390,17 @@ func (m *Module) authenticateGateway(ctx context.Context, token, host string) (c
 	return authenticated, grant, e
 }
 func (m *Module) gateway(w http.ResponseWriter, r *http.Request) {
+	admissionDeadline := time.Now().Add(admissionWindow)
+	forwarded := false
+	defer func() {
+		if !forwarded {
+			rejectUnreadBody(w, r)
+		}
+	}()
 	noStore(w)
 	w.Header().Set("X-Request-ID", uuid.NewString())
 	if !headersWithinBudget(r) {
 		http.Error(w, "headers too large", 431)
-		return
-	}
-	select {
-	case m.streams <- struct{}{}:
-		defer func() { <-m.streams }()
-	default:
-		gatewayFailure(w, ErrCapacity)
 		return
 	}
 	ctx, finish, e := m.begin(r.Context())
@@ -408,8 +409,26 @@ func (m *Module) gateway(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer finish()
+	// Cancellation/Drain closes and joins a queued request's own frontend too.
+	pendingGuard, e := socketGuard(ctx, r, false)
+	if e != nil {
+		gatewayFailure(w, e)
+		return
+	}
+	defer pendingGuard()
+	admission, cancelAdmission := context.WithDeadline(ctx, admissionDeadline)
+	defer cancelAdmission()
+	release, e := m.acquireGateway(admission)
+	if e != nil {
+		if admission.Err() != nil && ctx.Err() == nil {
+			e = ErrCapacity
+		}
+		gatewayFailure(w, e)
+		return
+	}
+	defer release()
 	if r.URL.Path == "/_starter/entry" {
-		m.entry(ctx, w, r)
+		m.entry(admission, w, r)
 		return
 	}
 	token, e := gatewayCookie(r)
@@ -419,7 +438,14 @@ func (m *Module) gateway(w http.ResponseWriter, r *http.Request) {
 	}
 	var grant GatewayGrant
 	var initial sync.Once
+	firstCheck := true
 	lease, e := NewLease(ctx, func(check context.Context) error {
+		if firstCheck {
+			firstCheck = false
+			var cancel context.CancelFunc
+			check, cancel = context.WithDeadline(check, admissionDeadline)
+			defer cancel()
+		}
 		_, current, e := m.authenticateGateway(check, token, r.Host)
 		if e == nil {
 			initial.Do(func() { grant = current })
@@ -434,12 +460,14 @@ func (m *Module) gateway(w http.ResponseWriter, r *http.Request) {
 	// Capture once: renewal checks are authorization only and never mutate the
 	// forwarding target. Application version changes end the lease instead.
 	app := grant.Application
-	agent, e := m.currentAgent(lease.Context(), app)
+	agent, e := m.currentAgent(admission, app)
 	if e != nil || !m.broker.HasSession(machineKey(agent)) {
 		gatewayFailure(w, ErrDeviceAuthentication)
 		return
 	}
-	unwatch, e := m.watch(lease.Context(), app, agent, func() { m.cancelRequest(lease) })
+	waitContext, cancelWait := context.WithDeadline(lease.Context(), admissionDeadline)
+	defer cancelWait()
+	unwatch, e := m.watch(waitContext, app, agent, func() { m.cancelRequest(lease) })
 	if e != nil {
 		gatewayFailure(w, e)
 		return
@@ -447,7 +475,7 @@ func (m *Module) gateway(w http.ResponseWriter, r *http.Request) {
 	defer unwatch()
 	// Fence a resource/session change committed between the initial check and
 	// watcher registration. The registered old-version watcher covers later commits.
-	fenceContext, cancelFence := context.WithTimeout(lease.Context(), authorizationTimeout)
+	fenceContext, cancelFence := context.WithDeadline(lease.Context(), admissionDeadline)
 	defer cancelFence()
 	_, fenced, e := m.authenticateGateway(fenceContext, token, r.Host)
 	if e != nil {
@@ -479,6 +507,11 @@ func (m *Module) gateway(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer guard()
+	if fenceContext.Err() != nil {
+		gatewayFailure(w, ErrCapacity)
+		return
+	}
+	forwarded = true
 	proxy.ServeHTTP(w, r.WithContext(lease.Context()))
 }
 func (m *Module) cancelRequest(lease *Lease) { lease.mu.Lock(); lease.endLocked(); lease.mu.Unlock() }

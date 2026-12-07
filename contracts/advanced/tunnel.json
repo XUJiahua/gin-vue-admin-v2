@@ -19,6 +19,8 @@
     "bodyBytes": 33554432,
     "headerBytes": 65536,
     "bufferBytesPerStream": 1048576,
-    "leaseSeconds": 10
+    "leaseSeconds": 10,
+    "pendingRequests": 16,
+    "admissionMilliseconds": 2000
   }
 }
