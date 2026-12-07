@@ -113,3 +113,17 @@ node scripts/verify-native-default.mjs --orca --artifact /absolute/qualitytasks-
 ```
 
 两命令使用既有Environment创建一次性test Dataset和精确source-mode checkout，finally清理；浏览器/读屏器用专属X display、D-Bus和runtime目录。Firefox通过自己隔离浏览器的native fullZoom=1/textZoom=2校准14→28，使用[标准BiDi viewport](https://developer.mozilla.org/en-US/docs/Web/WebDriver/Reference/BiDi/Modules/browsingContext/setViewport)精确设置1280/390/320布局宽度，不设置devicePixelRatio/页面CSS字体。只请求窄窗口时Firefox会钳到500px，不能当作320/390通过。native输出单列正常CRUD与unknown回包fault-injected-live。`--orca`以真实Orca的SPEECH OUTPUT检查原生HTML对照、生成表单标签和复制status，不能拿ARIA树当通过；读屏失败保留原日志并返回非零。
+
+## 可选隧道独立门禁（009 实施中）
+
+`node scripts/test-e2e.mjs --suite tunnel --source "$(git rev-parse HEAD)"`
+或 `--artifact /absolute/release/manifest.json` 使用已有 Environment/Process/Dataset
+生命周期：每个 case 全新三库、Keycloak realm/三个独立client、双边缘 bridge/internal 网络，
+固定 Source/Build，正常 CA/SNI 浏览器、精确 finally cleanup。此 suite 不使用 host network。
+当前已加入双端冷启动/业务/32MiB上传/WS/SSE/实际网卡隔离 case；后续32AC仍按009账本独立
+记录，不能将单 case 当整体完成。原 app/roles/Keycloak/strict/generator case 身份和分母保留。
+
+独立 `tunnel` CI job 另外执行来源哈希、有限挂载反例、嵌套 remotedialer race/vet 和真实
+minimum PG grants。starter-gate 要求该 job 成功。裸日志、DOM、注册材料和密码仅留私有
+state，通过既有证据流程加密；公开 artifact 只含明确选择的结构化报告，不上传原始隧道日志。
+本地运行不需要 IdP 外部凭据；CI 的私有证据 recipient 公钥沿用既有环境流程，不传私钥。

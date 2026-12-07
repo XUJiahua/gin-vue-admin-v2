@@ -1,11 +1,11 @@
 import {test} from '@playwright/test'
 import {readFileSync} from 'node:fs'
-import {resolve,dirname} from 'node:path'
+import {dirname} from 'node:path'
 import {TunnelBrowser} from '../../scripts/runtime-env/tunnel-browser.mjs'
 const target=JSON.parse(readFileSync(process.env.STARTER_E2E_TARGET,'utf8'))
 
-test('tunnel isolated dual Keycloak cold bootstrap with existing WS SSE and32MiB upload',async({},testInfo)=>{
- const harness=await TunnelBrowser.connect(target,resolve('.'),dirname(process.env.STARTER_E2E_TARGET))
+test('tunnel isolated dual Keycloak cold bootstrap with existing WS SSE and32MiB upload',async({playwright},testInfo)=>{
+ const harness=await TunnelBrowser.connect(target,playwright.chromium,dirname(process.env.STARTER_E2E_TARGET))
  let status='failed'
  try{await harness.login();await harness.seedEdges();await harness.isolation();await harness.coldBootstrap();status='passed'}
  finally{await harness.report(status);await harness.close()}

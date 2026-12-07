@@ -2,7 +2,6 @@
 /* global window, document, location, WebSocket, EventSource */
 import * as fs from 'node:fs/promises'
 import {join} from 'node:path'
-import {createRequire} from 'node:module'
 import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
 import {Environment} from './environment.mjs'
@@ -10,7 +9,7 @@ import {TunnelResources} from './tunnel-resources.mjs'
 import {json,write,fail} from './core.mjs'
 
 export class TunnelBrowser {
- static async connect(target,webDirectory,evidence){
+ static async connect(target,chromium,evidence){
   if(target.mode!=='test'||target.state!=='ready'||target.targetKind!=='tunnel-topology'||target.dataset?.fixtureVersion!=='tunnel/v1')fail('fresh owned tunnel test Dataset required')
   const manager=new Environment(),d=await manager.select(target.instanceId)
   for(const key of ['instanceId','allocationId','managerId','task','runId'])assert.equal(d[key],target[key])
@@ -21,7 +20,6 @@ export class TunnelBrowser {
   assert.equal(c.instanceId,d.instanceId);assert.equal(c.allocationId,d.allocationId);assert.equal(c.buildId,d.build.buildId)
   const resources=new TunnelResources(manager,d)
   for(const ref of d.tunnel.containers){assert.equal((await resources.inspectContainer(ref)).State.Running,true);await resources.endpoints(ref)}
-  const {chromium}=createRequire(join(webDirectory,'package.json'))('@playwright/test')
   const browser=await chromium.connectOverCDP(d.tunnel.browserEndpoint,{artifactsDir:d.tunnel.browserArtifacts,isLocal:true})
   const h=new TunnelBrowser();Object.assign(h,{manager,d,c,resources,browser,evidence,context:browser.contexts()[0],sites:{},owned:[],streams:[],events:[],steps:[]})
   h.page=h.context.pages()[0]||await h.context.newPage()

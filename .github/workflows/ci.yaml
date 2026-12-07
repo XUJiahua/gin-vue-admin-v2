@@ -870,9 +870,69 @@ jobs:
           name: starter-dependency-audit
           path: ${{ runner.temp }}/starter-dependencies
 
+  tunnel:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: |
+            server/go.sum
+            server/third_party/remotedialer/go.sum
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: ./.github/actions/preview-setup
+        with:
+          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: starter-shared-embedded
+          path: ${{ runner.temp }}/shared-release
+      - run: node scripts/verify-artifact.mjs --restore-modes "$RUNNER_TEMP/shared-release/manifest.json"
+      - name: Verify source provenance and finite mount negatives
+        run: |
+          python3 scripts/verify-tunnel-provenance.py
+          node --test scripts/tunnel-mounts.test.mjs
+      - name: Preserve nested remotedialer race and vet checks
+        working-directory: server/third_party/remotedialer
+        run: |
+          go test -race -count=1 ./...
+          go vet ./...
+      - name: Independent PostgreSQL minimum tunnel grants
+        run: python3 scripts/verify-tunnel-grants.py --out "$STARTER_PREVIEW_HOME/tunnel-minimum"
+      - name: Real isolated tunnel and independent Keycloak browser suite
+        run: node scripts/test-e2e.mjs --suite tunnel --artifact "$RUNNER_TEMP/shared-release/manifest.json"
+      - uses: ./.github/actions/preview-cleanup
+        if: always()
+      - uses: ./.github/actions/preview-evidence
+        if: always()
+        with:
+          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tunnel-owned-structured-results
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/starter-preview-state/runs/**/index.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/result.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/tunnel-browser.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/tunnel-interface-proof.json
+            ${{ runner.temp }}/starter-preview-state/tunnel-minimum/summary.json
+            ${{ runner.temp }}/starter-preview-state/ci-cleanup-result.json
+
   starter-gate:
     if: always()
-    needs: [release, preview-manager, strict-tls, backend, postgres, frontend, keycloak, generated, admin-boundary, members, attachments, provisioning, customers, delivery, evolution, dependencies]
+    needs: [release, preview-manager, strict-tls, tunnel, backend, postgres, frontend, keycloak, generated, admin-boundary, members, attachments, provisioning, customers, delivery, evolution, dependencies]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import {pathToFileURL} from 'node:url'
 export function requireAllNeeds(needs){
- if(!needs||typeof needs!=='object'||Array.isArray(needs)||!Object.hasOwn(needs,'release')||!Object.hasOwn(needs,'strict-tls'))throw new Error('all declared needs, including release and strict-tls, are required')
+ if(!needs||typeof needs!=='object'||Array.isArray(needs)||!Object.hasOwn(needs,'release')||!Object.hasOwn(needs,'strict-tls')||!Object.hasOwn(needs,'tunnel'))throw new Error('all declared needs, including release, strict-tls and tunnel, are required')
  const entries=Object.entries(needs)
  if(entries.some(([,job])=>!job||job.result!=='success'))throw new Error('required jobs did not succeed: '+entries.filter(([,job])=>job?.result!=='success').map(([id,job])=>id+':'+String(job?.result)).join(', '))
  return entries.map(([id])=>id)
