@@ -965,3 +965,24 @@ No generic host-network switch or new tunnel host-network path is introduced.
 The verifier uses the running acceptance driver's committed metadata so historical
 baseline artifacts without009 files remain usable. Default-off product runtime
 and OIDC behavior are unchanged by this fixture provenance change.
+
+## Finite real reconnect and non-replay case
+
+Append one separate tunnel case, preserving the original12 identities. On one
+fresh owned two-edge topology: a target receives one POST then deliberately
+drops its response; the browser must observe one failure and a separate bounded
+GET witness must remain exactly1, including after recovery. No test/client retry
+of the write. Existing echo write-and-disconnect/write-count provide the oracle.
+Disconnect only AgentA's exact egress NIC, verify from that namespace that the
+front TCP endpoint is unreachable while the local target remains reachable,
+then reconnect the same owned NIC/IP and check a new read. This short outage may
+preserve the old WSS socket; record that limitation rather than call it a fresh
+handshake. Separate exact AgentA stop/start and controller stop/start must change
+PID/StartedAt, retain credential generation, and produce actual new WSS online
+states and requests for both distinct targets. A device rotation/revoke closes
+old streams and refuses old-credential retry; explicit fresh approval registers
+a new private file. All statuses, generations and event classes are finite; old
+credentials/material only private operator files, never screenshots or reports.
+Polling is limited readiness/diagnostic GETs, not business-write replay. Existing
+5s/10s security budgets and all capacity budgets remain unchanged. The new
+recovery case does not retroactively diagnose the old245 disconnect.
