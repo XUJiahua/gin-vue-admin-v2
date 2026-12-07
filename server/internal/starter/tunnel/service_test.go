@@ -1,0 +1,345 @@
+package tunnel
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/access"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/audit"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identity"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/migrate"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/testfixture"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/testutil"
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+)
+
+type serviceFixture struct {
+	s          *Service
+	db         *gorm.DB
+	alice, bob context.Context
+	roles      map[string]string
+	changes    []Change
+	mu         sync.Mutex
+}
+
+func setupService(t *testing.T) *serviceFixture {
+	t.Helper()
+	f := &serviceFixture{db: testutil.Open(t), roles: map[string]string{}}
+	if e := migrate.Install(context.Background(), f.db); e != nil {
+		t.Fatal(e)
+	}
+	a, b := identity.GVA(uuid.NewString()), identity.GVA(uuid.NewString())
+	f.alice = identity.WithPrincipal(context.Background(), a)
+	f.bob = identity.WithPrincipal(context.Background(), b)
+	for _, p := range []identity.Principal{a, b} {
+		if e := testfixture.Account(context.Background(), f.db, p.Subject); e != nil {
+			t.Fatal(e)
+		}
+	}
+	catalog := access.CoreCatalog()
+	catalog.Modules = append(catalog.Modules, Spec)
+	for _, tenant := range []string{"alpha", "beta"} {
+		plan, e := testfixture.Bootstrap(context.Background(), f.db, catalog, tenant, []access.MemberInput{{Subject: a.Subject, Enabled: true, ReadScope: "own", WriteScope: "own"}, {Subject: b.Subject, Enabled: true, ReadScope: "own", WriteScope: "own"}}, []string{a.Subject, b.Subject})
+		if e != nil {
+			t.Fatal(e)
+		}
+		f.roles[tenant] = plan.DataRole
+	}
+	f.s = NewService(f.db, ServiceOptions{ConsoleURL: "https://console.example", AllowedHosts: []string{"edge.example", "other.example"}, OnChange: func(c Change) { f.mu.Lock(); defer f.mu.Unlock(); f.changes = append(f.changes, c) }})
+	return f
+}
+func requireError(t *testing.T, e, want error) {
+	t.Helper()
+	if !errors.Is(e, want) {
+		t.Fatal("unexpected error class", e, want)
+	}
+}
+func createSite(t *testing.T, f *serviceFixture, ctx context.Context, tenant string) Site {
+	t.Helper()
+	r, e := f.s.CreateSite(ctx, tenant, SiteInput{Title: "Site", Enabled: true})
+	if e != nil {
+		t.Fatal(e)
+	}
+	return r
+}
+func createAgent(t *testing.T, f *serviceFixture, ctx context.Context, site Site) Agent {
+	t.Helper()
+	r, e := f.s.CreateAgent(ctx, site.TenantID, site.ID, AgentInput{Title: "Agent", Enabled: true, ParentVersion: site.Version})
+	if e != nil {
+		t.Fatal(e)
+	}
+	return r
+}
+func appInput(site Site, host string) ApplicationInput {
+	return ApplicationInput{Title: "App", Enabled: true, ParentVersion: site.Version, PublicHost: host, TargetURL: "http://private.example:8080"}
+}
+func createApp(t *testing.T, f *serviceFixture, ctx context.Context, site Site, host string) Application {
+	t.Helper()
+	r, e := f.s.CreateApplication(ctx, site.TenantID, site.ID, appInput(site, host))
+	if e != nil {
+		t.Fatal(e)
+	}
+	return r
+}
+func (f *serviceFixture) removePermission(t *testing.T, key string) {
+	t.Helper()
+	if e := f.db.Table("starter_access_role_permissions").Where("role_id = ? AND permission_key = ?", f.roles["alpha"], key).Update("enabled", false).Error; e != nil {
+		t.Fatal(e)
+	}
+}
+func TestServiceScopeBeforePaginationAndAncestry(t *testing.T) {
+	f := setupService(t)
+	own := createSite(t, f, f.alice, "alpha")
+	peer := createSite(t, f, f.bob, "alpha")
+	foreign := createSite(t, f, f.alice, "beta")
+	agent := createAgent(t, f, f.alice, own)
+	app := createApp(t, f, f.alice, own, "edge.example")
+	createAgent(t, f, f.bob, peer)
+	createAgent(t, f, f.alice, foreign)
+	for _, hidden := range []Site{peer, foreign} {
+		_, e := f.s.GetSite(f.alice, "alpha", hidden.ID)
+		requireError(t, e, ErrNotFound)
+		_, e = f.s.CreateAgent(f.alice, "alpha", hidden.ID, AgentInput{Title: "forged", Enabled: true, ParentVersion: 1})
+		requireError(t, e, ErrNotFound)
+		_, e = f.s.CreateApplication(f.alice, "alpha", hidden.ID, appInput(hidden, "other.example"))
+		requireError(t, e, ErrNotFound)
+	}
+	sites, e := f.s.ListSites(f.alice, "alpha", 1, 0)
+	if e != nil || len(sites) != 1 || sites[0].ID != own.ID {
+		t.Fatal("site scope before pagination failed")
+	}
+	agents, e := f.s.ListAgents(f.alice, "alpha", 1, 0)
+	if e != nil || len(agents) != 1 || agents[0].ID != agent.ID {
+		t.Fatal("agent scope before pagination failed")
+	}
+	apps, e := f.s.ListApplications(f.alice, "alpha", 1, 0)
+	if e != nil || len(apps) != 1 || apps[0].ID != app.ID {
+		t.Fatal("app scope failed")
+	}
+	// A child owner alone cannot widen its parent's scope, even for malformed imported rows.
+	p, _ := identity.FromContext(f.bob)
+	if e = f.db.Model(&Site{}).Where("id = ?", own.ID).Update("owner_id", p.Subject).Error; e != nil {
+		t.Fatal(e)
+	}
+	agents, e = f.s.ListAgents(f.alice, "alpha", 1, 0)
+	if e != nil || len(agents) != 0 {
+		t.Fatal("foreign parent exposed child")
+	}
+	_, e = f.s.GetApplication(f.alice, "alpha", app.ID)
+	requireError(t, e, ErrNotFound)
+	_, e = f.s.ListSites(context.Background(), "alpha", 10, 0)
+	requireError(t, e, identity.ErrUnauthenticated)
+	_, e = f.s.ListSites(f.alice, "missing", 10, 0)
+	requireError(t, e, ErrForbidden)
+}
+func TestServiceIndependentPermissionsAndLiveRevocation(t *testing.T) {
+	f := setupService(t)
+	site := createSite(t, f, f.alice, "alpha")
+	agent := createAgent(t, f, f.alice, site)
+	f.removePermission(t, "tunnel.agents.credential")
+	_, e := f.s.RotateAgent(f.alice, "alpha", agent.ID, 1)
+	requireError(t, e, ErrForbidden)
+	if _, e = f.s.GetAgent(f.alice, "alpha", agent.ID); e != nil {
+		t.Fatal("credential removal removed read")
+	}
+	f.removePermission(t, "tunnel.sites.read")
+	_, e = f.s.GetAgent(f.alice, "alpha", agent.ID)
+	requireError(t, e, ErrForbidden)
+	p, _ := identity.FromContext(f.alice)
+	if e = f.db.Table("starter_memberships").Where("tenant_id = ? AND subject = ?", "beta", p.Subject).Update("enabled", false).Error; e != nil {
+		t.Fatal(e)
+	}
+	_, e = f.s.ListSites(f.alice, "beta", 10, 0)
+	requireError(t, e, ErrForbidden)
+}
+func TestServiceReadOnlyAndLiveAccount(t *testing.T) {
+	f := setupService(t)
+	site := createSite(t, f, f.alice, "alpha")
+	p, _ := identity.FromContext(f.alice)
+	if e := f.db.Table("starter_memberships").Where("tenant_id = ? AND subject = ?", "alpha", p.Subject).Update("write_scope", "none").Error; e != nil {
+		t.Fatal(e)
+	}
+	_, e := f.s.UpdateSite(f.alice, "alpha", site.ID, SiteInput{Title: "forbidden", Enabled: true}, 1)
+	requireError(t, e, ErrForbidden)
+	_, e = f.s.CreateSite(f.alice, "alpha", SiteInput{Title: "forbidden", Enabled: true})
+	requireError(t, e, ErrForbidden)
+	if _, e = f.s.GetSite(f.alice, "alpha", site.ID); e != nil {
+		t.Fatal(e)
+	}
+	if e = f.db.Table("sys_users").Where("uuid = ?", strings.TrimPrefix(p.Subject, "gva:")).Update("enable", 2).Error; e != nil {
+		t.Fatal(e)
+	}
+	_, e = f.s.GetSite(f.alice, "alpha", site.ID)
+	requireError(t, e, identity.ErrUnauthenticated)
+}
+func TestServiceVersionAndSoftDelete(t *testing.T) {
+	f := setupService(t)
+	site := createSite(t, f, f.alice, "alpha")
+	agent := createAgent(t, f, f.alice, site)
+	app := createApp(t, f, f.alice, site, "edge.example")
+	requireError(t, f.s.DeleteSite(f.alice, "alpha", site.ID, 1), ErrConflict)
+	updated, e := f.s.UpdateSite(f.alice, "alpha", site.ID, SiteInput{Title: "Renamed", Enabled: true}, 1)
+	if e != nil || updated.Version != 2 {
+		t.Fatal("site update failed", e)
+	}
+	_, e = f.s.UpdateSite(f.alice, "alpha", site.ID, SiteInput{Title: "stale"}, 1)
+	requireError(t, e, ErrConflict)
+	_, e = f.s.CreateAgent(f.alice, "alpha", site.ID, AgentInput{Title: "stale", ParentVersion: 1})
+	requireError(t, e, ErrConflict)
+	changed, e := f.s.UpdateAgent(f.alice, "alpha", agent.ID, AgentInput{Title: "Disabled", Enabled: false}, 1)
+	if e != nil || changed.Version != 2 || changed.Generation != 2 {
+		t.Fatal("agent update failed", e)
+	}
+	changedApp, e := f.s.UpdateApplication(f.alice, "alpha", app.ID, appInput(updated, "other.example"), 1)
+	if e != nil || changedApp.Version != 2 {
+		t.Fatal("app update failed", e)
+	}
+	requireError(t, f.s.DeleteApplication(f.alice, "alpha", app.ID, 1), ErrConflict)
+	if e = f.s.DeleteApplication(f.alice, "alpha", app.ID, 2); e != nil {
+		t.Fatal(e)
+	}
+	if e = f.s.DeleteAgent(f.alice, "alpha", agent.ID, 2); e != nil {
+		t.Fatal(e)
+	}
+	if e = f.s.DeleteSite(f.alice, "alpha", site.ID, 2); e != nil {
+		t.Fatal(e)
+	}
+	_, e = f.s.GetSite(f.alice, "alpha", site.ID)
+	requireError(t, e, ErrNotFound)
+	var count int64
+	f.db.Model(&Site{}).Where("id = ? AND deleted = ?", site.ID, true).Count(&count)
+	if count != 1 {
+		t.Fatal("soft deleted data missing")
+	}
+}
+func TestServiceAuditFailureRollsBackAndDoesNotCancel(t *testing.T) {
+	f := setupService(t)
+	site := createSite(t, f, f.alice, "alpha")
+	agent := createAgent(t, f, f.alice, site)
+	app := createApp(t, f, f.alice, site, "edge.example")
+	if e := f.db.Migrator().DropTable(&audit.Event{}); e != nil {
+		t.Fatal(e)
+	}
+	_, e := f.s.UpdateSite(f.alice, "alpha", site.ID, SiteInput{Title: "rollback", Enabled: false}, 1)
+	if e == nil {
+		t.Fatal("audit failure accepted")
+	}
+	_, e = f.s.UpdateAgent(f.alice, "alpha", agent.ID, AgentInput{Title: "rollback", Enabled: false}, 1)
+	if e == nil {
+		t.Fatal("agent audit failure accepted")
+	}
+	_, e = f.s.UpdateApplication(f.alice, "alpha", app.ID, appInput(site, "other.example"), 1)
+	if e == nil {
+		t.Fatal("app audit failure accepted")
+	}
+	_, e = f.s.RotateAgent(f.alice, "alpha", agent.ID, 1)
+	if e == nil {
+		t.Fatal("credential audit failure accepted")
+	}
+	if e = f.s.DeleteAgent(f.alice, "alpha", agent.ID, 1); e == nil {
+		t.Fatal("delete audit failure accepted")
+	}
+	if _, e = f.s.CreateSite(f.alice, "alpha", SiteInput{Title: "rollback", Enabled: true}); e == nil {
+		t.Fatal("create audit failure accepted")
+	}
+	persisted, e := f.s.GetAgent(f.alice, "alpha", agent.ID)
+	if e != nil || persisted.Version != 1 || persisted.Generation != 1 || !persisted.Enabled {
+		t.Fatal("mutation survived rollback")
+	}
+	var n int64
+	f.db.Model(&enrollment{}).Count(&n)
+	if n != 0 || len(f.changes) != 0 {
+		t.Fatal("failed transaction emitted material or teardown")
+	}
+}
+func TestServiceEnrollmentMachineBindingRotationAndRevocation(t *testing.T) {
+	f := setupService(t)
+	site := createSite(t, f, f.alice, "alpha")
+	agent := createAgent(t, f, f.alice, site)
+	if _, e := f.s.AuthenticateAgent(context.Background(), "invalid"); !errors.Is(e, ErrDeviceAuthentication) {
+		t.Fatal("invalid machine accepted")
+	}
+	material, e := f.s.RotateAgent(f.alice, "alpha", agent.ID, 1)
+	if e != nil || material.Token == "" || material.Generation != 2 || material.Version != 2 {
+		t.Fatal("enrollment issuance failed", e)
+	}
+	for _, bad := range []struct{ tenant, site, agent string }{{"beta", site.ID, agent.ID}, {"alpha", uuid.NewString(), agent.ID}, {"alpha", site.ID, uuid.NewString()}} {
+		_, e = f.s.RegisterAgent(context.Background(), bad.tenant, bad.site, bad.agent, material.Token)
+		requireError(t, e, ErrDeviceAuthentication)
+	}
+	credential, e := f.s.RegisterAgent(context.Background(), "alpha", site.ID, agent.ID, material.Token)
+	if e != nil || credential.Secret == "" {
+		t.Fatal("registration failed", e)
+	}
+	_, e = f.s.RegisterAgent(context.Background(), "alpha", site.ID, agent.ID, material.Token)
+	requireError(t, e, ErrDeviceAuthentication)
+	machine, e := f.s.AuthenticateAgent(context.Background(), credential.Secret)
+	if e != nil || machine.TenantID != "alpha" || machine.SiteID != site.ID || machine.Generation != 2 {
+		t.Fatal("machine binding wrong", e)
+	}
+	_, e = f.s.ListSites(context.Background(), "alpha", 10, 0)
+	requireError(t, e, identity.ErrUnauthenticated)
+	persisted, e := f.s.GetAgent(f.alice, "alpha", agent.ID)
+	if e != nil || persisted.Version != 3 {
+		t.Fatal("registration did not version agent")
+	}
+	encoded, e := json.Marshal(persisted)
+	if e != nil || strings.Contains(string(encoded), credential.Secret) || strings.Contains(string(encoded), persisted.CredentialHash) {
+		t.Fatal("read serialization leaked credential")
+	}
+	next, e := f.s.RotateAgent(f.alice, "alpha", agent.ID, 3)
+	if e != nil || next.Generation != 3 {
+		t.Fatal("rotation failed", e)
+	}
+	_, e = f.s.AuthenticateAgent(context.Background(), credential.Secret)
+	requireError(t, e, ErrDeviceAuthentication)
+	fresh, e := f.s.RegisterAgent(context.Background(), "alpha", site.ID, agent.ID, next.Token)
+	if e != nil {
+		t.Fatal("new generation rejected", e)
+	}
+	if e = f.s.RevokeAgent(f.alice, "alpha", agent.ID, 5); e != nil {
+		t.Fatal(e)
+	}
+	_, e = f.s.AuthenticateAgent(context.Background(), fresh.Secret)
+	requireError(t, e, ErrDeviceAuthentication)
+}
+func TestServiceEnrollmentExpiryDisabledAndAuditFailure(t *testing.T) {
+	f := setupService(t)
+	site := createSite(t, f, f.alice, "alpha")
+	agent := createAgent(t, f, f.alice, site)
+	m, e := f.s.RotateAgent(f.alice, "alpha", agent.ID, 1)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = f.db.Model(&enrollment{}).Where("agent_id = ?", agent.ID).Update("expires_at", time.Now().Add(-time.Second)).Error; e != nil {
+		t.Fatal(e)
+	}
+	_, e = f.s.RegisterAgent(context.Background(), "alpha", site.ID, agent.ID, m.Token)
+	requireError(t, e, ErrDeviceAuthentication)
+	m, e = f.s.RotateAgent(f.alice, "alpha", agent.ID, 2)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = f.db.Migrator().DropTable(&audit.Event{}); e != nil {
+		t.Fatal(e)
+	}
+	_, e = f.s.RegisterAgent(context.Background(), "alpha", site.ID, agent.ID, m.Token)
+	if e == nil {
+		t.Fatal("register audit failure accepted")
+	}
+	var en enrollment
+	if e = f.db.Where("token_hash = ?", tokenHash("enrollment", m.Token)).Take(&en).Error; e != nil || en.Consumed {
+		t.Fatal("audit failure consumed token")
+	}
+	var saved Agent
+	f.db.Where("id = ?", agent.ID).Take(&saved)
+	if saved.CredentialHash != "" || saved.Version != 3 {
+		t.Fatal("audit failure persisted credential")
+	}
+}

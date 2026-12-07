@@ -363,3 +363,31 @@ send8KiB sent and received1MiB/42ms, experimentSHA
 state/socket-throughput-proof-asymmetric.json. This evidence only diagnoses socket
 allocation. Recorded redistribution within unchanged1MiB budget before code edit;
 no sysctl/test timeout/global memory/latency threshold changes.
+
+## Bounded transport fixed Source583fce64
+
+Nested race -count=1 -timeout=180s ./... exit0/15.42s;21 passed test/subcases,
+no skips. Legal32MiB upload7.34s,1211 cumulative acknowledgements,
+peakWindow131072/ring131072 bytes. RawSHA
+86227e3b4aef193ac8315c6892ee3b0f5c9b559ce5d3e6b4a83873c6770df494,
+private bounded-nested-583fce64df30-1796660192126914104. Nested vet exit0/0.27s.
+Root advanced+tunnel/... PG race exit0/14.22s, rawSHA
+e199d3b5c176b1b0e8ec0099d7e25d6b172d2efa7783477613bba501ae38e70a,
+bounded-root-583fce64df30-1796660225392112150. Dedicated minimum-grants test
+explicitly skipped here; its older independent744d proof is not relabeled.
+Source was clean/unchanged for all three commands. Linux buffers actually
+64KiB receive/16KiB send; no unverified cross-platform accounting claimed.
+This is finite transport proof, not Keycloak/TN08/whole-runtime capacity acceptance.
+
+## M1 business service implementation checkpoint — pending tests
+
+Added finite site/agent/application services, one authorization Decision for all
+required keys and parent+child scopes before pagination, server-assigned owner/
+tenant, immutable ancestry, parent-first locks, versions, soft delete and shared
+transaction audit. Site delete rejects surviving children. Approved agent creation
+is separate from credential issuance; versioned rotate invalidates old generation
+and issues one120s hashed enrollment. Machine registration consumes exactly once,
+creates a distinct hashed credential and audit atomically; DB binding is authoritative.
+Postcommit callbacks carry old generation/version and are not called on rollback.
+Tests now cover real disposable storage scope/dependencies/revocation/versions/
+audit rollback and machine binding/replay/rotation. No HTTP/runtime/SSO/UI yet.
