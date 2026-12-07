@@ -2,7 +2,7 @@
 // full IDs plus task/purpose/manager/allocation labels precede use or removal.
 import * as fs from 'node:fs/promises'
 import {join} from 'node:path'
-import {run,write,hash,fail,uuid,withCleanup} from './core.mjs'
+import {run,write,hash,fail,uuid,withCleanup,lock} from './core.mjs'
 import {startOwned,inspectOwned,removeOwned} from './containers.mjs'
 export const tunnelPurpose='tunnel-acceptance'
 const idPattern=/^[a-f0-9]{64}$/
@@ -78,11 +78,10 @@ export class TunnelResources {
  }
  async exec(ref,args,{environment={},input}={}){
   await this.inspectContainer(ref)
-  const started=Date.now(),entry={component:ref.key,containerId:ref.id,command:args,environmentKeys:Object.keys(environment),inputSHA256:input===undefined?null:hash(input),exit:null}
+  const started=Date.now(),entry={id:uuid(),component:ref.key,containerId:ref.id,command:args,environmentKeys:Object.keys(environment),inputSHA256:input===undefined?null:hash(input),exit:null}
   const path=join(this.d.root,'private/tunnel/commands.json')
-  let entries=[];try{entries=JSON.parse(await fs.readFile(path,'utf8'))}catch(e){if(e.code!=='ENOENT')throw e}
-  entries.push(entry)
-  try{const result=await run('docker',['exec',...(input===undefined?[]:['-i']),...Object.keys(environment).flatMap(key=>['-e',key]),ref.id,...args],{env:{...process.env,...environment},input});entry.exit=0;entry.outputSHA256=hash(result);return result}catch(error){entry.exit=error.exitCode??null;throw error}finally{entry.milliseconds=Date.now()-started;await write(path,entries)}
+  await lock(path+'.lock',async()=>{let entries=[];try{entries=JSON.parse(await fs.readFile(path,'utf8'))}catch(e){if(e.code!=='ENOENT')throw e};entries.push(entry);await write(path,entries)},{waitSeconds:30})
+  try{const result=await run('docker',['exec',...(input===undefined?[]:['-i']),...Object.keys(environment).flatMap(key=>['-e',key]),ref.id,...args],{env:{...process.env,...environment},input});entry.exit=0;entry.outputSHA256=hash(result);return result}catch(error){entry.exit=error.exitCode??null;throw error}finally{entry.milliseconds=Date.now()-started;await lock(path+'.lock',async()=>{const entries=JSON.parse(await fs.readFile(path,'utf8')),index=entries.findIndex(item=>item.id===entry.id);if(index<0)fail('command admission receipt missing');entries[index]=entry;await write(path,entries)},{waitSeconds:30})}
  }
  async cleanup(){return withCleanup(async()=>{
   const d=this.d;d.tunnel.cleanup||=[]
