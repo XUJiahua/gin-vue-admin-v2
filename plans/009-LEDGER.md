@@ -1251,3 +1251,24 @@ No full acceptance claimed; live preview and valid binary/declaration are separa
 935 first explicit UI launch used an incorrect manually copied full ref, exit1
 before allocation, rawf23eed50a034f483c83aabc5b0b8982990b7713b8047a3314d0c5db4f46ab447;
 correct immutable source came from git rev-parse. Do not reconstruct full hashes.
+
+## Source935 artifact/helper666 new independent reds
+
+Preview instance36feaacb-9f6d-4920-a865-bc537e4cbcc4,
+allocationc7b22ef0-0a1d-4d1e-a6d7-f073ad670caa, Source935dc688,
+Buildba4703e0, artifact3209bfd790e297bff217393c77729f5ed290aba25423aa56cef019f6be41e99a;
+helper666 private diagnostic exit1/27.75s raw
+3f24770a0837bfd8685aefd37a74ba68297f77f236d71d22179036acb90b6e76.
+Six GET cancellations/wave+two-edge WS/SSE: first3 progress200, wave3 progress503
+at1796678086754, gateway_transport_unavailable; both original streams still
+progressed, no Agent disconnect. Exact read-only log capture exit0/0.35s raw
+604e7433528b3f19fc9acaf6d261f069f2aacf4a4ca29d329e910d3e1dbeb425,
+private/diagnosis-1796678187559/summary.json: Aconnected21:14:38.350Z,
+Bconnected21:14:41.289Z, attempt1/gen2, no disconnect/lease end. Distinct new red.
+UI canonical navigation passes; real caps pending disables save but focusBODY
+fails helper199. Shared ancestor inert makes935 product correction incomplete.
+Parent confirms the finite layout exception documented in DECISIONS, docs first.
+No forced-color/ordinary screenshot or lost-response pass yet; preview retained.
+Old80 exact cleanup inspected:15runtime containers+7networks removed;5negative
+containers removed-never-started and exact absence verified. All PID1s stopped,
+IdP143, other14 PID1exit0, no OOM. No inferred child or graceful-exit claim.

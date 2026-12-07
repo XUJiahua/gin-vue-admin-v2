@@ -664,3 +664,29 @@ finite diagnosis header; remove any upstream imitation. Successful upstream503
 has no proxy error tag. Browser evidence records time/correlation/code to separate
 edge503 from control/gateway503. Docker logs retain daemon timestamps for future
 first-cause timelines. Unknown/unrecorded historical causes remain unknown.
+
+## Finite tunnel draft focus during context refresh
+
+The real935 preview (helper666) still loses input focus while capabilities is
+held: the shared application layout has an ancestor inert, independent of the
+removed RecordEditor inert. A child cannot override inert. This needs the minimal
+public layout presentation connection expressly confirmed by parent on2026-12-08.
+Use the existing compiled navigationLocation current.module==='tunnel', only
+application.status==='refreshing', epochs.status==='ready', !authBusy. Do not add
+manifest flags, request-driven profiles, generic exceptions or Teleport escape.
+Only that transient state avoids ancestor inert. Blocked/no-context branches,
+expired/unavailable/logout/other modules retain the original lock. available stays
+false, all native write controls and original submit/parent service callbacks
+remain guarded; no auth/role/IdP semantics change. Confirmed fingerprint/account
+changes keep viewEpoch invalidation/unmount; EnrollmentDialog still clears on
+available=false. Live regression holds real caps, tests draft/focus, real mouse,
+Enter and dispatched submit (bypasses disabled native control) emit no writes,
+then successful refresh restores save. Denial/expiry/changed fingerprint remain
+separate real fail-closed cases, not mocked as success.
+
+The helper666 diagnostic six canceled GETs/wave alongside both edges' existing
+WS/SSE yielded a non-canceled progress GET503 at wave3, gateway_transport_unavailable.
+AgentA/B remained attempt1/generation2, original streams progressed. Keep this
+new red independent from the245 WSS disconnect. Do not infer same first cause or
+fix from online status. Additional finite rejection-stage/authority cause evidence
+may be necessary before a product correction; budgets and no-write-replay stay.
