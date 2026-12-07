@@ -161,3 +161,5 @@ M0：合同/DECISIONS/LEDGER提交后开始源码。M1/M2代表Source+Build预�
 - f2定向live run31985145实际汇总：app3pass、attachments4pass、members4pass、roles4pass；workorders3pass/2fail（隐式提交与fixture路由）、frontend25pass/2timeout（ERR_NETWORK_CHANGED）、product6pass/2fail（login导航时序和502恢复入口）。本轮不把这些组合当完整69或最终新头通过。
 - 误输出事件精确scope：case1d61e58a-4328-40e9-a749-705f8c99f02b、Dataset48c915bc-91e1-42b6-b5da-058885ed6930，cleanup success；私有incident-008-scope.json记录result SHA/证明路径/记录时间2026-12-07T12:23:35Z，不含密码。不轮换其他preview凭据。后续诊断在输出前对已知fixture秘密/JWT/长hex精确脱敏；不假定error.message安全。
 - 当前dirty新增verifier完整raw日志私有保留，普通报告不再附Go输出尾段；CLI创建report.json.private（700/600），生成下游也保留每条完整命令日志。定向Go verifier/generator/modulecontract及web lint/24state通过；原生脚本仅语法检查通过，真实native/Orca仍pending。
+
+- D06性能红例：10000 own name query/排序p95 SQLite11.703ms（baseline1.113ms）、PG10.389ms（baseline0.987ms）；ratio均约10.5，原始exit1保留。EXPLAIN实际证据见私有query-performance-before-index-*。D05a先冻结追加0011两条partial name/id索引，未变更2倍预算或授权范围，待DDL后同夹具复验。

@@ -90,3 +90,18 @@ locales每语言追加groups={groupKey:caption}，用于已授权字段分组的
 ## D20 内置消费者迁移
 
 projects与attachments复用相同有限query helper，分别仅搜索title/name且仅排序id/业务名称/createdAt/updatedAt；无enum/boolean业务字段则不造过滤。项目保持硬删除原schema，附件保留deleted_at/content私密存储/摘要/5MiB上限；不把生成service或SQL覆盖内置服务。前端沿已稳定静态模板模式接入各自API与隐藏详情；附件保留上传/下载/重命名/撤销，大小使用统一格式并保留bytes和SHA256。成员与access只迁移文本/布局/反馈及unknown防重放，不改变管理权限/委派/审批算法。仅路由接线增量同步installer当前已知source hash，不放宽未知结构。
+
+## D05a 性能实测后追加最小索引（DDL源码前冻结）
+
+2026-12-07本任务专属SQLite/PG fixture测60/10000条，首次+20次完整service授权查询。10000 own的name查询/排序p95：SQLite11.703ms/原id基线1.113ms（10.52倍），PG10.389ms/0.987ms（10.53倍），未满足D06的2倍预算，不能仅凭低于500ms宣称通过。EXPLAIN QUERY PLAN证明SQLite使用starter_customers_scope后临时B-tree排序；PG ANALYZE/BUFFERS证明同scope index后top-N heapsort，own命中6826 blocks。完整私有query-performance-before-index-{sqlite,postgres}.json/log保留。
+
+按合同最小schema例外，仅追加 `0011_customer_query_indexes.sql`：
+
+```sql
+CREATE INDEX starter_customers_owner_name ON starter_customers (tenant_id, owner_id, name, id) WHERE deleted_at IS NULL;
+CREATE INDEX starter_customers_tenant_name ON starter_customers (tenant_id, name, id) WHERE deleted_at IS NULL;
+```
+
+第一条支持own的相同name/id排序，第二条支持tenant；字面子串仍作授权关系内的值过滤，不能承诺任意子串都走索引。没有新表/字段/扩展/权限key，不改旧starter_customers_scope或历史SQL。仅已有offline migrator角色执行DDL；runtime角色已有SELECT无需新grant。追加catalog只读校验与迁移/恢复/生成安装/evolution按新的最大序号动态分配；旧preview数据不自动迁移/丢弃，若升新schema使用明确本任务fixture操作并保留旧生产图来源。
+
+接受标准：重跑同夹具/相同测量与EXPLAIN、每scope先核数据边界、p95预算不放宽；旧69/28+14+query12、完整PG/恢复/evolution同最终HEAD验证。索引不能替代tenant/owner Decision、版本或审计测试。原生/浏览器交互性能另列，不把此service数据宣称浏览器时延。
