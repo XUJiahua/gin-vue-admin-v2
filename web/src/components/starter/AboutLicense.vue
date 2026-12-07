@@ -3,7 +3,7 @@
     <IconAction :icon="InfoFilled" label="关于与许可" @click="show" />
     <dialog ref="dialog" class="starter-about" :aria-labelledby="heading" @close="opened = false">
       <header class="starter-about-heading"><h1 :id="heading">关于与许可</h1><IconAction :icon="Close" label="关闭关于与许可" autofocus @click="dialog.close()" /></header>
-      <div class="starter-about-content">
+      <div class="starter-about-content" role="region" aria-label="许可全文，可滚动" tabindex="0">
         <BottomInfo />
         <p>Copyright 2019 北京翻转极光科技有限责任公司 · <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a></p>
         <p class="starter-about-source">以下原文来自已批准的V2设计声明；保留其来源措辞。</p>

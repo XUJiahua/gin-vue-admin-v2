@@ -32,6 +32,16 @@ for (const width of [1440, 390, 320]) test(`real chrome, icons and about preserv
     const box = await button.boundingBox(); expect(box.width).toBeGreaterThanOrEqual(44); expect(box.height).toBeGreaterThanOrEqual(44)
     await button.focus(); await expect(page.getByRole('tooltip', { name: label, exact: true })).toBeVisible()
   }
+  if (width === 1440) {
+    await expect(page.getByRole('status').filter({ hasText: '预览版本' })).toBeVisible()
+    await page.clock.install()
+    let polls = 0; page.on('request', (request) => { if (new URL(request.url()).pathname === '/__starter/preview') polls++ })
+    await page.getByRole('button', { name: '关于与许可', exact: true }).click()
+    const before = polls; await page.clock.runFor(31000); expect(polls).toBe(before)
+    await page.keyboard.press('Escape')
+    await expect.poll(() => polls).toBeGreaterThan(before)
+    expect(page.url()).toBe(url)
+  }
   for (const [mode, close] of [['light', 'escape'], ['dark', 'top'], ['forced', 'bottom']]) {
     if (mode === 'dark') await page.getByRole('button', { name: '切换主题：使用深色' }).click()
     if (mode === 'forced') await page.emulateMedia({ forcedColors: 'active' })
@@ -54,7 +64,7 @@ test('login about is static and available when authentication endpoints fail', a
 test('all actual consumers retain fields and keyboard-scrollable tables', async ({ page }, info) => {
   await login(page)
   for (const [path, title] of [['', '工作台'], ['projects', '项目管理'], ['workorders', '工单管理'], ['customers', '客户管理'], ['attachments', '业务附件'], ['members', '成员管理'], ['access', '角色与授权']]) {
-    await page.goto('/#/starter/' + path)
+    await page.goto('/#/starter' + (path ? '/' + path : ''))
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: '关于与许可', exact: true })).toBeVisible()
     for (const region of await page.locator('.starter-table-region, .table-region').all()) await expect(region).toHaveAttribute('tabindex', '0')

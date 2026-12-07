@@ -47,8 +47,8 @@ try:
   call('POST',prefix+'/element/'+node+'/value',{'text':text})
   assert js('return document.querySelector(arguments[0]).value===arguments[1]',selector,text), 'native input replacement failed'
  def click_text(text):
-  wait('return [...document.querySelectorAll("button")].some(b=>b.textContent.trim()==='+json.dumps(text)+' && !b.disabled)')
-  js('[...document.querySelectorAll("button")].find(b=>b.textContent.trim()===arguments[0]).focus()',text)
+  wait('return [...document.querySelectorAll("button")].some(b=>(b.textContent.trim()==='+json.dumps(text)+' || b.getAttribute("aria-label")==='+json.dumps(text)+') && !b.disabled && b.getAttribute("aria-disabled")!=="true" && b.getClientRects().length)')
+  js('[...document.querySelectorAll("button")].find(b=>(b.textContent.trim()===arguments[0] || b.getAttribute("aria-label")===arguments[0]) && b.getClientRects().length).focus()',text)
   native_key('Return')
  # Native X11 input and window sizing affect only this owned Xvfb display.
  x=ctypes.CDLL('libX11.so.6');xt=ctypes.CDLL('libXtst.so.6')
@@ -161,6 +161,26 @@ socket.onmessage=event=>{
  (root/'fault-result.json').write_text(json.dumps(fault_result,ensure_ascii=False,indent=2)+'\n')
  click_text('取消')
  wait('return ![...document.querySelectorAll("[role=dialog]")].some(d=>d.getBoundingClientRect().height)')
+ # About uses native focus containment and real keyboard scrolling at textZoom=2.
+ about_geometry=[]
+ original_url=js('return location.href')
+ for width in [1280,390,320]:
+  viewport(width);time.sleep(.3)
+  click_text('关于与许可')
+  wait('return !!document.querySelector("dialog[open]")')
+  shape=js('const d=document.querySelector("dialog[open]"),c=d.querySelector(".starter-about-content"),r=d.getBoundingClientRect();return {viewport:innerWidth,x:r.x,right:r.right,bottom:r.bottom,height:r.height,viewportHeight:innerHeight,font:getComputedStyle(c).fontSize,focus:document.activeElement.getAttribute("aria-label"),license:d.querySelectorAll("pre")[1].textContent}')
+  assert shape.pop('license')==Path('LICENSE').read_text()
+  assert shape['x']>=0 and shape['right']<=width+1 and shape['bottom']<=shape['viewportHeight']+1,shape
+  assert shape['focus']=='关闭关于与许可',shape
+  js('document.querySelector("dialog[open] .starter-about-content").focus()')
+  native_key('End')
+  wait('const c=document.querySelector("dialog[open] .starter-about-content");return c.scrollTop+c.clientHeight>=c.scrollHeight-2')
+  (root/f'about-native200-{width}.png').write_bytes(base64.b64decode(call('GET',prefix+'/screenshot')))
+  about_geometry.append(shape)
+  native_key('Escape')
+  wait('return !document.querySelector("dialog[open]") && document.activeElement.getAttribute("aria-label")==="关于与许可"')
+  assert js('return location.href')==original_url
+ (root/'about-native200.json').write_text(json.dumps(about_geometry,ensure_ascii=False,indent=2)+'\n')
  result={'status':'passed','browser':value['capabilities']['browserVersion'],'nativeZoom':native,'beforeFont':before,'afterFont':after,'geometry':geometry,'source':target['source'],'build':target['build'],'screenReader':'separate real Chrome/Orca verification required'}
  (root/'result.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
  print('native text zoom and real CRUD completed; screen reader is a separate check')

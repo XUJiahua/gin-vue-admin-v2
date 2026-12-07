@@ -28,11 +28,11 @@
   --el-border-color-lighter: var(--starter-border);
   --el-fill-color-blank: var(--starter-surface);
   --el-fill-color-light: var(--starter-raised);
-  --el-font-size-base: .875rem;
-  --el-font-size-small: .8125rem;
+  --el-font-size-base: 1rem;
+  --el-font-size-small: .875rem;
   --el-font-size-large: 1.125rem;
-  --el-component-size: 2.75rem;
-  --el-component-size-large: 3rem;
+  --el-component-size: max(44px, 2.75rem);
+  --el-component-size-large: max(48px, 3rem);
   --el-table-header-bg-color: var(--starter-raised);
   --el-table-row-hover-bg-color: var(--starter-raised);
   --el-color-danger: var(--starter-danger);
@@ -40,7 +40,7 @@
   --el-color-success: var(--starter-success);
   color: var(--starter-text);
   background: var(--starter-page);
-  font-size: .875rem;
+  font-size: 1rem;
   line-height: 1.5;
   overflow-wrap: break-word;
   min-inline-size: 0;
@@ -69,7 +69,7 @@ html.dark:has(.starter-application) { color-scheme: dark; }
   :where(a, code) { overflow-wrap: anywhere; }
   :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--starter-focus); outline-offset: 2px; }
   :where(button, input, select, textarea) { font: inherit; }
-  :where(button, select, input:not([type='checkbox'], [type='radio'])) { min-block-size: 2.75rem; max-inline-size: 100%; }
+  :where(button, select, input:not([type='checkbox'], [type='radio'])) { min-block-size: max(44px, 2.75rem); max-inline-size: 100%; }
   :where(button) { white-space: normal; line-height: 1.5; height: auto; }
   :where(select, textarea, input:not([type='checkbox'], [type='radio'])) { background: var(--starter-surface); color: var(--starter-text); }
   .starter-button, .starter-page button:not(.el-button, .starter-icon-action, [role]) { border: 1px solid var(--starter-input-border); border-radius: .5rem; background: var(--starter-surface); color: var(--starter-text); padding: .5rem .875rem; cursor: pointer; }
@@ -79,7 +79,7 @@ html.dark:has(.starter-application) { color-scheme: dark; }
   .starter-page { min-inline-size: 0; }
   .starter-page-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-block-end: 1.5rem; }
   .starter-page-intro { min-inline-size: 0; }
-  .starter-page-header h1 { font-size: 1.625rem; line-height: 1.4; font-weight: 700; margin: 0; }
+  .starter-page-header h1 { font-size: 1.875rem; line-height: 1.4; font-weight: 700; margin: 0; }
   .starter-page-header p { margin-block: .5rem 0; color: var(--starter-muted); max-inline-size: 60ch; }
   .starter-page-actions, .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
   .starter-page-actions { flex: none; max-inline-size: 100%; }
@@ -95,6 +95,6 @@ html.dark:has(.starter-application) { color-scheme: dark; }
   .starter-page .el-dialog { max-inline-size: calc(100vw - 1.5rem); }
 }
 @media (forced-colors: active) {
-  .starter-application { --starter-page: Canvas; --starter-surface: Canvas; --starter-raised: Canvas; --starter-text: CanvasText; --starter-muted: CanvasText; --starter-border: CanvasText; --starter-input-border: ButtonText; --starter-accent: LinkText; --starter-focus: Highlight; --starter-tint: Canvas; --starter-success: CanvasText; --starter-warning: CanvasText; --starter-danger: CanvasText; }
+  .starter-application, .dark .starter-application { --starter-page: Canvas; --starter-surface: Canvas; --starter-raised: Canvas; --starter-text: CanvasText; --starter-muted: CanvasText; --starter-border: CanvasText; --starter-input-border: ButtonText; --starter-accent: LinkText; --starter-focus: Highlight; --starter-tint: Canvas; --starter-success: CanvasText; --starter-warning: CanvasText; --starter-danger: CanvasText; }
   .starter-application .el-button { border: 1px solid ButtonText; }
 }

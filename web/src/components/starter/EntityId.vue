@@ -23,7 +23,7 @@ async function copy() {
 .entity-id { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-inline-size: 0; }
 .entity-name, details, code { max-inline-size: 100%; overflow-wrap: anywhere; }
 .entity-name { font-weight: 600; }
-summary { cursor: pointer; padding-block: .625rem; min-block-size: 2.75rem; box-sizing: border-box; }
+summary { cursor: pointer; padding-block: .625rem; min-block-size: max(44px, 2.75rem); box-sizing: border-box; }
 summary:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; }
 code { display: block; font-size: .8rem; user-select: all; }
 </style>

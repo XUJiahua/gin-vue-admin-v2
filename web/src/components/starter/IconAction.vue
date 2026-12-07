@@ -23,7 +23,7 @@ function activate(event) {
 }
 </script>
 <style scoped>
-.starter-icon-action { display: inline-flex; flex: none; align-items: center; justify-content: center; min-inline-size: 2.75rem; min-block-size: 2.75rem; padding: .625rem; border: 1px solid transparent; border-radius: .5rem; background: transparent; color: var(--starter-muted, var(--el-text-color-regular)); cursor: pointer; }
+.starter-icon-action { display: inline-flex; flex: none; align-items: center; justify-content: center; min-inline-size: max(44px, 2.75rem); min-block-size: max(44px, 2.75rem); padding: .625rem; border: 1px solid transparent; border-radius: .5rem; background: transparent; color: var(--starter-muted, var(--el-text-color-regular)); cursor: pointer; }
 .starter-icon-action svg { inline-size: 1.25rem; block-size: 1.25rem; pointer-events: none; }
 .starter-icon-action:hover { background: var(--starter-tint, var(--el-fill-color-light)); color: var(--starter-accent, var(--el-color-primary)); }
 .starter-icon-action:focus-visible { outline: 2px solid var(--starter-focus, var(--el-color-primary)); outline-offset: 2px; }

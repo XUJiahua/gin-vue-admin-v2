@@ -62,6 +62,14 @@ try{
  await page.waitForTimeout(1500)
  if(await page.evaluate(()=>navigator.clipboard.readText())!==record.id)throw Error('clipboard bytes changed')
  await page.screenshot({path:join(out,'detail-orca.png'),fullPage:true})
+ const about=page.getByRole('button',{name:'关于与许可',exact:true})
+ await about.focus();await page.keyboard.press('Enter')
+ const licenseDialog=page.getByRole('dialog',{name:'关于与许可',exact:true})
+ await expect(licenseDialog).toBeVisible()
+ await expect(licenseDialog.getByRole('button',{name:'关闭关于与许可'})).toBeFocused()
+ await page.waitForTimeout(1500)
+ await page.keyboard.press('Escape');await expect(about).toBeFocused()
+ await page.screenshot({path:join(out,'about-focus-return-orca.png'),fullPage:true})
  status='passed'
  await fs.writeFile(join(out,'assertions.json'),JSON.stringify({status,source:target.source,build:target.build,checks:['real Orca form label speech','native keyboard cancel returns focus','real CRUD','hidden owner location and breadcrumb traversal','real Orca copy status speech','exact original clipboard bytes']},null,2),{mode:0o600})
 }finally{
@@ -69,7 +77,7 @@ try{
  for(const p of processes.reverse())if(p.exitCode===null&&p.signalCode===null){p.kill('SIGTERM');await Promise.race([new Promise(r=>p.once('exit',r)),new Promise(r=>setTimeout(r,3000))]);if(p.exitCode===null&&p.signalCode===null){p.kill('SIGKILL');await new Promise(r=>p.once('exit',r))}}
  for(const h of handles)await h.close()
  const utterances=(await fs.readFile(debug,'utf8').catch(()=> '')).split('\n').filter(line=>line.includes('SPEECH OUTPUT:'))
- const required=['Orca reference field','任务的完整业务名称与编号说明','产品质量任务管理','已复制完整标识']
+ const required=['Orca reference field','任务的完整业务名称与编号说明','产品质量任务管理','已复制完整标识','关闭关于与许可']
  const spoken=Object.fromEntries(required.map(text=>[text,utterances.some(line=>line.includes(text))]))
  if(Object.values(spoken).some(value=>!value))status='failed'
  await fs.writeFile(join(out,'speech-proof.json'),JSON.stringify({status,spoken,oracle:'real Orca SPEECH OUTPUT after graceful reader shutdown and debug flush'}),{mode:0o600})

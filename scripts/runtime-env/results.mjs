@@ -1,5 +1,8 @@
 // Reporting classification never changes test selection or assertions.
 const injectedTitles=new Set([
+ 'fault-injected-live unknown enum stays identifiable and is never silently replaced',
+ 'fault-injected-live late detail response cannot restore revoked data or navigation ownership',
+ 'login about is static and available when authentication endpoints fail',
  'stale customer editor refreshes without overwriting contact changes',
  'stale attachment editor refreshes without overwriting the newer version',
  'stale member editor refreshes and never overwrites a newer grant',

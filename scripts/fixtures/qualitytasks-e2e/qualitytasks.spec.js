@@ -63,6 +63,13 @@ test('hidden detail deep link, refresh, Back, invalid IDs and dirty tenant cance
   await page.reload()
   await expect(page.getByRole('heading', { name: '质量任务编号 Q-006' })).toBeVisible()
   await page.getByRole('textbox', { name: nameLabel }).fill('尚未保存')
+  const draftURL = page.url()
+  await page.getByRole('button', { name: '关于与许可', exact: true }).focus(); await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog', { name: '关于与许可', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  expect(page.url()).toBe(draftURL)
+  await expect(page.getByRole('textbox', { name: nameLabel })).toHaveValue('尚未保存')
+
   const refreshed = page.waitForResponse((res) => res.url().endsWith('/starter/capabilities'))
   await page.getByRole('button', { name: '刷新权限', exact: true }).click()
   await (await refreshed).finished()

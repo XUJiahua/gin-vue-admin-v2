@@ -47,3 +47,12 @@
 - 第一轮页面接线把v-else放在新的wrapper内导致lint/build失败；007-lint-attempt2与build-attempt1原件保留。修正条件归wrapper，不改权限/预期；007-lint-attempt3/4及build-attempt2通过。
 - 当前定向批次逐命令留json/exit：007-go-attempt3三包exit0、007-install-tool-attempt1综合负例exit0、007-state-attempt2 13/13、007-lint-attempt5 exit0、007-build-attempt3 exit0。均在908ccab0+未提交实现上运行，不冒充最终HEAD。新视觉suite5case加原质量3case=8，尚待真实embedded。
 - 006 Orca attempt8仍整体failed，原生校准/表单/导航/复制实际SPEECH OUTPUT已在结束后日志和非静音7433836bytes WAV中核见；失败是尾部debug stream未及时flush。新harness在优雅结束reader后核最终所需SPEECH OUTPUT，不把实际朗读换ARIA树；下一次运行仍待。
+
+## 真实embedded首轮及修正
+
+- c745bfc5a856ba8e21a8f877863842eae4e2eac4；首次CLI用短SHA被immutable guard拒绝，007-module-quality-attempt1 exit1原件保留。第二次用完整SHA，run58b2f708-d2a0-42fb-81d6-5553247d8371，SourceHash fc1f376dafef5972a9b0ded72490773dcc786f5055a4f1f9e8b2e58a4d0a3207，Build66590451-0614-4e0d-9a00-6806b9deef1e，artifact c08d74a6a0442ab511355e934096790bee21945c43fb6975188a0397f398e187。
+- 8项中4 passed/4 failed，全部cleanup success：原3档默认生成CRUD/ID通过；登录关于在认证端点失败时完整原文/链接/LICENSE、焦点返回通过。三个新视觉case因实际44px门槛失败（2.75rem在本仓库14px根字体下仅38.5px），未降低断言，改max(44px,2.75rem)并把正文/Element字号明确为1rem=14px。另一个消费者case误用未声明的/starter/路径，改用真实canonical /starter入口，不改router。
+- 320真实表单截图已实际查看；主画面BottomInfo已迁入关于，原构建的短版权浮条仍可见。本层未隐藏/绕过其输出；如该浮条造成最终任务遮挡须单独记录实际来源/边界，不用CSS掩盖。
+- 新native harness沿实际IconAction的aria-label定位刷新，加入原生200%关于的完整LICENSE、几何、End键滚到底与Esc焦点返回；Orca加入实际关于关闭控件朗读/返回。尚待新Build运行。
+- 新fixture原有8case保持分母，深链dirty case加关于前后草稿/URL保持。结果分类显式补齐本轮两个fault-injected-live标题及登录端点故障case；PR22原normal/fault/live分类与私有加密上传代码不动。
+- 修改后preview35/35、lint exit0、build exit0（007-preview-attempt1/lint-attempt6/build-attempt4），无skip；本批是c745bfc5+修改，不冒充最终HEAD。
