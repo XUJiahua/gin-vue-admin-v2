@@ -262,6 +262,11 @@ jobs:
         env:
           STARTER_E2E_SUITE: 'frontend-integration'
           STARTER_UI_EVIDENCE_DIR: ${{ runner.temp }}/starter-application-ui
+      - name: Additional presentation integration outside the frozen original inventory
+        run: pnpm run test:e2e
+        working-directory: web
+        env:
+          STARTER_E2E_SUITE: 'presentation'
       - name: Real local role administration browser checks
         run: pnpm run test:e2e
         working-directory: web

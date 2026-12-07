@@ -1,5 +1,7 @@
 # 007 实施前接口与累计范围
 
+最终发现接线微调（产品/授权/schema范围不变）：原始69项PREVIEW-CASE-MAP字节/身份断言保持冻结，discovery项目仅来自该已审阅清单；新增tabs mocked回归搬入显式presentation suite并在verify/CI单独执行，module-quality仍独立9项。安装工具的结构测试使用五份SHA锁定的受支持源码fixture，避免已接入其他模块的下游宿主源码污染测试基线；工具本身仍拒绝未知公共结构，不添加兼容reader或放宽安装allowlist。
+
 实际006父提交：bd5336d3fe696c28ad2e0784d6c4388d1184dcff。累计基线8855674f77adacb8b04f71dedb8a0e013ca4f112；同一隔离worktree/分支，单一006+007 Draft PR，不自行Ready/approve/merge/deploy。006原决策、12AC、权限矩阵和历史证据继续有效；007完整授权契约原字节保留。
 
 ## 来源与边界

@@ -2,6 +2,7 @@ import {run,fail} from './core.mjs'
 export const suites = Object.freeze({
  app:{file:'starter',layer:'live-e2e',kind:'dev-fixture'},
  'frontend-integration':{file:'application',layer:'frontend-integration',kind:'dev-fixture'},
+ presentation:{file:'presentation',layer:'frontend-integration',kind:'dev-fixture'},
  roles:{file:'roles',layer:'live-e2e',kind:'dev-fixture'},
  members:{file:'members',layer:'live-e2e',kind:'dev-fixture'},
  attachments:{file:'attachments',layer:'live-e2e',kind:'dev-fixture'},

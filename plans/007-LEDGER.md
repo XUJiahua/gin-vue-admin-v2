@@ -103,3 +103,9 @@ EntityId补全007明确要求的可见紧凑ID摘要：按Unicode code point取�
 1851ff7e：390精确case、完整质量9/9、新下游8/8+独立28+14、native7/Orca7均passed/cleanup success；Go专属PG race26测试包/10无测试包、真实snapshot barrier/mutant通过。累计Draft PR23已创建；push与PR自动双CI，push47756256167在无失败snapshot后主动取消，完整PR47756379312保留。主线PR21仅交接docs，fetch/merge-tree及GitHub确认无冲突；未更新父计划索引。
 
 本地full-verify-attempt4与CI frontend在新增tabs测试同处失败：新增断言错误地把ElementPlus readonly combobox input.value当作选中caption。实际input为空，不代表tenant未切换；原URL/current tab独立断言继续保持。将本轮新增断言改为自有tenant-label可见文字alpha/beta，同时将新增视觉suite原“比较两次空input”改为比较真实可见tenant文字，强化保持检查，不改旧安全断言/固定分母。原本地run51f62b70-22b5-497a-be84-abf0afc29b9f及CI frontend failure/加密诊断上传success均保留，CI其余job自然收尾，不取消真实失败。仅测试/台账变化，产品源码未变；新head仍重新build/验证，不以旧Build冒充最终源。
+
+f4c2c242 tabs精确mocked case通过，随后完整verify-attempt5 exit0：preview36/36、安装结构负例、backend、state13/13、lint/build及全部既有UI suites、workorders/inventory各28+14、owner/read-dependency/role三种有效receipt行为mutant拒绝；生成精确重放manual edits0。此head未push，不重标为最终HEAD。
+
+旧PR CI47756379312自然结束failure：frontend新增断言、preview-manager discovery、delivery fresh结构测试三处及聚合starter-gate失败，其余13job成功，包括Keycloak/strict-TLS/PG/evolution。discovery本地case-map-attempt1独立复现TypeError定位module-quality.spec.js:4：原69清单不应加载新增artifact/persona套件。保持plans/PREVIEW-CASE-MAP.json SHA2560e0af0b1b3be9387692f5fe5568ef5109d6e4bac43d60770f27e0b2579e26744和原69身份/分母断言不变，由已审阅清单确定发现项目；新增tabs断言原样搬到presentation显式suite，verify/CI接线，结果明确mocked。新质量9项/新下游8项仍单列，不从发现声明live通过。
+
+delivery实际生产minPG/整库恢复阶段已通过，新stocktasks build/runtime/module实际case也通过；随后其完整verify中的module-install结构测试失败，因为把下游已演进的registry复制成“受支持基础”。工具未知结构拒绝正确，不能放宽SUPPORTED_WIRING。测试改用五份新显式fixture原字节、逐份验证既有SHA；保留所有原负例断言，另在真实新下游重放该测试。原CI日志/加密诊断保留，不读取operator私钥。未改变产品源码/认证/授权/历史SQL，所有后续source/Build重新归属。

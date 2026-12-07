@@ -257,10 +257,10 @@ test('actual fresh unknown-status title is fault-injected in serialized post-run
  assert.equal(report.cases.find(row=>row.title===injected).networkMode,'fault-injected-live')
  assert.equal(report.cases.filter(row=>row.networkMode==='live').length,3)
  assert.equal(requireCompleteResult(raw,4).find(row=>row.title===injected).networkMode,'fault-injected-live')
- for(const projectName of ['frontend-integration','app','oidc-embedded']){
+ for(const projectName of ['frontend-integration','presentation','app','oidc-embedded']){
   const actual={specs:[{title:injected,tests:[{projectName,results:[]}]}]}
   const [row]=caseResults(actual,'wrong-fallback');assert.equal(row.project,projectName)
-  assert.equal(row.networkMode,projectName==='frontend-integration'?'mocked':'fault-injected-live')
+  assert.equal(row.networkMode,['frontend-integration','presentation'].includes(projectName)?'mocked':'fault-injected-live')
  }
 })
 
@@ -396,4 +396,5 @@ test('default-product fault cases retain explicit serialized classification with
  assert.equal(rows.at(-1).networkMode,'live')
  assert.ok(rows.every(row=>row.project==='module-quality'))
  assert.ok(caseResults({...raw,specs:raw.specs.map(spec=>({...spec,tests:[{projectName:'frontend-integration',results:[]}]}))}).every(row=>row.networkMode==='mocked'))
+ assert.ok(caseResults({...raw,specs:raw.specs.map(spec=>({...spec,tests:[{projectName:'presentation',results:[]}]}))}).every(row=>row.networkMode==='mocked'))
 })

@@ -9,6 +9,7 @@ import unittest
 from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
+FIXTURE = ROOT / 'scripts/fixtures/module-install/source'
 spec = importlib.util.spec_from_file_location('installer', ROOT / 'scripts/module-install.py')
 installer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(installer)
@@ -23,7 +24,9 @@ class InstallationTest(unittest.TestCase):
             for name in installer.SUPPORTED_WIRING:
                 path = repo / name
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes((ROOT / name).read_bytes())
+                data = (FIXTURE / name).read_bytes()
+                self.assertEqual(installer.digest(data), installer.SUPPORTED_WIRING[name])
+                path.write_bytes(data)
             migration = repo / 'server/internal/starter/migrate/sql/0010_fixture.sql'
             migration.parent.mkdir(parents=True)
             migration.write_text('-- fixture only\n')
@@ -115,7 +118,7 @@ class InstallationTest(unittest.TestCase):
                     installer.safe(path)
             # Recognized anchors in an otherwise unknown source file are insufficient.
             path = repo / 'web/src/starter/modules/index.js'
-            path.write_bytes((ROOT / path.relative_to(repo)).read_bytes() + b'\n// handwritten evolution\n')
+            path.write_bytes((FIXTURE / path.relative_to(repo)).read_bytes() + b'\n// handwritten evolution\n')
             with self.assertRaisesRegex(ValueError, 'unknown public wiring'):
                 installer.wiring(repo, 'newmodule')
 

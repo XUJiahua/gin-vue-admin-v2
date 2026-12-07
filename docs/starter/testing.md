@@ -43,6 +43,15 @@ independent generated28+14, behavioral mutants, delivery/restore, downstream,
 evolution and dependency gates remain required. The manager tests join
 `starter-gate`; they do not replace any of those gates.
 
+Original discovery projects come only from that frozen69 map; new suites do not
+change its bytes, identities or denominator. The additional `presentation` suite
+is explicitly mocked and runs separately via `node scripts/test-e2e.mjs --suite
+presentation --source FULL_COMMIT` (also wired in verify.sh and CI). Embedded
+module-quality9 and the default downstream8 remain separately executed suites.
+Installation structure tests use five hash-locked supported-source fixtures,
+so an installed downstream's handwritten wiring cannot redefine their baseline;
+the real plan/doctor still refuses unknown or evolved public structures.
+
 The `oidc` dev-fixture suite and `oidc-embedded` production TLS suite have separate
 results. The latter uses the production `__Host-starter_session` cookie, real
 per-request introspection and an offline owned-PG account-state operator. The app
