@@ -186,16 +186,27 @@ export class TunnelBrowser {
   const field=page.getByRole('textbox',{name:'站点名称',exact:true})
   assert.equal(await field.evaluate(el=>el===document.activeElement),true)
   await field.fill(original+' 键盘草稿');const draft=await field.inputValue()
-  let releaseRefresh,enteredRefresh
-  const refreshHeld=new Promise(resolve=>{enteredRefresh=resolve}),refreshRelease=new Promise(resolve=>{releaseRefresh=resolve})
-  const refreshURL=base+'/api/starter/capabilities',holdRefresh=async route=>{enteredRefresh();await refreshRelease;await route.continue()}
-  await page.route(refreshURL,holdRefresh)
+  let enteredRefresh,refreshRequest,continued=false
+  const refreshHeld=new Promise(resolve=>{enteredRefresh=resolve}),refreshCDP=await this.context.newCDPSession(page),writes=[]
+  const recordWrite=request=>{if(request.method()==='POST'&&new URL(request.url()).pathname.startsWith('/api/starter/tenants/alpha/tunnel/sites'))writes.push('mutation')}
+  page.on('request',recordWrite)
+  refreshCDP.on('Fetch.requestPaused',event=>{refreshRequest=event.requestId;enteredRefresh()})
+  await refreshCDP.send('Fetch.enable',{patterns:[{urlPattern:base+'/api/starter/capabilities',requestStage:'Request'}]})
   try{
    const refreshed=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/starter/capabilities');await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await refreshHeld
-   assert.equal(await page.locator('.tunnel-editor').getByRole('button',{name:'保存站点',exact:true}).isDisabled(),true)
+   const save=page.locator('.tunnel-editor').getByRole('button',{name:'保存站点',exact:true})
+   assert.equal(await save.isDisabled(),true)
    assert.equal(await field.evaluate(el=>el===document.activeElement),true)
-   releaseRefresh();await refreshed
-  }finally{releaseRefresh();await page.unroute(refreshURL,holdRefresh)}
+   const box=await save.boundingBox();assert.ok(box);await page.mouse.click(box.x+box.width/2,box.y+box.height/2);await field.press('Enter')
+   assert.equal(await field.inputValue(),draft);assert.equal(await field.evaluate(el=>el===document.activeElement),true)
+   continued=true;await refreshCDP.send('Fetch.continueRequest',{requestId:refreshRequest});await refreshed
+   await page.waitForFunction(()=>[...document.querySelectorAll('.tunnel-editor button')].some(b=>b.textContent.trim()==='保存站点'&&!b.disabled))
+   assert.deepEqual(writes,[])
+   this.steps.push({step:'live held capability refresh keeps draft/focus; real pointer and Enter emit no writes; save recovers',passed:true})
+  }finally{
+   if(refreshRequest&&!continued)await refreshCDP.send('Fetch.continueRequest',{requestId:refreshRequest})
+   await refreshCDP.send('Fetch.disable');await refreshCDP.detach();page.off('request',recordWrite)
+  }
   assert.equal(await field.inputValue(),draft);assert.equal(await field.evaluate(el=>el===document.activeElement),true)
   await field.press('Tab');await page.keyboard.press('Shift+Tab')
   const screenshot=async(mode,width)=>{

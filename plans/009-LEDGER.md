@@ -1223,3 +1223,31 @@ allocationea7ff203-a39d-4194-81f5-0acfdf645aef, exit0/11.78s,
 raw130e22af02e5564f3988dac55a08bc0d779db5f1282a691db7370581630ba632.
 Original logs/process retirements/resource cleanup remain in its descriptor;
 PID1 states are actual observations, not inferred child/graceful exit claims.
+
+## Source935dc688 UI harness failure and live preview
+
+Explicit UI case run13fc6e68-d978-4b7a-8273-915c248466e6 exit1/194.25s,
+rawc39a0b508c4962f89a2cd9806e82ab2828b13fd555dc5c58f4e2052f012d26a6,
+case rawaab22451c9d2906e2758c2a6b60363120e994dd6e796e014f198f14c8f63fd26,
+cleanup success. Playwright routing reports `Route is already handled` from the
+awaited held handler; no final browser report was written. This is a failed
+harness attempt, not a new product focus verdict. Replace delayed page.route
+handler with one finite CDP Fetch pause/explicit continue, joined disable/detach
+in finally, so teardown cannot race an unresolved route handler or mask primary
+assertions. Add real pointer click + Enter while caps is pending, observe zero
+mutation requests through successful refresh, retain draft/focus and restore save.
+No backend authorization or product implementation changed in this correction.
+
+935 preview startup exit0/148.99s, rawca384fe675a59fd16c4c1b418759f72d1ec0c13bd83590816da9bc8f53abb241,
+Buildba4703e0-fb3d-423e-9ffd-383dbca94c5e, independent from formal case.
+Its release edge binary hashc779682e4ebf13ac2341f5317a59463385c0a7f380899340c1ccf40930158d25
+matches manifest and actual version935dc6880b154c2e9825ccf643aee55492fae705;
+Go1.27.2/Node24.22.0/pnpm10.34.8. Actual edge version and advanced-check exit0.
+The latter has the legacy completion line after JSON; two private evidence
+parsers incorrectly assumed pure JSON/JSONL and failed, then the explicit
+JSONDecoder+exact legacy-tail parser passed. Preserve these harness failures.
+No full acceptance claimed; live preview and valid binary/declaration are separate.
+
+935 first explicit UI launch used an incorrect manually copied full ref, exit1
+before allocation, rawf23eed50a034f483c83aabc5b0b8982990b7713b8047a3314d0c5db4f46ab447;
+correct immutable source came from git rev-parse. Do not reconstruct full hashes.
