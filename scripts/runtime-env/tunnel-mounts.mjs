@@ -1,0 +1,138 @@
+// Finite acceptance-fixture compartments, not a general secret manager/hook API.
+// The caller records original operator-generated material BEFORE staging copies.
+import * as fs from 'node:fs/promises'
+import {join,relative,resolve} from 'node:path'
+import {X509Certificate} from 'node:crypto'
+import {hash,fail,write} from './core.mjs'
+
+const inside=(parent,path)=>path===parent||path.startsWith(parent+'/')
+const privateKinds=new Set(['leaf-key','realm','enrollment','operator','secret'])
+const componentKeys=new Set(['browser','idp','starter-control','starter-a','starter-b','pg-control','pg-a','pg-b','agent-a','agent-b','front','edge-tls-a','edge-tls-b','echo-a','echo-b'])
+function policies(){
+ const policies={
+  browser:{'tls/front-ca.crt':'ca:front','tls/idp-ca.crt':'ca:idp','tls/ca.crt':'bundle:browser','fetch-trusted.mjs':'source:fetch-trusted','cdp.json':'config:browser-cdp'},
+  idp:{'realm.json':'realm:idp','tls/server.crt':'leaf:idp','tls/server.key':'leaf-key:idp'},
+  front:{'front.json':'config:front','tls/server.crt':'leaf:front','tls/server.key':'leaf-key:front'},
+  'starter-control':{'oidc.json':'config:oidc-control','idp-ca.crt':'ca:idp','tls/ca.crt':'ca:pg-control','tunnel.json':'config:control','upstream-ca.crt':'bundle:upstream'}
+ }
+ for(const key of ['a','b']){
+  policies['starter-'+key]={'oidc.json':'config:oidc-'+key,'idp-ca.crt':'ca:idp','tls/ca.crt':'ca:pg-'+key}
+  policies['agent-'+key]={'edge.json':'config:agent-'+key,'tls/ca.crt':'ca:front','enrollment.json':'enrollment:'+key}
+  policies['edge-tls-'+key]={'front.json':'config:edge-tls-'+key,'tls/server.crt':'leaf:edge-'+key,'tls/server.key':'leaf-key:edge-'+key}
+  policies['echo-'+key]={'echo.json':'config:echo-'+key}
+ }
+ for(const key of ['control','a','b']){
+  policies['pg-'+key]={'tls/ca.crt':'ca:pg-'+key,'tls/server.crt':'leaf:pg-'+key,'tls/server.key':'leaf-key:pg-'+key}
+ }
+ return policies
+}
+const filePolicies=policies()
+export function componentFilePolicy(component,name){
+ if(!componentKeys.has(component))return null
+ if(component.startsWith('pg-')){const key=component.slice(3);if(new RegExp('^'+key+'-(account-[a-z]+|access-(alpha|beta))\\.json$').test(name))return 'seed:'+component+':'+name}
+ return filePolicies[component]?.[name]||null
+}
+export const requiredComponentFiles=component=>Object.keys(filePolicies[component]||{}).filter(name=>name!=='enrollment.json')
+function privateOwner(component,id){
+ if(id==='realm:idp')return component==='idp'
+ if(id.startsWith('enrollment:'))return component==='agent-'+id.slice('enrollment:'.length)
+ if(id.startsWith('leaf-key:')){
+  const key=id.slice('leaf-key:'.length)
+  return component===(key==='idp'||key==='front'?key:key.startsWith('pg-')?key:'edge-tls-'+key.slice('edge-'.length))
+ }
+ return false
+}
+export class TunnelMounts {
+ constructor(d,operatorDirectory,componentRoot){
+  this.d=d;this.operatorDirectory=resolve(operatorDirectory);this.componentRoot=resolve(componentRoot);this.materials=new Map();this.staged=new Map();this.plans=new Map();this.secrets=new Map()
+ }
+ async origin(id,owner,kind,path){
+  if(this.materials.has(id)||!['public','config','source','seed',...privateKinds].includes(kind))fail('duplicate/unknown material origin')
+  const expected=id.startsWith('leaf-key:')?'leaf-key':id.startsWith('realm:')?'realm':id.startsWith('enrollment:')?'enrollment':id.startsWith('operator:')?'operator':/^(ca|leaf|bundle):/.test(id)?'public':id.startsWith('source:')?'source':id.startsWith('config:')?'config':id.startsWith('seed:')?'seed':null
+  if(kind!==expected)fail('material ID/classification mismatch')
+  path=resolve(path);const s=await fs.lstat(path)
+  if(await fs.realpath(path)!==path||!s.isFile()||s.isSymbolicLink()||s.uid!==process.getuid()||s.size>2*1024**2||privateKinds.has(kind)&&s.mode&0o077)fail('unsafe material origin')
+  const bytes=await fs.readFile(path)
+  if(kind==='public'){
+   const text=bytes.toString(),blocks=text.match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g)
+   if(!blocks?.length||blocks.join('').replace(/\s/g,'')!==text.replace(/\s/g,''))fail('public trust contains non-certificate material')
+   for(const block of blocks){const cert=new X509Certificate(block);if(cert.ca===id.startsWith('leaf:'))fail('wrong certificate class')}
+  }
+  if(kind==='source'){
+   const expected=this.d.build.source.files.find(file=>file.path==='scripts/runtime-env/fetch-trusted.mjs')
+   if(id!=='source:fetch-trusted'||path!==join(this.d.build.directory,'source/scripts/runtime-env/fetch-trusted.mjs')||!expected||hash(bytes)!==expected.sha256)fail('browser helper is not pinned source')
+  }
+  const material={id,owner,kind,path,sha256:hash(bytes),bytes:bytes.length,mode:s.mode&0o777}
+  if(privateKinds.has(kind))for(const other of this.materials.values())if(privateKinds.has(other.kind)&&other.sha256===material.sha256&&other.owner!==owner)fail('private material reused across owners')
+  this.materials.set(id,material);return material
+ }
+ secret(id,owner,value){
+  if(typeof value!=='string'||value.length<16||this.secrets.has(id))fail('invalid private environment resource')
+  for(const item of this.secrets.values())if(item.owner!==owner&&item.value===value)fail('private environment resource reused across owners')
+  this.secrets.set(id,{id,owner,value,sha256:hash(value)})
+ }
+ environment(component,values,resourceIds={}){
+  for(const [key,id]of Object.entries(resourceIds)){const secret=this.secrets.get(id);if(!secret||secret.owner!==component||values[key]!==secret.value)fail('foreign environment resource source')}
+  for(const value of Object.values(values))for(const secret of this.secrets.values())if(value===secret.value&&secret.owner!==component)fail('cross-component environment secret')
+  return {values:{...values},resourceIds:{...resourceIds}}
+ }
+ directory(component){if(!componentKeys.has(component))fail('unknown fixture component');return join(this.componentRoot,component)}
+ async stage(component,name,id){
+  if(componentFilePolicy(component,name)!==id||name.split('/').some(part=>!part||part==='.'||part==='..'))fail('unreviewed component file')
+  const material=this.materials.get(id)
+  if(!material||material.kind==='operator'||privateKinds.has(material.kind)&&!privateOwner(component,id)||!['public','source'].includes(material.kind)&&material.owner!==component)fail('foreign private material source')
+  const bytes=await fs.readFile(material.path);if(hash(bytes)!==material.sha256)fail('material origin changed')
+  const path=join(this.directory(component),name);await fs.mkdir(join(path,'..'),{recursive:true,mode:0o700});await fs.writeFile(path,bytes,{mode:privateKinds.has(material.kind)?0o600:0o644})
+  this.staged.set(path,{component,id});return path
+ }
+ plan(component,bindings,environment){
+  if(!componentKeys.has(component)||this.plans.has(component)||new Set(bindings.map(b=>b.target)).size!==bindings.length||bindings.some(b=>b.type!=='bind'||!b.source.startsWith('/')||!b.target.startsWith('/')||typeof b.rw!=='boolean'))fail('invalid component mount plan')
+  const plan={component,bindings:bindings.map(b=>({...b})),environment};this.plans.set(component,plan);return plan
+ }
+ async checkDirectory(component){
+  const directory=this.directory(component),seen=[]
+  const walk=async path=>{
+   const s=await fs.lstat(path)
+   if(s.uid!==process.getuid()||s.isSymbolicLink()||await fs.realpath(path)!==path)fail('component material symlink/owner drift')
+   if(s.isDirectory()){if(s.mode&0o077)fail('component directory must be private');for(const name of await fs.readdir(path))await walk(join(path,name));return}
+   if(!s.isFile()||s.size>2*1024**2)fail('invalid component material file')
+   const expected=this.staged.get(path),name=relative(directory,path),material=expected&&this.materials.get(expected.id)
+   if(!expected||expected.component!==component||componentFilePolicy(component,name)!==expected.id||!material)fail('unknown component material')
+   const bytes=await fs.readFile(path)
+   for(const other of this.materials.values())if(privateKinds.has(other.kind)&&other.owner!==component&&hash(bytes)===other.sha256)fail('foreign private material fingerprint')
+   // The provider necessarily imports each RP's own client secret; this sole
+   // protocol sharing exception applies only to its exact owned realm material.
+   for(const secret of this.secrets.values())if(secret.owner!==component&&!(component==='idp'&&expected.id==='realm:idp'&&/^oidc-client:(control|a|b)$/.test(secret.id))&&bytes.includes(Buffer.from(secret.value)))fail('foreign secret embedded in component config')
+   if(hash(bytes)!==material.sha256||privateKinds.has(material.kind)&&s.mode&0o077)fail('component material bytes/mode drift')
+   seen.push({name,id:expected.id,owner:material.owner,kind:material.kind,sha256:material.sha256})
+  }
+  await walk(directory)
+  for(const name of requiredComponentFiles(component))if(!seen.some(file=>file.name===name))fail('required component material missing')
+  for(const [path,entry]of this.staged)if(entry.component===component&&!seen.some(file=>join(directory,file.name)===path))fail('component material disappeared')
+  return seen
+ }
+ async binding(component,binding){
+  const directory=this.directory(component),release=this.d.build.releaseDirectory
+  const binaries=component==='browser'||component==='idp'||component==='front'||component.startsWith('edge-tls-')||component.startsWith('echo-')?['tunnel-fixture']:component.startsWith('agent-')?['starteredge','tunnel-fixture']:component.startsWith('pg-')?['starterctl','tunnel-fixture']:['starterd','tunnel-fixture']
+  if(binding.source===directory&&binding.target==='/fixture'&&!binding.rw)return
+  if(component==='idp'&&binding.source===join(directory,'realm.json')&&binding.target==='/opt/keycloak/data/import/realm.json'&&!binding.rw)return
+  for(const name of binaries)if(binding.source===join(release,name)&&binding.target==='/release/'+name&&!binding.rw){const s=await fs.lstat(binding.source);if(!s.isFile()||s.isSymbolicLink()||hash(await fs.readFile(binding.source))!==this.d.build.manifest.files[name])fail('public executable bytes differ from Build');return}
+  const mutable=component==='browser'?{source:join(this.d.root,'browser-artifacts'),target:join(this.d.root,'browser-artifacts')}:component.startsWith('agent-')?{source:join(this.d.root,'private/tunnel-data',component),target:'/agent-state'}:component.startsWith('pg-')?{source:join(this.d.root,'private/tunnel-data',component),target:'/var/lib/postgresql/data'}:null
+  if(mutable&&binding.source===mutable.source&&binding.target===mutable.target&&binding.rw){const s=await fs.lstat(binding.source);if(!s.isDirectory()||s.isSymbolicLink()||await fs.realpath(binding.source)!==binding.source||s.uid!==process.getuid()||s.mode&0o077)fail('mutable component directory identity drift');return}
+  fail('unreviewed component binding source/destination')
+ }
+ async assert(component,actual){
+  const plan=this.plans.get(component);if(!plan)fail('component mount preflight plan required')
+  if(actual.State?.Running)fail('mount preflight must precede process start')
+  const mounts=actual.Mounts||[],binds=mounts.filter(m=>m.Type==='bind')
+  if(mounts.some(m=>m.Type==='volume')||binds.length!==plan.bindings.length)fail('unexpected/anonymous component mount')
+  for(const mount of binds){const expected=plan.bindings.find(b=>b.target===mount.Destination);if(!expected||expected.source!==mount.Source||expected.rw!==mount.RW)fail('actual Docker mount differs from plan');if(inside(this.operatorDirectory,mount.Source)||inside(mount.Source,this.operatorDirectory))fail('operator-private ancestor is mounted');await this.binding(component,expected)}
+  const files=await this.checkDirectory(component),env=Object.fromEntries((actual.Config.Env||[]).map(value=>{const i=value.indexOf('=');return [value.slice(0,i),value.slice(i+1)]}))
+  for(const [key,value]of Object.entries(plan.environment.values))if(env[key]!==value)fail('actual environment differs from trusted source')
+  for(const value of Object.values(env))for(const secret of this.secrets.values())if(value===secret.value&&secret.owner!==component)fail('actual environment contains foreign resource')
+  return {component,containerId:actual.Id,status:'passed-before-start',bindings:plan.bindings.map(({source,target,rw})=>({source,target,rw})),files,environmentResourceIds:plan.environment.resourceIds}
+ }
+ async receipt(path){
+  await write(path,{format:'starter-tunnel-material-provenance/v1',instanceId:this.d.instanceId,allocationId:this.d.allocationId,materials:[...this.materials.values()],secretResources:[...this.secrets.values()].map(({id,owner,sha256})=>({id,owner,sha256})),plans:[...this.plans.values()].map(({component,bindings,environment})=>({component,bindings,environmentKeys:Object.keys(environment.values),resourceIds:environment.resourceIds}))})
+ }
+}
