@@ -1,11 +1,11 @@
 <template>
-  <el-tooltip :content="label" :visible="hint" :virtual-ref="actionButton" virtual-triggering placement="bottom" :show-arrow="false" />
+  <el-tooltip :content="label" :visible="hint" :virtual-ref="hintAnchor" virtual-triggering placement="bottom" :show-arrow="false" />
     <button ref="actionButton" v-bind="$attrs" type="button" class="starter-icon-action" :aria-label="label" :aria-pressed="pressed" :aria-disabled="disabled || loading || undefined" :aria-busy="loading || undefined" @click="activate" @focus="hint = true" @blur="hint = false" @mouseenter="hint = true" @mouseleave="hint = false" @keydown.esc="hint = false">
       <component :is="loading ? Loading : icon" aria-hidden="true" focusable="false" :class="{ 'starter-icon-loading': loading }" />
     </button>
 </template>
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { Loading } from '@element-plus/icons-vue'
 defineOptions({ inheritAttrs: false })
 const props = defineProps({
@@ -18,6 +18,11 @@ const props = defineProps({
 const emit = defineEmits(['click'])
 const hint = ref(false)
 const actionButton = ref(null)
+// Geometry-only reference keeps Tooltip from owning the action's ARIA state.
+const hintAnchor = computed(() => actionButton.value ? {
+  getBoundingClientRect: () => actionButton.value.getBoundingClientRect(),
+  contextElement: actionButton.value
+} : undefined)
 function activate(event) {
   if (!props.disabled && !props.loading) { hint.value = false; emit('click', event) }
 }

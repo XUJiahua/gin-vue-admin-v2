@@ -97,3 +97,5 @@ EntityId补全007明确要求的可见紧凑ID摘要：按Unicode code point取�
 最后接口核对补齐移动导航label随drawer开合、退出loading随既有authBusy；只变展示属性，原退出/dirty/auth控制不变。真实视觉suite现加入窄屏drawer名称/expanded/Esc返回断言，仍为原9case分母。该提交后所有最终source与Build重新归属，不将上述旧head通过标成最终HEAD。
 
 7cafdb11质量suite7/9，新增390/320 drawer expanded断言真实失败：label已改变，但Tooltip默认trigger接管native button后移除了调用者的aria-expanded。原run4fa79c8e-8c15-4aae-8917-bcf784bd65ee/trace保留，非环境失败。选ElementPlus公开virtual-triggering/virtual-ref接口分离提示与button，沿已有focus/hover/Esc受控visible，不读私有DOM/实现、不降低断言。官方文档https://element-plus.org/en-US/component/tooltip.html#virtual-triggering 已实际读取。此修正也保护折叠导航的调用者ARIA属性。
+
+20d5bf05同样7/9失败：将实际button直接传virtual-ref仍会被组件管理ARIA。随后读取官方公开源码 https://raw.githubusercontent.com/element-plus/element-plus/dev/packages/components/popper/src/trigger.vue 确认virtual HTMLElement会被设置/移除aria-controls/expanded；未读取node_modules。改为官方文档示例的非DOM geometry virtual reference，只提供button的getBoundingClientRect和contextElement定位，提示仍由本按钮既有focus/hover/Esc控制；按钮语义完整由本组件及调用者负责。先通过既有--case精确重放390新断言，再运行完整9case，不把单例通过冒充全量。
