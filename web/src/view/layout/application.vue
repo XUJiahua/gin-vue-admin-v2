@@ -4,14 +4,14 @@
     <a href="#starter-main" :inert="drawer" class="skip-navigation" @click.prevent="focusMain">跳过导航</a>
     <HeaderFrame :inert="drawer" class="application-header">
       <div class="application-header-main">
-      <IconAction id="application-navigation-trigger" ref="menuButton" :icon="Menu" label="打开业务导航" aria-controls="application-drawer" class="mobile-menu" :aria-expanded="drawer" @click="drawer = true" />
+      <IconAction id="application-navigation-trigger" ref="menuButton" :icon="Menu" :label="drawer ? '关闭业务导航' : '打开业务导航'" aria-controls="application-drawer" class="mobile-menu" :aria-expanded="drawer" @click="drawer = !drawer" />
       <router-link to="/starter" class="application-brand"><Logo /><span>{{ $GIN_VUE_ADMIN.appName }}</span></router-link>
       <div class="application-tools">
         <PreviewVersion :paused="modalOpen || application.dirty || authBusy" />
         <IconAction :icon="Refresh" label="刷新权限" @click="refresh" />
         <IconAction :icon="appStore.isDark ? Sunny : Moon" :label="appStore.isDark ? '切换主题：使用浅色' : '切换主题：使用深色'" @click="appStore.toggleTheme(!appStore.isDark)" />
         <AboutLicense />
-        <IconAction :icon="SwitchButton" label="退出登录" :disabled="authBusy" @click="logout" />
+        <IconAction :icon="SwitchButton" label="退出登录" :disabled="authBusy" :loading="authBusy" @click="logout" />
       </div>
       </div>
       <div class="application-context">

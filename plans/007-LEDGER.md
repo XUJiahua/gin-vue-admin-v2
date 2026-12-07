@@ -91,3 +91,7 @@
 native3新增检查在390主页面失败：resize后“新建”仍是同一个activeElement，重复focus()不会重新滚动，按钮rect在视口外。controller改为原生Shift+Tab/Tab实际重新进入该控件，再检查准确名称、视口与固定覆盖物；不让产品在resize时强行跳滚动位置。前述form/cancel环节已通过新固定覆盖物检查，完整结果仍failed并保留。
 
 EntityId补全007明确要求的可见紧凑ID摘要：按Unicode code point取首8/尾6，中间省略；短值原样。仅摘要展示，details内完整值及clipboard仍使用原props字节；完整展开字体设为正文1rem。无新查询/授权/任意格式化表达式。真实生成CRUD case将同时核可见摘要和原完整ID复制。
+
+868995cc实际质量suite9/9、新下游8/8及独立28+14、native4与Orca4均passed且cleanup success。下游application6e5bfeeeb2eb986c9bb3e71a2584b64b75e74355，Build170c8184-ed62-49db-8fc8-eed48712ce62，artifact242a2f14d916bc100da21d6613e394298c175e6e7d21d2c5c31731b73fbca458；harness868995cc clean。已查看320原生200%普通/未知表单，按钮清楚位于原版权浮条上方。累计verify首次exit1：preview、安装负例、backend、state/lint/build通过，app三例全部在系统Chrome启动时FATAL Socket path too long，尚未执行产品断言，原run0d20052d-0cc6-4f08-bfe6-662ae2cdb1ff保留。接下来使用已安装的Playwright默认Chromium/headless shell，不修改005生命周期或降低断言。
+
+最后接口核对补齐移动导航label随drawer开合、退出loading随既有authBusy；只变展示属性，原退出/dirty/auth控制不变。真实视觉suite现加入窄屏drawer名称/expanded/Esc返回断言，仍为原9case分母。该提交后所有最终source与Build重新归属，不将上述旧head通过标成最终HEAD。

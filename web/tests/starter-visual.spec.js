@@ -28,6 +28,17 @@ async function about(page, close = 'escape') {
 for (const width of [1440, 390, 320]) test(`real chrome, icons and about preserve context at ${width}`, async ({ page }, info) => {
   await page.setViewportSize({ width, height: 900 }); await login(page)
   await expect(page.getByRole('button', { name: '打开业务导航' })).toHaveCount(width < 800 ? 1 : 0)
+  if (width < 800) {
+    const trigger = page.locator('#application-navigation-trigger')
+    await trigger.click()
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    await expect(trigger).toHaveAttribute('aria-label', '关闭业务导航')
+    await expect(page.getByRole('dialog', { name: '业务导航' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(trigger).toBeFocused()
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await expect(trigger).toHaveAttribute('aria-label', '打开业务导航')
+  }
   const url = page.url(), tenant = await page.getByRole('combobox', { name: '当前租户' }).inputValue()
   for (const label of ['关于与许可', '刷新权限', '退出登录']) {
     const button = page.getByRole('button', { name: label, exact: true })
