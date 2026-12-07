@@ -877,3 +877,12 @@ then reproduced blank UI (exit1/32.51s raw
 ee35a7618b9686fbb9fd777c776ea84fada577bb6fa68830ddbb7584abbe2bb0).
 No edge business/TN19/full SSO/capacity success claimed. Diagnosing fixed-budget
 burst admission next; live old343 preview remains source-labelled until retired.
+
+## Burst regression red Source8eae16d4
+
+Exact race regression TestEdgeBurstWaitsWithinExistingGlobalRequestBudget exit1/3.06s,
+rawSHA8fd252f30db6f39adf6c27ae4e6269a77a6cf9df8d2f092282c2effc20247e09.
+Source clean/unchanged; current immediate ninth request rejection reproduced.
+Follow-up keeps16 global tokens/8 edge forwarding slots; wait shares request
+context/root, bounded2s, wakeup broadcast has no worker, release idempotent.
+Cancellation/timeout/drain and independent edge progress have separate assertions.

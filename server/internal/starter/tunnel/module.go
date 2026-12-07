@@ -42,24 +42,25 @@ type activeDevice struct {
 }
 
 type Module struct {
-	service        *Service
-	broker         *remotedialer.Server
-	devices        *Connections
-	options        ModuleOptions
-	root           context.Context
-	cancel         context.CancelFunc
-	mu             sync.Mutex
-	draining       bool
-	next           uint64
-	requests       map[uint64]activeRequest
-	deviceRequests map[uint64]activeDevice
-	deviceGate     chan struct{}
-	perSite        map[string]int
-	streams        chan struct{}
-	enrollment     chan struct{}
-	wg             sync.WaitGroup
-	closeOnce      sync.Once
-	closed         chan struct{}
+	service         *Service
+	broker          *remotedialer.Server
+	devices         *Connections
+	options         ModuleOptions
+	root            context.Context
+	cancel          context.CancelFunc
+	mu              sync.Mutex
+	draining        bool
+	next            uint64
+	requests        map[uint64]activeRequest
+	deviceRequests  map[uint64]activeDevice
+	deviceGate      chan struct{}
+	perSite         map[string]int
+	capacityChanged chan struct{}
+	streams         chan struct{}
+	enrollment      chan struct{}
+	wg              sync.WaitGroup
+	closeOnce       sync.Once
+	closed          chan struct{}
 }
 type connectionKey struct{}
 
@@ -513,30 +514,60 @@ func (m *Module) entry(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 func (m *Module) watch(ctx context.Context, app Application, agent AgentIdentity, cancel context.CancelFunc) (func(), error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.draining {
-		return nil, ErrDraining
-	}
-	if len(m.requests) >= 16 || m.perSite[app.SiteID] >= 8 {
-		return nil, ErrCapacity
-	}
-	m.next++
-	id := m.next
-	m.requests[id] = activeRequest{application: app.ID, site: app.SiteID, agent: agent.AgentID, version: app.Version, generation: agent.Generation, cancel: cancel}
-	m.perSite[app.SiteID]++
-	return func() {
+	// Only gateway callers that already own one of the global16 tokens wait.
+	// They allocate no transport buffer/socket until a per-edge slot is admitted.
+	wait, stop := context.WithTimeout(ctx, 2*time.Second)
+	defer stop()
+	for {
 		m.mu.Lock()
-		defer m.mu.Unlock()
-		if current, ok := m.requests[id]; ok {
-			delete(m.requests, id)
-			m.perSite[current.site]--
-			if m.perSite[current.site] == 0 {
-				delete(m.perSite, current.site)
-			}
+		if m.draining {
+			m.mu.Unlock()
+			return nil, ErrDraining
 		}
-	}, nil
+		if ctx.Err() != nil {
+			m.mu.Unlock()
+			return nil, ctx.Err()
+		}
+		if len(m.requests) < 16 && m.perSite[app.SiteID] < 8 {
+			m.next++
+			id := m.next
+			m.requests[id] = activeRequest{application: app.ID, site: app.SiteID, agent: agent.AgentID, version: app.Version, generation: agent.Generation, cancel: cancel}
+			m.perSite[app.SiteID]++
+			m.mu.Unlock()
+			return func() {
+				m.mu.Lock()
+				defer m.mu.Unlock()
+				if current, ok := m.requests[id]; ok {
+					delete(m.requests, id)
+					m.perSite[current.site]--
+					if m.perSite[current.site] == 0 {
+						delete(m.perSite, current.site)
+					}
+					if m.capacityChanged != nil {
+						close(m.capacityChanged)
+						m.capacityChanged = nil
+					}
+				}
+			}, nil
+		}
+		if m.capacityChanged == nil {
+			m.capacityChanged = make(chan struct{})
+		}
+		changed := m.capacityChanged
+		m.mu.Unlock()
+		select {
+		case <-changed:
+		case <-m.root.Done():
+			return nil, ErrDraining
+		case <-wait.Done():
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			return nil, ErrCapacity
+		}
+	}
 }
+
 func (m *Module) changed(change Change) {
 	m.mu.Lock()
 	cancels := []context.CancelFunc{}
