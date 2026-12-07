@@ -101,7 +101,7 @@ html.dark:has(.starter-application) { color-scheme: dark; }
   .starter-application .el-button { border: 1px solid ButtonText; }
 }
 
-.starter-application .starter-native-field { font: inherit; min-block-size: 2.75rem; border: 1px solid var(--starter-input-border); border-radius: .5rem; padding: .5rem; }
+.starter-application .starter-native-field { font: inherit; min-block-size: max(44px, 2.75rem); border: 1px solid var(--starter-input-border); border-radius: .5rem; padding: .5rem; }
 @media (forced-colors: active) {
   .starter-application .starter-control:focus-within { outline: 2px solid Highlight; outline-offset: 2px; }
 }

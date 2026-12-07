@@ -252,7 +252,7 @@ onMounted(refresh)
  .customer-search-main { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; gap: .5rem; max-inline-size: 42rem; }
 .customer-search-main .el-form-item { margin-block-end: 0; min-inline-size: 0; }
 .customer-query-options { margin-block-start: .5rem; }
-.customer-query-options > summary { min-block-size: 2.75rem; padding-block: .625rem; box-sizing: border-box; cursor: pointer; }
+.customer-query-options > summary { min-block-size: max(44px, 2.75rem); padding-block: .625rem; box-sizing: border-box; cursor: pointer; }
 .customer-query-options .el-form-item { margin: 0; }
 .customer-mobile-records { display: none; padding: 0; list-style: none; }
 @media (max-width: 50rem) {

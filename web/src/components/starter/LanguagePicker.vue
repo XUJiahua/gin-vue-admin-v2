@@ -11,5 +11,5 @@ import { locale, setLocale, t } from '@/starter/locale'
 </script>
 <style scoped>
 .starter-language { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-select { min-block-size: 2.75rem; max-inline-size: 100%; border: 1px solid var(--starter-input-border); border-radius: .5rem; padding: .5rem; }
+select { min-block-size: max(44px, 2.75rem); max-inline-size: 100%; border: 1px solid var(--starter-input-border); border-radius: .5rem; padding: .5rem; }
 </style>

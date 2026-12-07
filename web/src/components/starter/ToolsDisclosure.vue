@@ -22,7 +22,7 @@ onUnmounted(() => window.removeEventListener('pointerdown', dismiss))
 </script>
 <style scoped>
 .starter-tools-disclosure { position: relative; max-inline-size: 100%; }
-summary { cursor: pointer; min-block-size: 2.75rem; box-sizing: border-box; padding: .625rem .75rem; border: 1px solid var(--starter-input-border); border-radius: .5rem; }
+summary { cursor: pointer; min-block-size: max(44px, 2.75rem); box-sizing: border-box; padding: .625rem .75rem; border: 1px solid var(--starter-input-border); border-radius: .5rem; }
 .starter-tools-content { position: absolute; inset-inline-end: 0; inset-block-start: calc(100% + .5rem); inline-size: min(20rem, calc(100vw - 2rem)); box-sizing: border-box; padding: .75rem; background: var(--starter-surface); border: 1px solid var(--starter-border); border-radius: .75rem; box-shadow: 0 .5rem 1.5rem #09142626; z-index: 2005; }
 @media (min-width: 50rem) {
   summary { display: none; }

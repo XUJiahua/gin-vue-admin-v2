@@ -123,3 +123,5 @@ M0：合同/DECISIONS/LEDGER提交后开始源码。M1/M2代表Source+Build预�
 - customers narrow改重要字段卡片+真实详情/动作；sort/direction折叠组织，search主操作不隐藏。桌面完整table仍在；旧文档单table横滚约定由本轮用户明确授权的手机任务方案替代，待同步正式文档。
 - frontend-integration在cbc24086跑27例，25pass/2fail、cleanup success：旧503 raw字符串断言与unknown恢复后启用写按钮断言不符新契约。前者改为modal内可达的本地化失败+恢复读取入口并保留form.inert断言；后者加强为unknown仍disabled+显式requestSubmit仍不重放。原case身份/分母不减，失败raw/trace保留。
 - M4仅两份自有metadata源码暂存于明确命名git stash（008 owned M4 metadata work pending representative UX stabilization），待公共实际消费者稳定后原样恢复，不删排除已授权需求。
+
+- fbe35f43新增几何/手机case首轮在桌面gap断言fail：项目root实际14px，.5rem=7px，小于8px预算；正常桌面row高度预算已过但后续手机步骤未执行。保留原trace，将RowActions gap改.75rem（10.5px），不降低断言；原生工具/查询summary/select明确max(44px,2.75rem)，不假设1rem=16px。
