@@ -2,6 +2,7 @@ import {run,fail} from './core.mjs'
 export const suites = Object.freeze({
  app:{file:'starter',layer:'live-e2e',kind:'dev-fixture'},
  'frontend-integration':{file:'application',layer:'frontend-integration',kind:'dev-fixture'},
+ presentation:{file:'presentation',layer:'frontend-integration',kind:'dev-fixture'},
  roles:{file:'roles',layer:'live-e2e',kind:'dev-fixture'},
  members:{file:'members',layer:'live-e2e',kind:'dev-fixture'},
  attachments:{file:'attachments',layer:'live-e2e',kind:'dev-fixture'},
@@ -11,6 +12,7 @@ export const suites = Object.freeze({
  'admin-boundary':{file:'admin-boundary',layer:'live-e2e',kind:'dev-fixture'},
  oidc:{file:'oidc',layer:'oidc-e2e',kind:'dev-fixture'},
  'oidc-embedded':{file:'oidc',layer:'embedded-strict-tls-e2e',kind:'artifact'},
+ 'module-quality':{file:'module-quality',layer:'embedded-e2e',kind:'artifact'},
  embedded:{file:'delivery',layer:'embedded-e2e',kind:'artifact'},
  downstream:{file:'fresh-application',layer:'downstream-e2e',kind:'artifact'},
  smoke:{file:null,layer:'probe',kind:'artifact'}

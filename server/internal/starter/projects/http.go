@@ -28,7 +28,12 @@ func RegisterMe(group *gin.RouterGroup, service *Service) {
 			return
 		}
 		p, err := identity.FromContext(c.Request.Context())
-		send(c, gin.H{"principal": p, "memberships": rows}, err)
+		if err != nil {
+			send(c, nil, err)
+			return
+		}
+		user, err := service.SelfDisplay(c.Request.Context())
+		send(c, gin.H{"principal": p, "memberships": rows, "user": user}, err)
 	})
 }
 func RegisterBusiness(group *gin.RouterGroup, service *Service) {

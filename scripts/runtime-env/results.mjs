@@ -1,5 +1,10 @@
 // Reporting classification never changes test selection or assertions.
+const mockedProjects=new Set(['frontend-integration','presentation'])
 const injectedTitles=new Set([
+ 'fault-injected-live clipboard denial and malformed display values retain exact identifiers',
+ 'fault-injected-live unknown enum stays identifiable and is never silently replaced',
+ 'fault-injected-live late detail response cannot restore revoked data or navigation ownership',
+ 'login about is static and available when authentication endpoints fail',
  'stale customer editor refreshes without overwriting contact changes',
  'stale attachment editor refreshes without overwriting the newer version',
  'stale member editor refreshes and never overwrites a newer grant',
@@ -13,7 +18,7 @@ export function caseResults(raw,project){
  const walk=s=>{
   for(const spec of s.specs||[])for(const test of spec.tests||[]){
    const actualProject=test.projectName||project
-   rows.push({caseId:test.testId||test.id||spec.id,title:spec.title,file:spec.file,line:spec.line,project:actualProject,networkMode:actualProject==='frontend-integration'?'mocked':injectedTitles.has(spec.title)?'fault-injected-live':'live',status:test.status,attempts:(test.results||[]).map(r=>({retry:r.retry,status:r.status,duration:r.duration}))})
+   rows.push({caseId:test.testId||test.id||spec.id,title:spec.title,file:spec.file,line:spec.line,project:actualProject,networkMode:mockedProjects.has(actualProject)?'mocked':injectedTitles.has(spec.title)?'fault-injected-live':'live',status:test.status,attempts:(test.results||[]).map(r=>({retry:r.retry,status:r.status,duration:r.duration}))})
   }
   for(const child of s.suites||[])walk(child)
  }

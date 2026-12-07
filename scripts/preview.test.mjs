@@ -257,10 +257,10 @@ test('actual fresh unknown-status title is fault-injected in serialized post-run
  assert.equal(report.cases.find(row=>row.title===injected).networkMode,'fault-injected-live')
  assert.equal(report.cases.filter(row=>row.networkMode==='live').length,3)
  assert.equal(requireCompleteResult(raw,4).find(row=>row.title===injected).networkMode,'fault-injected-live')
- for(const projectName of ['frontend-integration','app','oidc-embedded']){
+ for(const projectName of ['frontend-integration','presentation','app','oidc-embedded']){
   const actual={specs:[{title:injected,tests:[{projectName,results:[]}]}]}
   const [row]=caseResults(actual,'wrong-fallback');assert.equal(row.project,projectName)
-  assert.equal(row.networkMode,projectName==='frontend-integration'?'mocked':'fault-injected-live')
+  assert.equal(row.networkMode,['frontend-integration','presentation'].includes(projectName)?'mocked':'fault-injected-live')
  }
 })
 
@@ -382,4 +382,19 @@ test('export refuses unsafe family with bounded persistent diagnostics and no pe
  await assert.rejects(exportPrivateEvidence(root,keys.publicKey,{sourceCommit:'a'.repeat(40),runId:'family-negative'}),/family oracles refused/)
  const file=(await fs.readdir(root)).find(n=>/^evidence-export-failure-.*\.json$/.test(n)),r=JSON.parse(await fs.readFile(join(root,file),'utf8'));assert.equal(r.family,'oracles');assert.equal(r.mode,'755');assert.equal(r.owned,true);assert.equal(r.sourceCommit,'a'.repeat(40));assert.equal((await fs.stat(family)).mode&0o777,0o755);assert.equal(await fs.readFile(join(family,'original.log'),'utf8'),'original private raw bytes')
  assert.equal(hash(await fs.readFile(join(root,r.privateRawLog))),r.rawSHA256);assert.equal((await fs.stat(join(root,r.privateRawLog))).mode&0o777,0o600)
+})
+
+test('default-product fault cases retain explicit serialized classification without relabelling normal live cases',async()=>{
+ const {caseResults}=await import('./runtime-env/results.mjs')
+ const sources=await Promise.all(['scripts/fixtures/qualitytasks-e2e/qualitytasks.spec.js','web/tests/starter-visual.spec.js'].map(file=>fs.readFile(file,'utf8')))
+ const titles=sources.flatMap(source=>[...source.matchAll(/^test\('([^']+)'/gm)].map(match=>match[1]))
+ const injected=titles.filter(title=>title.startsWith('fault-injected-live ')||title==='login about is static and available when authentication endpoints fail')
+ assert.equal(injected.length,4)
+ const raw={specs:[...injected,'all actual consumers retain fields and keyboard-scrollable tables'].map(title=>({title,tests:[{projectName:'module-quality',results:[]}]}))}
+ const rows=caseResults(raw,'wrong-fallback')
+ assert.equal(rows.filter(row=>row.networkMode==='fault-injected-live').length,4)
+ assert.equal(rows.at(-1).networkMode,'live')
+ assert.ok(rows.every(row=>row.project==='module-quality'))
+ assert.ok(caseResults({...raw,specs:raw.specs.map(spec=>({...spec,tests:[{projectName:'frontend-integration',results:[]}]}))}).every(row=>row.networkMode==='mocked'))
+ assert.ok(caseResults({...raw,specs:raw.specs.map(spec=>({...spec,tests:[{projectName:'presentation',results:[]}]}))}).every(row=>row.networkMode==='mocked'))
 })

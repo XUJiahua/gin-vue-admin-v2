@@ -1,0 +1,66 @@
+{
+  "contract": "starter-crud/v1",
+  "name": "qualitytasks",
+  "version": 1,
+  "label": "产品质量任务",
+  "policy": "tenant-permissions-v1",
+  "migration": "0011_qualitytasks",
+  "fields": [
+    {
+      "name": "title",
+      "label": "任务的完整业务名称与编号说明（必填）",
+      "type": "string",
+      "maxLength": 160
+    },
+    {
+      "name": "status",
+      "label": "当前任务的处理状态与异常说明",
+      "type": "string",
+      "maxLength": 32,
+      "enum": [
+        "open",
+        "in_progress",
+        "closed",
+        "constructor"
+      ],
+      "enumLabels": {
+        "open": "待处理 & \"复核\"",
+        "in_progress": "处理中（已受理）",
+        "closed": "已关闭 / 完成",
+        "constructor": "构造阶段（默认色调）"
+      },
+      "enumTones": {
+        "open": "info",
+        "in_progress": "warning",
+        "closed": "success"
+      }
+    },
+    {
+      "name": "priority",
+      "label": "优先级",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5
+    },
+    {
+      "name": "urgent",
+      "label": "紧急",
+      "type": "boolean"
+    }
+  ],
+  "displayField": "title",
+  "acceptance": {
+    "create": {
+      "title": "检查备份",
+      "status": "open",
+      "priority": 2,
+      "urgent": false
+    },
+    "update": {
+      "title": "验证恢复",
+      "status": "closed",
+      "priority": 4,
+      "urgent": true
+    }
+  }
+}

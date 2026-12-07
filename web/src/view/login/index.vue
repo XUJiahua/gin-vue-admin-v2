@@ -1,28 +1,11 @@
 <template>
-  <div id="userLayout" class="w-full h-full relative">
-    <div
-      class="rounded-lg flex items-center justify-evenly w-full h-full md:w-screen md:h-screen md:bg-[#194bfb] bg-white"
-    >
-      <div class="md:w-3/5 w-10/12 h-full flex items-center justify-evenly">
-        <div
-          class="oblique h-[130%] w-3/5 bg-white dark:bg-slate-900 transform -rotate-12 absolute -ml-52"
-        />
-        <!-- 分割斜块 -->
-        <div
-          class="z-[999] pt-12 pb-10 md:w-96 w-full rounded-lg flex flex-col justify-between box-border"
-        >
-          <div>
-            <div class="flex items-center justify-center">
-              <Logo :size="6" />
-            </div>
-            <div class="mb-9">
-              <p class="text-center text-4xl font-bold">
-                {{ $GIN_VUE_ADMIN.appName }}
-              </p>
-              <p class="text-center text-sm font-normal text-gray-500 mt-2.5">
-                A management platform using Golang and Vue
-              </p>
-            </div>
+  <StarterViewport><div id="userLayout" class="starter-application starter-login">
+    <header class="starter-login-header">
+      <div class="starter-login-brand"><Logo /><span>{{ $GIN_VUE_ADMIN.appName }}</span></div>
+      <div class="starter-login-tools"><IconAction :icon="appStore.isDark ? Sunny : Moon" :label="appStore.isDark ? '切换主题：使用浅色' : '切换主题：使用深色'" @click="appStore.toggleTheme(!appStore.isDark)" /><AboutLicense /></div>
+    </header>
+    <main class="starter-login-main"><section class="starter-login-panel">
+      <h1>登录</h1><p class="starter-login-description">A management platform using Golang and Vue</p>
             <div v-if="epochs.status === 'auth-unknown' || recoveryBusy" role="alert" class="mb-6">
               <p id="login-auth-recovery-hint" class="mb-3">认证变更结果未知。请先结束先前会话，再重新选择登录方式。</p>
               <el-button native-type="button" :loading="recoveryBusy" :disabled="recoveryBusy" aria-describedby="login-auth-recovery-hint" @click="retryEndSession">重试结束会话</el-button>
@@ -30,6 +13,7 @@
             <p v-if="recoveryMessage" role="status" class="mb-6">{{ recoveryMessage }}</p>
             <el-form
               ref="loginForm"
+              label-position="top"
               :model="loginFormData"
               :rules="rules"
               :validate-on-rule-change="false"
@@ -38,6 +22,7 @@
               <el-form-item prop="username" label="用户名" class="mb-6">
                 <el-input
                   v-model="loginFormData.username"
+                  autocomplete="username" autocapitalize="none" autocorrect="off" :spellcheck="false"
                   size="large"
                   placeholder="请输入用户名"
                   suffix-icon="user"
@@ -46,6 +31,7 @@
               <el-form-item prop="password" label="密码" class="mb-6">
                 <el-input
                   v-model="loginFormData.password"
+                  autocomplete="current-password"
                   show-password
                   size="large"
                   type="password"
@@ -93,46 +79,20 @@
                 使用 {{ provider.label }} 登录
               </el-button>
             </div>
-          </div>
-        </div>
-      </div>
-      <div class="hidden md:block w-1/2 h-full float-right bg-[#194bfb]">
-        <img
-          class="h-full"
-          src="@/assets/login_right_banner.jpg"
-          alt="banner"
-        />
-      </div>
-    </div>
-
-    <BottomInfo class="left-0 right-0 absolute bottom-3 mx-auto w-full z-20">
-      <div class="links items-center justify-center gap-2 hidden md:flex">
-        <a href="https://www.gin-vue-admin.com/" target="_blank">
-          <img src="@/assets/docs.png" class="w-8 h-8" alt="文档" />
-        </a>
-        <a href="https://support.qq.com/product/371961" target="_blank">
-          <img src="@/assets/kefu.png" class="w-8 h-8" alt="客服" />
-        </a>
-        <a
-          href="https://github.com/flipped-aurora/gin-vue-admin"
-          target="_blank"
-        >
-          <img src="@/assets/github.png" class="w-8 h-8" alt="github" />
-        </a>
-        <a href="https://space.bilibili.com/322210472" target="_blank">
-          <img src="@/assets/video.png" class="w-8 h-8" alt="视频站" />
-        </a>
-      </div>
-    </BottomInfo>
-  </div>
+    </section></main>
+  </div></StarterViewport>
 </template>
-
 <script setup>
+import StarterViewport from '@/components/starter/StarterViewport.vue'
   import request from '@/api/starter/client'
   import { epochs, session } from '@/starter/session'
   import { clearContext } from '@/starter/context'
   const captcha = () => request({ url: '/base/captcha', method: 'post', publicRequest: true, sessionOnly: true })
-  import BottomInfo from '@/components/bottomInfo/bottomInfo.vue'
+  import AboutLicense from '@/components/starter/AboutLicense.vue'
+  import IconAction from '@/components/starter/IconAction.vue'
+  import { Sunny, Moon } from '@element-plus/icons-vue'
+  import { useAppStore } from '@/pinia'
+  const appStore = useAppStore()
   import { computed, reactive, ref, onMounted } from 'vue'
   import { getStarterProviders, passwordLogin, endStarterSession } from '@/api/starter/auth'
   import { ElMessage } from 'element-plus'
@@ -280,3 +240,13 @@
   }
 
 </script>
+<style scoped>
+.starter-login { min-block-size: 100%; }
+.starter-login-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; padding: 1rem 1.5rem; border-block-end: 1px solid var(--starter-border); background: var(--starter-surface); }
+.starter-login-brand, .starter-login-tools { display: flex; align-items: center; gap: .5rem; }
+.starter-login-brand { font-weight: 700; font-size: 1.125rem; min-inline-size: 0; }
+.starter-login-main { display: grid; justify-items: center; padding: clamp(1rem, 5vw, 4rem) .75rem; }
+.starter-login-panel { inline-size: min(100%, 28rem); box-sizing: border-box; padding: clamp(1rem, 4vw, 2rem); border: 1px solid var(--starter-border); border-radius: var(--starter-radius); background: var(--starter-surface); }
+h1 { font-size: 1.75rem; font-weight: 700; margin-block: 0 .5rem; }
+.starter-login-description { color: var(--starter-muted); margin-block-end: 1.5rem; }
+</style>

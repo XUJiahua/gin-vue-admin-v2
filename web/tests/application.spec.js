@@ -127,7 +127,7 @@ test('A B A rejects first A payload even with identical tenant string', async ({
 test('320px with 200 percent text and dark theme retains task access', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 900 }); await context(page); await page.goto('/#/starter')
   await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
-  await page.getByRole('button', { name: '切换主题' }).click()
+  await page.getByRole('button', { name: '切换主题：使用深色' }).click()
   await expect(page.locator('html')).toHaveClass(/dark/)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   await page.getByRole('button', { name: '打开业务导航' }).click()
