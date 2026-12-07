@@ -115,3 +115,20 @@ No CI runs, PR, build artifacts or cleanup actions yet.
   actual runtime/starter_oidc.go and cmd/starterd/config.go using rg (exit0).
 - Added explicit metadata IPv6/cloud-wire deny cases to the local ACL. Go tests
   still NOT RUN pending operator toolchain. Source runtime remains unmodified.
+
+## Go1.27.2 initial verified packages — Source 55eba84f
+
+- Operator toolchain `go version`: exit0, go1.27.2 linux/amd64.
+- Broad `go mod tidy` attempt intentionally superseded by exact task PID1460896
+  pidfd SIGINT; session43726 exit130, no source mutation. Slow official module
+  retrieval deferred to operator file proxy; Go checksum/sumdb stay enabled.
+- `go test -race -count=1 ./internal/starter/advanced ./internal/starter/tunnel`:
+  session38453 exit0, advanced1.017s and tunnel11.020s. Clean Source55eba84f.
+  This covers finite declarations, strict JSON, target validation, lease failures/late
+  replies, real net.Pipe lifecycle/generation/capacity. No edge WSS package in this command.
+- `python3 scripts/verify-tunnel-provenance.py` on same HEAD: exit0.
+- Edge/nested remotedialer, baseline/PG/OIDC/isolation and all product gates pending.
+- Parent accelerates official modules in a separate file GOPROXY; Worker is not
+  prepopulating that proxy or performing parallel zip downloads.
+- Dual-Starter cookie naming collision investigated using actual session.go and
+  source auth.go/proxy.go; required runtime profile difference recorded.

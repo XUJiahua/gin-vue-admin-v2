@@ -187,3 +187,21 @@ operator-toolchain/installed/go, with official archive SHA matching both
 release metadata and checksum endpoint. Use GOTOOLCHAIN=local and that GOROOT
 and PATH; module/build/tmp caches remain task-private. This clears the download
 blocker, not any product acceptance.
+
+## Dual-Starter cookie name collision discovered
+
+Starter's two independent deployments currently both use
+`__Host-starter_session` (development `starter_session`), whereas the source
+uses distinct tunnel_console/tunnel_access names. Filtering the standard name
+as a console credential would delete the EDGE application's valid SSO cookie.
+Do not copy that filter mechanically. When tunnel is enabled, the control
+externalauth adapter must use a finite, runtime-selected control cookie profile
+(e.g. __Host-starter_control_session and its flow cookie). The edge keeps the
+existing standard profile; the gateway uses a third reserved name. Disabled
+Starter retains existing names and behavior. Profile selection cannot come
+from HTTP/body/header; no arbitrary configurable cookie name/domain.
+Proxy filters control/gateway reserved names, preserves edge session cookies,
+and rejects upstream Set-Cookie attempts for reserved names. Strip Domain
+on forwarded edge cookies to enforce the bound application host. Real browser
+SSO tests must prove this distinction, including console-cookie injection.
+This profile and the proxy are not implemented yet.
