@@ -345,9 +345,19 @@ func TestStarterControlQueueFullAbortsWithoutBlockingReader(t *testing.T) {
 type ownedTargetSocket struct {
 	net.Conn
 	closes atomic.Int32
+	hook   *targetCloseBarrier
 }
 
-func (c *ownedTargetSocket) Close() error      { c.closes.Add(1); return c.Conn.Close() }
+func (c *ownedTargetSocket) Close() error {
+	c.closes.Add(1)
+	e := c.Conn.Close()
+	if c.hook != nil {
+		c.hook.once.Do(func() { close(c.hook.entered) })
+		<-c.hook.release
+		c.hook.returned.Add(1)
+	}
+	return e
+}
 func (c *ownedTargetSocket) NetConn() net.Conn { return c.Conn }
 
 type boundedHarness struct {
@@ -358,6 +368,7 @@ type boundedHarness struct {
 	transport     *http.Transport
 	connections   chan *connection
 	sockets       chan *ownedTargetSocket
+	socketHook    atomic.Pointer[targetCloseBarrier]
 	stop          context.CancelFunc
 	agentDone     chan struct{}
 	once          sync.Once
@@ -384,7 +395,7 @@ func startBoundedHarness(t *testing.T, target string) *boundedHarness {
 			c.Close()
 			return nil, e
 		}
-		owned := &ownedTargetSocket{Conn: c}
+		owned := &ownedTargetSocket{Conn: c, hook: h.socketHook.Load()}
 		h.sockets <- owned
 		return owned, nil
 	})
@@ -792,5 +803,205 @@ func TestStarterCancelClaimedFrameKeepsSiblingStreamAndCreditIndependent(t *test
 	case <-messages:
 		t.Fatal("canceled job sent after sibling")
 	case <-time.After(20 * time.Millisecond):
+	}
+}
+
+type emittedPrefixBarrier struct {
+	entered, release chan struct{}
+	once             sync.Once
+}
+type prefixBarrierSocket struct {
+	net.Conn
+	barrier atomic.Pointer[emittedPrefixBarrier]
+}
+
+func (c *prefixBarrierSocket) NetConn() net.Conn { return c.Conn }
+func (c *prefixBarrierSocket) Write(data []byte) (int, error) {
+	barrier := c.barrier.Load()
+	if barrier == nil {
+		return c.Conn.Write(data)
+	}
+	n := len(data)
+	if n > 8 {
+		n = 8
+	}
+	sent, e := c.Conn.Write(data[:n])
+	if e != nil {
+		return sent, e
+	}
+	barrier.once.Do(func() { close(barrier.entered) })
+	<-barrier.release
+	rest, e := c.Conn.Write(data[sent:])
+	return sent + rest, e
+}
+func TestStarterCancelAlreadyEmittedFrameFinishesBeforeSibling(t *testing.T) {
+	type received struct {
+		id   int64
+		hash [32]byte
+	}
+	messages := make(chan received, 4)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ws, e := (&websocket.Upgrader{}).Upgrade(w, r, nil)
+		if e != nil {
+			return
+		}
+		defer ws.Close()
+		for {
+			_, wire, e := ws.ReadMessage()
+			if e != nil {
+				return
+			}
+			m, e := newServerMessage(bytes.NewReader(wire))
+			if e != nil {
+				return
+			}
+			body, e := io.ReadAll(m.body)
+			if e != nil {
+				return
+			}
+			messages <- received{m.connID, sha256.Sum256(body)}
+		}
+	}))
+	defer server.Close()
+	var socket *prefixBarrierSocket
+	dialer := websocket.Dialer{NetDialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+		c, e := (&net.Dialer{}).DialContext(ctx, network, address)
+		if e != nil {
+			return nil, e
+		}
+		socket = &prefixBarrierSocket{Conn: c}
+		return socket, nil
+	}}
+	ws, _, e := dialer.Dial("ws"+strings.TrimPrefix(server.URL, "http"), nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	wrapper := newWSConn(ws)
+	barrier := &emittedPrefixBarrier{entered: make(chan struct{}), release: make(chan struct{})}
+	socket.barrier.Store(barrier)
+	var release sync.Once
+	defer func() { release.Do(func() { close(barrier.release) }); wrapper.Close() }()
+	original := bytes.Repeat([]byte("x"), MaxDataPayload)
+	wire := newMessage(2, original).Bytes()
+	want := sha256.Sum256(original)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	returned := make(chan error, 1)
+	go func() { returned <- wrapper.WriteMessageContext(ctx, websocket.BinaryMessage, time.Time{}, wire) }()
+	select {
+	case <-barrier.entered:
+	case <-time.After(time.Second):
+		t.Fatal("actual TCP frame prefix was not emitted")
+	}
+	cancel()
+	select {
+	case e = <-returned:
+		if !errors.Is(e, context.Canceled) {
+			t.Fatal("writing cancellation not returned")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("writing cancellation blocked caller")
+	}
+	// The caller may immediately reuse bytes after its canceled call returns.
+	// The active writer must retain its own immutable bounded frame storage.
+	for i := range wire {
+		wire[i] ^= 0xff
+	}
+	select {
+	case <-wrapper.closed:
+		t.Fatal("stream cancellation interrupted a partial WS frame")
+	default:
+	}
+	release.Do(func() { close(barrier.release) })
+	if e = wrapper.WriteMessage(websocket.BinaryMessage, time.Now().Add(time.Second), newMessage(4, []byte("sibling")).Bytes()); e != nil {
+		t.Fatal("sibling could not follow completed frame")
+	}
+	for _, expected := range []received{{2, want}, {4, sha256.Sum256([]byte("sibling"))}} {
+		select {
+		case got := <-messages:
+			if got != expected {
+				t.Fatal("frame integrity/order changed on cancellation")
+			}
+		case <-time.After(time.Second):
+			t.Fatal("canceled active frame or sibling was lost")
+		}
+	}
+}
+
+type targetCloseBarrier struct {
+	entered, release chan struct{}
+	once             sync.Once
+	returned         atomic.Int32
+}
+
+func TestStarterSessionCloseJoinsActualTargetCallbacksAndPipes(t *testing.T) {
+	target, e := net.Listen("tcp", "127.0.0.1:0")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer target.Close()
+	accepted := make(chan net.Conn, 1)
+	go func() {
+		c, e := target.Accept()
+		if e == nil {
+			accepted <- c
+		}
+	}()
+	h := startBoundedHarness(t, target.Addr().String())
+	barrier := &targetCloseBarrier{entered: make(chan struct{}), release: make(chan struct{})}
+	h.socketHook.Store(barrier)
+	var release sync.Once
+	defer release.Do(func() { close(barrier.release) })
+	local, e := h.broker.Dialer("bounded-test")(context.Background(), "tcp", target.Addr().String())
+	if e != nil {
+		t.Fatal("owned target dial failed")
+	}
+	defer local.Close()
+	select {
+	case peer := <-accepted:
+		defer peer.Close()
+	case <-time.After(time.Second):
+		t.Fatal("real target not accepted")
+	}
+	socket := <-h.sockets
+	id := local.(*connection).connID
+	waitUntil(t, func() bool { return h.agent.getConnection(id) != nil })
+	remote := h.agent.getConnection(id)
+	uploadDone := make(chan struct{})
+	go func() { defer close(uploadDone); io.Copy(local, io.LimitReader(zeroStream{}, 32<<20)) }()
+	closed := make(chan struct{})
+	go func() { h.agent.Close(); close(closed) }()
+	select {
+	case <-barrier.entered:
+	case <-time.After(time.Second):
+		t.Fatal("actual target close callback not reached")
+	}
+	premature := false
+	select {
+	case <-closed:
+		premature = true
+	case <-time.After(20 * time.Millisecond):
+	}
+	release.Do(func() { close(barrier.release) })
+	select {
+	case <-closed:
+	case <-time.After(time.Second):
+		t.Fatal("Session.Close self-joined or failed to join workers")
+	}
+	if premature {
+		t.Fatal("Session.Close returned before owned target callbacks/pipes")
+	}
+	select {
+	case <-remote.pipeDone:
+	default:
+		t.Fatal("Session.Close did not join pipe cleanup")
+	}
+	if socket.closes.Load() != barrier.returned.Load() {
+		t.Fatal("Session.Close left target close callbacks running")
+	}
+	select {
+	case <-uploadDone:
+	case <-time.After(time.Second):
+		t.Fatal("Session.Close left upload worker")
 	}
 }

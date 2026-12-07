@@ -577,3 +577,14 @@ parent/explicit/5s actual socket deadline; failed framing aborts the session.
 Terminal windows ignore late ACKs without inventing refunds/reusing IDs. Control
 queue overflow/hard undelivered control timeout remain explicit session failures.
 No wire/version/limits changed. Fixed-source full nested race/vet required.
+
+## Scoped writer fix Sourcec6a83127
+
+Full nested race exit0/15.49s, rawSHA
+fd036b054c19340623698eb3f1335c3ce037dcea985c7d3539eb3e7460c0ae97,
+scoped-writer-nested-c6a831278610-1796663379265564560; clean/unchanged.
+New claimed barrier, old deadline/heartbeat,32MiB/window/sibling cases all pass.
+Added a distinct real TCP emitted-prefix barrier: cancel after partial frame,
+reuse caller bytes, finish intact frame then sibling. Added target actual socket
+Close held callback proving Session.Close cannot return before all pipes/callbacks.
+The latter is expected red before bounded worker tracking/join implementation.
