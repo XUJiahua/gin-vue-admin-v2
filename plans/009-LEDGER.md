@@ -1502,3 +1502,8 @@ identity-sessions-reset without stopped acknowledgement exit1 as required, no
 live reset invoked. Proof state/worker-release-evidence/6fb-strict-1796681532698748104/summary.json;
 Agent SHA256fbd41daf1cbc84eab7f8b8e6475bb18d2a6675337d34ea264648371593901ce5,
 ctl SHA256f5eebdf3cf7e8075c36b0e5099d47791b3bc99b7de198133368c15dd8a0b0aa8.
+
+Add a real TLS/H2-capable regression before transport correction: use actual
+Service.New discovery, five live/expired/canceled introspections, joined canceled
+server context, exact request count, no redirects, and unchanged ordinary H2/CA
+policy. It must reject H2/reuse on the introspection seam; red run follows.
