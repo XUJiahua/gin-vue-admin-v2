@@ -495,3 +495,19 @@ proxy behavior. Browser apt uses signed distro metadata, Proxy=false and update
 Error-Mode=any; no old-index fallback. Keycloak uses its supported --http-host
 bind option with HTTP listener disabled; original failed --https-host attempt
 remains evidence. Official option source: https://www.keycloak.org/server/all-config .
+
+### Browser CDP namespace adapter
+
+Actual Chrome149.0.7827.55 on Source010462db listens only127.0.0.1:9222 even
+with the address flag: same-container loopback GETversion200, own public IPv4
+ECONNREFUSED. Actual PID1 UID/GID1000, CapInh/Prm/Eff/Bnd/Amb all0, Nnp1.
+Use an acceptance-only fixed CDP shim inside that browser namespace,0.0.0.0:9223
+→ compiled127.0.0.1:9222. Only exact configured public loopback Host, version
+metadata and browser WebSocket paths;8admitted sessions,64KiB metadata/header cap,
+no arbitrary destination/IdP/application relay. Rewrite debugger WebSocket host to
+the registry-reserved127.0.0.1:CDP publication; leaving Chrome's9222 endpoint would
+risk a client connecting to an unrelated host service. No host default9222 used.
+Nonroot capability-free supervisor owns shim+Chrome, forwards TERM and waits both.
+All runtime exec helpers also explicitly use1000:1000; setup capabilities do not
+apply to post-setup Node admin/probe commands. Artifact/download directory is private
+and bound at the same absolute browser/host path, never a public CI evidence root.

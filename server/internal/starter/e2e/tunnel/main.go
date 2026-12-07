@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -25,6 +26,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -190,6 +192,77 @@ func frontend(c configuration) (http.Handler, error) {
 	}), nil
 }
 
+// Chrome149 binds CDP to its namespace loopback despite the address flag. This
+// acceptance-only shim has one compiled destination and a fixed loopback public
+// authority; it cannot forward an IdP/application or trust a caller's Host.
+func browserCDP(c configuration) (http.Handler, error) {
+	if c.Listen != "0.0.0.0:9223" || len(c.Hosts) != 1 {
+		return nil, errors.New("invalid browser CDP fixture")
+	}
+	host, port, e := net.SplitHostPort(c.Hosts[0])
+	numericPort, portError := strconv.Atoi(port)
+	if e != nil || portError != nil || numericPort < 1025 || numericPort > 65535 || host != "127.0.0.1" {
+		return nil, errors.New("invalid CDP public authority")
+	}
+	target, _ := url.Parse("http://127.0.0.1:9222")
+	proxy := &httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) {
+		r.SetURL(target)
+		r.Out.Host = "127.0.0.1:9222"
+		r.Out.Header.Del("Origin")
+	}, Transport: &http.Transport{Proxy: nil, MaxResponseHeaderBytes: 64 << 10, DisableCompression: true}, ErrorHandler: func(w http.ResponseWriter, r *http.Request, e error) {
+		http.Error(w, "browser debugger unavailable", 502)
+	}}
+	proxy.ModifyResponse = func(r *http.Response) error {
+		if strings.TrimSuffix(r.Request.URL.Path, "/") != "/json/version" {
+			return nil
+		}
+		raw, e := io.ReadAll(io.LimitReader(r.Body, 65537))
+		r.Body.Close()
+		if e != nil || len(raw) > 65536 {
+			return errors.New("CDP metadata limit")
+		}
+		var value map[string]any
+		if json.Unmarshal(raw, &value) != nil {
+			return errors.New("invalid CDP metadata")
+		}
+		endpoint, ok := value["webSocketDebuggerUrl"].(string)
+		if !ok {
+			return errors.New("missing CDP endpoint")
+		}
+		u, e := url.Parse(endpoint)
+		if e != nil || u.Scheme != "ws" || u.Host != "127.0.0.1:9222" && u.Host != "localhost:9222" || !strings.HasPrefix(u.Path, "/devtools/browser/") {
+			return errors.New("unexpected Chrome endpoint")
+		}
+		u.Host = c.Hosts[0]
+		value["webSocketDebuggerUrl"] = u.String()
+		body, e := json.Marshal(value)
+		if e != nil {
+			return e
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		r.ContentLength = int64(len(body))
+		r.Header.Set("Content-Length", fmt.Sprint(len(body)))
+		return nil
+	}
+	slots := make(chan struct{}, 8)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != c.Hosts[0] || r.Method != "GET" || r.URL.RawQuery != "" || strings.TrimSuffix(r.URL.Path, "/") != "/json/version" && !strings.HasPrefix(r.URL.Path, "/devtools/browser/") {
+			http.Error(w, "unlisted debugger entry", 421)
+			return
+		}
+		select {
+		case slots <- struct{}{}:
+			defer func() { <-slots }()
+		case <-r.Context().Done():
+			return
+		default:
+			http.Error(w, "debugger capacity", 429)
+			return
+		}
+		proxy.ServeHTTP(w, r)
+	}), nil
+}
+
 func echo() http.Handler {
 	var writes atomic.Int64
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -289,6 +362,8 @@ func run() error {
 	switch c.Mode {
 	case "frontend":
 		handler, e = frontend(c)
+	case "cdp":
+		handler, e = browserCDP(c)
 	case "echo":
 		handler = echo()
 	default:

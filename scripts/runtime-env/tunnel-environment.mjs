@@ -113,6 +113,7 @@ export async function startTunnel(manager,d,request){
  d.tunnel.phase='browser-setup';await manager.save(d)
  const cdp=d.slot+200;await portFree(cdp)
  const browserArtifacts=join(d.root,'browser-artifacts');await fs.mkdir(browserArtifacts,{mode:0o700});d.tunnel.browserArtifacts=browserArtifacts
+ await write(join(privateRoot,'cdp.json'),{mode:'cdp',listen:'0.0.0.0:9223',hosts:['127.0.0.1:'+cdp]})
  const setup=`set -eu
 unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
 apt-get -o APT::Sandbox::User=root -o APT::Update::Error-Mode=any -o Acquire::http::Proxy=false -o Acquire::https::Proxy=false -o Acquire::Retries=0 -o Acquire::http::Timeout=10 -o Acquire::https::Timeout=10 update -qq
@@ -127,9 +128,20 @@ while [ ! -e /tmp/start-browser ]; do sleep .1; done
 unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
 chrome=$(find /ms-playwright -maxdepth 4 -name chrome -type f -print -quit)
 test -n "$chrome"
-exec setpriv --reuid=1000 --regid=1000 --clear-groups --bounding-set=-all "$chrome" --headless --enable-automation --no-sandbox --no-proxy-server --disable-dev-shm-usage --remote-debugging-port=9222 --remote-debugging-address=0.0.0.0 --user-data-dir="$HOME/profile" about:blank`
- const browser=await resources.container('browser',{image:images.browser.reference,network:networks['browser-setup'],offset:8,args:['--user','0:0','--cap-drop=ALL','--cap-add=CHOWN','--cap-add=FOWNER','--cap-add=DAC_OVERRIDE','--cap-add=SETUID','--cap-add=SETGID','--cap-add=SETPCAP','--security-opt=no-new-privileges','--memory=1g','--cpus=1','--pids-limit=512','--shm-size=256m','--tmpfs','/tmp:rw,size=256m,mode=1777','-p',`127.0.0.1:${cdp}:9222`,'-v',browserArtifacts+':'+browserArtifacts,...mount,'--entrypoint','sh'],command:['-c',setup]})
- await resources.published(browser,'9222/tcp',cdp)
+export TUNNEL_CHROME="$chrome"
+exec setpriv --reuid=1000 --regid=1000 --clear-groups --bounding-set=-all sh -c '
+ /release/tunnel-fixture /fixture/cdp.json &
+ relay=$!
+ "$TUNNEL_CHROME" --headless --enable-automation --no-sandbox --no-proxy-server --disable-dev-shm-usage --remote-debugging-port=9222 --user-data-dir="$HOME/profile" about:blank &
+ chrome_pid=$!
+ trap "kill -TERM $chrome_pid $relay 2>/dev/null || true; wait $chrome_pid $relay 2>/dev/null || true; exit 0" TERM INT
+ wait "$chrome_pid"; code=$?
+ kill -TERM "$relay" 2>/dev/null || true
+ wait "$relay" 2>/dev/null || true
+ exit "$code"
+'`
+ const browser=await resources.container('browser',{image:images.browser.reference,network:networks['browser-setup'],offset:8,args:['--user','0:0','--cap-drop=ALL','--cap-add=CHOWN','--cap-add=FOWNER','--cap-add=DAC_OVERRIDE','--cap-add=SETUID','--cap-add=SETGID','--cap-add=SETPCAP','--security-opt=no-new-privileges','--memory=1g','--cpus=1','--pids-limit=512','--shm-size=256m','--tmpfs','/tmp:rw,size=256m,mode=1777','-p',`127.0.0.1:${cdp}:9223`,'-v',browserArtifacts+':'+browserArtifacts,...mount,'--entrypoint','sh'],command:['-c',setup]})
+ await resources.published(browser,'9223/tcp',cdp)
  await readiness(resources,browser,async()=>{await resources.exec(browser,['test','-e','/tmp/nss-ready']);return true},240)
  await resources.disconnect(browser,networks['browser-setup']);await resources.connect(browser,networks.public,8)
  await resources.exec(browser,['touch','/tmp/start-browser'])
@@ -186,7 +198,7 @@ export async function probeTunnel(manager,d){
  if(d.targetKind!=='tunnel-topology'||!d.build||!d.tunnel?.identityProof)fail('incomplete finite tunnel allocation')
  const resources=new TunnelResources(manager,d),browser=d.tunnel.containers.find(item=>item.key==='browser')
  for(const ref of d.tunnel.containers){const c=await resources.inspectContainer(ref);if(!c.State.Running)fail('owned tunnel component is stopped');await resources.endpoints(ref)}
- await resources.published(browser,'9222/tcp',d.slot+200)
+ await resources.published(browser,'9223/tcp',d.slot+200)
  await resources.published(d.tunnel.containers.find(item=>item.key==='front'),'8443/tcp',d.slot)
  const r=JSON.parse(await resources.exec(browser,['node','/fixture/fetch-trusted.mjs'],{environment:{NODE_EXTRA_CA_CERTS:'/fixture/tls/ca.crt'},input:JSON.stringify({url:origins.control+'/__starter/preview',options:{}})})),m=r.body
  if(r.status!==200||m.instanceId!==d.instanceId||m.buildId!==d.build.buildId||m.sourceHash!==d.build.source.sourceHash||m.revision!==d.build.source.commit||m.assetManifestHash!==d.build.manifest.files['assets.json'])fail('actual control process Build/Source identity mismatch')
@@ -257,6 +269,11 @@ export async function destroyTunnel(manager,d){
    const sql=async input=>(await resources.exec(ref,['psql','-X','-U','operator','-d','postgres','-At','-v','ON_ERROR_STOP=1'],{input})).toString();if((await sql('SELECT system_identifier FROM pg_control_system();')).trim()!==db.systemIdentifier||await sql("SELECT datname||':'||oid FROM pg_database WHERE datname='business' UNION ALL SELECT rolname||':'||oid FROM pg_roles WHERE rolname IN ('owner','app') ORDER BY 1;")!==db.objectIdentity)fail('Dataset cluster/OID identity mismatch')
    d.tunnel.datasetCleanupProof||=[];if(!proof)d.tunnel.datasetCleanupProof.push({containerId:db.containerId,systemIdentifier:db.systemIdentifier,objectIdentity:db.objectIdentity,verifiedAt:new Date().toISOString()});await manager.save(d)
   }
+ }
+ const commands=join(d.root,'private/tunnel/commands.json')
+ if(d.tunnel.privateEvidence&&await fs.stat(commands).then(()=>true,()=>false)){
+  const raw=await fs.readFile(commands),path=join(d.tunnel.privateEvidence.directory,'commands.json');await fs.writeFile(path,raw,{mode:0o600})
+  d.tunnel.commandEvidence={path,sha256:hash(raw),count:JSON.parse(raw).length};await manager.save(d)
  }
  await resources.cleanup()
 }

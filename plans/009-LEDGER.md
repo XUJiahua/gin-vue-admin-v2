@@ -783,3 +783,15 @@ Chrome user1000/no-new-privileges; actual caps still need runtime verification.
 All5containers+7networks exact finally removed, original logs retained. No actual
 OIDC login/TN08 success. Add per-command private exit/hash journal and mount a
 private artifact directory at identical browser/host paths for real downloads.
+
+## Third actual topology Source010462db
+
+Release exit0/15.78s rawSHA2f47714d483cf95a7f19f5cfa0bf182b6e18b5a9aa9205e06ef178619b5bd926.
+Fresh up exit1/113.85s, rawSHAdc230266b2a6d65e4904342501c2d7be1ab5653879c085cb8ca2a4892ca6ce7c,
+worker-task-evidence/topology-third-up-010462db67b9-1796668814575529809.
+Instancef1b9b9f6-5583-42e6-bc72-e12b9ff8f949: browser ran with actual UID1000 and
+all capabilities0/Nnp1; real namespace probes isolated CDP to its own loopback
+(200) while own public NIC refused. Private structured proof browser-cdp-third-
+diagnosis.json. Source clean/unchanged; no login/TN08 claim. All5containers+7networks
+finally removed, registry destroyed. Add finite CDP metadata/WS shim and explicit
+nonroot runtime exec. Preserve command journal in private retirement evidence.
