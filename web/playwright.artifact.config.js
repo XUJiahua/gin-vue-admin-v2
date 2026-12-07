@@ -15,6 +15,6 @@ else if (/^module:[a-z][a-z0-9]{1,30}$/.test(suite || '')) {
 export default defineConfig({
   testDir: './tests', projects: [{ name: suite, testMatch: files }],
   workers: 1, fullyParallel: false, retries: 0,
-  use: { baseURL: target.origins.local, headless: true, trace: 'retain-on-failure',
+  use: { locale: 'zh-CN', baseURL: target.origins.local, headless: true, trace: 'retain-on-failure',
     launchOptions: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } : {} }
 })

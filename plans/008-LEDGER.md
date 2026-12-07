@@ -90,3 +90,14 @@ M0：合同/DECISIONS/LEDGER提交后开始源码。M1/M2代表Source+Build预�
 - 依赖未安装完成时尝试targeted eslint exit254（eslint not found），需安装后重跑，非产品lint pass。
 - dev backend 32040–32043实查空闲；Environment专属registry slots31940–31943，保持用户预览原端口。
 - 本次代表实现先提交Source供clean snapshot；Build/浏览器/人工验收仍pending。字段错误与真实GET对照冲突路径新增，均需live验证。
+
+## 早期代表成品 / 后续修正（不可套绿）
+
+- 固定402c12f22ca25d287d6cb4a47683dcd3f4611631；Build d27233fb-c996-49dd-a904-85224554a09e，SourceHash32024e4b9f2d21b4081ea68ca98951c2e5548ec39ed8bbd2a343b59189527586，artifact c483eee9aa4b15ef8831a050800f8b751184c157f69984e4c340c87638aecb08。
+- 首次Build依赖下载人为停止（仅核PID/cwd/argv的本任务安装进程），私有failure与日志保留；现有resumeBuild新log attempt成功，同固定snapshot；未将失败改绿。
+- 该Build preview实例fed0c28e-b49a-48da-919f-ca614d73f8bf，owner31943，专属Dataset c339d8c5-ad5f-4e02-b236-c905ea253491；旧31920/31850未触。尚非完整体验候选。
+- product-experience首轮run3d69c108-9b07-443c-84b0-fc5d3557fa74：3项normal-live中2pass/1fail，cleanup全部success。详情深链/刷新/新标签只读与字段定位pass；跨页搜索fail，raw/trace私有保存。
+- 失败精确症状：搜索区域显示[object Promise]且发生空查询URL跳转；Vue将setup同名search函数当组件，缺少搜索控件。编译API已确认resolveComponent(search)，修为动态原生search元素+submitSearch，待新HEAD重跑。该证据直接确定根因，无需猜测多个假说。
+- 父提前指出unknown提示无独立锁：dirty补outcomeUnknown守卫、显式人工核对/结束、真实提交后丢响应故障用例；不算父最终review轮次。输入/旧version保留；普通读可恢复，不自动重放。
+- dirty双语foundation lint/state19/build曾exit0；不属于402c结果。原69用例配置显式locale zh-CN保留原中文验收环境；新增双语用例另列，分母不变。
+- 新Dataset公开PG固定digest：postgres@sha256:58b1ad1807d86ca43d0e37fded9f0a899a7ab8763fa9576a63059a52de223e1b（本机RepoDigest核验），不使用race PG为生产fixture。

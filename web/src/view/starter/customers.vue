@@ -1,90 +1,101 @@
 <template>
-  <PageContainer :notice="notice" :title="isDetail ? '客户详情' : '客户管理'">
+  <PageContainer :notice="notice" :title="isDetail ? t('customers.detail') : t('nav.customers')">
     <template #actions>
-        <IconAction :icon="Refresh" label="刷新数据" :disabled="!available || (loading)" @click="refresh" />
-        <el-button type="primary" :disabled="!available || (loading || !canCreate)" @click="create">新建客户</el-button>
+        <IconAction :icon="Refresh" :label="t('common.refresh')" :disabled="!available || (loading)" @click="refresh" />
+        <el-button type="primary" :disabled="!available || (loading || outcomeUnknown || !canCreate)" @click="create">{{ t('customers.create') }}</el-button>
     </template>
     <el-alert v-if="error && !dialog" :title="error" type="error" :closable="false" />
-    <el-empty v-if="!loading && !enabled" description="客户管理尚未启用。" />
-    <el-empty v-else-if="!loading && !memberships.length" description="你还没有客户访问权限，请联系管理员。" />
+    <div v-if="outcomeUnknown && !dialog" role="alert" class="starter-panel"><p>{{ t('customers.unknown') }}</p><el-button @click="finishUnknown">{{ t('customers.unknownTitle') }}</el-button></div>
+    <el-empty v-if="!loading && !enabled" :description="t('customers.disabled')" />
+    <el-empty v-else-if="!loading && !memberships.length" :description="t('customers.noAccess')" />
     <section v-else-if="isDetail">
-      <RouterLink :to="listLocation">返回客户列表</RouterLink>
-      <p v-if="loading">正在加载客户…</p>
+      <RouterLink :to="listLocation">{{ t('customers.return') }}</RouterLink>
+      <p v-if="loading">{{ t('customers.loading') }}</p>
       <div v-else-if="detail" class="starter-panel">
         <h2>{{ detail.name }}</h2>
         <dl class="customer-details">
-          <dt>联系方式</dt><dd>{{ detail.phone || '未提供' }}</dd>
-          <dt>完整标识</dt><dd><EntityId :value="detail.id" /></dd>
-          <dt>所有者标识</dt><dd><EntityId :value="detail.ownerId" /></dd>
-          <dt>版本</dt><dd>{{ detail.version }}</dd>
-          <dt>创建时间</dt><dd><time :datetime="detail.createdAt">{{ detail.createdAt }}</time></dd>
-          <dt>更新时间</dt><dd><time :datetime="detail.updatedAt">{{ detail.updatedAt }}</time></dd>
+          <dt>{{ t('customers.phone') }}</dt><dd>{{ detail.phone || t('common.notProvided') }}</dd>
+          <dt>{{ t('common.id') }}</dt><dd><EntityId :value="detail.id" /></dd>
+          <dt>{{ t('common.owner') }}</dt><dd><EntityId :value="detail.ownerId" /></dd>
+          <dt>{{ t('common.version') }}</dt><dd>{{ formatNumber(detail.version, locale) }}</dd>
+          <dt>{{ t('common.createdAt') }}</dt><dd><time :datetime="detail.createdAt" :title="detail.createdAt">{{ formatTimestamp(detail.createdAt, locale) || t('common.notProvided') }}</time></dd>
+          <dt>{{ t('common.updatedAt') }}</dt><dd><time :datetime="detail.updatedAt" :title="detail.updatedAt">{{ formatTimestamp(detail.updatedAt, locale) || t('common.notProvided') }}</time></dd>
         </dl>
         <FormActions>
-          <el-button v-if="canWrite(detail)" :disabled="!available || loading" @click="edit(detail)">编辑</el-button>
-          <el-button v-if="canDelete(detail)" type="danger" :disabled="!available || loading" @click="remove(detail)">删除</el-button>
+          <el-button v-if="canWrite(detail)" :disabled="!available || loading" @click="edit(detail)">{{ t('common.edit') }}</el-button>
+          <el-button v-if="canDelete(detail)" type="danger" :disabled="!available || loading" @click="remove(detail)">{{ t('common.delete') }}</el-button>
         </FormActions>
       </div>
     </section>
     <section v-else>
-      <search v-if="canRead">
-        <el-form label-position="top" @submit.prevent="search">
+      <component :is="'search'" v-if="canRead">
+        <el-form label-position="top" @submit.prevent="submitSearch">
           <div class="toolbar">
-            <el-form-item label="查找客户名称" for="customer-search"><el-input id="customer-search" v-model="searchText" type="search" :maxlength="100" /></el-form-item>
-            <el-form-item label="排序" for="customer-sort"><el-select id="customer-sort" v-model="sortField"><el-option label="标识" value="id" /><el-option label="客户名称" value="name" /><el-option label="更新时间" value="updatedAt" /><el-option label="创建时间" value="createdAt" /></el-select></el-form-item>
-            <el-form-item label="方向" for="customer-direction"><el-select id="customer-direction" v-model="direction"><el-option label="升序" value="asc" /><el-option label="降序" value="desc" /></el-select></el-form-item>
-            <el-button native-type="submit" :disabled="!available || loading">查找</el-button>
-            <el-button :disabled="!available || loading" @click="resetQuery">重置</el-button>
+            <el-form-item :label="t('customers.search')" for="customer-search"><el-input id="customer-search" v-model="searchText" type="search" :maxlength="100" /></el-form-item>
+            <el-form-item :label="t('common.sort')" for="customer-sort"><el-select id="customer-sort" v-model="sortField"><el-option :label="t('common.id')" value="id" /><el-option :label="t('customers.name')" value="name" /><el-option :label="t('common.updatedAt')" value="updatedAt" /><el-option :label="t('common.createdAt')" value="createdAt" /></el-select></el-form-item>
+            <el-form-item :label="t('common.direction')" for="customer-direction"><el-select id="customer-direction" v-model="direction"><el-option :label="t('common.ascending')" value="asc" /><el-option :label="t('common.descending')" value="desc" /></el-select></el-form-item>
+            <el-button native-type="submit" :disabled="!available || loading">{{ t('common.search') }}</el-button>
+            <el-button :disabled="!available || loading" @click="resetQuery">{{ t('common.reset') }}</el-button>
           </div>
         </el-form>
-      </search>
+      </component>
 
-      <el-alert v-if="!canRead" title="当前授权不允许读取客户列表。" type="info" :closable="false" />
-      <p v-else-if="loading && !rows.length">正在加载客户…</p>
-      <el-empty v-else-if="!rows.length && !error" :description="route.query.q ? '没有匹配的客户，请调整查询条件。' : '暂无可访问的客户'" />
-      <div v-else-if="rows.length" class="starter-table-region" role="region" aria-label="客户列表，可横向滚动" tabindex="0">
-      <el-table style="min-inline-size: 940px" v-loading="loading" :data="rows" empty-text="暂无可访问的客户" :cell-style="{ padding: '1rem 0' }">
-        <el-table-column prop="name" label="客户名称" min-width="220" ><template #default="{ row }"><RouterLink class="starter-record-name" :to="{ name: 'StarterCustomerDetail', params: { id: row.id }, query: route.query }">{{ row.name || '未命名记录' }}</RouterLink></template></el-table-column>
-        <el-table-column prop="phone" label="联系方式" min-width="200" />
-        <el-table-column prop="updatedAt" label="更新时间" min-width="220" />
-        <el-table-column label="完整标识" min-width="220"><template #default="{ row }"><EntityId :value="row.id" /></template></el-table-column>
-        <el-table-column label="操作" width="180"><template #default="{ row }">
-          <el-button link :disabled="!available || (loading || !canWrite(row))" @click="edit(row)">编辑</el-button>
-          <el-button link type="danger" :disabled="!available || (loading || !canDelete(row))" @click="remove(row)">删除</el-button>
+      <el-alert v-if="!canRead" :title="t('customers.noRead')" type="info" :closable="false" />
+      <p v-else-if="loading && !rows.length">{{ t('customers.loading') }}</p>
+      <el-empty v-else-if="!rows.length && !error" :description="route.query.q ? t('customers.noResults') : t('customers.empty')" />
+      <div v-else-if="rows.length" class="starter-table-region" role="region" :aria-label="t('customers.table')" tabindex="0">
+      <el-table style="min-inline-size: 940px" v-loading="loading" :data="rows" :empty-text="t('customers.empty')" :cell-style="{ padding: '1rem 0' }">
+        <el-table-column prop="name" :label="t('customers.name')" min-width="220" ><template #default="{ row }"><RouterLink class="starter-record-name" :to="{ name: 'StarterCustomerDetail', params: { id: row.id }, query: route.query }">{{ row.name || t('common.unnamed') }}</RouterLink></template></el-table-column>
+        <el-table-column prop="phone" :label="t('customers.phone')" min-width="200" />
+        <el-table-column prop="updatedAt" :label="t('common.updatedAt')" min-width="220"><template #default="{ row }"><time :datetime="row.updatedAt" :title="row.updatedAt">{{ formatTimestamp(row.updatedAt, locale) || t('common.notProvided') }}</time></template></el-table-column>
+        <el-table-column :label="t('common.id')" min-width="220"><template #default="{ row }"><EntityId :value="row.id" /></template></el-table-column>
+        <el-table-column :label="t('common.actions')" width="180"><template #default="{ row }">
+          <el-button link :disabled="!available || (loading || outcomeUnknown || !canWrite(row))" @click="edit(row)">{{ t('common.edit') }}</el-button>
+          <el-button link type="danger" :disabled="!available || (loading || outcomeUnknown || !canDelete(row))" @click="remove(row)">{{ t('common.delete') }}</el-button>
         </template></el-table-column>
       </el-table>
       </div>
-      <div v-if="canRead" class="toolbar"><span role="status">{{ rows.length ? `${offset + 1}–${offset + rows.length}` : '0' }} 条</span><el-button :disabled="!available || (loading || offset === 0)" @click="page(-20)">上一页</el-button><el-button :disabled="!available || (loading || !hasMore || offset >= 100000)" @click="page(20)">下一页</el-button></div>
+      <div v-if="canRead" class="toolbar"><span role="status">{{ t('common.records', { range: rows.length ? `${offset + 1}–${offset + rows.length}` : '0' }) }}</span><el-button :disabled="!available || (loading || offset === 0)" @click="page(-20)">{{ t('common.previous') }}</el-button><el-button :disabled="!available || (loading || !hasMore || offset >= 100000)" @click="page(20)">{{ t('common.next') }}</el-button></div>
     </section>
-    <el-dialog align-center class="starter-form-dialog" width="min(40rem, calc(100vw - 2rem))" v-model="dialog" :title="editing ? '编辑客户' : '新建客户'" :close-on-click-modal="false" :show-close="!loading">
+    <el-dialog append-to-body align-center class="starter-application starter-form-dialog" width="min(40rem, calc(100vw - 2rem))" v-model="dialog" :title="editing ? t('customers.edit') : t('customers.create')" :close-on-click-modal="false" :show-close="!loading" :before-close="beforeEditorClose">
       <el-alert v-if="error && dialog" :title="error" type="error" :closable="false" />
+      <div v-if="outcomeUnknown" class="starter-panel" role="alert">
+        <p>{{ t('customers.unknown') }}</p>
+        <el-button v-if="!available" :disabled="loading" @click="recoverReading">{{ t('shell.refresh') }}</el-button>
+        <el-button v-if="canRead" :disabled="!available || loading" @click="inspectUnknown">{{ t('customers.inspectUnknown') }}</el-button>
+        <div v-if="unknownRows !== null">
+          <p>{{ t('customers.unknownCheck') }}</p>
+          <ul><li v-for="row in unknownRows" :key="row.id">{{ row.name }} · {{ row.phone }} · <EntityId :value="row.id" /></li></ul>
+        </div>
+      </div>
       <div v-if="conflict" class="starter-panel">
-        <p>输入已保留。请先查看当前记录，再决定是否以当前版本保存你的修改。</p>
-        <el-button :disabled="!available || loading" @click="compareCurrent">读取当前记录用于对照</el-button>
+        <p>{{ t('customers.conflictHelp') }}</p>
+        <el-button :disabled="!available || loading" @click="compareCurrent">{{ t('customers.compare') }}</el-button>
         <div v-if="comparison">
-          <p>当前名称：{{ comparison.name }}</p><p>当前联系方式：{{ comparison.phone || '未提供' }}</p>
-          <el-button :disabled="!available || loading" @click="acceptComparison">采用此版本，保留我的输入</el-button>
+          <p>{{ t('customers.currentName', { name: comparison.name }) }}</p><p>{{ t('customers.currentPhone', { phone: comparison.phone || t('common.notProvided') }) }}</p>
+          <el-button :disabled="!available || loading" @click="acceptComparison">{{ t('customers.acceptVersion') }}</el-button>
         </div>
       </div>
       <el-form label-position="top" :inert="!available" @submit.prevent="save">
-        <el-form-item label="客户名称（必填）" for="customer-name" :error="fieldErrors.name">
-          <p id="customer-name-help">1–200 字符，不含控制字符。</p>
-          <el-input id="customer-name" ref="nameInput" v-model="name" aria-label="客户名称" :aria-describedby="fieldErrors.name ? 'customer-name-help customer-name-error' : 'customer-name-help'" :aria-invalid="!!fieldErrors.name" :maxlength="200" :disabled="!available || loading" @input="fieldErrors.name = ''" />
+        <el-form-item :label="t('customers.nameRequired')" for="customer-name" :error="fieldErrors.name ? t(fieldErrors.name) : ''">
+          <p id="customer-name-help">{{ t('customers.nameHelp') }}</p>
+          <el-input id="customer-name" ref="nameInput" v-model="name" :aria-label="t('customers.name')" :aria-describedby="fieldErrors.name ? 'customer-name-help customer-name-error' : 'customer-name-help'" :aria-invalid="!!fieldErrors.name" :maxlength="200" :disabled="!available || loading" @input="fieldErrors.name = ''" />
           <template #error="{ error: message }"><p id="customer-name-error" role="alert">{{ message }}</p></template>
         </el-form-item>
-        <el-form-item label="联系方式" for="customer-phone" :error="fieldErrors.phone">
-          <p id="customer-phone-help">选填，最多 64 字符。</p>
-          <el-input id="customer-phone" ref="phoneInput" v-model="phone" aria-label="联系方式" :aria-describedby="fieldErrors.phone ? 'customer-phone-help customer-phone-error' : 'customer-phone-help'" :aria-invalid="!!fieldErrors.phone" :maxlength="64" :disabled="!available || loading" @input="fieldErrors.phone = ''" />
+        <el-form-item :label="t('customers.phone')" for="customer-phone" :error="fieldErrors.phone ? t(fieldErrors.phone) : ''">
+          <p id="customer-phone-help">{{ t('customers.phoneHelp') }}</p>
+          <el-input id="customer-phone" ref="phoneInput" v-model="phone" :aria-label="t('customers.phone')" :aria-describedby="fieldErrors.phone ? 'customer-phone-help customer-phone-error' : 'customer-phone-help'" :aria-invalid="!!fieldErrors.phone" :maxlength="64" :disabled="!available || loading" @input="fieldErrors.phone = ''" />
           <template #error="{ error: message }"><p id="customer-phone-error" role="alert">{{ message }}</p></template>
         </el-form-item>
         <FormActions>
-        <el-button :disabled="!available || (loading)" @click="dialog = false">取消</el-button><el-button type="primary" native-type="submit" :disabled="!available || loading || conflict">保存</el-button>
+        <el-button :disabled="!available || (loading)" @click="closeEditor">{{ t('common.cancel') }}</el-button><el-button type="primary" native-type="submit" :disabled="!available || loading || conflict || outcomeUnknown">{{ t('common.save') }}</el-button>
         </FormActions>
       </el-form>
     </el-dialog>
   </PageContainer>
 </template>
 <script setup>
+import { refreshContext } from '@/starter/context'
 import { actionScope, canAct } from '@/starter/permissions'
 import FormActions from '@/components/starter/FormActions.vue'
 import EntityId from '@/components/starter/EntityId.vue'
@@ -97,13 +108,15 @@ const { memberships, tenant, capabilities, available } = usePageContext()
 
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { locale, t } from '@/starter/locale'
+import { formatTimestamp, formatNumber } from '@/starter/format'
 import { readListQuery } from '@/starter/list-query'
 import { getCustomer, listCustomers, createCustomer, updateCustomer, deleteCustomer } from '@/api/starter/customers'
 const route = useRoute(), router = useRouter()
 const isDetail = computed(() => !!route.params.id)
 const listLocation = computed(() => ({ name: 'StarterCustomers', query: route.query }))
 const detail = ref(null), hasMore = ref(false)
-const conflict = ref(false), comparison = ref(null)
+const conflict = ref(false), comparison = ref(null), outcomeUnknown = ref(false), unknownRows = ref(null)
 const fieldErrors = ref({}), nameInput = ref(null), phoneInput = ref(null)
 const searchText = ref(''), sortField = ref('id'), direction = ref('asc')
 const notice = ref('')
@@ -131,38 +144,62 @@ async function load() {
       else { rows.value = response.data || []; hasMore.value = response.meta?.hasMore === true }
     }
   }
-  catch (err) { if (current === requestId) error.value = err.stale ? '' : err.queryInvalid ? err.message : !err.response ? '读取失败，请检查连接后重试。' : errorText(err) }
+  catch (err) { if (current === requestId) error.value = err.stale ? '' : err.queryInvalid ? t('error.invalidQuery') : !err.response ? t('common.readFailed') : errorText(err) }
   finally { if (current === requestId) loading.value = false }
 }
 async function refresh() { await load() }
 function page(delta) { return router.push({ query: { ...route.query, offset: offset.value + delta } }) }
-function search() { return router.push({ query: { tenant: tenant.value, q: searchText.value.trim(), sort: sortField.value, direction: direction.value, offset: 0 } }) }
+function submitSearch() { return router.push({ query: { tenant: tenant.value, q: searchText.value.trim(), sort: sortField.value, direction: direction.value, offset: 0 } }) }
 function resetQuery() { return router.push({ query: { tenant: tenant.value } }) }
-function create() { editing.value = null; targetTenant = tenant.value; name.value = ''; phone.value = ''; error.value = ''; fieldErrors.value = {}; conflict.value = false; comparison.value = null; dialog.value = true }
-function edit(row) { editing.value = { ...row }; targetTenant = tenant.value; name.value = row.name; phone.value = row.phone; error.value = ''; fieldErrors.value = {}; conflict.value = false; comparison.value = null; dialog.value = true }
+function create() { editing.value = null; targetTenant = tenant.value; name.value = ''; phone.value = ''; error.value = ''; fieldErrors.value = {}; conflict.value = false; comparison.value = null; outcomeUnknown.value = false; unknownRows.value = null; dialog.value = true }
+function edit(row) { editing.value = { ...row }; targetTenant = tenant.value; name.value = row.name; phone.value = row.phone; error.value = ''; fieldErrors.value = {}; conflict.value = false; comparison.value = null; outcomeUnknown.value = false; unknownRows.value = null; dialog.value = true }
 async function mutate(run, target, { reload = true } = {}) {
+  if (outcomeUnknown.value) return false
   notice.value = ''
   loading.value = true; error.value = ''
-  try { const result = await run(); notice.value = '操作成功。' + (result?.data?.id ? ' 标识：' + result.data.id : ''); dialog.value = false; if (reload && tenant.value === target) await load(); return true }
+  try { const result = await run(); notice.value = t('common.success') + (result?.data?.id ? ' 标识：' + result.data.id : ''); dialog.value = false; if (reload && tenant.value === target) await load(); return true }
   catch (err) {
     error.value = errorText(err)
+    if (!err.response && !err.stale) outcomeUnknown.value = true
     conflict.value = err.response?.status === 409
     comparison.value = null
     const field = err.response?.data?.error?.field
-    if (field === 'name' || field === 'phone') { fieldErrors.value[field] = field === 'name' ? '请输入 1–200 字符的客户名称。' : '联系方式不能超过 64 字符或包含控制字符。'; await focusField(field) }
+    if (field === 'name' || field === 'phone') { fieldErrors.value[field] = field === 'name' ? 'customers.nameError' : 'customers.phoneError'; await focusField(field) }
     return false
   } finally { loading.value = false }
 }
 async function save() {
   notice.value = ''
-  if (conflict.value) return
+  if (conflict.value || outcomeUnknown.value || loading.value || !available.value) return
   const target = targetTenant, row = editing.value, nextName = name.value.trim(), nextPhone = phone.value.trim()
   fieldErrors.value = {}
-  if (!nextName || [...nextName].length > 200 || /[\p{Cc}]/u.test(nextName)) fieldErrors.value.name = '请输入 1–200 字符的客户名称。'
-  if ([...nextPhone].length > 64 || /[\p{Cc}]/u.test(nextPhone)) fieldErrors.value.phone = '联系方式不能超过 64 字符或包含控制字符。'
+  if (!nextName || [...nextName].length > 200 || /[\p{Cc}]/u.test(nextName)) fieldErrors.value.name = 'customers.nameError'
+  if ([...nextPhone].length > 64 || /[\p{Cc}]/u.test(nextPhone)) fieldErrors.value.phone = 'customers.phoneError'
   const invalid = Object.keys(fieldErrors.value)[0]
   if (invalid) { await focusField(invalid); return }
   await mutate(() => row ? updateCustomer(target, row, nextName, nextPhone) : createCustomer(target, nextName, nextPhone), target)
+}
+async function beforeEditorClose(done) { await closeEditor(); if (!dialog.value) done() }
+async function closeEditor() {
+  if (outcomeUnknown.value) {
+    try { await confirmAction(t('customers.closeUnknown'), t('customers.unknownTitle')) } catch { return }
+  }
+  outcomeUnknown.value = false; unknownRows.value = null; dialog.value = false
+}
+async function finishUnknown() {
+  try { await confirmAction(t('customers.closeUnknown'), t('customers.unknownTitle')); outcomeUnknown.value = false; unknownRows.value = null } catch { /* Preserve the lock until explicit confirmation. */ }
+}
+async function recoverReading() {
+  try { await refreshContext() } catch (err) { error.value = errorText(err) }
+}
+async function inspectUnknown() {
+  if (!canRead.value || !available.value || loading.value) return
+  loading.value = true
+  try {
+    // A read helps a human check the result; it never decides that a write succeeded.
+    unknownRows.value = (await listCustomers(targetTenant, 0, { q: [...name.value.trim()].slice(0,100).join(''), sort: 'createdAt', direction: 'desc' })).data
+  } catch (err) { error.value = errorText(err) }
+  finally { loading.value = false }
 }
 async function compareCurrent() {
   if (!editing.value || !available.value || loading.value) return
@@ -178,7 +215,7 @@ function acceptComparison() {
 async function focusField(field) { await nextTick(); (field === 'name' ? nameInput : phoneInput).value?.focus() }
 async function remove(row) {
   const target = tenant.value
-  try { await confirmAction(`确认删除客户“${row.name}”？`, '删除客户'); const fromDetail = isDetail.value; const saved = await mutate(() => deleteCustomer(target, row), target, { reload: !fromDetail }); if (saved && fromDetail && tenant.value === target) await router.push(listLocation.value) }
+  try { await confirmAction(t('customers.deleteConfirm', { name: row.name }), t('customers.deleteTitle')); const fromDetail = isDetail.value; const saved = await mutate(() => deleteCustomer(target, row), target, { reload: !fromDetail }); if (saved && fromDetail && tenant.value === target) await router.push(listLocation.value) }
   catch (err) { if (err !== 'cancel' && err !== 'close') error.value = errorText(err) }
 }
 usePageLoader(load)

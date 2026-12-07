@@ -60,3 +60,57 @@ test('PX08 required customer field reports an error and retains contact input', 
   await expect(dialog.getByText('请输入 1–200 字符的客户名称。')).toBeVisible()
   await expect(dialog.getByRole('textbox', { name: '联系方式' })).toHaveValue('kept-contact')
 })
+
+test('PX09 fault-injected-live committed create with lost response locks the draft against replay', async ({ page }) => {
+  await login(page)
+  let posts = 0
+  await page.route('**/starter/tenants/alpha/customers', async route => {
+    if (route.request().method() !== 'POST') return route.continue()
+    posts++
+    const response = await route.fetch()
+    expect(response.status()).toBe(200) // Real service, transaction and audit committed.
+    await route.abort('failed') // Only the response is lost.
+  })
+  await page.getByRole('button', { name: '新建客户' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('textbox', { name: '客户名称', exact: true }).fill('Committed response lost')
+  await dialog.getByRole('textbox', { name: '联系方式' }).fill('preserved-contact')
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(dialog.getByText(/当前草稿已锁定/)).toBeVisible()
+  await expect(dialog.getByRole('textbox', { name: '联系方式' })).toHaveValue('preserved-contact')
+  await dialog.getByRole('button', { name: '刷新权限', exact: true }).click()
+  await expect(dialog.getByRole('button', { name: '保存', exact: true })).toBeDisabled()
+  await dialog.locator('form').evaluate(form => form.requestSubmit())
+  expect(posts).toBe(1)
+  const token = await page.evaluate(() => localStorage.getItem('token'))
+  const records = await page.request.get('/api/starter/tenants/alpha/customers?q=Committed%20response%20lost', { headers: { 'x-token': token } })
+  expect(records.status()).toBe(200)
+  expect((await records.json()).data).toHaveLength(1)
+})
+
+test('PX09 real version conflict requires reading and explicitly adopting a version before saving', async ({ page }) => {
+  await login(page)
+  const token = await page.evaluate(() => localStorage.getItem('token'))
+  const headers = { 'x-token': token }
+  const response = await page.request.post('/api/starter/tenants/alpha/customers', { headers, data: { name: 'Compare original', phone: 'original' } })
+  const original = (await response.json()).data
+  await page.getByRole('button', { name: '刷新数据', exact: true }).click()
+  const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'Compare original', exact: true }) })
+  await row.getByRole('button', { name: '编辑', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('textbox', { name: '联系方式' }).fill('my preserved draft')
+  expect((await page.request.patch(`/api/starter/tenants/alpha/customers/${original.id}`, { headers, data: { name: 'Concurrent name', phone: 'server contact', version: original.version } })).status()).toBe(200)
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(dialog.getByRole('textbox', { name: '联系方式' })).toHaveValue('my preserved draft')
+  await expect(dialog.getByRole('button', { name: '保存', exact: true })).toBeDisabled()
+  await dialog.getByRole('button', { name: '读取当前记录用于对照' }).click()
+  await expect(dialog.getByText('当前联系方式：server contact', { exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: '采用此版本，保留我的输入' }).click()
+  await expect(dialog.getByRole('textbox', { name: '联系方式' })).toHaveValue('my preserved draft')
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(dialog).not.toBeVisible()
+  const saved = await page.request.get(`/api/starter/tenants/alpha/customers/${original.id}`, { headers })
+  const record = (await saved.json()).data
+  expect(record.version).toBe(original.version + 2)
+  expect(record.phone).toBe('my preserved draft')
+})
