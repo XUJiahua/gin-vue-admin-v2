@@ -1,0 +1,139 @@
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"strings"
+	"syscall"
+	"time"
+)
+
+// Fixed acceptance operations; never linked into production HTTP handlers.
+func measure(c configuration) error {
+	if len(c.Targets) != 1 || c.Cookie != "" {
+		return errors.New("invalid direct measurement fixture")
+	}
+	host, port, err := net.SplitHostPort(c.Targets[0])
+	ip := net.ParseIP(host)
+	if err != nil || ip == nil || !ip.IsPrivate() || port != "8081" {
+		return errors.New("invalid direct measurement peer")
+	}
+	transport := &http.Transport{Proxy: nil, DisableCompression: true, MaxResponseHeaderBytes: 64 << 10}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{Transport: transport, Timeout: 2 * time.Second}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	type sample struct {
+		Milliseconds float64 `json:"milliseconds"`
+		Status       int     `json:"status"`
+		Bytes        int64   `json:"bytes"`
+		Protocol     string  `json:"protocol"`
+		SHA256       string  `json:"sha256"`
+	}
+	samples := make([]sample, 0, 200)
+	for i := 0; i < 220; i++ {
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+c.Targets[0]+"/one-kib", nil)
+		start := time.Now()
+		res, e := client.Do(req)
+		if e != nil {
+			return errors.New("direct measurement unavailable")
+		}
+		body, e := io.ReadAll(io.LimitReader(res.Body, 1025))
+		res.Body.Close()
+		if e != nil || res.StatusCode != 200 || len(body) != 1024 {
+			return errors.New("direct measurement response mismatch")
+		}
+		digest := sha256.Sum256(body)
+		if i >= 20 {
+			samples = append(samples, sample{float64(time.Since(start)) / float64(time.Millisecond), res.StatusCode, int64(len(body)), res.Proto, hex.EncodeToString(digest[:])})
+		}
+	}
+	return json.NewEncoder(os.Stdout).Encode(map[string]any{"mode": "direct-own-edge", "warmups": 20, "samples": samples})
+}
+
+func slowClient(c configuration) error {
+	if len(c.Targets) != 1 || !(c.Hosts != nil && len(c.Hosts) == 1 && (c.Hosts[0] == "stream-a.tunnel.test" || c.Hosts[0] == "stream-b.tunnel.test")) || !strings.HasPrefix(c.Cookie, "__Host-starter_gateway=") || len(c.Cookie) != len("__Host-starter_gateway=")+43 {
+		return errors.New("invalid finite slow-client fixture")
+	}
+	for _, v := range strings.TrimPrefix(c.Cookie, "__Host-starter_gateway=") {
+		if !(v >= 'a' && v <= 'z' || v >= 'A' && v <= 'Z' || v >= '0' && v <= '9' || v == '_' || v == '-') {
+			return errors.New("invalid slow-client cookie")
+		}
+	}
+	host, port, err := net.SplitHostPort(c.Targets[0])
+	ip := net.ParseIP(host)
+	if err != nil || ip == nil || !ip.IsPrivate() || port != "8443" {
+		return errors.New("invalid finite frontend peer")
+	}
+	ca, err := os.ReadFile("/fixture/tls/ca.crt")
+	if err != nil {
+		return errors.New("slow-client CA unavailable")
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(ca) {
+		return errors.New("slow-client CA invalid")
+	}
+	dialer := &net.Dialer{Timeout: 2 * time.Second}
+	effectiveReceiveBuffer := 0
+	transport := &http.Transport{Proxy: nil, DisableCompression: true, DisableKeepAlives: true, MaxResponseHeaderBytes: 64 << 10, TLSClientConfig: &tls.Config{RootCAs: roots, ServerName: c.Hosts[0], MinVersion: tls.VersionTLS12}, DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+		if network != "tcp" || address != c.Hosts[0]+":8443" {
+			return nil, errors.New("unreviewed slow-client address")
+		}
+		conn, e := dialer.DialContext(ctx, network, c.Targets[0])
+		if e == nil {
+			tcp := conn.(*net.TCPConn)
+			if e = tcp.SetReadBuffer(16 << 10); e != nil {
+				conn.Close()
+				return nil, e
+			}
+			raw, controlErr := tcp.SyscallConn()
+			if controlErr != nil {
+				conn.Close()
+				return nil, controlErr
+			}
+			var optionErr error
+			if controlErr = raw.Control(func(fd uintptr) {
+				effectiveReceiveBuffer, optionErr = syscall.GetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_RCVBUF)
+			}); controlErr != nil || optionErr != nil {
+				conn.Close()
+				return nil, errors.New("actual socket buffer unavailable")
+			}
+		}
+		return conn, e
+	}}
+	defer transport.CloseIdleConnections()
+	ctx, cancel := context.WithTimeout(context.Background(), 65*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+c.Hosts[0]+":8443/large", nil)
+	req.Header.Set("Cookie", c.Cookie)
+	start := time.Now()
+	res, err := (&http.Client{Transport: transport}).Do(req)
+	if err != nil {
+		return errors.New("slow-client TLS request failed")
+	}
+	defer res.Body.Close()
+	first := make([]byte, 1024)
+	n, err := io.ReadFull(res.Body, first)
+	if err != nil || res.StatusCode != 200 || res.TLS == nil || len(res.TLS.VerifiedChains) == 0 {
+		return errors.New("slow-client response failed")
+	}
+	timer := time.NewTimer(60 * time.Second)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return errors.New("slow-client deadline reached")
+	case <-timer.C:
+	}
+	cancel()
+	res.Body.Close()
+	return json.NewEncoder(os.Stdout).Encode(map[string]any{"mode": "real-slow-tcp-reader", "status": res.StatusCode, "protocol": res.Proto, "readBytes": n, "milliseconds": float64(time.Since(start)) / float64(time.Millisecond), "verifiedTLS": true, "receiveBufferRequestedBytes": 16 << 10, "receiveBufferEffectiveBytes": effectiveReceiveBuffer})
+}

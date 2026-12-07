@@ -44,6 +44,7 @@ type configuration struct {
 	Hosts     []string `json:"hosts"`
 	Backend   string   `json:"backend"`
 	Targets   []string `json:"targets"`
+	Cookie    string   `json:"cookie"`
 }
 
 func certificates(c configuration) error {
@@ -304,6 +305,22 @@ func echo() http.Handler {
 				case <-ticker.C:
 				}
 			}
+		case "/one-kib":
+			w.Header().Set("Content-Type", "application/octet-stream")
+			w.Write(bytes.Repeat([]byte("x"), 1024))
+		case "/large":
+			w.Header().Set("Content-Type", "application/octet-stream")
+			chunk := bytes.Repeat([]byte("x"), 16<<10)
+			for range 2048 {
+				if _, e := w.Write(chunk); e != nil {
+					return
+				}
+				w.(http.Flusher).Flush()
+			}
+		case "/held":
+			w.WriteHeader(200)
+			w.(http.Flusher).Flush()
+			<-r.Context().Done()
 		case "/slow":
 			<-r.Context().Done()
 		case "/write-and-disconnect":
@@ -342,7 +359,7 @@ func run() error {
 		return errors.New("explicit fixture configuration required")
 	}
 	var input io.Reader
-	if os.Args[1] == "-probe-stdin" {
+	if os.Args[1] == "-probe-stdin" || os.Args[1] == "-request-stdin" {
 		input = os.Stdin
 	} else {
 		f, e := os.Open(os.Args[1])
@@ -360,6 +377,15 @@ func run() error {
 	}
 	if os.Args[1] == "-probe-stdin" && c.Mode != "probe" {
 		return errors.New("stdin only permits bounded probe")
+	}
+	if os.Args[1] == "-request-stdin" && c.Mode != "measure" && c.Mode != "slow-client" {
+		return errors.New("stdin only permits finite measurement")
+	}
+	if c.Mode == "measure" {
+		return measure(c)
+	}
+	if c.Mode == "slow-client" {
+		return slowClient(c)
 	}
 	if c.Mode == "certificates" {
 		return certificates(c)
