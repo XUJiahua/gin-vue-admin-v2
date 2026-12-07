@@ -753,3 +753,18 @@ UUIDs with the task's real administrative identity. A crashed browser uses a fre
 no host network/IdP relay. Stopped IdP retirement requires exact saved live proof
 and start/finish timestamps. Runtime secrets/original realm are retained only in
 private700 evidence with600 files; public retirement metadata contains no values.
+
+## First actual topology Sourcefb04c506
+
+Frozen release exit0/18.05s rawSHA525698577f4e28c497fa0ac6f24a89cd163945a0b2c1d53567304650dbce853b;
+preview runner regression exit0/10.28s rawSHA74f665e4a0eea82c73d5fd93a0f9684725dbd8f324246f7c4bd4cfe206f3de9b.
+Real up exit1/51.77s, rawSHA8b8fbe49ce6acad7460115787239b261426ba5c08dc95b32fbca8949e6eae7c8,
+worker-task-evidence/topology-first-up-fb04c5067411-1796668294521497759.
+Instance5a106248-1f43-4ac1-86f1-d54ea206bf05 reached browser-setup; all3 own PG
+install/minimal grants/account binding/local role seeds completed. Browser apt
+failed against an unrelated inherited proxy; Keycloak log independently rejected
+--https-host. No login/edge/TN08 claim. Exact5containers+7networks finally removed,
+registry destroyed; original logs/private realm retained under the instance.
+Apply explicit empty container proxy environment, baseline signed apt direct flags,
+supported Keycloak bind option, and ordinary public publication bridge; new Source
+requires full fresh allocation. No previous realm/service/cache reused.

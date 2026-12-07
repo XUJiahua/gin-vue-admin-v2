@@ -16,7 +16,7 @@ export class TunnelResources {
  constructor(manager,d){this.manager=manager;this.d=d}
  async save(){await this.manager.save(this.d)}
  async network(key,{internal=true}={}){
-  if(!['public','control','edge-a','edge-b','egress-a','egress-b','browser-setup'].includes(key)||internal!==(key!=='browser-setup'))fail('unreviewed tunnel network')
+  if(!['public','control','edge-a','edge-b','egress-a','egress-b','browser-setup'].includes(key)||internal!==!['public','browser-setup'].includes(key))fail('unreviewed tunnel network')
   const d=this.d,ref={key,name:'starter-tn-'+d.allocationId.slice(0,8)+'-'+key,internal,creationAttempted:true}
   d.tunnel.networks.push(ref);await this.save()
   const raw=await run('docker',['network','create','--driver','bridge','--internal='+internal,'--ipv6=false','--label','task='+d.task,'--label','purpose='+tunnelPurpose,'--label','starter.manager='+d.managerId,'--label','starter.allocation='+d.allocationId,'--label','starter.instance='+d.instanceId,ref.name])
@@ -45,6 +45,9 @@ export class TunnelResources {
   if(!/^[a-z][a-z0-9-]{0,40}$/.test(key)||this.d.tunnel.containers.some(item=>item.key===key)||aliases.some(name=>!/^[a-z0-9.-]+$/.test(name)))fail('invalid finite container identity')
   await this.inspectNetwork(network)
   const d=this.d,name='starter-tn-'+d.allocationId.slice(0,8)+'-'+key
+  // Docker client proxy defaults must not redirect a supposedly isolated edge or
+  // OIDC request through an unrelated host service. Host tool downloads are separate.
+  environment={HTTP_PROXY:'',HTTPS_PROXY:'',ALL_PROXY:'',http_proxy:'',https_proxy:'',all_proxy:'',NO_PROXY:'*',no_proxy:'*',...environment}
   const ref=await startOwned({name,allocationId:d.allocationId,managerId:d.managerId,task:d.task,args:['--label','purpose='+tunnelPurpose,'--label','starter.instance='+d.instanceId,'--network',network.name,'--ip',this.ip(network,offset),...aliases.flatMap(alias=>['--network-alias',alias]),...Object.keys(environment).flatMap(key=>['-e',key]),...args,image,...command],env:{...process.env,...environment},record:async resource=>{const previous=d.tunnel.containers.find(item=>item.key===key);if(previous)Object.assign(previous,resource);else d.tunnel.containers.push({key,...resource});await this.save()}})
   const recorded=d.tunnel.containers.find(item=>item.key===key);recorded.imageReference=image;recorded.expectedNetworks=[network.id];await this.save();await this.inspectContainer(recorded);return recorded
  }

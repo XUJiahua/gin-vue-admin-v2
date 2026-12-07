@@ -78,7 +78,7 @@ export async function startTunnel(manager,d,request){
  d.build={...d.build,...b};d.source={commit:b.source.commit,sourceHash:b.source.sourceHash,dirty:false};d.dataset={datasetId:uuid(),fixtureVersion:'tunnel/v1',path:join(d.root,'datasets')};await manager.save(d)
  const images={};for(const name of ['postgres','keycloak','browser'])images[name]=await verifyTunnelImage(join(b.directory,'source'),name)
  d.tunnel.images=images;d.tunnel.phase='networks';await manager.save(d)
- const networks={};for(const key of ['public','control','edge-a','edge-b','egress-a','egress-b','browser-setup'])networks[key]=await resources.network(key,{internal:key!=='browser-setup'})
+ const networks={};for(const key of ['public','control','edge-a','edge-b','egress-a','egress-b','browser-setup'])networks[key]=await resources.network(key,{internal:!['public','browser-setup'].includes(key)})
  const names=['localhost','127.0.0.1','idp.tunnel.test',...hostNames,'pg-control','pg-a','pg-b','app-a.internal','app-b.internal']
  await write(join(privateRoot,'certificates.json'),{mode:'certificates',directory:join(privateRoot,'tls'),names})
  await run(releasePath(b,'tunnel-fixture'),[join(privateRoot,'certificates.json')])
@@ -108,13 +108,14 @@ export async function startTunnel(manager,d,request){
   await write(join(privateRoot,'config.json'),config)
  }
  d.tunnel.phase='idp';await manager.save(d)
- const idp=await resources.container('idp',{image:images.keycloak.reference,network:networks.public,offset:7,aliases:['idp.tunnel.test'],environment:{KC_BOOTSTRAP_ADMIN_USERNAME:config.idpAdmin.username,KC_BOOTSTRAP_ADMIN_PASSWORD:config.idpAdmin.password},args:[...common,'--memory=1g','--pids-limit=512','-v',join(privateRoot,'realm.json')+':/opt/keycloak/data/import/realm.json:ro','-v',join(privateRoot,'tls')+':/tls:ro'],command:['start','--import-realm','--hostname='+origins.idp,'--http-enabled=false','--https-host=0.0.0.0','--https-port=8443','--https-certificate-file=/tls/server.crt','--https-certificate-key-file=/tls/server.key']})
+ const idp=await resources.container('idp',{image:images.keycloak.reference,network:networks.public,offset:7,aliases:['idp.tunnel.test'],environment:{KC_BOOTSTRAP_ADMIN_USERNAME:config.idpAdmin.username,KC_BOOTSTRAP_ADMIN_PASSWORD:config.idpAdmin.password},args:[...common,'--memory=1g','--pids-limit=512','-v',join(privateRoot,'realm.json')+':/opt/keycloak/data/import/realm.json:ro','-v',join(privateRoot,'tls')+':/tls:ro'],command:['start','--import-realm','--hostname='+origins.idp,'--http-enabled=false','--http-host=0.0.0.0','--https-port=8443','--https-certificate-file=/tls/server.crt','--https-certificate-key-file=/tls/server.key']})
  for(const key of ['a','b'])await resources.connect(idp,networks['egress-'+key],7,['idp.tunnel.test'])
  d.tunnel.phase='browser-setup';await manager.save(d)
  const cdp=d.slot+200;await portFree(cdp)
  const setup=`set -eu
-apt-get -o APT::Sandbox::User=root update -qq
-apt-get -o APT::Sandbox::User=root install -y -qq libnss3-tools util-linux
+unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
+apt-get -o APT::Sandbox::User=root -o APT::Update::Error-Mode=any -o Acquire::http::Proxy=false -o Acquire::https::Proxy=false -o Acquire::Retries=0 -o Acquire::http::Timeout=10 -o Acquire::https::Timeout=10 update -qq
+apt-get -o APT::Sandbox::User=root -o Acquire::http::Proxy=false -o Acquire::https::Proxy=false --no-install-recommends install -y -qq libnss3-tools util-linux
 export HOME=/tmp/tunnel-browser
 mkdir -p "$HOME/.pki/nssdb"
 certutil -N -d "sql:$HOME/.pki/nssdb" --empty-password

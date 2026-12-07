@@ -476,3 +476,22 @@ measured against512MiB per cluster (operational check, not a filesystem quota),
 with the existing5GiB root guard unchanged. Other uses of the public PG image
 mask its declared data volume with a bounded1MiB tmpfs to avoid anonymous volumes.
 No controller/agent transport/RSS/latency budget is raised.
+
+### M3 public publication and runtime proxy correction
+
+Before second allocation: public bridge is ordinary bounded Docker bridge (browser,
+frontend, controller/IdP public NIC), while control/edge/private-egress bridges
+remain internal. This supersedes the earlier public-internal wording. Only exact
+loopback preview/CDP publications are allowed; Docker internal publication was
+already not dependable in the earlier minimum-fixture attempt, so it is not an
+assumption for parent preview. Browser-public and controller probes of every edge
+interface/port still must prove isolation; ordinary public egress is not edge
+egress. All edge NICs remain on internal networks only.
+
+Every new topology container explicitly clears HTTP(S)/ALL proxy environment and
+uses NO_PROXY=*, preventing Docker client defaults from redirecting control/IdP
+traffic through unrelated services. This does not change host toolchain download
+proxy behavior. Browser apt uses signed distro metadata, Proxy=false and update
+Error-Mode=any; no old-index fallback. Keycloak uses its supported --http-host
+bind option with HTTP listener disabled; original failed --https-host attempt
+remains evidence. Official option source: https://www.keycloak.org/server/all-config .
