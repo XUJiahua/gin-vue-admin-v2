@@ -67,13 +67,13 @@
     {
       "path": "starter_limits.go",
       "beforeSHA256": null,
-      "afterSHA256": "cfc45dcf732c7736ff7cd665df3f2e5fd4bf8dacd23fa99c494e76c77824f2bd",
+      "afterSHA256": "b9995583301d9db0ccf5e4071f4a2325878c7a94c5abd1473e43acb572cc0cd7",
       "reason": "Fixed reviewed profile/error/resource/socket constants, no arbitrary tuning hooks."
     },
     {
       "path": "starter_socket_linux_test.go",
       "beforeSHA256": null,
-      "afterSHA256": "1eedb74a5d4598a914c901941bafcdee599d6a6c3113dc06472f92c5abbe91df",
+      "afterSHA256": "31ebd727c91f9838ef216b95cdae2db004ba71307a7a12a206a170c63b3b3ccc",
       "reason": "Actual Linux effective SO_RCVBUF/SO_SNDBUF accounting; no cross-platform claim."
     },
     {

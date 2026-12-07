@@ -32,12 +32,12 @@ var (
 )
 
 // BoundSocket applies only to owned tunnel TCP endpoints, never process-global
-// sysctls. On Linux the kernel doubles the requested8KiB buffers; the transport
+// sysctls. On Linux the kernel doubles requested32KiB receive/8KiB send buffers; the transport
 // budget reserves that accounted space. TLS wrappers retain normal verification.
 func BoundSocket(conn net.Conn) error {
 	for depth := 0; depth < 8; depth++ {
 		if tcp, ok := conn.(*net.TCPConn); ok {
-			if e := tcp.SetReadBuffer(8 << 10); e != nil {
+			if e := tcp.SetReadBuffer(32 << 10); e != nil {
 				return e
 			}
 			return tcp.SetWriteBuffer(8 << 10)

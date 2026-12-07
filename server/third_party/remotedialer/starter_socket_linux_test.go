@@ -48,8 +48,8 @@ func TestStarterLinuxEffectiveOwnedSocketBuffers(t *testing.T) {
 	}); e != nil || optionError != nil {
 		t.Fatal("socket accounting unavailable")
 	}
-	if receive != 16<<10 || send != 16<<10 {
+	if receive != 64<<10 || send != 16<<10 {
 		t.Fatal("effective Linux kernel buffer differs from reserved budget")
 	}
-	t.Logf("requestedBytesEachDirection=%d effectiveReceiveBytes=%d effectiveSendBytes=%d", 8<<10, receive, send)
+	t.Logf("requestedReceiveBytes=%d requestedSendBytes=%d effectiveReceiveBytes=%d effectiveSendBytes=%d", 32<<10, 8<<10, receive, send)
 }
