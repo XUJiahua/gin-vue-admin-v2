@@ -795,3 +795,33 @@ all capabilities0/Nnp1; real namespace probes isolated CDP to its own loopback
 diagnosis.json. Source clean/unchanged; no login/TN08 claim. All5containers+7networks
 finally removed, registry destroyed. Add finite CDP metadata/WS shim and explicit
 nonroot runtime exec. Preserve command journal in private retirement evidence.
+
+## Fourth topology Source62e68b1a: startup only, security disqualified
+
+Release exit0/17.23s rawSHA65cf92342c7ee3bd8bee1c198950034dbdc0e8bdbd434f094b833015c4621f64.
+Fresh up naturally exit0/153.71s rawSHAba4439ba1bb3ba20bb6aaa9abd6337def186f334684ee97643385563aa652eb8;
+Build6ea44546-336c-4ff1-b42d-5a616d5edf1f, starterd
+SHA66ecb7c9f1f4d28d7c53412e881b0c3cfba13c7b9be8db6a8c870d78a3b3adaf.
+It reached processes-ready and checked real realm/client IDs and control Build,
+but browser Docker Mounts confirmed the overbroad shared private fixture bind.
+No human login, device registration, SSO/TN08/TN10 or capacity acceptance claimed.
+Worker initially told parent SIGINT had been sent before inspecting return; actual
+PID match count0/signalSent=false. Corrected immediately: up had already returned
+and retained the preview. Private proof worker-fourth-topology-stop.json records
+no signal. No unrelated process was signaled.
+
+Per parent, original hook/source retained until exact destroy completed:
+instancef5a7e92e-9b30-448d-ad33-41f5b677715f /
+allocationfeb27f8a-aee2-4156-b79d-a3aa16da48cd, destroy exit0/12.45s,
+rawSHAdf8c9b121c640b2f11dc028f9912be553237c5ca654cd3ee1c702516692d8535.
+15CID+7NID individually removed, registry destroyed, clean/unchanged source.
+235 private command receipts retained, SHA
+8cc77fc7ca1b68e4760605f6597666c7d0526803e2bd208a9f0e0116df899439.
+Read-only exact-label post-query exit0 found zero remaining containers/networks;
+proof worker-fourth-retirement-proof-1796669530872979850. Daemon die-event query
+exit0 returned zero records; all15 PID1 exit codes remain unknown and child exit
+codes were not captured. Container removal proves containment ended, not individual
+graceful exits. Future hook must record before/after State and process shutdown
+results before removal. Parent's minimum-mount and actual-preflight/negative
+requirements are now the blocking condition for next SSO/isolation attempt; keep
+implementing the correction autonomously and generate entirely fresh material.

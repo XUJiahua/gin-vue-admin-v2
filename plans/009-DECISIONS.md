@@ -511,3 +511,45 @@ Nonroot capability-free supervisor owns shim+Chrome, forwards TERM and waits bot
 All runtime exec helpers also explicitly use1000:1000; setup capabilities do not
 apply to post-setup Node admin/probe commands. Artifact/download directory is private
 and bound at the same absolute browser/host path, never a public CI evidence root.
+
+## Mount-boundary correction before accepting M3 evidence
+
+Source62 startup's common /private/tunnel→/fixture:ro bind included cross-end
+operator material. Actual Docker Mounts on browser confirmed it; ro restricts
+writes, not reads. This topology is disqualified for SSO/TN08/TN10 and was retired
+with its original hook before edits. Next attempt must generate all new DB/realm/
+device credentials and independent IdP/front/private-edge-TLS/PG leaf key pairs.
+CA signing keys stay only in operator-private host directories and are never
+mounted. Every component gets only its own leaf/config/data and necessary public
+CA certificates. Browser gets public front+IdP trust plus fixed CDP/fetch helper
+code and its private artifact directory, no realm/client/DB/device materials.
+
+Use Docker create→actual Mounts/config/provenance preflight→start. Maintain a finite
+per-component bind/environment allowlist and content inventory with original
+operator resource IDs/owners/hashes. Check private-resource intersections by both
+path ancestry and content fingerprint; copying a foreign key into a correctly
+named readonly directory must still fail. Verify exact image/labels/no anonymous
+volumes and public-release hashes. Unknown files, symlinks, changed bytes, foreign
+material or unexpected environment secrets fail before process start.
+
+Independent root/leaf certificate groups can use the existing offline fixture
+certificate generator per component; only public CA files are assembled into
+component-specific trust bundles. The CA private keys are retained only on host.
+Runtime Starter uses only its own app DSN and own OIDC client env, never an owner
+DSN; independent PG seed plans stay with that PG. Agent has own config/enrollment/
+credential state and front CA only; no edge business/IdP/DB secret. IdP receives
+its own realm import and leaf pair only (the realm necessarily defines its clients).
+
+IdP operator HTTP checks move out of browser: a bounded direct HTTPS operator
+client pins only the verified owned public IdP NIC through per-request lookup,
+uses canonical issuer Host/SNI and its private CA, and never changes global DNS/
+trust or creates an IdP relay. Browser therefore receives no administrative token
+or server-side credential even transiently through the fetch helper.
+
+Require pure provenance negatives plus real Docker-create/Mounts negatives:
+whole-private-root bind; correct readonly fixture directory with a foreign private
+key copied inside; CA signer key; swapped config environment/foreign DB material.
+Those negative containers never start, have task/purpose/allocation identities and
+exact finally removal. An approved next allocation must pass these preflights
+before browser/user SSO or isolation probing. Normal test and cleanup outcomes
+remain independent; no Source62 process-ready result can be relabeled as new.
