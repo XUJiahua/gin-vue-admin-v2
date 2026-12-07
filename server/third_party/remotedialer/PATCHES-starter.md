@@ -24,15 +24,22 @@ Queues are bounded; saturation/invalid frames close the stream/session explicitl
 
 One writer owns Gorilla deadline changes under the original writer mutex. It
 does not spawn a writer per call. Queued cancellation clears payload references;
-expired queued work cannot send later. Active canceled writes abort that WS.
+expired queued work cannot send later. Claimed jobs canceled before handing a
+frame to Gorilla skip without aborting sibling streams. Once a frame starts,
+normal stream cancellation lets its owned immutable bytes finish within the
+minimum parent/explicit/5s socket deadline. A failed/partial frame aborts the WS;
+control queue overflow/undelivered hard-deadline controls are explicit session
+failures. Cancellation never pretends an interrupted frame can be reused.
 Pong replies coalesce per RFC6455. A generation-checked frame timer terminates
 incomplete frames without imposing a5s idle connection timeout. Read deadlines
 are protected and wake waiters. Local cancellation discards buffered data;
-graceful EOF drains prior data. Close joins the writer and wakes every stream.
+graceful EOF drains prior data. Close joins the writer, frame watchdogs, root abort callback and every admitted
+target worker, including streams already removed from the map. Admission prevents
+WaitGroup adds after close; clientDial never calls Session.Close or joins itself.
 A stopped target's two blocked copies are interrupted by closing only that dial's
 socket with a bounded, joined context.AfterFunc callback.
 
-Owned TCP sockets request8KiB receive/send buffers. Linux effective values are
+Owned TCP sockets request32KiB receive/8KiB send buffers (Linux actual64KiB/16KiB). Linux effective values are
 measured separately, not inferred from setter parameters. No sysctl is changed.
 The1MiB aggregate/stream,8/edge,16/global and RSS/latency limits remain as frozen
 in plans/009-BOUNDED-TRANSPORT.md. Full integrated two-edge capacity/revocation

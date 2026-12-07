@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -136,5 +137,43 @@ func TestProxyRejectsWrongUpstreamCertificateAndUntrustedHost(t *testing.T) {
 		if recorder.Code != v.status {
 			t.Fatalf("unexpected status %d", recorder.Code)
 		}
+	}
+}
+
+func TestProxyRejectsDeclaredOversizeBeforeDialAndPreservesGzip(t *testing.T) {
+	var dials atomic.Int32
+	target, e := ValidateTarget("https://edge.example", "http://private.example", "https://console.example", []string{"edge.example"})
+	if e != nil {
+		t.Fatal(e)
+	}
+	proxy, e := newApplicationProxy(target, func(context.Context, string, string) (net.Conn, error) { dials.Add(1); return nil, io.ErrClosedPipe }, nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	request := httptest.NewRequest("POST", "https://edge.example/upload", strings.NewReader("small actual body"))
+	request.Header.Set("Origin", "https://edge.example")
+	request.ContentLength = 32<<20 + 1
+	w := httptest.NewRecorder()
+	proxy.ServeHTTP(w, request)
+	if w.Code != 413 || dials.Load() != 0 {
+		t.Fatal("declared oversized write reached the target")
+	}
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Encoding", "gzip")
+		w.Write([]byte("encoded-as-received"))
+	}))
+	defer upstream.Close()
+	target, e = ValidateTarget("https://edge.example", upstream.URL, "https://console.example", []string{"edge.example"})
+	if e != nil {
+		t.Fatal(e)
+	}
+	proxy, e = newApplicationProxy(target, (&net.Dialer{}).DialContext, nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	w = httptest.NewRecorder()
+	proxy.ServeHTTP(w, httptest.NewRequest("GET", "https://edge.example/", nil))
+	if w.Code != 200 || w.Header().Get("Content-Encoding") != "gzip" || w.Body.String() != "encoded-as-received" {
+		t.Fatal("proxy changed upstream encoding/body")
 	}
 }

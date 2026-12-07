@@ -31,6 +31,10 @@ func newApplicationProxy(target Target, dial func(context.Context, string, strin
 			http.Error(w, "invalid origin", 403)
 			return
 		}
+		if r.ContentLength > 32<<20 {
+			http.Error(w, "request too large", 413)
+			return
+		}
 		r.Body = http.MaxBytesReader(w, r.Body, 32<<20)
 		// One transport per request prevents cross-target/session pool contamination
 		// and prevents a write on a reused connection from being automatically retried.

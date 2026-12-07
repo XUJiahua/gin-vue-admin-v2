@@ -17,6 +17,7 @@ import (
 
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/httpinput"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identity"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/requestmeta"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/routecontract"
 	"github.com/google/uuid"
 	"github.com/rancher/remotedialer"
@@ -443,6 +444,24 @@ func (m *Module) gateway(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer unwatch()
+	// Fence a resource/session change committed between the initial check and
+	// watcher registration. The registered old-version watcher covers later commits.
+	fenceContext, cancelFence := context.WithTimeout(lease.Context(), authorizationTimeout)
+	defer cancelFence()
+	_, fenced, e := m.authenticateGateway(fenceContext, token, r.Host)
+	if e != nil {
+		gatewayFailure(w, e)
+		return
+	}
+	if fenced.Application.ID != app.ID || fenced.Application.Version != app.Version {
+		gatewayFailure(w, ErrGatewayAuthentication)
+		return
+	}
+	current, e := m.currentAgent(fenceContext, app)
+	if e != nil || current != agent {
+		gatewayFailure(w, ErrDeviceAuthentication)
+		return
+	}
 	target, e := ValidateTarget("https://"+app.PublicHost, app.TargetURL, m.options.ConsoleURL, m.options.ApplicationHosts)
 	if e != nil {
 		gatewayFailure(w, e)
@@ -549,7 +568,11 @@ func (m *Module) changed(change Change) {
 	}
 }
 func (m *Module) probe(ctx context.Context, app Application) (ProbeResult, error) {
-	result := ProbeResult{RequestID: uuid.NewString(), Code: "agent_offline"}
+	requestID := requestmeta.From(ctx).RequestID
+	if requestID == "" {
+		requestID = uuid.NewString()
+	}
+	result := ProbeResult{RequestID: requestID, Code: "agent_offline"}
 	agent, e := m.currentAgent(ctx, app)
 	if e != nil || !m.broker.HasSession(machineKey(agent)) {
 		return result, nil

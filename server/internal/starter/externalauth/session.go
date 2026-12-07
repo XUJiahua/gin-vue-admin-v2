@@ -294,15 +294,17 @@ func (s *Service) Logout(ctx context.Context, r *http.Request) error {
 // SessionHandle is an opaque server-side control session reference. It is never
 // sent to a browser; a gateway stores it only after authenticating that request.
 type SessionHandle struct {
-	Hash      string    `json:"-"`
-	ExpiresAt time.Time `json:"-"`
+	Principal identity.Principal `json:"-"`
+	Hash      string             `json:"-"`
+	ExpiresAt time.Time          `json:"-"`
 }
 
 func (s *Service) CaptureControlSession(ctx context.Context, r *http.Request) (SessionHandle, error) {
 	if !s.controlCookies {
 		return SessionHandle{}, ErrUnauthenticated
 	}
-	if _, e := s.Authenticate(ctx, r); e != nil {
+	principal, e := s.Authenticate(ctx, r)
+	if e != nil {
 		return SessionHandle{}, e
 	}
 	raw, e := r.Cookie(s.sessionName())
@@ -316,7 +318,7 @@ func (s *Service) CaptureControlSession(ctx context.Context, r *http.Request) (S
 		}
 		return SessionHandle{}, e
 	}
-	return SessionHandle{Hash: row.TokenHash, ExpiresAt: row.ExpiresAt}, nil
+	return SessionHandle{Principal: principal, Hash: row.TokenHash, ExpiresAt: row.ExpiresAt}, nil
 }
 func (s *Service) AuthenticateControlHandle(ctx context.Context, hash string) (identity.Principal, error) {
 	if !s.controlCookies || s.db == nil || s.cipher == nil || len(hash) != 64 {

@@ -53,11 +53,7 @@ func (a *gatewayAuthentication) Capture(ctx context.Context, r *http.Request) (t
 		if e != nil {
 			return tunnel.SessionReference{}, e
 		}
-		verified, e := a.external.AuthenticateControlHandle(ctx, handle.Hash)
-		if e != nil {
-			return tunnel.SessionReference{}, e
-		}
-		if verified.Subject != principal.Subject {
+		if handle.Principal.Subject != principal.Subject {
 			return tunnel.SessionReference{}, identity.ErrUnauthenticated
 		}
 		return tunnel.SessionReference{Kind: "oidc", Reference: handle.Hash, ExpiresAt: handle.ExpiresAt}, nil

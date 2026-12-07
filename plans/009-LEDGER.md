@@ -614,3 +614,21 @@ real target EOF racing eight Closes, plus terminal ACK/no-credit-revival checks.
 Proxy explicitly caps response headers64KiB and disables automatic gzip changes;
 no unbounded Go default response-header allowance or changed source encodings.
 Fresh nested race/vet and root module regression pending at next source.
+
+## Complete cancellation regressions Source502548ad
+
+Full nested race exit0/15.77s; all26 test/subcases passed, including pending
+cancel/real EOF+eight Close, partial emitted frame integrity, sibling progress,
+terminal credit counters and actual target callback joins. rawSHA
+370ff7bc768b4a09d415e1de4cb9ff391be5b11d78e833ab68d7ab1404f18c4f,
+cancellation-nested-502548adbee8-1796664342049748978. Nested vet exit0/0.24s.
+Same-source root tunnel/...+starteredge PG race exit0/59.58s, rawSHA
+051ebf6e7dec348b28bc44064d2fd15ab56b8185116f30911ccf8f30ab25ee4e,
+cancellation-module-root-502548adbee8-1796664684331338898; minimum skip explicit.
+All sources clean/unchanged. No Keycloak/TN08/global RSS claim.
+Patch documentation now reflects actual32/8KiB socket requests and cancellation
+states/joins. Added target-watch registration fence, explicit oversize-before-dial
+check, gzip preservation regression and probe correlation reuse. OIDC capture
+returns its already-authenticated Principal for exact context match, avoiding an
+extra introspection; gateway use still revalidates handle every request/renewal.
+These follow-up changes require a fresh fixed-source run.

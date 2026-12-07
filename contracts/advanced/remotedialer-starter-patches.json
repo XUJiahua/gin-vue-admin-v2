@@ -7,7 +7,7 @@
     {
       "path": "PATCHES-starter.md",
       "beforeSHA256": null,
-      "afterSHA256": "11667ac43a7f6a79eed0dc21144387da90b2c4d28aaae546d46850aae2efcc9a",
+      "afterSHA256": "e319bae0e43d02df7fc199a2afd429fc7dfc79debd1a0fa5ad64bab912504b90",
       "reason": "Separate source-preserving local patch description and limitations."
     },
     {
