@@ -125,3 +125,7 @@ M0：合同/DECISIONS/LEDGER提交后开始源码。M1/M2代表Source+Build预�
 - M4仅两份自有metadata源码暂存于明确命名git stash（008 owned M4 metadata work pending representative UX stabilization），待公共实际消费者稳定后原样恢复，不删排除已授权需求。
 
 - fbe35f43新增几何/手机case首轮在桌面gap断言fail：项目root实际14px，.5rem=7px，小于8px预算；正常桌面row高度预算已过但后续手机步骤未执行。保留原trace，将RowActions gap改.75rem（10.5px），不降低断言；原生工具/查询summary/select明确max(44px,2.75rem)，不假设1rem=16px。
+
+- 固定c51d5cb0定向新增几何/手机case run8cb4c215-a9fe-4f98-8ab7-4f13f742226b：normal-live1pass、cleanup success，桌面row<=80、gap>=8、宽高>=44、390/320英文工具/排序/详情返回实际完成。
+- 专属operator提供的PG DSN通过文件读取且不打印；`cd server && go test -race -count=1 ./internal/starter/runtime -run 'TestCustomer(ProductQuery|PolicyMatrix)'` PostgreSQL exit0，私有customer-query-pg-race.log。该定向结果不是PG全量/barrier门禁。
+- fbe完整frontend-integration 26pass/1fail：原窄屏CSS200压力case未先开新工具披露即找主题按钮，保留失败trace；补真实打开工具步骤，保留原暗色/溢出/任务断言。不将该CSS压力case算原生Firefox200%通过。
