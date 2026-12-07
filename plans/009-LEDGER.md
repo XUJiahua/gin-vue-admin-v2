@@ -466,3 +466,19 @@ fixed status codes; raw HTTP/WS error strings/credentials are not logged.
 Added real HTTPS service registration + real WSS/approved TCP request/denied
 port test and signal-context shutdown. This is loopback protocol evidence only,
 not TN08 isolation or two-endpoint Keycloak; execution pending at fixed source.
+
+## Standalone edge Source76af99bd
+
+TunneI/...+starteredge PG race exit0/20.61s, rawSHA
+4e2f8608acc84cd44efdc442e00d49272af6db712b1692f54abea9fcf0160077,
+standalone-edge-pg-76af99bd8bdf-1796661002470678659; source clean/unchanged.
+Real approved service enrollment/HTTPS/private credential/WSS/POST/ACL denial/
+cancellation passed. Library command wiring only, not separate process/network
+isolation/Keycloak. Dedicated minimum case still explicitly skipped.
+
+Management routes now use strict DTOs (Launch body only version), authenticated
+finite tenant routecontract, fixed sanitized errors/no-store. Gateway JWT adapter
+uses AES-GCM domain binding and independently verifies live account/blacklist;
+invalid external cookie never falls back. These new adapters remain untested.
+Parent found owner quota race across sites; decision recorded before fix; no
+claim of enforced16/64 until actual PG double-site barrier passes.

@@ -344,3 +344,17 @@ Cleanup records creation-attempted intent before commands. Before create, report
 not-created/no-resources; after a create request, recover only by exact nonce
 name+labels/ID and distinguish exact case-insensitive Docker absence diagnostics
 from daemon/permission/other errors. Recheck immutable source before/after Go.
+
+## Cross-site owner quotas (before locking implementation)
+
+Pending entry16 and active gateway-session64 per human owner are hard limits,
+separate from runtime16 active streams. COUNT+INSERT under different site/app
+locks is insufficient. Serialize by owner using a PostgreSQL transaction-scoped
+advisory lock in reserved two-int namespace0x54554e31 (TUN1), owner hash32-bit
+key. Hash collisions only serialize unrelated owners; they cannot widen access.
+Lock order is owner quota -> site -> app -> entry. PostgreSQL startup must check
+EXECUTE on this exact built-in function without acquiring it; optional grants
+list it explicitly. SQLite concurrent write conflicts fail closed. No new table,
+dependency, daemon setting or general lock framework. A PG two-site/two-worker
+barrier plus independent monitoring connection must see the second backend
+actually waiting on this advisory lock, then admit exactly one at16/64.
