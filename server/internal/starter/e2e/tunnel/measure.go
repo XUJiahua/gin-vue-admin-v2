@@ -17,6 +17,20 @@ import (
 	"time"
 )
 
+type measurementFailure struct {
+	Format     string `json:"format"`
+	Mode       string `json:"mode"`
+	Phase      string `json:"phase"`
+	Code       string `json:"code"`
+	HTTPStatus int    `json:"httpStatus"`
+	ReadBytes  int    `json:"readBytes"`
+}
+
+func (*measurementFailure) Error() string { return "finite measurement failed" }
+func slowFailure(phase, code string, status, read int) error {
+	return &measurementFailure{Format: "starter-tunnel-measurement-failure/v1", Mode: "slow-client", Phase: phase, Code: code, HTTPStatus: status, ReadBytes: read}
+}
+
 // Fixed acceptance operations; never linked into production HTTP handlers.
 func measure(c configuration) error {
 	if len(c.Targets) != 1 || c.Cookie != "" {
@@ -113,24 +127,30 @@ func slowClient(c configuration) error {
 	defer transport.CloseIdleConnections()
 	ctx, cancel := context.WithTimeout(context.Background(), 65*time.Second)
 	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+c.Hosts[0]+":8443/large", nil)
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+c.Hosts[0]+":8443/large?capacityRun="+c.ProbeID, nil)
 	req.Header.Set("Cookie", c.Cookie)
 	start := time.Now()
 	res, err := (&http.Client{Transport: transport}).Do(req)
 	if err != nil {
-		return errors.New("slow-client TLS request failed")
+		return slowFailure("request", "network_or_tls", 0, 0)
 	}
 	defer res.Body.Close()
+	if res.StatusCode != 200 {
+		return slowFailure("response", "http_status", res.StatusCode, 0)
+	}
+	if res.TLS == nil || len(res.TLS.VerifiedChains) == 0 {
+		return slowFailure("response", "unverified_tls", res.StatusCode, 0)
+	}
 	first := make([]byte, 1024)
 	n, err := io.ReadFull(res.Body, first)
-	if err != nil || res.StatusCode != 200 || res.TLS == nil || len(res.TLS.VerifiedChains) == 0 {
-		return errors.New("slow-client response failed")
+	if err != nil {
+		return slowFailure("response", "short_first_chunk", res.StatusCode, n)
 	}
 	timer := time.NewTimer(60 * time.Second)
 	defer timer.Stop()
 	select {
 	case <-ctx.Done():
-		return errors.New("slow-client deadline reached")
+		return slowFailure("nonreading", "deadline", res.StatusCode, n)
 	case <-timer.C:
 	}
 	cancel()

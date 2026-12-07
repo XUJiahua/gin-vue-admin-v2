@@ -486,8 +486,13 @@ func run() error {
 	return nil
 }
 func main() {
-	if run() != nil {
-		fmt.Fprintln(os.Stderr, "tunnel fixture failed; private diagnostic required")
+	if err := run(); err != nil {
+		var failure *measurementFailure
+		if errors.As(err, &failure) {
+			_ = json.NewEncoder(os.Stderr).Encode(failure)
+		} else {
+			fmt.Fprintln(os.Stderr, "tunnel fixture failed; private diagnostic required")
+		}
 		os.Exit(1)
 	}
 }
