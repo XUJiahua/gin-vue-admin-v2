@@ -236,8 +236,14 @@ func (s *Service) Authenticate(ctx context.Context, r *http.Request) (identity.P
 	if err != nil || len(raw.Value) != 43 || s.db == nil || s.cipher == nil {
 		return identity.Principal{}, ErrUnauthenticated
 	}
+	return s.authenticateHash(ctx, s.profileDigest(raw.Value))
+}
+
+// authenticateHash always repeats live binding/account lookup and introspection.
+// Hash references are accepted only from the internal trusted gateway adapter.
+func (s *Service) authenticateHash(ctx context.Context, hash string) (identity.Principal, error) {
 	var row session
-	err = s.db.WithContext(ctx).Where("token_hash = ? AND expires_at > ?", s.profileDigest(raw.Value), time.Now().UTC()).Take(&row).Error
+	err := s.db.WithContext(ctx).Where("token_hash = ? AND expires_at > ?", hash, time.Now().UTC()).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return identity.Principal{}, ErrUnauthenticated
 	}
@@ -283,4 +289,43 @@ func (s *Service) Logout(ctx context.Context, r *http.Request) error {
 		return nil
 	}
 	return s.db.WithContext(ctx).Where("token_hash = ?", s.profileDigest(cookie.Value)).Delete(&session{}).Error
+}
+
+// SessionHandle is an opaque server-side control session reference. It is never
+// sent to a browser; a gateway stores it only after authenticating that request.
+type SessionHandle struct {
+	Hash      string    `json:"-"`
+	ExpiresAt time.Time `json:"-"`
+}
+
+func (s *Service) CaptureControlSession(ctx context.Context, r *http.Request) (SessionHandle, error) {
+	if !s.controlCookies {
+		return SessionHandle{}, ErrUnauthenticated
+	}
+	if _, e := s.Authenticate(ctx, r); e != nil {
+		return SessionHandle{}, e
+	}
+	raw, e := r.Cookie(s.sessionName())
+	if e != nil {
+		return SessionHandle{}, ErrUnauthenticated
+	}
+	var row session
+	if e = s.db.WithContext(ctx).Select("token_hash,expires_at").Where("token_hash = ? AND expires_at > ?", s.profileDigest(raw.Value), time.Now().UTC()).Take(&row).Error; e != nil {
+		if errors.Is(e, gorm.ErrRecordNotFound) {
+			e = ErrUnauthenticated
+		}
+		return SessionHandle{}, e
+	}
+	return SessionHandle{Hash: row.TokenHash, ExpiresAt: row.ExpiresAt}, nil
+}
+func (s *Service) AuthenticateControlHandle(ctx context.Context, hash string) (identity.Principal, error) {
+	if !s.controlCookies || s.db == nil || s.cipher == nil || len(hash) != 64 {
+		return identity.Principal{}, ErrUnauthenticated
+	}
+	for _, c := range hash {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return identity.Principal{}, ErrUnauthenticated
+		}
+	}
+	return s.authenticateHash(ctx, hash)
 }

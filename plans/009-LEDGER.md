@@ -425,3 +425,24 @@ service-response-red-69c3c312425d-1796660557048778953. Fix each final-row read
 inside mutate's transaction using its existing Decision; postcommit is only the
 old-version/generation callback. No response Get/second AuthorizeAll remains.
 Same red-capable regression and complete PG/SQLite package reruns pending.
+
+## Update response fixed Source468402d1
+
+Complete tunnel PG race exit0/19.29s rawSHA
+3253f67a1b71be2cbb745b85127fd96076bb9740a87c0f1508bfaa1be0d8a8bf;
+SQLite race exit0/23.39s rawSHA
+d22c7a4bab2a4aa677f57b1871c2cb4eed7f6cf4858594a7fe783806c52678cb.
+Both include all three real SQL response barriers and single snapshot assertions,
+source clean/unchanged. Independent minimum grants skipped explicitly in these.
+
+## Gateway storage and trusted OIDC reference checkpoint — pending tests
+
+Added30s single-use entry tickets and15min gateway sessions capped by original
+human session expiry, exact host/user/app/version binding, distinct hash domains,
+transactional consume+session+audit, per-request connect/read/parent Decision.
+Internal OIDC control reference adapter repeats live binding/account/introspection
+and sees logout/deletion; standard profile cannot issue control references.
+It does not accept a subject hint as authentication. Tests cover storage replay,
+wrong owner/host, version change, independent connect/probe, expiry and audit
+rollback, plus fake-IdP live checks. Real runtime integration/Keycloak/network
+long-stream withdrawal remain pending; no anonymous gateway route registered yet.
