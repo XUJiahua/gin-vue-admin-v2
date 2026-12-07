@@ -2,6 +2,7 @@ package remotedialer
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"os"

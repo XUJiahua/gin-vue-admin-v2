@@ -315,3 +315,13 @@ README, original PATCHES, go.mod and go.sum stay byte-identical.
 reports counts honestly; gofmt/diff syntax checks exit0. Next fixed-source
 command is nested `go test -race -count=1 ./...` then root edge tests; failures
 and uncovered windows remain separate. M1 business CRUD/API/UI still pending.
+
+## Bounded nested attempt1 Source72d948f9
+
+`go test -json -race -count=1 -timeout=180s ./...` exit1/0.19s, compile
+only: retained parseAddress still needs errors import. No tests executed.
+Private bounded-nested-72d948f9ec50-1796659525419348655, rawSHA
+3734535fb2a19b8682bff4e51b58bf5f18529987e44b1abe7ef9c8c09a52c64b.
+Restore that import and update only session.go overlay after hash; source
+baseline/metadata and all original race assertions unchanged. New fixed run
+required, no protocol/latency/capacity result claimed.
