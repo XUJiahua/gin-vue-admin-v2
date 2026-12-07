@@ -192,10 +192,38 @@ export async function probeTunnel(manager,d){
  return 'processes-ready; agents require explicit approved registration'
 }
 
+async function proveRealmBeforeRetirement(manager,d,config){
+ if(!d.tunnel.identityProof)return // Before successful discovery: fresh exclusive intent only.
+ const resources=new TunnelResources(manager,d),idp=d.tunnel.containers.find(item=>item.key==='idp'),actual=await resources.inspectContainer(idp,{allowAbsent:true})
+ const proof=d.tunnel.realmRetirementProof
+ if(!actual){if(proof?.containerId===idp.id&&proof.realmId===config.realmId)return;fail('absent IdP lacks exact realm retirement proof')}
+ if(!actual.State.Running){
+  if(proof?.containerId===idp.id&&proof.realmId===config.realmId&&proof.startedAt===actual.State.StartedAt&&proof.finishedAt===actual.State.FinishedAt)return
+  fail('stopped IdP requires exact live realm verification before retirement')
+ }
+ let browser=d.tunnel.containers.find(item=>item.key==='browser'),created
+ if(!(await resources.inspectContainer(browser,{allowAbsent:true}))?.State.Running){
+  // A browser crash must not weaken realm identity checks. A fresh bounded Node
+  // client on the same owned public bridge makes no listener/relay or CA change.
+  created=await resources.container('realm-retirement-'+uuid().slice(0,8),{image:d.tunnel.images.browser.reference,network:d.tunnel.networks.find(n=>n.key==='public'),offset:10,args:[...common,'--read-only','--memory=64m','-v',join(d.root,'private/tunnel')+':/fixture:ro','--entrypoint','node'],command:['-e','setInterval(()=>{},1000)']});browser=created
+ }
+ try{
+  const auth=await tunnelIdPRequest(resources,browser,config.issuer,'/realms/master/protocol/openid-connect/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'password',client_id:'admin-cli',username:config.idpAdmin.username,password:config.idpAdmin.password}).toString()})
+  if(auth.status!==200||!auth.body.access_token)fail('realm retirement authentication unavailable')
+  const headers={Authorization:'Bearer '+auth.body.access_token},r=await tunnelIdPRequest(resources,browser,config.issuer,'/admin/realms/'+config.realm,{headers})
+  if(r.status!==200||r.body.id!==config.realmId)fail('realm changed; cleanup refused')
+  for(const client of Object.values(config.clients)){const c=await tunnelIdPRequest(resources,browser,config.issuer,'/admin/realms/'+config.realm+'/clients?clientId='+encodeURIComponent(client.clientId),{headers});if(c.status!==200||c.body.length!==1||c.body[0].id!==client.id)fail('client changed; cleanup refused')}
+  d.tunnel.realmRetirementProof={containerId:idp.id,realmId:config.realmId,clientIds:Object.values(config.clients).map(c=>c.id),startedAt:actual.State.StartedAt,verifiedAt:new Date().toISOString()};await manager.save(d)
+ }finally{
+  if(created){await resources.inspectContainer(created);await run('docker',['rm','-f',created.id]);d.tunnel.cleanup.push({kind:'container',id:created.id,name:created.name,status:'removed'});await manager.save(d)}
+ }
+}
+
 export async function stopTunnel(manager,d){
  if(d.targetKind!=='tunnel-topology')fail('wrong topology stop kind')
  const resources=new TunnelResources(manager,d)
- for(const ref of d.tunnel.containers.toReversed()){const actual=await resources.inspectContainer(ref,{allowAbsent:true});if(actual?.State.Running)await run('docker',['stop','--time','10',ref.id])}
+ await proveRealmBeforeRetirement(manager,d,await tunnelPrivate(d))
+ for(const ref of d.tunnel.containers.toReversed()){const actual=await resources.inspectContainer(ref,{allowAbsent:true});if(actual?.State.Running)await run('docker',['stop','--time','10',ref.id]);if(ref.key==='idp'&&actual){const after=await resources.inspectContainer(ref);d.tunnel.realmRetirementProof.finishedAt=after.State.FinishedAt;await manager.save(d)}}
  d.state='stopped';d.readiness.local='not-ready';await manager.save(d)
 }
 export async function destroyTunnel(manager,d){
@@ -206,6 +234,7 @@ export async function destroyTunnel(manager,d){
  if(await fs.stat(configPath).then(()=>true,()=>false)){
   const config=await json(configPath)
   if(config.instanceId!==d.instanceId||config.allocationId!==d.allocationId)fail('private topology allocation mismatch')
+  await proveRealmBeforeRetirement(manager,d,config)
   // Raw credentials/realm definitions stay private with original failure evidence;
   // the normal public retirement path may then remove runtime credential files.
   if(!d.tunnel.privateEvidence){

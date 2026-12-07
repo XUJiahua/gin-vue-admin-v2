@@ -746,3 +746,10 @@ Starter processes plus standalone Agent processes. No real execution or SSO
 acceptance is claimed until fresh fixed-source run. First up also requires the
 new source-built acceptance fixture in the release; historical artifacts remain
 readable but cannot silently substitute for this topology.
+
+Before first topology run, strengthen retirement to revalidate exact realm/client
+UUIDs with the task's real administrative identity. A crashed browser uses a fresh
+64MiB no-listener Node client on the same owned bridge, removed in its own finally;
+no host network/IdP relay. Stopped IdP retirement requires exact saved live proof
+and start/finish timestamps. Runtime secrets/original realm are retained only in
+private700 evidence with600 files; public retirement metadata contains no values.
