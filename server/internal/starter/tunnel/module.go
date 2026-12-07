@@ -438,7 +438,7 @@ func (m *Module) gateway(w http.ResponseWriter, r *http.Request) {
 		gatewayFailure(w, ErrDeviceAuthentication)
 		return
 	}
-	unwatch, e := m.watch(app, agent, func() { m.cancelRequest(lease) })
+	unwatch, e := m.watch(lease.Context(), app, agent, func() { m.cancelRequest(lease) })
 	if e != nil {
 		gatewayFailure(w, e)
 		return
@@ -512,7 +512,7 @@ func (m *Module) entry(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	http.SetCookie(w, &http.Cookie{Name: "__Host-starter_gateway", Value: secret, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode, MaxAge: 900})
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
-func (m *Module) watch(app Application, agent AgentIdentity, cancel context.CancelFunc) (func(), error) {
+func (m *Module) watch(ctx context.Context, app Application, agent AgentIdentity, cancel context.CancelFunc) (func(), error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.draining {

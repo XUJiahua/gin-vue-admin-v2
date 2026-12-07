@@ -840,3 +840,40 @@ Source stdin probe mode avoids adding arbitrary diagnostic files to component
 directories. Cleanup now records actual PID1 before/after state and keeps private
 command/provenance originals. Fresh fixed-source verification is pending; no new
 allocation or old credential reuse has occurred since the62 retirement.
+
+## Compartment topology and real browser Source343a8dc9e096
+
+Pure mount tests exit0/.57s raw1dc144d477dd8b8833cce789cb791559fc5047bee2befb580264151a9b181f18;
+fixture Go build0/.75s; runner regression0/9.34s raw4c5f5c8fadee3055a1e2411d6872331a05c2618e927b205d224d6a17deca40b3.
+Release0/15.51s raw9c71e808b826cfbea16645fe480aecb30cd5d0c3db2a9c9c76da73561c1b6592.
+Build5311884b-10b2-4202-815e-5dae0ceb3ee7, sourceHash
+aa37fc6dc359ea3ad0797994ce4685b12784e387604c26f0e00faa861691bbe7,
+starterd SHA39a30aa3f1bbd8b9e86f0fe7766fa15b5840f20050d1c30ca2e23eb003f9ae57.
+Fresh up0/139.61s rawa03e4931ffa8624367112acbb40383f8a752e943c7b68266e78e50026052b2e6.
+Instance4be47e77-41d2-4960-9c44-9f75c188a76c/allocation945b2a87-4693-4403-b8f1-b577703f32d1.
+All15 actual component Mounts/config origins checked before PID1 and again before
+login;5 actual never-started Docker counterexamples rejected and precisely removed.
+Entirely fresh realm/3 databases/credentials; no old shared material reused.
+
+Real controller Keycloak browser login passed. Actual UI created2sites/2agents/4apps,
+downloaded one-time enrollment and standalone starteredge registered/connected both
+WSS agents. Private ui-edge-seed-343a8dc9e096-1796672502372 passed. Prior selector
+failures retained; gen2 unused download was explicitly rotated togen3 for A,
+not blindly replayed. Dialog contents/DOM/screenshots/downloads remain private.
+Controller screenshots currently only empty1440; not responsive visual acceptance.
+
+Actual interface reachability probe exit0/4.44s raw
+666ce145df6cae7715504ecabab14e048d2716e72fe536acabe210f0b7c218d5:
+public browser/control cannot reach either edge's Starter/TLS/echo/PG on any
+configured NIC/port; Agents reach own targets/control/IdP, fail cross-edge and
+public browser; edge Starter egress8080 refused. Inventory includes interfaces,
+IPv4/IPv6 and all task network identities. This is network evidence only.
+
+Real edgeA independent Keycloak client/public callback and distinct local subject
+succeeded, but business UI failed: asset module preloads got429 under per-edge8
+immediate rejection. Request observer initially missed redirect-only Keycloak
+navigation; its failed attempt remains separate. Corrected request observer
+then reproduced blank UI (exit1/32.51s raw
+ee35a7618b9686fbb9fd777c776ea84fada577bb6fa68830ddbb7584abbe2bb0).
+No edge business/TN19/full SSO/capacity success claimed. Diagnosing fixed-budget
+burst admission next; live old343 preview remains source-labelled until retired.

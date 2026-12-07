@@ -553,3 +553,18 @@ Those negative containers never start, have task/purpose/allocation identities a
 exact finally removal. An approved next allocation must pass these preflights
 before browser/user SSO or isolation probing. Normal test and cleanup outcomes
 remain independent; no Source62 process-ready result can be relabeled as new.
+
+## Actual embedded-edge browser burst correction
+
+Source343's real independently authenticated edge returned 429 for concurrent
+module JS/CSS imports; the page stayed blank. Private request evidence
+inspect-edge-public-assets-343a8dc9e096-1796672877207485290 (exit0 diagnosis)
+identifies the failed asset paths/statuses, not a successful business operation.
+The fixed M0 limits remain global16 admitted HTTP requests and8 forwarding
+streams per edge. Within those already-owned global tokens, wait at most2s for
+an edge forwarding slot; no extra request token, queue goroutine, transport
+buffer, or threshold increase. Cancel/drain immediately ends waiting. Timeout
+returns429 before any forwarding, and the registered watcher still precedes
+resource/session revalidation. Saturated edge must not block the other edge.
+Regression first records the current immediate-rejection failure, then exercises
+cancellation, timeout, release, and real embedded browser asset imports.
