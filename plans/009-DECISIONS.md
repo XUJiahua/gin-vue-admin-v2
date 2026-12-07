@@ -466,3 +466,13 @@ registry, with strict Docker Ports array/HostIP/container-label checks. All crea
 intents/full IDs are journaled before/after requests and finally cleaned precisely;
 cleanup outcome is independent from test exit. Human preview is an explicit owned
 allocation retained only while requested for parent review, never reused for tests.
+
+M3 Dataset persistence detail frozen before first allocation: three PGDATA bind
+directories under this allocation's private700 root, not tmpfs. A stopped Docker
+tmpfs would discard data and invalidate restart/identity evidence. Keep256MiB
+container memory,16MiB shared buffers,128/32MiB WAL/checkpoint30s; inspect exact
+owned bind paths and cluster/OIDs before use/destruction. Dataset disk usage is
+measured against512MiB per cluster (operational check, not a filesystem quota),
+with the existing5GiB root guard unchanged. Other uses of the public PG image
+mask its declared data volume with a bounded1MiB tmpfs to avoid anonymous volumes.
+No controller/agent transport/RSS/latency budget is raised.

@@ -735,3 +735,14 @@ Independent read-only diagnosis matched all13 RootFS/8config/platform fields.
 Accept only that exact official alias for postgres, keep remote digest chain and
 local full RootFS/config validation; no arbitrary repository alias. Object config
 comparison is semantic (key order irrelevant), ordered arrays remain exact.
+
+Finite public image verification Sourcee12fcafc exit0/15.08s, clean/unchanged;
+rawSHA e3051fdcf9eb0154dfe2480935a79799db4e0f838b8c44ab12f4429fd3ae7ed4.
+All3 remote immutable chains and local exact config/RootFS matched; no pull used.
+New finite topology adapter now records network/container intents before creation,
+rechecks full ownership, rejects hostnet/NET_ADMIN/IPv6 drift, creates independent
+PG schemas/roles/bindings and exact Keycloak clients, and builds all3 production
+Starter processes plus standalone Agent processes. No real execution or SSO
+acceptance is claimed until fresh fixed-source run. First up also requires the
+new source-built acceptance fixture in the release; historical artifacts remain
+readable but cannot silently substitute for this topology.

@@ -1,0 +1,231 @@
+// The finite009 Environment/Dataset/Process adapter. No host network path.
+import * as fs from 'node:fs/promises'
+import {join} from 'node:path'
+import {randomBytes} from 'node:crypto'
+import {createServer} from 'node:net'
+import {run,write,json,uuid,hash,fail} from './core.mjs'
+import {build as buildArtifact} from './build.mjs'
+import {releasePath,loadArtifact} from './artifact.mjs'
+import {verifyTunnelImage} from './tunnel-images.mjs'
+import {TunnelResources} from './tunnel-resources.mjs'
+
+const random=()=>randomBytes(32).toString('hex')
+const origins=Object.freeze({control:'https://control.tunnel.test:8443',a:'https://edge-a.tunnel.test:8443',b:'https://edge-b.tunnel.test:8443',streamA:'https://stream-a.tunnel.test:8443',streamB:'https://stream-b.tunnel.test:8443',idp:'https://idp.tunnel.test:8443'})
+const hosts=Object.values(origins).filter(value=>value!==origins.idp).map(value=>new URL(value).host)
+const hostNames=hosts.map(value=>value.split(':')[0])
+const common=['--user','1000:1000','--cap-drop=ALL','--security-opt=no-new-privileges','--pids-limit=128','--cpus=1','--tmpfs','/tmp:rw,size=64m,uid=1000,gid=1000,mode=0700']
+const noAnonymousPGVolume=['--tmpfs','/var/lib/postgresql/data:rw,size=1m,uid=1000,gid=1000,mode=0700']
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+async function portFree(port){await new Promise((yes,no)=>{const server=createServer();server.once('error',()=>no(new Error('tunnel publication port occupied; never reuse listener')));server.listen(port,'127.0.0.1',()=>server.close(yes))})}
+function dsn(user,password,host){const u=new URL('postgres://'+host+'/business');u.username=user;u.password=password;u.searchParams.set('sslmode','verify-full');u.searchParams.set('sslrootcert','/fixture/tls/ca.crt');return u.href}
+async function readiness(resources,ref,check,attempts=120){
+ for(let i=0;i<attempts;i++){const c=await resources.inspectContainer(ref);if(!c.State.Running)fail('owned tunnel component exited: '+ref.key);try{if(await check())return}catch{};await wait(500)}
+ fail('owned tunnel component readiness timeout: '+ref.key)
+}
+export async function tunnelPrivate(d){return json(join(d.root,'private/tunnel/config.json'))}
+export async function tunnelIdPRequest(resources,browser,issuer,path,options={}){
+ const u=new URL(path,origins.idp)
+ const realm=new URL(issuer).pathname.slice('/realms/'.length),admin='/admin/realms/'+realm
+ if(u.origin!==origins.idp||![new URL(issuer).pathname+'/.well-known/openid-configuration','/realms/master/protocol/openid-connect/token',admin].includes(u.pathname)&&!u.pathname.startsWith(admin+'/'))fail('unreviewed IdP fixture request')
+ return JSON.parse(await resources.exec(browser,['node','/fixture/fetch-trusted.mjs'],{environment:{NODE_EXTRA_CA_CERTS:'/fixture/tls/ca.crt'},input:JSON.stringify({url:u.href,options})}))
+}
+function accessPlan(tenant,subjects,control){
+ const empty=hash('[]'),admin=uuid(),all={}
+ for(const module of ['projects','workorders','customers','attachments'])for(const verb of ['read','create','update','delete'])all[module+'.'+verb]=verb==='create'?'own':'tenant'
+ if(control){for(const resource of ['sites','agents','applications'])for(const action of ['read','create','update','delete'])all['tunnel.'+resource+'.'+action]=action==='create'?'own':'tenant';for(const key of ['agents.credential','applications.connect','applications.probe'])all['tunnel.'+key]='tenant'}
+ const administrative={};for(const entity of ['roles','bindings'])for(const verb of ['read','write'])administrative['access.tenant.'+entity+'.'+verb]='tenant'
+ Object.assign(administrative,{'members.read':'tenant','members.manage':'tenant'})
+ const plan={format:'starter-access-plan/v1',tenant,expectedRevision:0,bootstrap:true,members:[{subject:subjects.operator,enabled:true,readScope:'none',writeScope:'none',version:0}],roles:[{id:admin,name:'Explicit tunnel fixture operator',description:'Offline task-owned administrative profile',administrative:true,enabled:true,version:0,permissions:administrative}],profiles:[{roleId:admin,version:0,grants:all,administrativeRoles:[admin],canEditRoles:true,canBindRoles:true,membershipRead:'tenant',membershipWrite:'tenant'}],bindings:[{subject:subjects.operator,setHash:empty,items:[{roleId:admin,enabled:true}]}],managers:[{subject:subjects.operator,enabled:true}]}
+ for(const name of ['alice','reader','manager','connector','foreignowner']){
+  if(tenant==='beta'&&name!=='alice')continue
+  const subject=subjects[name],range=name==='reader'||name==='manager'?'tenant':'own',grants={}
+  const writable=!['reader','connector'].includes(name)
+  plan.members.push({subject,enabled:true,readScope:range,writeScope:writable?range:'none',version:0})
+  if(control){
+   for(const resource of ['sites','agents','applications']){grants['tunnel.'+resource+'.read']=range;if(writable)for(const action of ['create','update','delete'])grants['tunnel.'+resource+'.'+action]=action==='create'?'own':range}
+   if(writable)Object.assign(grants,{'tunnel.agents.credential':range,'tunnel.applications.probe':range})
+   if(name!=='reader'&&name!=='manager')grants['tunnel.applications.connect']=range
+  }else if(name!=='connector'){Object.assign(grants,{'projects.read':range});if(writable)for(const verb of ['create','update','delete'])grants['projects.'+verb]=verb==='create'?'own':range}
+  if(Object.keys(grants).length){const id=uuid();plan.roles.push({id,name:'Business '+name,description:'Explicit independent local permissions',administrative:false,enabled:true,version:0,permissions:grants});plan.bindings.push({subject,setHash:empty,items:[{roleId:id,enabled:true}]})}
+ }
+ return plan
+}
+async function seedDatabase(resources,ref,privateRoot,key,people,issuer,ownerDSN){
+ const subjects={}
+ const ctl=(args)=>resources.exec(ref,['/release/starterctl',...args],{environment:{STARTER_DATABASE_DSN:ownerDSN}})
+ for(const [name,person]of Object.entries(people)){
+  if(name==='unbound')continue
+  const id=uuid();subjects[name]='gva:'+id
+  const value={format:'starter-account-provision/v1',uuid:id,username:'tunnel-'+name,nickname:name,mode:'external-only'}
+  const raw=JSON.stringify(value,null,2)+'\n',file=key+'-account-'+name+'.json';await fs.writeFile(join(privateRoot,file),raw,{mode:0o600,flag:'wx'})
+  await ctl(['account-check','-plan','/fixture/'+file]);await ctl(['account-apply','-plan','/fixture/'+file,'-plan-sha256',hash(raw)])
+  await ctl(['bind','-issuer',issuer,'-external-subject',person.sub,'-subject',subjects[name]])
+ }
+ for(const tenant of key==='control'?['alpha','beta']:['alpha']){
+  const plan=accessPlan(tenant,subjects,key==='control'),raw=JSON.stringify(plan,null,2)+'\n',file=key+'-access-'+tenant+'.json';await fs.writeFile(join(privateRoot,file),raw,{mode:0o600,flag:'wx'})
+  await ctl(['access-check','-plan','/fixture/'+file]);await ctl(['access-apply','-plan','/fixture/'+file,'-plan-sha256',hash(raw)])
+ }
+ return subjects
+}
+export async function startTunnel(manager,d,request){
+ if(d.tunnel||!['preview','test'].includes(d.mode)||request.suite!=='tunnel'||request.fixture!=='tunnel/v1')fail('fresh finite tunnel allocation required')
+ d.targetKind='tunnel-topology';d.tunnel={format:'starter-tunnel-topology/v1',phase:'source',networks:[],containers:[],origins,cleanup:[]};await manager.save(d)
+ const resources=new TunnelResources(manager,d),privateRoot=join(d.root,'private/tunnel')
+ await fs.mkdir(privateRoot,{recursive:true,mode:0o700})
+ if(!d.build){await fs.mkdir(join(d.root,'builds'),{mode:0o700});d.build=await buildArtifact(manager.root,d.worktree,join(d.root,'builds'),{clean:true})}
+ const b=await loadArtifact(releasePath(d.build,'manifest.json'))
+ if(!b.manifest.files['tunnel-fixture']||!b.source.files.some(file=>file.path==='server/internal/starter/e2e/tunnel/main.go'))fail('pinned release needs source-built tunnel acceptance fixture')
+ d.build={...d.build,...b};d.source={commit:b.source.commit,sourceHash:b.source.sourceHash,dirty:false};d.dataset={datasetId:uuid(),fixtureVersion:'tunnel/v1',path:join(d.root,'datasets')};await manager.save(d)
+ const images={};for(const name of ['postgres','keycloak','browser'])images[name]=await verifyTunnelImage(join(b.directory,'source'),name)
+ d.tunnel.images=images;d.tunnel.phase='networks';await manager.save(d)
+ const networks={};for(const key of ['public','control','edge-a','edge-b','egress-a','egress-b','browser-setup'])networks[key]=await resources.network(key,{internal:key!=='browser-setup'})
+ const names=['localhost','127.0.0.1','idp.tunnel.test',...hostNames,'pg-control','pg-a','pg-b','app-a.internal','app-b.internal']
+ await write(join(privateRoot,'certificates.json'),{mode:'certificates',directory:join(privateRoot,'tls'),names})
+ await run(releasePath(b,'tunnel-fixture'),[join(privateRoot,'certificates.json')])
+ await fs.copyFile(join(b.directory,'source/scripts/runtime-env/fetch-trusted.mjs'),join(privateRoot,'fetch-trusted.mjs'))
+ const mount=['-v',privateRoot+':/fixture:ro','-v',b.releaseDirectory+':/release:ro']
+ const people={};for(const name of ['alice','reader','manager','connector','foreignowner','operator','nomember','unbound'])people[name]={sub:uuid(),username:'tunnel-'+name,password:random()}
+ const realm='tunnel-'+d.dataset.datasetId,realmId=uuid(),issuer=origins.idp+'/realms/'+realm
+ const clients={};for(const key of ['control','a','b'])clients[key]={id:uuid(),clientId:'starter-tunnel-'+key,secret:random(),origin:origins[key]}
+ const templates=join(b.directory,'source/server/internal/starter/e2e/keycloak'),realmConfig=await json(join(templates,'realm.json')),clientTemplate=(await json(join(templates,'clients.json')))[0]
+ Object.assign(realmConfig,{realm,id:realmId,sslRequired:'all',clients:Object.values(clients).map(client=>({...clientTemplate,id:client.id,clientId:client.clientId,secret:client.secret,redirectUris:[client.origin+'/api/starter/auth/oidc/keycloak/callback'],webOrigins:[client.origin],protocolMappers:clientTemplate.protocolMappers.map(mapper=>({...mapper,config:{...mapper.config,'included.client.audience':client.clientId}}))})),users:Object.entries(people).map(([name,p])=>({id:p.sub,username:p.username,firstName:'Tunnel',lastName:name,email:name+'@tunnel.invalid',emailVerified:true,enabled:true,realmRoles:name==='unbound'?['starter-admin']:[],credentials:[{type:'password',value:p.password,temporary:false}]}))})
+ await write(join(privateRoot,'realm.json'),realmConfig)
+ const config={format:'starter-tunnel-private/v1',instanceId:d.instanceId,allocationId:d.allocationId,source:d.source,buildId:b.buildId,origins,issuer,realm,realmId,people,clients,databases:{},subjects:{},idpAdmin:{username:'task-admin',password:random()}}
+ await write(join(privateRoot,'config.json'),config)
+ d.tunnel.phase='databases';await manager.save(d)
+ for(const key of ['control','a','b']){
+  const network=networks[key==='control'?'control':'edge-'+key],passwords={operator:random(),owner:random(),app:random()}
+  const dataDirectory=join(privateRoot,'pg-data',key);await fs.mkdir(dataDirectory,{recursive:true,mode:0o700})
+  const ref=await resources.container('pg-'+key,{image:images.postgres.reference,network,offset:4,aliases:['pg-'+key],environment:{POSTGRES_USER:'operator',POSTGRES_PASSWORD:passwords.operator,PGDATA:'/var/lib/postgresql/data',POSTGRES_INITDB_ARGS:'--auth-host=scram-sha-256'},args:[...common,'--memory=256m','-v',dataDirectory+':/var/lib/postgresql/data',...mount],command:['postgres','-c','ssl=on','-c','ssl_cert_file=/fixture/tls/server.crt','-c','ssl_key_file=/fixture/tls/server.key','-c','listen_addresses=0.0.0.0','-c','shared_buffers=16MB','-c','max_wal_size=128MB','-c','min_wal_size=32MB','-c','checkpoint_timeout=30s']})
+  await readiness(resources,ref,async()=>{await resources.exec(ref,['pg_isready','-h','127.0.0.1','-U','operator','-d','postgres']);return true})
+  const sql=(input)=>resources.exec(ref,['psql','-X','-U','operator','-d','postgres','-At','-v','ON_ERROR_STOP=1'],{input})
+  await sql(`CREATE ROLE owner LOGIN PASSWORD '${passwords.owner}';\nCREATE ROLE app LOGIN PASSWORD '${passwords.app}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;\nCREATE DATABASE business OWNER owner;\n`)
+  const ownerDSN=dsn('owner',passwords.owner,'127.0.0.1'),appDSN=dsn('app',passwords.app,'pg-'+key)
+  await resources.exec(ref,['/release/starterctl','install'],{environment:{STARTER_DATABASE_DSN:ownerDSN}})
+  for(const name of ['runtime-grants.sql',...(key==='control'?['tunnel-grants.sql']:[])])await resources.exec(ref,['psql','-X','-U','operator','-d','business','-v','ON_ERROR_STOP=1','-v','app_role=app'],{input:await fs.readFile(releasePath(b,name))})
+  config.databases[key]={containerId:ref.id,dataDirectory,ownerDSN,appDSN,systemIdentifier:(await sql('SELECT system_identifier FROM pg_control_system();')).toString().trim(),objectIdentity:(await sql("SELECT datname||':'||oid FROM pg_database WHERE datname='business' UNION ALL SELECT rolname||':'||oid FROM pg_roles WHERE rolname IN ('owner','app') ORDER BY 1;")).toString()}
+  config.subjects[key]=await seedDatabase(resources,ref,privateRoot,key,people,issuer,ownerDSN)
+  await write(join(privateRoot,'config.json'),config)
+ }
+ d.tunnel.phase='idp';await manager.save(d)
+ const idp=await resources.container('idp',{image:images.keycloak.reference,network:networks.public,offset:7,aliases:['idp.tunnel.test'],environment:{KC_BOOTSTRAP_ADMIN_USERNAME:config.idpAdmin.username,KC_BOOTSTRAP_ADMIN_PASSWORD:config.idpAdmin.password},args:[...common,'--memory=1g','--pids-limit=512','-v',join(privateRoot,'realm.json')+':/opt/keycloak/data/import/realm.json:ro','-v',join(privateRoot,'tls')+':/tls:ro'],command:['start','--import-realm','--hostname='+origins.idp,'--http-enabled=false','--https-host=0.0.0.0','--https-port=8443','--https-certificate-file=/tls/server.crt','--https-certificate-key-file=/tls/server.key']})
+ for(const key of ['a','b'])await resources.connect(idp,networks['egress-'+key],7,['idp.tunnel.test'])
+ d.tunnel.phase='browser-setup';await manager.save(d)
+ const cdp=d.slot+200;await portFree(cdp)
+ const setup=`set -eu
+apt-get -o APT::Sandbox::User=root update -qq
+apt-get -o APT::Sandbox::User=root install -y -qq libnss3-tools util-linux
+export HOME=/tmp/tunnel-browser
+mkdir -p "$HOME/.pki/nssdb"
+certutil -N -d "sql:$HOME/.pki/nssdb" --empty-password
+certutil -A -d "sql:$HOME/.pki/nssdb" -n tunnel-task-private -t 'C,,' -i /fixture/tls/ca.crt
+chown -R 1000:1000 "$HOME"
+touch /tmp/nss-ready
+while [ ! -e /tmp/start-browser ]; do sleep .1; done
+unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
+chrome=$(find /ms-playwright -maxdepth 4 -name chrome -type f -print -quit)
+test -n "$chrome"
+exec setpriv --reuid=1000 --regid=1000 --clear-groups --bounding-set=-all "$chrome" --headless --enable-automation --no-sandbox --no-proxy-server --disable-dev-shm-usage --remote-debugging-port=9222 --remote-debugging-address=0.0.0.0 --user-data-dir="$HOME/profile" about:blank`
+ const browser=await resources.container('browser',{image:images.browser.reference,network:networks['browser-setup'],offset:8,args:['--user','0:0','--cap-drop=ALL','--cap-add=CHOWN','--cap-add=FOWNER','--cap-add=DAC_OVERRIDE','--cap-add=SETUID','--cap-add=SETGID','--security-opt=no-new-privileges','--memory=1g','--cpus=1','--pids-limit=512','--shm-size=256m','--tmpfs','/tmp:rw,size=256m,mode=1777','-p',`127.0.0.1:${cdp}:9222`,...mount,'--entrypoint','sh'],command:['-c',setup]})
+ await resources.published(browser,'9222/tcp',cdp)
+ await readiness(resources,browser,async()=>{await resources.exec(browser,['test','-e','/tmp/nss-ready']);return true},240)
+ await resources.disconnect(browser,networks['browser-setup']);await resources.connect(browser,networks.public,8)
+ await resources.exec(browser,['touch','/tmp/start-browser'])
+ await readiness(resources,browser,async()=>{const response=await fetch(`http://127.0.0.1:${cdp}/json/version`,{signal:AbortSignal.timeout(1000)});return response.status===200},60)
+ d.tunnel.browserEndpoint=`http://127.0.0.1:${cdp}`
+ await readiness(resources,idp,async()=>{const r=await tunnelIdPRequest(resources,browser,issuer,issuer+'/.well-known/openid-configuration');return r.status===200&&r.body.issuer===issuer},180)
+ const auth=await tunnelIdPRequest(resources,browser,issuer,'/realms/master/protocol/openid-connect/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'password',client_id:'admin-cli',username:config.idpAdmin.username,password:config.idpAdmin.password}).toString()})
+ if(auth.status!==200||!auth.body.access_token)fail('owned IdP administrative identity unavailable')
+ const authHeaders={Authorization:'Bearer '+auth.body.access_token},actualRealm=await tunnelIdPRequest(resources,browser,issuer,'/admin/realms/'+realm,{headers:authHeaders})
+ if(actualRealm.status!==200||actualRealm.body.id!==realmId)fail('fresh owned realm identity mismatch')
+ for(const client of Object.values(clients)){
+  const r=await tunnelIdPRequest(resources,browser,issuer,'/admin/realms/'+realm+'/clients?clientId='+encodeURIComponent(client.clientId),{headers:authHeaders}),actual=r.body?.[0]
+  if(r.status!==200||r.body.length!==1||actual.id!==client.id||actual.publicClient||actual.directAccessGrantsEnabled||JSON.stringify(actual.redirectUris)!==JSON.stringify([client.origin+'/api/starter/auth/oidc/keycloak/callback'])||JSON.stringify(actual.webOrigins)!==JSON.stringify([client.origin]))fail('independent client identity/callback/Origin mismatch')
+ }
+ d.tunnel.identityProof={realmId,clients:Object.fromEntries(Object.entries(clients).map(([k,v])=>[k,{id:v.id,clientId:v.clientId,origin:v.origin}])),issuer}
+ d.tunnel.phase='production-processes';await manager.save(d)
+ for(const key of ['control','a','b']){
+  const network=networks[key==='control'?'control':'edge-'+key],env={STARTER_LISTEN:resources.ip(network,3)+':8080',STARTER_PUBLIC_URL:origins[key],STARTER_DATABASE_DSN:config.databases[key].appDSN,STARTER_JWT_KEY:random(),STARTER_OBSERVE_TOKEN:random(),STARTER_OIDC_CONFIG:'/fixture/oidc-'+key+'.json',STARTER_OIDC_SESSION_KEY:randomBytes(32).toString('base64'),STARTER_OIDC_SECRET:clients[key].secret,SSL_CERT_FILE:'/fixture/tls/ca.crt',STARTER_PREVIEW_INSTANCE:d.instanceId}
+  await write(join(privateRoot,'oidc-'+key+'.json'),{'session-key-env':'STARTER_OIDC_SESSION_KEY',providers:[{id:'keycloak',label:'本任务 Keycloak',issuer,'client-id':clients[key].clientId,'client-secret-env':'STARTER_OIDC_SECRET'}]})
+  if(key==='control'){
+   Object.assign(env,{STARTER_TUNNEL_CONFIG:'/fixture/tunnel-control.json',STARTER_TUNNEL_SESSION_KEY:randomBytes(32).toString('base64')})
+   await write(join(privateRoot,'tunnel-control.json'),{enabled:true,consoleURL:origins.control,applicationHosts:hosts.filter(host=>host!==new URL(origins.control).host),upstreamCAFile:'/fixture/tls/ca.crt'})
+  }
+  const ref=await resources.container('starter-'+key,{image:images.postgres.reference,network,offset:3,aliases:['starter-'+key],environment:env,args:[...common,...noAnonymousPGVolume,'--memory=256m',...mount,'--entrypoint','sh'],command:['-c','while [ ! -e /tmp/start-app ]; do sleep .1; done; exec /release/starterd']})
+  await resources.connect(ref,networks[key==='control'?'public':'egress-'+key],3)
+  await resources.exec(ref,['touch','/tmp/start-app'])
+  await write(join(privateRoot,'probe-app-'+key+'.json'),{mode:'probe',targets:[env.STARTER_LISTEN]})
+  await readiness(resources,ref,async()=>{const r=JSON.parse(await resources.exec(ref,['/release/tunnel-fixture','/fixture/probe-app-'+key+'.json']));return r.probes[0].connected})
+ }
+ await write(join(privateRoot,'front.json'),{mode:'frontend',listen:'0.0.0.0:8443',directory:'/fixture/tls',hosts,backend:'http://'+resources.ip(networks.control,3)+':8080'})
+ await portFree(d.slot)
+ const front=await resources.container('front',{image:images.postgres.reference,network:networks.public,offset:2,aliases:hostNames,args:[...common,...noAnonymousPGVolume,'--memory=64m','-p',`127.0.0.1:${d.slot}:8443`,...mount,'--entrypoint','/release/tunnel-fixture'],command:['/fixture/front.json']})
+ await resources.published(front,'8443/tcp',d.slot);await resources.connect(front,networks.control,2)
+ for(const key of ['a','b']){
+  await resources.connect(front,networks['egress-'+key],2,hostNames)
+  await write(join(privateRoot,'edge-tls-'+key+'.json'),{mode:'frontend',listen:resources.ip(networks['edge-'+key],9)+':8444',directory:'/fixture/tls',hosts:[new URL(origins[key]).host],backend:'http://'+resources.ip(networks['edge-'+key],3)+':8080'})
+  await resources.container('edge-tls-'+key,{image:images.postgres.reference,network:networks['edge-'+key],offset:9,aliases:['app-'+key+'.internal'],args:[...common,...noAnonymousPGVolume,'--memory=64m',...mount,'--entrypoint','/release/tunnel-fixture'],command:['/fixture/edge-tls-'+key+'.json']})
+  await write(join(privateRoot,'echo-'+key+'.json'),{mode:'echo',listen:resources.ip(networks['edge-'+key],6)+':8081'})
+  await resources.container('echo-'+key,{image:images.postgres.reference,network:networks['edge-'+key],offset:6,aliases:['echo-'+key+'.internal'],args:[...common,...noAnonymousPGVolume,'--memory=64m',...mount,'--entrypoint','/release/tunnel-fixture'],command:['/fixture/echo-'+key+'.json']})
+  const agentState=join(d.root,'private/agent-'+key);await fs.mkdir(agentState,{mode:0o700})
+  await write(join(privateRoot,'edge-'+key+'.json'),{controlURL:origins.control,caFile:'/fixture/tls/ca.crt',credentialFile:'/agent-state/credential.json',rules:[{cidr:networks['edge-'+key].subnet,host:'app-'+key+'.internal',ports:[8444]},{cidr:networks['edge-'+key].subnet,host:'echo-'+key+'.internal',ports:[8081]}]})
+  const agent=await resources.container('agent-'+key,{image:images.postgres.reference,network:networks['edge-'+key],offset:5,args:[...common,...noAnonymousPGVolume,'--memory=128m',...mount,'-v',agentState+':/agent-state','--entrypoint','sh'],command:['-c','while [ ! -e /tmp/start-agent ]; do sleep .1; done; exec /release/starteredge run -config /fixture/edge-'+key+'.json']})
+  await resources.connect(agent,networks['egress-'+key],5)
+ }
+ await readiness(resources,front,async()=>{const r=JSON.parse(await resources.exec(browser,['node','/fixture/fetch-trusted.mjs'],{environment:{NODE_EXTRA_CA_CERTS:'/fixture/tls/ca.crt'},input:JSON.stringify({url:origins.control+'/api/starter/auth/providers',options:{}})}));return r.status===200&&r.body.code===0})
+ d.tunnel.phase='processes-ready';d.tunnel.interfaces=[]
+ for(const ref of d.tunnel.containers)d.tunnel.interfaces.push({key:ref.key,containerId:ref.id,endpoints:await resources.endpoints(ref)})
+ d.tunnel.preview={origin:origins.control,frontLoopbackPort:d.slot,browserEndpoint:d.tunnel.browserEndpoint,credentialsFile:join(privateRoot,'config.json')}
+ d.origins={local:origins.control,public:null};await probeTunnel(manager,d);d.state='ready';d.activeBuildId=b.buildId;d.readiness.local='ready';await manager.save(d)
+ return d
+}
+
+export async function probeTunnel(manager,d){
+ if(d.targetKind!=='tunnel-topology'||!d.build||!d.tunnel?.identityProof)fail('incomplete finite tunnel allocation')
+ const resources=new TunnelResources(manager,d),browser=d.tunnel.containers.find(item=>item.key==='browser')
+ for(const ref of d.tunnel.containers){const c=await resources.inspectContainer(ref);if(!c.State.Running)fail('owned tunnel component is stopped');await resources.endpoints(ref)}
+ await resources.published(browser,'9222/tcp',d.slot+200)
+ await resources.published(d.tunnel.containers.find(item=>item.key==='front'),'8443/tcp',d.slot)
+ const r=JSON.parse(await resources.exec(browser,['node','/fixture/fetch-trusted.mjs'],{environment:{NODE_EXTRA_CA_CERTS:'/fixture/tls/ca.crt'},input:JSON.stringify({url:origins.control+'/__starter/preview',options:{}})})),m=r.body
+ if(r.status!==200||m.instanceId!==d.instanceId||m.buildId!==d.build.buildId||m.sourceHash!==d.build.source.sourceHash||m.revision!==d.build.source.commit||m.assetManifestHash!==d.build.manifest.files['assets.json'])fail('actual control process Build/Source identity mismatch')
+ d.tunnel.controlBuildProof=m;await manager.save(d)
+ return 'processes-ready; agents require explicit approved registration'
+}
+
+export async function stopTunnel(manager,d){
+ if(d.targetKind!=='tunnel-topology')fail('wrong topology stop kind')
+ const resources=new TunnelResources(manager,d)
+ for(const ref of d.tunnel.containers.toReversed()){const actual=await resources.inspectContainer(ref,{allowAbsent:true});if(actual?.State.Running)await run('docker',['stop','--time','10',ref.id])}
+ d.state='stopped';d.readiness.local='not-ready';await manager.save(d)
+}
+export async function destroyTunnel(manager,d){
+ const resources=new TunnelResources(manager,d)
+ // Cluster/OID checks precede graceful stopping/removal; stopped datasets are
+ // retained for explicit diagnosis rather than silently initializing anything.
+ const configPath=join(d.root,'private/tunnel/config.json')
+ if(await fs.stat(configPath).then(()=>true,()=>false)){
+  const config=await json(configPath)
+  if(config.instanceId!==d.instanceId||config.allocationId!==d.allocationId)fail('private topology allocation mismatch')
+  // Raw credentials/realm definitions stay private with original failure evidence;
+  // the normal public retirement path may then remove runtime credential files.
+  if(!d.tunnel.privateEvidence){
+   const evidence=join(d.root,'runtime','tunnel-private-'+uuid());await fs.mkdir(evidence,{recursive:true,mode:0o700})
+   for(const name of ['config.json','realm.json']){const raw=await fs.readFile(join(d.root,'private/tunnel',name));await fs.writeFile(join(evidence,name),raw,{mode:0o600,flag:'wx'})}
+   d.tunnel.privateEvidence={directory:evidence,classification:'private credentials and original realm; never publish as CI artifact'};await manager.save(d)
+  }
+  for(const db of Object.values(config.databases)){
+   const ref=d.tunnel.containers.find(item=>item.id===db.containerId);if(!ref)fail('missing owned Dataset container')
+   const actual=await resources.inspectContainer(ref,{allowAbsent:true}),proof=d.tunnel.datasetCleanupProof?.find(p=>p.containerId===db.containerId&&p.systemIdentifier===db.systemIdentifier&&p.objectIdentity===db.objectIdentity)
+   if(!actual){if(proof)continue;fail('absent Dataset lacks completed identity proof')}
+   const directory=await fs.lstat(db.dataDirectory)
+   if(db.dataDirectory!==join(d.root,'private/tunnel/pg-data',ref.key.slice(3))||await fs.realpath(db.dataDirectory)!==db.dataDirectory||!directory.isDirectory()||directory.uid!==process.getuid()||directory.mode&0o077||!actual.Mounts.some(m=>m.Type==='bind'&&m.Source===db.dataDirectory&&m.Destination==='/var/lib/postgresql/data'))fail('Dataset data mount/path identity mismatch')
+   if(!actual.State.Running){
+    for(const name of ['PG_VERSION','global/pg_control']){const s=await fs.lstat(join(db.dataDirectory,name));if(!s.isFile()||s.isSymbolicLink()||s.size===0)fail('existing PG identity files absent; never initialize a replacement cluster')}
+    await run('docker',['start',ref.id]);await readiness(resources,ref,async()=>{await resources.exec(ref,['pg_isready','-h','127.0.0.1','-U','operator','-d','postgres']);return true})
+   }
+   const sql=async input=>(await resources.exec(ref,['psql','-X','-U','operator','-d','postgres','-At','-v','ON_ERROR_STOP=1'],{input})).toString();if((await sql('SELECT system_identifier FROM pg_control_system();')).trim()!==db.systemIdentifier||await sql("SELECT datname||':'||oid FROM pg_database WHERE datname='business' UNION ALL SELECT rolname||':'||oid FROM pg_roles WHERE rolname IN ('owner','app') ORDER BY 1;")!==db.objectIdentity)fail('Dataset cluster/OID identity mismatch')
+   d.tunnel.datasetCleanupProof||=[];if(!proof)d.tunnel.datasetCleanupProof.push({containerId:db.containerId,systemIdentifier:db.systemIdentifier,objectIdentity:db.objectIdentity,verifiedAt:new Date().toISOString()});await manager.save(d)
+  }
+ }
+ await resources.cleanup()
+}

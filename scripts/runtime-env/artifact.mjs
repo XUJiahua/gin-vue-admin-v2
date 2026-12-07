@@ -20,7 +20,7 @@ export async function loadArtifact(path,{sourceCommit,allowDirty=false,ignoreMod
   if(name!==basename(name)||!/^[a-f0-9]{64}$/.test(digest))fail('unsafe artifact inventory')
   const stat=await fs.lstat(join(release,name));if(!stat.isFile()||stat.isSymbolicLink())fail('artifact must contain ordinary files')
   if(hash(await fs.readFile(join(release,name)))!==digest)fail('artifact hash mismatch')
-  if(manifest.modes){const expected=['starterd','starterctl','starteredge'].includes(name)?0o755:0o644;if(manifest.modes[name]!==expected||!ignoreModes&&(stat.mode&0o777)!==expected)fail('artifact file mode mismatch')}
+  if(manifest.modes){const expected=['starterd','starterctl','starteredge','tunnel-fixture'].includes(name)?0o755:0o644;if(manifest.modes[name]!==expected||!ignoreModes&&(stat.mode&0o777)!==expected)fail('artifact file mode mismatch')}
  }
  if(tunnel){const edge=await json(join(release,'starteredge-version.json'));if(edge.command!=='starteredge'||edge.revision!==source.commit||edge.protocol!=='starter-tunnel/1')fail('edge binary metadata does not match release source/protocol')}
  return {buildId:manifest.buildId,source,manifest,artifactSHA256:manifest.files.starterd,directory:dirname(release),releaseDirectory:release}
