@@ -37,7 +37,7 @@
         <el-button @click="refresh">重试</el-button><router-link to="/login">登录</router-link>
       </template>
       <template v-else-if="blocked"><h1>{{ route.meta.title }}</h1><el-result :title="blocked"><template #extra><router-link to="/starter">返回工作台</router-link></template></el-result></template>
-      <div v-else :inert="application.status !== 'ready' || epochs.status !== 'ready' || authBusy"><router-view v-slot="{ Component }"><component :is="Component" :key="epochs.viewEpoch" /></router-view></div>
+      <div v-else :inert="contentInert"><router-view v-slot="{ Component }"><component :is="Component" :key="epochs.viewEpoch" /></router-view></div>
 
     </main>
   </LayoutFrame>
@@ -71,6 +71,9 @@ useModalPause(drawer)
 const visiblePages = computed(() => navigationPages(pages, application.context, application.tenant))
 const location = computed(() => navigationLocation(pages, route.name, application.context, application.tenant))
 const blocked = computed(() => pageStatus(route))
+// Keep a tunnel draft focused during a background refresh. Its available=false
+// still blocks every write; confirmed context changes retain viewEpoch unmount.
+const contentInert = computed(() => epochs.status !== 'ready' || authBusy.value || (application.status !== 'ready' && !(application.status === 'refreshing' && location.value.current?.module === 'tunnel')))
 async function restoreNavigationFocus(event) {
   event?.preventDefault()
   drawer.value = false

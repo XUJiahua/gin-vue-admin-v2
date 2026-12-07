@@ -198,6 +198,7 @@ export class TunnelBrowser {
    assert.equal(await save.isDisabled(),true)
    assert.equal(await field.evaluate(el=>el===document.activeElement),true)
    const box=await save.boundingBox();assert.ok(box);await page.mouse.click(box.x+box.width/2,box.y+box.height/2);await field.press('Enter')
+   await page.locator('.tunnel-editor').dispatchEvent('submit') // Invoke the original submit path without relying on native disabled controls.
    assert.equal(await field.inputValue(),draft);assert.equal(await field.evaluate(el=>el===document.activeElement),true)
    continued=true;await refreshCDP.send('Fetch.continueRequest',{requestId:refreshRequest});await refreshed
    await page.waitForFunction(()=>[...document.querySelectorAll('.tunnel-editor button')].some(b=>b.textContent.trim()==='保存站点'&&!b.disabled))
