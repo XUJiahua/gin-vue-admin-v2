@@ -166,3 +166,35 @@ active streams; that fixed module cost remains inside the frozen global memory
 budget and is reported separately, never multiplied into unbounded streams.
 Linux-only getsockopt test must assert the new actual values; other OS buffer
 accounting remains unverified. Full runtime resource measurement is still pending.
+
+## Scoped cancellation and joined session workers (before correction)
+
+Parent confirmed the necessary correction after real gateway Source48f3e0b2.
+States become queued -> claimed (writer queue/encoding/mutex, no frame API call)
+-> socket-writing (handed to Gorilla, framing must remain intact) -> finished;
+queued/claimed may instead become canceled. A stream cancellation before writing
+must clear references/skip, never abort the shared WS. Once writing begins, normal
+stream cancellation may let that bounded frame complete within its existing5s
+socket deadline; it cannot interrupt the frame and pretend the WS is reusable.
+Use the minimum parent/explicit/5s deadline on the writer-owned socket deadline.
+A failed/partial frame closes the session. Queue overflow, unsupported/malformed
+protocol, session cancellation and failed asynchronous control delivery remain
+explicit session-level failures. No protocol/credit version or limit changes.
+
+Canceled stream windows become terminal, wake all waiters and discard unused
+credit. Cumulative ACKs represent actual consumed bytes, never invented refunds;
+closed streams ignore late ACKs and their IDs are never reused. Sent/reserved
+credit accounting is not application delivery proof. A sibling receives its own
+independent initial window. Tests must cover the claimed-before-socket barrier,
+no late writes, sibling progress, deadlines and cumulative counters under race.
+
+Session.Close must join ALL admitted clientDial workers, including already-removed
+stream map entries: add a bounded WaitGroup under the same admission lock which
+prevents adds after closed, and complete it only after target socket callbacks,
+pipe copies and connection cleanup. clientDial uses conn.ctx for its dial timeout;
+Session cancellation must unblock a currently pending dial. clientDial calls only
+connection.Close, never Session.Close, avoiding self-join. A held callback on a
+real target socket must keep Session.Close waiting until released; test EOF,
+multiple concurrent Close and pending dial cancellation. The existing64-worker
+per-endpoint and1MiB/5s/10s budgets stay unchanged. Update only listed source
+files in the separate before/after receipt; original23 receipt remains immutable.

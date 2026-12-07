@@ -552,3 +552,15 @@ Module test first attempt Source893512a2 exit1/0.25s at compile (unused strings
 import), no test execution. rawSHA
 003d29fc4a6673b60ad6d711200c20691a9cfaf8e7daabb855ae8bd6e417e69f.
 Remove only that import before fixed-source rerun; no runtime result inferred.
+
+## Real module protocol Source48f3e0b2
+
+Gateway specialty PG race exit0/40.77s, rawSHA
+1756167aae98afcdab1535115f37caf2404a90a0f1ca506eebcaba7f4ede1c31,
+module-gateway-pg-48f3e0b2d8b6-1796662331285560112; clean/unchanged.
+Normal frontend CA, real registration+WSS+HTTP; WS344 echoes and SSE36.01s;
+actual PG connect revoke stopped both in940ms and new request403; Drain/Close
+and retained site passed. Identity is trusted fixture, topology loopback: no
+real Keycloak/TN08/whole-process global capacity claim. Source893 compile failure
+remains separate. New claimed-write cancellation red barrier and bounded worker
+join correction design recorded before any production patch. Red run pending.

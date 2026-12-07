@@ -712,3 +712,85 @@ func TestStarterEightStreamsRefuseBeforeAllocationAndClose(t *testing.T) {
 	}
 	waitUntil(t, func() bool { h.agent.RLock(); defer h.agent.RUnlock(); return len(h.agent.conns) == 0 })
 }
+
+func TestStarterCancelClaimedFrameKeepsSiblingStreamAndCreditIndependent(t *testing.T) {
+	wrapper, messages := idleSocketFixture(t, true)
+	wrapper.Lock()
+	locked := true
+	defer func() {
+		if locked {
+			wrapper.Unlock()
+		}
+	}()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	result := make(chan error, 1)
+	go func() {
+		result <- wrapper.WriteMessageContext(ctx, websocket.BinaryMessage, time.Time{}, newMessage(2, []byte("canceled before socket write")).Bytes())
+	}()
+	var claimed *writeJob
+	waitUntil(t, func() bool {
+		wrapper.activeMu.Lock()
+		defer wrapper.activeMu.Unlock()
+		claimed = wrapper.active
+		return claimed != nil
+	})
+	cancel()
+	select {
+	case e := <-result:
+		if !errors.Is(e, context.Canceled) {
+			t.Fatal("stream cancel not returned")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("claimed cancel did not release caller")
+	}
+	select {
+	case <-claimed.callbackDone:
+	case <-time.After(time.Second):
+		t.Fatal("claimed cancellation callback leaked")
+	}
+	sharedClosed := false
+	select {
+	case <-wrapper.closed:
+		sharedClosed = true
+	default:
+	}
+	wrapper.Unlock()
+	locked = false
+	if sharedClosed {
+		t.Fatal("cancel before socket write aborted sibling stream")
+	}
+	if e := wrapper.WriteMessage(websocket.BinaryMessage, time.Now().Add(time.Second), newMessage(4, []byte("sibling progress")).Bytes()); e != nil {
+		t.Fatal("sibling stream could not progress")
+	}
+	select {
+	case wire := <-messages:
+		m, e := newServerMessage(bytes.NewReader(wire))
+		if e != nil || m.connID != 4 {
+			t.Fatal("canceled frame wrote late")
+		}
+		payload, e := io.ReadAll(m.body)
+		if e != nil || string(payload) != "sibling progress" {
+			t.Fatal("sibling payload changed")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("sibling stream starved")
+	}
+	canceledWindow := newSendWindow()
+	if e := canceledWindow.reserve(context.Background(), MaxDataPayload); e != nil {
+		t.Fatal(e)
+	}
+	canceledWindow.close()
+	sibling := newSendWindow()
+	if e := sibling.reserve(context.Background(), MaxDataPayload); e != nil {
+		t.Fatal("closed stream retained sibling credit")
+	}
+	if sibling.sent != MaxDataPayload || sibling.acked != 0 || !canceledWindow.closed {
+		t.Fatal("stream credit counters crossed identities")
+	}
+	select {
+	case <-messages:
+		t.Fatal("canceled job sent after sibling")
+	case <-time.After(20 * time.Millisecond):
+	}
+}
