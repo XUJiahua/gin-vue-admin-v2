@@ -185,3 +185,33 @@ before profile switching is operationally supported; no startup deletes.
   sumdb remained enabled. No metadata/directive/checksum edits to bypass failure.
 - This next dependency commit becomes the fixed source for repeat edge+baseline
   Go/race/auth/reset tests. Previous dirty experiment does not certify that HEAD.
+
+## Full fixed Go/PG baseline Source25e6cfbfd5ae4f2e9800dd008f1300400f2e042d
+
+Command: `go test -race -count=1 ./internal/starter/... ./cmd/starterctl
+./cmd/starterd ./cmd/starterdev`; session71219 exit0, 104.12 seconds.
+Task Go1.27.2/private caches; dedicated race DSN read privately into environment.
+39 package results including packages with no test files; no failed tests.
+Includes real WSS protocol, PG Guard/snapshot tests, fake-IdP profile/session/flow
+rename rejection, reset both profiles/new login/audit rollback, actual offline
+CLI and existing Starter suites. No Keycloak/browser/LAN/production acceptance
+or full verify claimed. Private evidence:
+`worker-go-evidence/baseline-25e6cfbfd5ae-1796654523/summary.json`, raw hash
+`1e376c4bd05815cd89212bec67550ee2c4ed13b208bc2a4b0af0598c89dc6844`.
+
+## Read-only verification interface investigation
+
+- fresh-application --help exit0: --out. fresh-runtime --help exit0: --fixture,
+  optional --pg-container/--pg-port/--web-port. evolution --help exit0:
+  optional --target-commit. dependencies --help exit0: --report-dir required.
+- delivery script DOES NOT implement --help. Attempt without preview home exit1
+  at import; attempt with task preview env exit1 at missing release manifest.
+  The latter created its private empty report directory, no Dataset/network or
+  container allocation (main reads artifact before linked/allocate). Retained;
+  these failures are not delivery product results. Use actual source env
+  STARTER_RELEASE_DIR with a fixed artifact when running later.
+- Corrected absent testutil/database.go lookup to actual testutil/db.go; it
+  creates/drops per-test PG schemas using the dedicated DSN, no shared Dataset.
+- No 005 bridge implementation was written. Parent's narrowly scoped exception
+  for existing 005 host-network baseline paths is recorded in DECISIONS. New
+  tunnel isolation remains bridge/internal and is still NOT VERIFIED.

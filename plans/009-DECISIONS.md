@@ -228,3 +228,20 @@ task-owned official file proxy then goproxy.cn download channel then official
 fallback, with default signed sumdb/checksum validation unchanged. Mirror is
 only a download channel, not claimed as an official direct-download result.
 The earlier default-channel attempts and superseded exit130 remain recorded.
+
+## Parent-scoped existing 005 network exception (2026-12-07)
+
+Read-only investigation found existing 005 artifact-process/trusted-browser/TLS
+IdP code relies on host networking and loopback DSN/issuer. Parent clarified
+its initial blanket host-network prohibition was overbroad and explicitly
+authorized ONLY those unchanged existing Environment/Dataset/Process baseline,
+app, strict/delivery/fresh/evolution paths to retain their original host network.
+These results must be labelled baseline and never count as TN08/17/23 edge
+isolation evidence. No generic host-network option, new tunnel host mode or
+005 bridge rewrite is authorized/implemented. New tunnel topology remains
+bounded independent bridge/internal networks, no edge public inbound.
+All resources still require this task's manager/allocation/instance and exact
+ownership; no borrowed services, privileged/daemon/trust/global DNS changes.
+Only minimal task/purpose label wiring may be added. This supersedes the
+initial local no-host-network rule ONLY for those original baseline paths;
+parent maintains the corresponding full contract update.
