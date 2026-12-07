@@ -14,7 +14,7 @@ export function overlaps(a,b){const [al,ah]=range(a),[bl,bh]=range(b);return al<
 export function routeSubnets(raw){
  return raw.trim().split('\n').slice(1).flatMap(line=>{
   const fields=line.trim().split(/\s+/)
-  if(fields.length<8||!/^\w+$/.test(fields[0])||![fields[1],fields[7]].every(s=>/^[a-f0-9]{8}$/i.test(s)))fail('invalid host IPv4 route inventory')
+  if(fields.length<8||!fields[0]||![fields[1],fields[7]].every(s=>/^[a-f0-9]{8}$/i.test(s)))fail('invalid host IPv4 route inventory')
   const bits=fields[7].match(/../g).reverse().map(s=>parseInt(s,16).toString(2).padStart(8,'0')).join('')
   if(!/^1*0*$/.test(bits))fail('noncontiguous host IPv4 route mask')
   const prefix=bits.indexOf('0')===-1?32:bits.indexOf('0')

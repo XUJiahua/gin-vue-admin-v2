@@ -1009,3 +1009,14 @@ Finite explicit subnet selection documented above; actual new source remains to
 run. Source8df slow-body complete focused race exit0/11.4s raw
 3945530f70aed6897f485efe8aa17654809050797257bcf75c982480ca52fb3e,
 clean/unchanged. No skip in this focused command.
+
+## Finite subnet focused checks Source5b824132
+
+Runner/mount/subnet unit command exit0/9.63s raw
+c4530937e6494976139ef48be8022182663996c5d98e1d153ae810cfed2fa2ec;
+frontend lint0/2.4s raw318c3cba0aa7e9b32a821b197d41efeaca172382f687109e270956210f9417aa.
+Actual read-only /proc/net/route parser probe then exit1: interface-name regex
+incorrectly rejected Docker's `br-...` names. This is a fixture parser failure,
+not product traffic. Remove unnecessary interface-name restriction (names are
+not used as paths or commands); add hyphenated-interface regression and include
+subnet units in required tunnel CI. New-source actual parser/suite rerun pending.
