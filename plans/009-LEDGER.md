@@ -1584,3 +1584,13 @@ observations for next fixed cold reproduction; no raw URL/query/DOM, retry or
 timeout increase. Keep this distinct from245 disconnect/provider EOF. The same
 4490 permission case passed/cleanup success (raw029f43ba7c1da8de6e53ca9109c6078e0d45f0bdba603ff693ad096f8f93ce39);
 remaining cases still run naturally, not a whole-suite green.
+
+c65533f865cd3e557acd90b299226cdd8f344f0c finite measurement fixture builds and
+resource/advanced/runtimehttp race exit0/2.03s, raw
+6a3a23794bdaca840ab8638ae3c33dd8f6ae64fb17ee41b35afa44e4c3b9d094.
+Actual TCP receiver queries SO_RCVBUF after setting requested16KiB; record Linux
+effective bytes, do not assume requested equals actual. This is build/unit
+evidence only; new capacity case has not passed. Public CI evidence whitelist
+adds only finite per-sample latency/resource JSON, never cookie/config/raw trace.
+The suite now has original4 +7 fresh revocation modes +1 independent capacity
+case, each independently accounted;180s/retries0 remains.

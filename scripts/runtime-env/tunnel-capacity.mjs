@@ -76,14 +76,15 @@ export async function capacity(h){
  try{
   await h.checkpoint('capacity slow reader and dual-edge workload')
   slow=h.resources.exec(browser,['/release/tunnel-fixture','-request-stdin'],{input:JSON.stringify({mode:'slow-client',targets:[endpoint.ipv4+':8443'],hosts:['stream-a.tunnel.test'],cookie:cookie.name+'='+cookie.value})}).then(raw=>{slowResult=JSON.parse(raw)},error=>{slowError=error})
-  const uploads=Promise.all([a,b].map(page=>page.evaluate(async()=>{const r=await fetch('/upload?capacity',{method:'POST',body:new Uint8Array(32*1024*1024)});return {status:r.status,body:await r.json()}})))
+  const uploads=Promise.all([a,b].map(page=>page.evaluate(async()=>{const r=await fetch('/upload?capacity',{method:'POST',body:new Uint8Array(32*1024*1024)});return {status:r.status,body:await r.json()}}))).then(value=>({value}),()=>({failed:true}))
   const direct=JSON.parse(await h.resources.exec(agent,['/release/tunnel-fixture','-request-stdin'],{input:JSON.stringify({mode:'measure',targets:[h.resources.ip(edge,6)+':8081']})})),gateway=await gatewaySamples(a)
   requireSamples(direct);requireSamples(gateway)
   const directP95=percentile(direct.samples.map(r=>r.milliseconds)),gatewayP95=percentile(gateway.samples.map(r=>r.milliseconds)),addedP95=gatewayP95-directP95
   await write(join(h.evidence,'tunnel-capacity-latency.json'),{source:h.d.source,buildId:h.d.build.buildId,direct,gateway,directP95,gatewayP95,addedP95,method:'nearest-rank ceil(0.95*n)-1; gateway p95 minus direct p95; same 1KiB payload/target; browser HTTPS/public front versus own-Agent HTTP/private target; both edges WS/SSE and concurrent workload'})
   assert.ok(addedP95<=100,'frozen100ms added HTTP p95 exceeded')
   const zero=createHash('sha256');for(let i=0;i<512;i++)zero.update(Buffer.alloc(65536));const expectedUpload=zero.digest('hex')
-  for(const uploaded of await uploads){assert.equal(uploaded.status,200);assert.equal(uploaded.body.bytes,32*1024*1024);assert.equal(uploaded.body.sha256,expectedUpload)}
+  const uploadedBatch=await uploads;assert.equal(uploadedBatch.failed,undefined)
+  for(const uploaded of uploadedBatch.value){assert.equal(uploaded.status,200);assert.equal(uploaded.body.bytes,32*1024*1024);assert.equal(uploaded.body.sha256,expectedUpload)}
   await slow;assert.equal(slowError,undefined);assert.equal(slowResult.status,200);assert.equal(slowResult.verifiedTLS,true);assert.equal(slowResult.readBytes,1024);assert.ok(slowResult.milliseconds>=60000);assert.ok(slowResult.receiveBufferEffectiveBytes>0&&slowResult.receiveBufferEffectiveBytes<=64*1024)
   h.steps.push({step:'both edges legal32MiB uploads and real TCP slow reader60s while HTTP1KiB added p95 stays100ms',passed:true,directP95,gatewayP95,addedP95,slow:slowResult})
   await h.checkpoint('capacity exact16 active plus bounded pending saturation')
