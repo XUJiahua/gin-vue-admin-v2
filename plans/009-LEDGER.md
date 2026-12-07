@@ -1345,3 +1345,50 @@ Hostile error SQLState/category text is rejected rather than echoed. Runtime
 preserves original error identity, labels only known provider/identity/storage
 classes. Original live checks/timing/statuses and source remotedialer unchanged.
 New real UI/diagnostic runs are required; no root cause fix is claimed yet.
+
+## Source2dd20aac actual UI and provider boundary
+
+Formal UI run9f0e76aa-8163-4fbf-86f9-eb6e4628496a exit1/196.86s,
+rawdd0b6e674dac5307628e7511880dcbad3dcedb91c03d7d22e11fbb140c07af16,
+case221edbf16e3be59274446b097d3680799a89c8711acc927a05771e807182beaf,
+cleanup success. Structured steps pass canonical navigation, explicit focus,
+real pending-caps pointer/Enter/dispatched-submit zero writes,8ordinary focus
+screens, Cancel, target example, pending local version zero credential requests,
+fresh row then explicit successful new rotation after committed lost response.
+The next actual SELECT failure returns503, while the test incorrectly expected500.
+http.go send's existing storage contract is503; preserve failure and correct the
+oracle to assert global unavailable/inert+write lock, not success. Do not count
+this as independent local-snapshot proof: client503 itself locks the context.
+
+Separate real502 proof uses only the case's exact controller: hold its two child
+requests after successful site read; inspect identity; docker stop10s, verify
+actual PID1exit0; restart the same owned container with original /tmp/start-app
+gate closed and actual NIC intact (assert gate absent), causing real front502
+connection refusal. In finally restore its original gate. Require actual readyz,
+me/caps200 with same identity/fingerprint, global refresh control enabled/no inert,
+but local stale snapshot still locked/no writes until an explicit real reload.
+No mock store/status or URL/backend override, no new host mode/port/service;
+existing10s browser/stop bounds and180s total stay. Restore grant/controller in
+finally; record intermediate PID1 states separately from final resource cleanup.
+Role/expiry still pending; not reached in this Source's formal attempt.
+
+2dd PG diagnostic/lease/proxy race0/18.69s rawfef2b94e274f66518a1cd20b40b8e00fbda7104a2d5522a9bd4e832e831415fa;
+lint0/2.86s. b153 exact frozen-hook retire0/13.04s raw
+2d2172c33594ca0af655ca9c619ecf3d5fd2624aa2a140cd80d9d5852224e5ae,
+15runtime CID+7NID removed, actual IdP PID1exit143/other14exit0, no OOM.
+
+2dd fresh preview startup0/146.67s raw211f0f43415f7e50d1e9ea3e9cd1675ad8b040eca44e89654b1ac4fcfe6de1b9,
+instance8322c4ef-118a-4a2e-9564-ac926470fffe/allocation9d50abe5-e20c-471c-8fc0-4eedd8382be2,
+Buildee13efc5-3178-40f8-a338-92dfba67c0fc,
+sourceHash63a09d5ba39fe617270ac77209a7ddea930f2de755efb358b42c24cade07a073,
+artifact0df355c845b37227fbaf93d3b79a0f156598cc1d0ed23c8fdd2283f3d556f301.
+Private cancel diagnostic exit1/17.85s raw862adb368f0476135ab85236e0a6ebf686dd608545a1f809651580433521d61d:
+first progress503 wave0, requestID321252b0-ad25-473b-82e6-ee15e214e596,
+at1796679837226, initial_authorization.control_session/control_identity_provider.
+Actual log: ctx active, reference0.490948ms, verification22.477264ms, decision0.
+Known provider availability error proves introspection boundary in THIS run,
+not HTTP/network/parse cause yet. A/B attempt1/gen2 throughout, no disconnect.
+Original logs captured read-only0/raw1c49ef529e15357fc00b3d1d1b6cd0b7f8e64b79155d06ab588f73b785bb353a,
+private diagnosis-1796679940418/summary.json. Parent now owns a read context on
+this preview; DO NOT retire it until parent explicitly closes that context.
+Further formal/fresh diagnostic allocations remain separate.245 disconnect open.

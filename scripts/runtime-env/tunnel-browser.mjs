@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
 import {Environment} from './environment.mjs'
 import {TunnelResources} from './tunnel-resources.mjs'
-import {json,write,fail} from './core.mjs'
+import {json,write,fail,run} from './core.mjs'
 
 // Test/operator waits are finite; this does not alter any product deadline.
 function bounded(promise,phase){let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('bounded browser phase unavailable: '+phase)),10000)})]).finally(()=>clearTimeout(timer))}
@@ -273,12 +273,44 @@ export class TunnelBrowser {
   const ownPG=this.d.tunnel.containers.find(ref=>ref.key==='pg-control'),localWrites=[],observeLocal=request=>{if(['POST','PATCH','DELETE'].includes(request.method())&&new URL(request.url()).pathname.startsWith('/api/starter/tenants/alpha/tunnel/'))localWrites.push('mutation')};page.on('request',observeLocal)
   try{
    await this.resources.exec(ownPG,['psql','-X','-U','operator','-d','business','-v','ON_ERROR_STOP=1'],{input:'REVOKE SELECT ON starter_tunnel_agents FROM app;'})
-   const failed=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/sites/'+site.site.id+'/agents'));await page.getByRole('button',{name:'刷新详情',exact:true}).click();assert.equal((await failed).status(),500)
-   await page.waitForFunction(()=>![...document.querySelectorAll('.tunnel-page button')].find(b=>b.textContent.trim()==='刷新详情')?.disabled)
-   const save=page.locator('.tunnel-editor').getByRole('button',{name:'保存应用',exact:true});assert.equal(await save.isDisabled(),true);await heldDraft.press('Enter');await page.locator('.tunnel-editor').dispatchEvent('submit');assert.deepEqual(localWrites,[])
+   const failed=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/sites/'+site.site.id+'/agents'));await page.getByRole('button',{name:'刷新详情',exact:true}).click();assert.equal((await failed).status(),503)
+   await page.waitForFunction(()=>document.querySelector('.tunnel-editor')?.closest('[inert]'))
+   const save=page.locator('.tunnel-editor').getByRole('button',{name:'保存应用',exact:true});assert.equal(await save.isDisabled(),true);await page.keyboard.press('Enter');await page.locator('.tunnel-editor').dispatchEvent('submit');assert.deepEqual(localWrites,[])
    assert.equal(await page.getByRole('button',{name:'注册 / 轮换',exact:true}).count(),0)
-   this.steps.push({step:'actual fixture agent SELECT grant failure leaves local snapshot writes locked; no stale credential action',passed:true})
+   this.steps.push({step:'actual fixture SELECT failure503 retains global unavailable lock and no stale credential action',passed:true})
   }finally{await this.resources.exec(ownPG,['psql','-X','-U','operator','-d','business','-v','ON_ERROR_STOP=1'],{input:'GRANT SELECT ON starter_tunnel_agents TO app;'});page.off('request',observeLocal)}
+  await page.getByRole('button',{name:'刷新权限',exact:true}).click();await page.waitForFunction(()=>[...document.querySelectorAll('.tunnel-editor button')].some(b=>b.textContent.trim()==='保存应用'&&!b.disabled));await page.locator('.tunnel-editor').getByRole('button',{name:'取消',exact:true}).click()
+  await this.checkpoint('before real frontend502 with healthy context')
+  await appCard.getByRole('button',{name:'编辑应用',exact:true}).click();await page.getByRole('textbox',{name:'应用名称',exact:true}).fill(app.title+' 本地快照失败草稿')
+  const fingerprint=await page.evaluate(async()=>{const r=await fetch('/api/starter/capabilities');return (await r.json()).data.fingerprint})
+  const controller=this.d.tunnel.containers.find(ref=>ref.key==='starter-control'),readCDP=await this.context.newCDPSession(page),paused=[],attempted=[],recordAttempt=request=>{if(['POST','PATCH','DELETE'].includes(request.method())&&new URL(request.url()).pathname.startsWith('/api/starter/tenants/alpha/tunnel/'))attempted.push('write')}
+  let bothPaused,stopAttempted=false,continuedReads=false;const readsHeld=new Promise(resolve=>{bothPaused=resolve})
+  readCDP.on('Fetch.requestPaused',event=>{paused.push(event.requestId);if(paused.length===2)bothPaused()});page.on('request',recordAttempt)
+  await readCDP.send('Fetch.enable',{patterns:['agents','applications'].map(kind=>({urlPattern:base+'/api/starter/tenants/alpha/tunnel/sites/'+site.site.id+'/'+kind+'*',requestStage:'Request'}))})
+  let stopProof
+  try{
+   await page.getByRole('button',{name:'刷新详情',exact:true}).click();await bounded(readsHeld,'owned child requests after site snapshot')
+   const before=await this.resources.inspectContainer(controller);assert.equal(before.State.Running,true);stopAttempted=true
+   await run('docker',['stop','--time','10',controller.id]);const stopped=await this.resources.inspectContainer(controller);assert.equal(stopped.State.Running,false);assert.equal(stopped.State.ExitCode,0)
+   stopProof={containerId:controller.id,beforeStartedAt:before.State.StartedAt,stoppedAt:stopped.State.FinishedAt,pid1Exit:stopped.State.ExitCode,oom:stopped.State.OOMKilled}
+   await run('docker',['start',controller.id]);await this.resources.inspectContainer(controller);await this.resources.endpoints(controller)
+   await this.resources.exec(controller,['test','!','-e','/tmp/start-app']) // Actual original gate is closed; own NIC is live, no listener.
+   const responses=['agents','applications'].map(kind=>page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/sites/'+site.site.id+'/'+kind)))
+   continuedReads=true;for(const requestId of paused)await readCDP.send('Fetch.continueRequest',{requestId})
+   assert.deepEqual(await Promise.all(responses.map(async p=>(await p).status())),[502,502])
+  }finally{
+   if(stopAttempted){const current=await this.resources.inspectContainer(controller);if(!current.State.Running)await run('docker',['start',controller.id]);await this.resources.exec(controller,['touch','/tmp/start-app'])}
+   if(!continuedReads)for(const requestId of paused)await readCDP.send('Fetch.continueRequest',{requestId})
+   await readCDP.send('Fetch.disable');await readCDP.detach()
+  }
+  try{
+   await page.waitForFunction(async()=>{try{return (await fetch('/readyz')).status===200}catch{return false}},null,{polling:250,timeout:10000})
+   const healthy=await page.evaluate(async()=>{const [me,caps]=await Promise.all(['/api/starter/me','/api/starter/capabilities'].map(async path=>{const r=await fetch(path);return {status:r.status,body:await r.json()}}));return {me,caps}})
+   assert.equal(healthy.me.status,200);assert.equal(healthy.me.body.data.principal.subject,this.c.subjects.control.alice);assert.equal(healthy.caps.status,200);assert.equal(healthy.caps.body.data.fingerprint,fingerprint)
+   assert.equal(await page.getByRole('button',{name:'刷新详情',exact:true}).isDisabled(),false);assert.equal(await page.locator('.tunnel-editor').evaluate(el=>!!el.closest('[inert]')),false)
+   const save=page.locator('.tunnel-editor').getByRole('button',{name:'保存应用',exact:true});assert.equal(await save.isDisabled(),true);const box=await save.boundingBox();assert.ok(box);await page.mouse.click(box.x+box.width/2,box.y+box.height/2);await page.getByRole('textbox',{name:'应用名称',exact:true}).press('Enter');await page.locator('.tunnel-editor').dispatchEvent('submit');assert.deepEqual(attempted,[])
+   this.steps.push({step:'real front502 child reads leave local snapshot locked after own controller restarts with healthy me/caps unchanged',passed:true,stopProof})
+  }finally{page.off('request',recordAttempt)}
   await page.getByRole('button',{name:'刷新详情',exact:true}).click();await page.waitForFunction(()=>[...document.querySelectorAll('.tunnel-editor button')].some(b=>b.textContent.trim()==='保存应用'&&!b.disabled));await page.locator('.tunnel-editor').getByRole('button',{name:'取消',exact:true}).click()
   await this.checkpoint('before confirmed tenant transition')
   await appCard.getByRole('button',{name:'编辑应用',exact:true}).click();await page.getByRole('textbox',{name:'应用名称',exact:true}).fill(app.title+' 未保存租户草稿')
