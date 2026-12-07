@@ -248,6 +248,38 @@ export class TunnelBrowser {
   const fresh=await readAgent();assert.equal(fresh.body.data.generation,after.body.data.generation+1)
   await material.getByRole('button',{name:'关闭并清除',exact:true}).click();await material.waitFor({state:'hidden'});assert.equal(await page.locator('dialog.tunnel-material input').inputValue(),'')
   this.steps.push({step:'fault-injected live committed rotation response lost; writes lock; refresh+explicit new rotation only',passed:true,firstGeneration:before.body.data.generation,lostGeneration:after.body.data.generation,newGeneration:fresh.body.data.generation})
+  await appCard.getByRole('button',{name:'编辑应用',exact:true}).click();await page.getByRole('textbox',{name:'应用名称',exact:true}).fill(app.title+' 未保存租户草稿')
+  await page.getByRole('combobox',{name:'当前租户',exact:true}).click();await page.getByRole('option',{name:'beta',exact:true}).click()
+  await page.getByRole('dialog',{name:'离开页面',exact:true}).getByRole('button',{name:'离开',exact:true}).click()
+  await page.waitForURL(u=>new URLSearchParams(u.hash.split('?')[1]).get('tenant')==='beta');assert.equal(await page.locator('.tunnel-editor').count(),0)
+  this.steps.push({step:'confirmed tenant change unmounts the old unsaved tunnel editor',passed:true})
+  await page.goto(base+'/#/starter/tunnel/sites/'+site.site.id+'?tenant=alpha');await appCard.getByRole('button',{name:'编辑应用',exact:true}).click();await page.getByRole('textbox',{name:'应用名称',exact:true}).fill(app.title+' 未保存授权草稿')
+  const administrative=await this.browser.newContext(),admin=Object.assign(new TunnelBrowser(),this,{context:administrative,page:await administrative.newPage(),owned:[]})
+  try{
+   await admin.login('operator')
+   const changeRole=async(remove)=>admin.page.evaluate(async(remove)=>{
+    const endpoint='/api/starter/tenants/alpha/access',request=async(path,method='GET',body)=>{const r=await fetch(endpoint+path,{method,...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});return {status:r.status,body:await r.json()}}
+    const listed=await request('/roles');if(listed.status!==200)return {stage:'list',status:listed.status}
+    const role=listed.body.data.roles.find(r=>r.name==='Business alice'),input={kind:'role',expectedRevision:listed.body.data.namespace.revision,role:Object.fromEntries(['id','name','description','enabled','deleted','version','permissions','administrative'].map(k=>[k,role[k]]))}
+    input.role.permissions={...role.permissions};if(remove)delete input.role.permissions['tunnel.applications.update'];else input.role.permissions['tunnel.applications.update']='own'
+    const preview=await request('/roles/preview','POST',input);if(preview.status!==200)return {stage:'preview',status:preview.status};input.previewHash=preview.body.data.previewHash
+    const applied=await request('/roles/'+role.id,'PATCH',input);return {stage:'apply',status:applied.status}
+   },remove)
+   assert.deepEqual(await changeRole(true),{stage:'apply',status:200})
+   const refreshed=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/starter/capabilities');await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await refreshed
+   await page.locator('.tunnel-editor').waitFor({state:'detached'});assert.equal(await page.getByRole('button',{name:'编辑应用',exact:true}).count(),0)
+   const denied=await page.evaluate(async({id,version,app})=>{const r=await fetch('/api/starter/tenants/alpha/tunnel/applications/'+id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({version,title:'must be denied',enabled:true,publicHost:app.publicHost,targetURL:app.targetURL})});return r.status},{id:app.id,version:app.version,app})
+   assert.equal(denied,403)
+   assert.deepEqual(await changeRole(false),{stage:'apply',status:200});const restored=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/starter/capabilities');await page.getByRole('button',{name:'刷新权限',exact:true}).click();await restored
+   await appCard.getByRole('button',{name:'编辑应用',exact:true}).waitFor();assert.equal(await page.locator('.tunnel-editor').count(),0)
+   this.steps.push({step:'real audited role change confirms new fingerprint, removes draft and denies original write; restore does not revive draft',passed:true})
+  }finally{await administrative.close()}
+  await appCard.getByRole('button',{name:'编辑应用',exact:true}).click();await page.getByRole('textbox',{name:'应用名称',exact:true}).fill(app.title+' 过期会话草稿')
+  const uuid=this.c.subjects.control.alice.slice(4);assert.match(uuid,/^[a-f0-9-]{36}$/)
+  const pg=this.d.tunnel.containers.find(ref=>ref.key==='pg-control'),expired=Number((await this.resources.exec(pg,['psql','-X','-U','operator','-d','business','-At','-v','ON_ERROR_STOP=1'],{input:`WITH changed AS (UPDATE starter_oidc_sessions SET expires_at=clock_timestamp()-interval '1 second' WHERE binding_id IN (SELECT id FROM starter_identity_bindings WHERE user_uuid='${uuid}') RETURNING 1) SELECT count(*) FROM changed;`})).toString().trim())
+  assert.equal(expired,1);await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.waitForURL(u=>u.hash.startsWith('#/login'));assert.equal(await page.locator('.tunnel-editor').count(),0)
+  assert.equal(await page.evaluate(async()=>{const r=await fetch('/api/starter/tenants/alpha/tunnel/sites');return r.status}),401)
+  this.steps.push({step:'fault-injected live DB session expiry preserves global identity lock and removes editor; no fallback',passed:true,expiredSessions:expired})
  }
  async isolation(){
   const ref=key=>this.d.tunnel.containers.find(v=>v.key===key),ips={},inventory={networks:[],components:[],checks:[]}

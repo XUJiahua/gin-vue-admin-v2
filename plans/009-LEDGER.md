@@ -1282,3 +1282,13 @@ are unchanged; reserve and strip upstream imitation of stage/correlation headers
 and log only finite reason+generated request ID. No transport/IdP fix is inferred,
 no third-party file, worker, budget or retries change. Original245 and new935 red
 remain independently unresolved until evidence identifies each cause.
+
+Extend the same independent UI case with real confirmed tenant change, an
+independent operator Keycloak context applying audited role preview+PATCH (remove
+only Alice application update), actual fingerprint refresh removing the draft,
+forced original API403, audited restoration without draft revival, and explicit
+test-only expiry of that bound user's one real BFF DB session followed by login
+redirect/API401. No external token/cookie is read and no identity fallback added.
+The expiry is fault-injected-live SQL in the exact fixture PG, not a production
+session-reset acknowledgement while HTTP is running. Existing EnrollmentDialog
+available watcher/clearing remains unchanged. Results are still pending.
