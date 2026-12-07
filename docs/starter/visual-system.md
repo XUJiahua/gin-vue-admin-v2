@@ -2,7 +2,7 @@
 
 Starter沿Vue3/ElementPlus实现已批准V2的层级。参考固定提交e9c589ccc452e66b56ed42a8072ba67917058085；原型只作视觉来源，内存数据、研究切换与假搜索不进入生产。当前账号、tenant、面包屑、标签、权限刷新、退出、认证未知恢复及PreviewVersion仍由原controller提供。
 
-`style/starter-application.scss`只在`.starter-application`内提供语义tokens和Element公开变量；header自然高度，不以固定顶栏或隐藏页面横溢修复布局。PageContainer有标题、说明、actions和实际filters slot。辅助动作使用IconAction（必需label/静态icon，至少44px，hover和focus提示）；关键业务动作保留文字。StatusBadge只接label和五种有限tone，状态含义来自业务声明，不从颜色推断。
+`style/starter-application.scss`只在`.starter-application`内提供语义tokens和Element公开变量；header自然高度，不以固定顶栏或隐藏页面横溢修复布局。PageContainer有标题、说明、actions和实际filters slot。辅助动作使用IconAction（必需label/静态icon，至少44px，hover和focus提示）；关键业务动作保留文字。StatusBadge只接label和五种有限tone，状态含义来自业务声明，不从颜色推断。EntityId默认显示首8/尾6的紧凑摘要，键盘展开完整值并复制原字节；浏览器拒绝复制时提供已聚焦、全选的只读原值文本框。
 
 列表保持单份语义table与所有字段；必要二维数据放在具名、tabindex=0的滚动区域，窄屏能键盘横向查看完整内容。这与原型手机卡片有意不同，以保留生产表头关系和字段。详情按实际字段使用普通Vue分组，不建立通用CRUD/工作流解释器。当前只有有限下游详情fixture需要分组，未建立无实际复用的InfoSection。
 

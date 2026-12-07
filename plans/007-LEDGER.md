@@ -87,3 +87,7 @@
 检查标签同路径跨tenant语义：Vue Router官方Active links说明query不参与active判断（https://router.vuejs.org/guide/essentials/active-links.html），现有默认RouterLink可能同时标两个tenant tab为page。改用官方custom slot的href/navigate（https://router.vuejs.org/guide/advanced/extending-router-link.html），只以已提交route.fullPath决定该tab的aria-current；原router/dirty/session guard不变。添加实际路由回归及新下游真实tenant转换的唯一current断言，不改变任何安全断言。
 
 确认框沿既有ElMessageBox与session stamp/dirty guard，仅通过公开customClass接入Starter tokens及同样的viewport滚动上限。原因是teleport到body的确认框不能继承页面根tokens；不重写确认逻辑或焦点陷阱，不隐藏原版权浮条。
+
+native3新增检查在390主页面失败：resize后“新建”仍是同一个activeElement，重复focus()不会重新滚动，按钮rect在视口外。controller改为原生Shift+Tab/Tab实际重新进入该控件，再检查准确名称、视口与固定覆盖物；不让产品在resize时强行跳滚动位置。前述form/cancel环节已通过新固定覆盖物检查，完整结果仍failed并保留。
+
+EntityId补全007明确要求的可见紧凑ID摘要：按Unicode code point取首8/尾6，中间省略；短值原样。仅摘要展示，details内完整值及clipboard仍使用原props字节；完整展开字体设为正文1rem。无新查询/授权/任意格式化表达式。真实生成CRUD case将同时核可见摘要和原完整ID复制。

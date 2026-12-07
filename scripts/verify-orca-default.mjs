@@ -5,6 +5,7 @@ import {createRequire} from 'node:module'
 import {spawn} from 'node:child_process'
 import * as fs from 'node:fs/promises'
 import {join,resolve} from 'node:path'
+process.umask(0o077)
 const {values}=parseArgs({options:{target:{type:'string'},personas:{type:'string'},out:{type:'string'}}})
 const target=JSON.parse(await fs.readFile(values.target)),personas=JSON.parse(await fs.readFile(values.personas))
 if(target.mode!=='test'||target.state!=='ready'||target.targetKind!=='artifact'||!target.origins.local.startsWith('http://127.0.0.1:'))throw Error('owned artifact test target required')

@@ -36,6 +36,8 @@ for (const width of [320, 390, 1280]) test(`default generated captions, keyboard
   const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: '默认成品 & "特殊普通文本"', exact: true }) })
   await expect(row.getByText('处理中', { exact: true })).toBeVisible()
   await expect(row.locator('[data-tone=warning]')).toHaveText('处理中')
+  await expect(row.locator('summary')).toContainText(record.id.slice(0, 8))
+  await expect(row.locator('summary')).toContainText(record.id.slice(-6))
   await row.locator('summary').focus()
   await page.keyboard.press('Enter')
   await expect(row.locator('code')).toHaveText(record.id)

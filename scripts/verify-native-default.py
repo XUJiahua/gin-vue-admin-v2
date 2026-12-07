@@ -6,7 +6,8 @@ target=json.loads(Path(args.target).read_text());personas=json.loads(Path(args.p
 assert target['mode']=='test' and target['state']=='ready' and target['targetKind']=='artifact'
 assert target['origins']['local'].startswith('http://127.0.0.1:')
 
-logs=[];processes=[]
+os.umask(0o077)
+logs=[];processes=[];actions=[]
 def launch(args,env):
  f=(root/(str(len(logs))+'.log')).open('wb');logs.append(f)
  p=subprocess.Popen(args,env=env,stdout=f,stderr=subprocess.STDOUT);processes.append(p);return p
@@ -49,7 +50,11 @@ try:
  def click_text(text,activate=True):
   wait('return [...document.querySelectorAll("button")].some(b=>(b.textContent.trim()==='+json.dumps(text)+' || b.getAttribute("aria-label")==='+json.dumps(text)+') && !b.disabled && b.getAttribute("aria-disabled")!=="true" && b.getClientRects().length)')
   js('[...document.querySelectorAll("button")].find(b=>(b.textContent.trim()===arguments[0] || b.getAttribute("aria-label")===arguments[0]) && b.getClientRects().length).focus()',text)
-  shape=js('const b=document.activeElement,r=b.getBoundingClientRect();const overlaps=[...document.querySelectorAll("body *")].filter(e=>{if(e.contains(b)||b.contains(e))return false;const c=getComputedStyle(e),q=e.getBoundingClientRect();return c.position==="fixed" && c.visibility==="visible" && Number(c.opacity)>0 && q.width>0 && q.height>0 && q.left<r.right && q.right>r.left && q.top<r.bottom && q.bottom>r.top}).map(e=>{const q=e.getBoundingClientRect();return {x:q.x,y:q.y,width:q.width,height:q.height}});return {button:{x:r.x,y:r.y,right:r.right,bottom:r.bottom},viewport:innerWidth,viewportHeight:innerHeight,overlaps}')
+  native_key('Shift+Tab');time.sleep(.1);native_key('Tab');time.sleep(.1)
+  shape=js('const b=document.activeElement,r=b.getBoundingClientRect();const overlaps=[...document.querySelectorAll("body *")].filter(e=>{if(e.contains(b)||b.contains(e))return false;const c=getComputedStyle(e),q=e.getBoundingClientRect();return c.position==="fixed" && c.visibility==="visible" && Number(c.opacity)>0 && q.width>0 && q.height>0 && q.left<r.right && q.right>r.left && q.top<r.bottom && q.bottom>r.top}).map(e=>{const q=e.getBoundingClientRect();return {x:q.x,y:q.y,width:q.width,height:q.height}});return {activeName:b.getAttribute("aria-label")||b.textContent.trim(),button:{x:r.x,y:r.y,right:r.right,bottom:r.bottom},viewport:innerWidth,viewportHeight:innerHeight,overlaps}')
+  actions.append({'target':text,**shape})
+  (root/'action-geometry-progress.json').write_text(json.dumps(actions,ensure_ascii=False,indent=2)+'\n')
+  assert shape['activeName']==text,shape
   assert not shape['overlaps'], ('fixed content covers active action',text,shape)
   assert shape['button']['x']>=0 and shape['button']['right']<=shape['viewport']+1,shape
   assert shape['button']['y']>=0 and shape['button']['bottom']<=shape['viewportHeight']+1,shape
@@ -88,6 +93,10 @@ try:
   assert found, 'owned Firefox X11 window missing'
  def native_key(name):
   browser_window()
+  if name=='Shift+Tab':
+   shift=x.XKeysymToKeycode(display,x.XStringToKeysym(b'Shift_L'));tab=x.XKeysymToKeycode(display,x.XStringToKeysym(b'Tab'))
+   for key,down in [(shift,1),(tab,1),(tab,0),(shift,0)]:xt.XTestFakeKeyEvent(display,key,down,0)
+   x.XFlush(display);return
   code=x.XKeysymToKeycode(display,x.XStringToKeysym(name.encode()))
   xt.XTestFakeKeyEvent(display,code,1,0);xt.XTestFakeKeyEvent(display,code,0,0);x.XFlush(display)
  # Standard BiDi changes only the layout viewport; no devicePixelRatio override.
@@ -142,8 +151,9 @@ socket.onmessage=event=>{
   viewport(width);time.sleep(.3)
   click_text('新建产品质量任务',False)
   shape=js('return {viewport:innerWidth,scrollWidth:document.documentElement.scrollWidth,titleFont:getComputedStyle(document.querySelector("#starter-main h1")).fontSize}')
-  assert shape['viewport']==width and shape['scrollWidth']<=width,shape
   main_geometry.append(shape)
+  (root/'main-native200-progress.json').write_text(json.dumps(main_geometry,indent=2)+'\n')
+  assert shape['viewport']==width and shape['scrollWidth']<=width,shape
   (root/f'main-native200-{width}.png').write_bytes(base64.b64decode(call('GET',prefix+'/screenshot')))
  (root/'main-native200.json').write_text(json.dumps(main_geometry,indent=2)+'\n')
  click_text('新建产品质量任务')
@@ -201,7 +211,7 @@ socket.onmessage=event=>{
   wait('return !document.querySelector("dialog[open]") && document.activeElement.getAttribute("aria-label")==="关于与许可"')
   assert js('return location.href')==original_url
  (root/'about-native200.json').write_text(json.dumps(about_geometry,ensure_ascii=False,indent=2)+'\n')
- result={'status':'passed','browser':value['capabilities']['browserVersion'],'nativeZoom':native,'beforeFont':before,'afterFont':after,'geometry':geometry,'source':target['source'],'build':target['build'],'screenReader':'separate real Chrome/Orca verification required'}
+ result={'status':'passed','browser':value['capabilities']['browserVersion'],'nativeZoom':native,'beforeFont':before,'afterFont':after,'geometry':geometry,'actions':actions,'source':target['source'],'build':target['build'],'screenReader':'separate real Chrome/Orca verification required'}
  (root/'result.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
  print('native text zoom and real CRUD completed; screen reader is a separate check')
  call('DELETE',prefix)
