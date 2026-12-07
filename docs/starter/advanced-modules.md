@@ -13,6 +13,18 @@
 它不执行声明，不是插件或安装 hooks；新增接入边界需源码审查。
 baseVersion 表示 Starter 高级接入协议 epoch，与 Go 工具链版本分开。
 
+可执行的离线检查不需要数据库或 secret：
+
+```sh
+starterctl advanced-check -manifest /absolute/release/tunnel.json
+```
+
+可重复传入 `-manifest`，整个集合须同时通过；当前只有 tunnel，重复声明会拒绝。
+输出仅含公开声明和各文件 SHA256，不解析 secret 值，不执行声明。
+`tunnel` 是保留高级模块名，普通 CRUD 生成器与九文件安装器不能占用。
+安装器仍仅可生成原九文件、修改原五处接线；接线哈希随受审查的底座变化更新，
+不接受任意文件、脚本、匿名路由或生命周期 hook。
+
 实施顺序为：声明验证 → 全量配置预检 → 显式离线迁移 → 最小 DB grants →
 离线账号/本地角色与成员审批 → 显式启用 → Ready → 管理和数据流验证。
 所有预检须在启动 worker 前完成。默认关闭不能请求 IdP、要求设备 secret 或暴露机器/代理入口。

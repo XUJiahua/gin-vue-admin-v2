@@ -30,6 +30,7 @@ func TestContractRejectsAmbiguousAndUnsafeInput(t *testing.T) {
 		})
 	}
 	tests := map[string]func(*Manifest){
+		"advanced namespace":   func(m *Manifest) { m.Name = "tunnel"; m.Migration = "0012_tunnel" },
 		"customer namespace":   func(m *Manifest) { m.Name = "customers"; m.Migration = "0009_customers" },
 		"attachment namespace": func(m *Manifest) { m.Name = "attachments"; m.Migration = "0007_attachments" },
 		"membership namespace": func(m *Manifest) { m.Name = "members"; m.Migration = "0006_members" },

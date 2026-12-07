@@ -27,6 +27,9 @@ import (
 )
 
 func run() error {
+	if len(os.Args) >= 2 && os.Args[1] == "advanced-check" {
+		return checkAdvanced(os.Args[2:], os.Stdout)
+	}
 	if len(os.Args) < 2 {
 		return fmt.Errorf("usage: starterctl access-check|access-apply|audit-read|install|migrate|check|grant|seed|bind|unbind|identity-sessions-reset|member-manager-grant|member-manager-revoke|attachment-import-check|attachment-import-apply|account-check|account-apply|customer-import-scan|customer-import-check|customer-import-apply -driver pgsql|sqlite (DSN from STARTER_DATABASE_DSN)")
 	}

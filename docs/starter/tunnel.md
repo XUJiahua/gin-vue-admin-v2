@@ -41,3 +41,38 @@ Cookie 按 hostname 隔离，换端口不构成隔离；中控与应用不能共
 `-ack-stopped` 是 operator 对停机事实的明确确认，不是进程探测。DB table lock 只能
 保护本事务，不能阻止仍运行的旧授权交换在提交后插入会话。工具不会在 HTTP 或
 应用启动时自动清表。隧道管理/网关的整体切换与数据保留门禁仍待实施验证。
+
+## 独立 Agent 与发布配置
+
+发布目录含 `starteredge`、`starteredge-version.json`、`SHA256SUMS`、
+`tunnel.json`、`tunnel-{control,edge}.example.json`、独立 grants、第三方许可与补丁清单。
+Agent 不要求安装中控、数据库或 Vue。先校验整个发布清单，再确认
+`starteredge version` 的 revision 与发布 manifest.revision 一致。
+
+1. 按 `tunnel-control.example.json` 修改中控的受信任配置，设置
+   `STARTER_TUNNEL_CONFIG=/private/tunnel-control.json`。控制台公网 base 必须等于
+   `STARTER_PUBLIC_URL`，应用主机名必须不同且证书正常。设备独立凭据不使用用户 token。
+2. 中控单独配置 OIDC client 与本地绑定/角色。设置独立随机32字节 base64 的
+   `STARTER_TUNNEL_SESSION_KEY`（secret 环境，不写 JSON）。仅启用时需要。
+   按显式离线迁移和 `tunnel-grants.sql` 授权，不扩默认 runtime grants。
+3. 每个边缘将 `tunnel-edge.example.json` 复制到本机，修改真实 controlURL、有限
+   CIDR/host/ports；HTTPS 目标使用其内网证书名，正常验证 CA/SNI。公网 Host/Origin
+   仍保持应用域名。自有 CA 通过 caFile/独立私有信任文件提供，不使用 skipTLS。
+4. 创建归属当前部署用户的700目录保存 credentialFile，配置文件不放令牌。
+   在中控创建站点、设备、应用，使用“注册 / 轮换”下载一次性材料到私有600文件。
+   控制台不可再次读取材料；丢失或响应不明时刷新版本后显式轮换，不重试原注册。
+
+   ```sh
+   starteredge register -config /etc/starteredge/edge.json -enrollment-file /private/enrollment.json
+   starteredge run -config /etc/starteredge/edge.json
+   ```
+
+5. 注册成功后删除一次性文件；运行凭据文件保持600，已有文件不会被自动覆盖。
+   轮换后先停旧 Agent、用新材料在新的私有路径注册，再显式更新 credentialFile
+   并重启；撤销后的旧代次拒绝重连。Agent 自主出站 WSS，不开放公网入站。
+6. 边缘 Starter 使用自己的数据库、OIDC client、准确公网回调/Origin 与精确 issuer/sub
+   本地绑定。中控 connect 不授边缘业务权限；不按 email/username 或外部 role 自动绑定。
+
+`Dockerfile.edge` 可在同一发布目录构建独立 scratch 镜像；私有 CA/配置与凭据由
+只读/可写的精确挂载提供。边缘仅需到中控和 IdP 的出站路由；不能用任意 IdP 反代
+补足网络前提。所有应用流量由中控解密并转发，部署者须信任中控并按冻结预算验收容量。

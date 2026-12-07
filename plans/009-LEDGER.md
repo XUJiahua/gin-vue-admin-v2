@@ -683,3 +683,12 @@ versioned editors, independent credential/connect/probe controls, single-display
 material dialog and separate connection/target diagnostics. Inputs survive write
 errors; tenant/view changes clear sensitive material. No frontend build/browser/
 visual success is claimed before fresh execution. No 008 bilingual claim.
+
+## UI Sourcef3d3fe92 static verification
+
+Private-store frozen install exit0/8.41s, Node24.22.0 lint:starter exit0/2.53s,
+test:state exit0/0.66s, production Vue build exit0/5.06s. All source clean/unchanged.
+Vue rawSHA1883bc1723052ce47ed6ee6063fd0faa5008bea14a05f437be8050247e60c50b,
+worker-node-evidence/vue-build-f3d3fe926877-1796666754151036731. This is not
+browser/visual/Keycloak/TN08 evidence. Release/advanced-check/installer finite
+compatibility updates need their own fixed-source execution next.

@@ -53,6 +53,8 @@ def candidate(root, report):
     migration = manifest['migration']
     if not re.fullmatch('[a-z][a-z0-9]{2,31}', name) or not re.fullmatch('[0-9]{4}_' + name, migration):
         raise ValueError('illegal module/migration')
+    if name == 'tunnel':
+        raise ValueError('reserved advanced module namespace; ordinary source PR required')
     paths = [f'server/internal/starter/modules/{name}/{file}.go' for file in ('service', 'http', 'permissions')]
     paths += [f'server/internal/starter/migrate/sql/{migration}.sql', f'web/src/api/starter/generated/{name}.js', f'web/src/view/starter/generated/{name}.vue', f'web/src/starter/modules/{name}/index.js', f'contracts/modules/{name}.json', f'contracts/seeds/{name}.json']
     receipt = json.loads(regular(root / 'bundle.json'))
@@ -86,7 +88,7 @@ def replace_once(text, old, new):
     return text.replace(old, new, 1)
 
 
-SUPPORTED_WIRING = {'server/internal/starter/modules/registry.go': '524d457fbf5f99907e5926b4600128734b0f9a12aafa8a7f3183be9339fc0368', 'server/config/starter.go': 'e8653fad5eeae280ad91af5af3c1277f62264501f22444c22f2ccb6a851340bf', 'server/cmd/starterd/config.go': '8b6533390f951b258d3071240a401e43348b00fdcfca4f5d871939918c0cc749', 'web/src/starter/modules/index.js': 'ccff7ac3febd2bf1a9c8785ad107031649b385a73847ad67e6a2787b0efaa98f', 'deploy/starter/runtime-grants.sql': 'f48ea714def96a6a25c42f8fa2df75bddd38b05db8b88ba5000c396f3a9c610b'}
+SUPPORTED_WIRING = {'server/internal/starter/modules/registry.go': 'bc065bf59edef84c90d1d27c7c56144da5de8639f08c7712fc84d1484b08d12e', 'server/config/starter.go': 'bd22584660253329056297fca52bb6b8d7a44a688459ece51e4fb277e3b84814', 'server/cmd/starterd/config.go': '760db08891ca0bd3c920785b06e006903a2dc95d0a6a30c94ebc7a62f5412d4d', 'web/src/starter/modules/index.js': '827b2d0112f8689e284814b3b85b0f551f4246af17b7d6354b1021a459f46b6f', 'deploy/starter/runtime-grants.sql': 'f48ea714def96a6a25c42f8fa2df75bddd38b05db8b88ba5000c396f3a9c610b'}
 
 
 def wiring(repo, name, base=None):

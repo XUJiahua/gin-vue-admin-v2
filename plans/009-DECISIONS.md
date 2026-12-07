@@ -408,3 +408,17 @@ NET_ADMIN, IdP proxy or host trust changes; browser/controller probe every edge
 interface/port. Edge HTTP binds only its private NIC; its separate egress NIC
 can reach the actual controller frontend and IdP directly. IPv6 is disabled in
 these fixtures and no IPv6 isolation claim is made.
+
+## Finite release and offline declaration command
+
+The release always builds standalone starteredge (revision ldflag, fixed v1 protocol),
+records its actual version JSON and binary hash, and ships public finite manifests,
+control/edge examples, separate grants and exact third-party provenance/licenses.
+Artifact verifier requires this inventory when the frozen source includes the
+advanced tunnel declaration; historical pre-009 v1 artifacts retain their original
+identity and may be used only as historical baseline/evolution evidence.
+`starterctl advanced-check -manifest path` validates a complete bounded set before
+any DB, secret or network access; it cannot execute/install a declaration.
+The ordinary generator reserves tunnel. Installer scope remains nine generated
+files/five wiring files; existing exact wiring hashes and their structural fixture
+are refreshed for reviewed config/catalog/navigation changes, not generalized.

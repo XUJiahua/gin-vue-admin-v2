@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/config"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/httpinput"
 )
 
 type runtimeConfig struct {
@@ -108,6 +109,20 @@ func readConfig(env func(string) string) (runtimeConfig, error) {
 			return r, fmt.Errorf("invalid OIDC config trailing content")
 		}
 		r.Server.Starter.OIDC.PublicBaseURL = r.PublicURL + "/api"
+	}
+	if file := env("STARTER_TUNNEL_CONFIG"); file != "" {
+		f, e := os.Open(file)
+		if e != nil {
+			return r, fmt.Errorf("tunnel config unavailable")
+		}
+		data, e := io.ReadAll(io.LimitReader(f, 32769))
+		f.Close()
+		if e != nil || len(data) > 32768 || httpinput.Decode(data, &r.Server.Starter.Tunnel) != nil {
+			return r, fmt.Errorf("invalid bounded tunnel config")
+		}
+		if r.Server.Starter.Tunnel.Enabled && r.Server.Starter.Tunnel.ConsoleURL != r.PublicURL {
+			return r, fmt.Errorf("tunnel console URL must equal trusted public URL")
+		}
 	}
 	if err = r.Server.ValidateStarter(); err != nil {
 		return r, err
