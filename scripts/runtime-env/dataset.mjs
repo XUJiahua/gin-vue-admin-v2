@@ -6,12 +6,14 @@ import * as fs from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { uuid, run, json, write, fail, hash, exists } from './core.mjs'
+import {verifyFixtureImage,fixtureImageSource} from './tunnel-images.mjs'
 
 const secret = () => randomBytes(32).toString('hex')
 export async function inspectDataset(d,{allowAbsent=false}={}) {
  let raw;try{raw=await run('docker',['inspect',d.containerId||d.containerName])}catch(e){if(allowAbsent&&d.containerId&&absentInspect(e,d.containerId))return null;throw e}
  const c=JSON.parse(raw)[0]
  if(!d.containerId){if(c.Name!=='/'+d.containerName)fail('Dataset allocation intent mismatch');d.containerId=c.Id;await saveDataset(d)}
+ if(d.imageProof&&(c.Image!==d.imageProof.imageId||c.Config.Image!==d.imageProof.reference||c.Config.Labels.purpose!=='baseline-dataset'))fail('Dataset verified immutable image identity mismatch')
  if (c.Id!==d.containerId || c.Config.Labels['starter.dataset']!==d.datasetId || c.Config.Labels['starter.allocation']!==d.allocationId || c.Config.Labels['starter.manager']!==d.managerId) fail('container ownership mismatch')
  return c
 }
@@ -30,7 +32,8 @@ export async function createDataset(instance, build, fixture, {empty=false}={}) 
  await saveDataset(d); instance.dataset=d; await saveState(instance)
  d.dataDirectory=join(path,'pgdata');await fs.mkdir(d.dataDirectory,{mode:0o700})
  const env={...process.env,POSTGRES_PASSWORD:d.passwords.operator}
- d.containerId=(await run('docker',['run','-d','--name',d.containerName,'--label','task='+d.task,'--label','starter.manager='+d.managerId,'--label','starter.dataset='+datasetId,'--label','starter.allocation='+d.allocationId,'--memory=512m','--cpus=1','--pids-limit=128','--user',`${process.getuid()}:${process.getgid()}`,'-v',d.dataDirectory+':/var/lib/postgresql/data','-p','127.0.0.1::5432','-e','POSTGRES_PASSWORD','-e','POSTGRES_USER=operator','postgres:17'],{env})).toString().trim()
+ d.imageProof=await verifyFixtureImage(fixtureImageSource,'postgres');await saveDataset(d)
+ d.containerId=(await run('docker',['run','-d','--name',d.containerName,'--label','task='+d.task,'--label','purpose=baseline-dataset','--label','starter.manager='+d.managerId,'--label','starter.dataset='+datasetId,'--label','starter.allocation='+d.allocationId,'--memory=512m','--cpus=1','--pids-limit=128','--user',`${process.getuid()}:${process.getgid()}`,'-v',d.dataDirectory+':/var/lib/postgresql/data','-p','127.0.0.1::5432','-e','POSTGRES_PASSWORD','-e','POSTGRES_USER=operator',d.imageProof.reference,'postgres','-c','max_wal_size=128MB','-c','min_wal_size=32MB','-c','checkpoint_timeout=30s'],{env})).toString().trim()
  await saveDataset(d); instance.dataset=d; await saveState(instance)
  for(let n=0;n<90;n++) { try {await run('docker',['exec',d.containerId,'pg_isready','-h','127.0.0.1','-U','operator','-d','postgres']);await sql(d,'SELECT 1;'); break} catch(e) {if(n===89)throw e; await new Promise(r=>setTimeout(r,500))} }
  const c=await inspectDataset(d), port=c.NetworkSettings.Ports['5432/tcp'][0].HostPort

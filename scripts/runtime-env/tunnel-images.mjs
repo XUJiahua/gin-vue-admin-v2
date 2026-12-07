@@ -1,17 +1,22 @@
-// Finite public images for the isolated tunnel fixture; no environment override,
+// Finite public images for the acceptance fixtures; no environment override,
 // mutable tag execution, local-ID-as-registry-digest or private image fallback.
 import * as fs from 'node:fs/promises'
 import {join} from 'node:path'
 import {isDeepStrictEqual} from 'node:util'
 import {run,hash,fail} from './core.mjs'
 import {absentInspect} from './containers.mjs'
+import {fileURLToPath} from 'node:url'
+
+// Baseline artifacts can predate009. Their acceptance driver owns image
+// provenance; it must not require009 metadata inside the old product artifact.
+export const fixtureImageSource=fileURLToPath(new URL('../../',import.meta.url))
 
 const definitions=Object.freeze({
  postgres:{repository:'docker.io/library/postgres',directory:'postgres17',index:'58b1ad1807d86ca43d0e37fded9f0a899a7ab8763fa9576a63059a52de223e1b',child:'9d4105e2fcb1308961d4ee01f0ebc14fdd0497b11243982a4a0935fdb1a8f8dc',config:'41d7a92bda0ef66b5d0bb6b8d0f5b253976a9e538173596bcdb813c209faa3b5'},
  keycloak:{repository:'quay.io/keycloak/keycloak',directory:'keycloak26',index:'b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43',child:'410dba713cf9941eb26caf66ab3e382d7a5600b478906f476345503432cfaa51',config:'606f606a94c0183c056f491c1c29c14295d5d852fc83160d5f86df39c8594971'},
  browser:{repository:'mcr.microsoft.com/playwright',directory:'playwright161',index:'5b8f294aff9041b7191c34a4bab3ac270157a28774d4b0660e9743297b697e48',child:'cf0daee9b994042e011bc29f20cdff1a9f682a039b43fcd738f7d8a9d3bcd9d6',config:'89924b46ec81c1c0eb0055a7d72790b8067a16a5d0d0512e8117a01aa4a5d7ee',executeChild:true}
 })
-export async function verifyTunnelImage(source,name){
+export async function verifyFixtureImage(source,name){
  const d=definitions[name];if(!d)fail('unknown tunnel fixture image')
  const directory=join(source,'contracts/advanced',d.directory),raw={}
  for(const [file,digest] of [['index',d.index],['amd64-manifest',d.child],['config',d.config]]){
@@ -42,3 +47,4 @@ export async function verifyTunnelImage(source,name){
  if(!local.RepoDigests?.some(value=>aliases.includes(value))||!rootfsMatched||!configMatched||local.Os!=='linux'||local.Architecture!=='amd64')fail('exact public image local identity mismatch')
  return {reference,imageId:local.Id,indexSHA256:d.index,childSHA256:d.child,configSHA256:d.config,rootfsMatched,configFieldsMatched:fields,verifiedAt:new Date().toISOString(),source:'remote immutable public registry manifests plus raw content-addressed config'}
 }
+export const verifyTunnelImage=verifyFixtureImage
