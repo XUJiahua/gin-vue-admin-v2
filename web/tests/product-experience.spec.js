@@ -1,4 +1,40 @@
 import { test, expect } from '@playwright/test'
+
+for (const module of ['customers', 'projects', 'attachments', 'workorders']) test(`R1 SP2 fault-injected-live ${module} failed next page never relabels old records`, async ({ page }, info) => {
+  await login(page)
+  const token = await page.evaluate(() => localStorage.getItem('token')), headers = { 'x-token': token }
+  const field = ['projects', 'workorders'].includes(module) ? 'title' : 'name'
+  for (let i = 0; i < 41; i++) {
+    const name = `R1 Page ${String(i).padStart(2, '0')}`
+    const options = module === 'attachments' ? { multipart: { file: { name, mimeType: 'text/plain', buffer: Buffer.from('R1 pagination fixture') } } } : { data: module === 'workorders' ? { title: name, status: 'open', priority: 1, urgent: false } : { [field]: name, ...(module === 'customers' ? { phone: '' } : {}) } }
+    expect((await page.request.post(`/api/starter/tenants/alpha/${module}`, { headers, ...options })).status()).toBe(200)
+  }
+  await page.goto(`/#/starter/${module}?tenant=alpha&q=R1%20Page&sort=${field}&direction=asc&offset=0`)
+  await expect(page.getByRole('link', { name: 'R1 Page 00', exact: true }).filter({ visible: true })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: '1–20' })).toBeVisible()
+  let intercepted = 0, secondPage
+  await page.route(`**/starter/tenants/alpha/${module}?*`, async route => {
+    if (new URL(route.request().url()).searchParams.get('offset') !== '20') return route.continue()
+    const response = await route.fetch()
+    expect(response.status()).toBe(200)
+    const data = await response.json(); expect(data.data).toHaveLength(20); expect(data.meta).toMatchObject({ offset: 20, hasMore: true })
+    secondPage = data.data.map(row => row[field]); intercepted++
+    await route.fulfill({ status: 500, json: { code: 500, error: { key: 'internal' } } })
+  })
+  await page.getByRole('button', { name: '下一页', exact: true }).click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(page).toHaveURL(/offset=20/)
+  expect(intercepted).toBe(1)
+  await expect(page.getByRole('status').filter({ hasText: '21–40' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'R1 Page 00', exact: true }).filter({ visible: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '下一页', exact: true })).toBeDisabled()
+  await page.screenshot({ path: info.outputPath('failed-next-page.png'), fullPage: true, animations: 'disabled' })
+  await page.unroute(`**/starter/tenants/alpha/${module}?*`)
+  await page.getByRole('button', { name: '重试读取', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: '21–40' })).toBeVisible()
+  await expect(page.getByRole('link', { name: secondPage[0], exact: true }).filter({ visible: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '下一页', exact: true })).toBeEnabled()
+})
 async function login(page, username = 'alice') {
   await page.goto('/#/starter/customers')
   await page.getByPlaceholder('请输入用户名').fill(username)

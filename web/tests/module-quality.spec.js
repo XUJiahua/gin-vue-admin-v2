@@ -1,6 +1,7 @@
 // Additional product quality evidence, separate from fixed 28+14 policy assertions.
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+import { dangerStates } from './helpers/contrast.js'
 const personas = JSON.parse(readFileSync(process.env.STARTER_E2E_PERSONAS, 'utf8'))
 async function login(page) {
   await page.goto('/#/starter/workorders')
@@ -9,6 +10,18 @@ async function login(page) {
   await page.getByRole('button', { name: /登\s*录/ }).click()
   await expect(page.getByRole('heading', { name: '工单管理' })).toBeVisible()
 }
+for (const module of ['customers', 'workorders']) test(`R1 VIS1 ${module} dark solid danger text keeps contrast in all enabled states`, async ({ page }, info) => {
+  await login(page)
+  const token = await page.evaluate(() => localStorage.getItem('token'))
+  const values = module === 'customers' ? { name: 'R1 contrast customer', phone: '' } : { title: 'R1 contrast workorder', status: 'open', priority: 1, urgent: false }
+  expect((await page.request.post(`/api/starter/tenants/alpha/${module}`, { headers: { 'x-token': token }, data: values })).status()).toBe(200)
+  await page.goto(`/#/starter/${module}?tenant=alpha`)
+  await page.getByRole('button', { name: '切换主题：使用深色', exact: true }).click()
+  await expect(page.locator('html')).toHaveClass(/dark/)
+  await page.setViewportSize({ width: 320, height: 900 })
+  const card = page.locator(module === 'customers' ? '.starter-customer-cards li' : '.starter-generated-cards li').filter({ hasText: module === 'customers' ? values.name : values.title })
+  await dangerStates(page, card.getByRole('button', { name: '删除', exact: true }), info)
+})
 for (const width of [320, 390, 1280]) test(`default generated captions, keyboard CRUD and ID at ${width}`, async ({ page, context }, info) => {
   await page.setViewportSize({ width, height: 900 })
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])

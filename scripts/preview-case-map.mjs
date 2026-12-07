@@ -34,8 +34,11 @@ try{
  assert.deepEqual(additional.map(row=>row.title).sort(),[
   'fault-injected-live committed membership create with gateway 502 keeps the form locked after reading',
   'fault-injected-live committed role create with gateway 502 locks confirmation until manual resolution'
+  ,'R1 ST1 captcha failures use safe localized messages in zh-CN'
+  ,'R1 ST1 captcha failures use safe localized messages in en-US'
+  ,'R1 ST1 superseded and old-session captcha failures remain silent'
  ].sort(),'unexpected additions to original-suite inventory')
- assert.ok(additional.every(row=>row.networkMode==='fault-injected-live'))
+ assert.ok(additional.every(row=>row.title.startsWith('R1 ST1 ') ? row.project==='frontend-integration'&&row.networkMode==='mocked' : row.networkMode==='fault-injected-live'))
  assert.equal(rows.length+additional.length,current.cases.length);result={format:'starter-case-migration/v1',status:'passed',scope:'discovery-only; no live test PASS implied',baseline:old.source.commit,source:current.source.commit,oldInventorySHA256:old.rawSHA256,newInventorySHA256:current.rawSHA256,denominator:rows.length,rows,additionalDenominator:additional.length,additional}
  const identity=rows=>rows.map(({file,title,oldCaseId,newCaseId,project})=>({file,title,oldCaseId,newCaseId,project}));assert.deepEqual(identity(rows),identity(expected.rows),'original case IDs/projects differ from reviewed map')
  await write(join(root,'case-map.json'),result)

@@ -1,5 +1,6 @@
 import { mkdir } from 'node:fs/promises'
 import { test, expect } from '@playwright/test'
+import { translate } from '../src/starter/locales/messages.js'
 const me = { principal: { subject: 'gva:alice' }, memberships: ['alpha', 'beta'].map((tenantId) => ({ tenantId, readScope: 'own', writeScope: 'own' })) }
 const effective = (tenantId, actions) => ({ namespace: { id: `tenant:${tenantId}`, kind: 'tenant', tenantId }, membership: { enabled: true, readScope: 'own', writeScope: 'own' }, permissions: {}, profiles: [], actions })
 const dataActions = Object.fromEntries(['projects', 'customers', 'attachments', 'workorders'].map((id) => [id, { read: 'own', create: 'own', update: 'own', delete: 'own' }]))
@@ -15,6 +16,55 @@ async function customerDraft(page) {
   await page.getByRole('button', { name: '新建客户' }).click()
   await page.getByRole('textbox', { name: '客户名称' }).fill('未保存客户')
 }
+
+for (const language of ['zh-CN', 'en-US']) test(`R1 ST1 captcha failures use safe localized messages in ${language}`, async ({ page }) => {
+  await context(page)
+  await page.addInitScript(language => localStorage.setItem('starter.locale', language), language)
+  let authentication = 0
+  page.on('request', request => { if (/\/auth\/logout|\/base\/login/.test(request.url())) authentication++ })
+  for (const failure of ['network', 'http', 'application', 'invalid-id', 'long-id']) {
+    await page.unroute('**/api/base/captcha')
+    const marker = `SYNTHETIC-CAPTCHA-DIAGNOSTIC-${failure}`
+    const id = failure === 'invalid-id' ? 'invalid/id' : failure === 'long-id' ? 'a'.repeat(101) : 'captcha-reference-123'
+    await page.route('**/api/base/captcha', route => failure === 'network' ? route.abort('failed') : route.fulfill({ status: failure === 'application' ? 200 : 500, headers: { 'x-request-id': id }, json: { code: 7, msg: marker } }))
+    await page.goto('/#/login')
+    await expect(page.locator('html')).toHaveAttribute('lang', language)
+    const safeId = !['network', 'invalid-id', 'long-id'].includes(failure)
+    const message = translate(language, failure === 'network' ? 'error.unknown' : 'error.internal') + (safeId ? ' ' + translate(language, 'error.reference', { id }) : '')
+    await expect(page.getByRole('alert').filter({ hasText: message })).toBeVisible()
+    await expect(page.getByText(marker, { exact: false })).toHaveCount(0)
+    if (!safeId) await expect(page.getByText(id, { exact: false })).toHaveCount(0)
+  }
+  expect(authentication).toBe(0)
+})
+
+test('R1 ST1 superseded and old-session captcha failures remain silent', async ({ page }) => {
+  await context(page)
+  let first, latest, calls = 0, authentication = 0
+  page.on('request', request => { if (/\/auth\/logout|\/base\/login/.test(request.url())) authentication++ })
+  await page.route('**/api/base/captcha', route => {
+    if (++calls === 1) return route.fulfill({ json: { code: 0, data: { openCaptcha: true, captchaId: 'r1-synthetic', captchaLength: 6, picPath: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="90" height="44"></svg>' } } })
+    if (calls === 2) first = route
+    else latest = route
+  })
+  await page.goto('/#/login')
+  const image = page.getByRole('img', { name: '请输入验证码', exact: true })
+  await image.click()
+  await expect.poll(() => Boolean(first)).toBe(true)
+  await image.click()
+  await expect.poll(() => Boolean(latest)).toBe(true)
+  await latest.fulfill({ json: { code: 0, data: { openCaptcha: false } } })
+  await first.fulfill({ status: 500, json: { code: 7, msg: 'SYNTHETIC-SUPERSEDED-CAPTCHA' } })
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await page.reload()
+  await expect.poll(() => calls).toBe(4)
+  const pending = latest
+  await page.evaluate(async () => { const { session } = await import('/src/starter/session/index.js'); await session.authenticate(async () => ({ token: 'r1-synthetic-replacement' })) })
+  await pending.fulfill({ status: 500, headers: { 'new-token': 'r1-synthetic-obsolete' }, json: { code: 7, msg: 'SYNTHETIC-OLD-SESSION-CAPTCHA' } })
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  expect(await page.evaluate(() => localStorage.getItem('token'))).toBe('r1-synthetic-replacement')
+  expect(authentication).toBe(0)
+})
 test('one declaration supplies navigation, home, title and deep links without admin menus', async ({ page }) => {
   const admin = []; page.on('request', (req) => { if (new URL(req.url()).pathname.startsWith('/api/') && /getMenu|getUserInfo|asyncMenu|sysError/.test(req.url())) admin.push(req.url()) })
   await context(page); await page.goto('/#/starter')

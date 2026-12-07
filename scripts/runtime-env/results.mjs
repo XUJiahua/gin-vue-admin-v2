@@ -1,6 +1,11 @@
 // Reporting classification never changes test selection or assertions.
 const mockedProjects=new Set(['frontend-integration','presentation'])
 const injectedTitles=new Set([
+ 'R1 SP2 fault-injected-live customers failed next page never relabels old records',
+ 'R1 SP2 fault-injected-live projects failed next page never relabels old records',
+ 'R1 SP2 fault-injected-live attachments failed next page never relabels old records',
+ 'R1 SP2 fault-injected-live workorders failed next page never relabels old records',
+ 'R1 SP2 fault-injected-live generated columns subset page failure has no stale range',
  'PX09 fault-injected-live committed create with lost response locks the draft against replay',
  'PX09 fault-injected-live committed create with gateway 502 locks the draft against replay',
  'PX09 fault-injected-live committed create with internal 500 locks the draft against replay',

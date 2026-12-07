@@ -30,6 +30,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--out', required=True)
     parser.add_argument('--module', choices=['qualitytasks', 'inventory'], default='qualitytasks')
+    parser.add_argument('--columns-subset', action='store_true', help='Independent legal qualitytasks displayField omitted from columns regression')
     args = parser.parse_args()
     global COMMAND_LOGS
     os.umask(0o077)
@@ -46,6 +47,9 @@ def main():
     run(['git', 'add', 'starter.base.json'], cwd=repo)
     run(['git', '-c', 'user.name=Starter fixture', '-c', 'user.email=starter-fixture@example.invalid', 'commit', '-m', 'Record downstream foundation metadata'], cwd=repo)
     m = json.loads((ROOT / ('contracts/examples/' + module + '.json')).read_text())
+    if args.columns_subset:
+        if module != 'qualitytasks': parser.error('--columns-subset requires qualitytasks')
+        m['presentation']['columns'] = ['status']
     last = max(int(p.name[:4]) for p in (repo / 'server/internal/starter/migrate/sql').glob('*.sql'))
     m['migration'] = f'{last+1:04d}_{module}'
     manifest = out / 'manifest.json'
@@ -69,8 +73,9 @@ def main():
     assert all(p.read_bytes() == content for p, content in originals.items())
     fixtures = repo / ('web/tests/modules/' + module)
     fixtures.mkdir(parents=True)
-    for name in ('suite.json', 'fixture.json', module + '.spec.js'):
-        shutil.copyfile(ROOT / ('scripts/fixtures/' + module + '-e2e') / name, fixtures / name)
+    fixture_source = ROOT / ('scripts/fixtures/' + module + ('-subset-e2e' if args.columns_subset else '-e2e'))
+    for source in fixture_source.iterdir():
+        shutil.copyfile(source, fixtures / source.name)
     assert all(p.read_bytes() == content for p, content in originals.items())
     run(['git', 'add', '.'], cwd=repo)
     run(['git', '-c', 'user.name=Starter fixture', '-c', 'user.email=starter-fixture@example.invalid', 'commit', '-m', 'Install unmodified generated default product'], cwd=repo)
