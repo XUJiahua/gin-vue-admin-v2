@@ -53,3 +53,11 @@ test('tunnel bounded two-edge capacity latency slow TCP reader and Drain',async(
  try{await harness.login();await harness.seedEdges();await capacity(harness);status='passed'}
  finally{await harness.report(status);await harness.close()}
 })
+
+test('tunnel real network agent controller recovery credential generations and no write replay',async({playwright})=>{
+ const harness=await TunnelBrowser.connect(target,playwright.chromium,dirname(process.env.STARTER_E2E_TARGET))
+ const {reconnect}=await import('../../scripts/runtime-env/tunnel-reconnect.mjs')
+ let status='failed'
+ try{await harness.login();await harness.seedEdges();await reconnect(harness);status='passed'}
+ finally{await harness.report(status);await harness.close()}
+})
