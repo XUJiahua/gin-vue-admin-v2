@@ -145,11 +145,12 @@ def main():
         phase = 'network'
         attempted['network'] = True
         save()
-        resources['network'] = run(['docker', 'network', 'create', '--internal', '--driver', 'bridge', '--label', 'task='+TASK,
+        resources['network'] = run(['docker', 'network', 'create', '--driver', 'bridge', '--label', 'task='+TASK,
                                     '--label', 'purpose='+PURPOSE, '--label', 'starter.allocation='+allocation, network_name]).decode().strip()
         save()
         network = check_owned('network', resources['network'])
-        if not network['Internal'] or network['Driver'] != 'bridge':
+        summary['networkKind'] = {'driver':network['Driver'], 'internal':network['Internal'], 'purpose':'loopback PG grants proof, not edge topology'}
+        if network['Internal'] or network['Driver'] != 'bridge':
             raise RuntimeError('network-policy-mismatch')
         phase = 'postgres'
         env = os.environ.copy()
@@ -164,7 +165,9 @@ def main():
         resources['container'] = run(command, env=env).decode().strip()
         save()
         value = check_owned('container', resources['container'])
-        ports = value['NetworkSettings']['Ports']['5432/tcp']
+        ports = value['NetworkSettings']['Ports'].get('5432/tcp')
+        if not isinstance(ports, list):
+            raise RuntimeError('loopback-postgres-port-not-published')
         attached = list(value['NetworkSettings']['Networks'].values())
         if len(ports) != 1 or ports[0]['HostIp'] != '127.0.0.1' or value['HostConfig']['NetworkMode'] == 'host' or value['HostConfig']['Privileged'] or len(attached) != 1 or attached[0]['NetworkID'] != resources['network']:
             raise RuntimeError('postgres-network-policy-mismatch')

@@ -264,3 +264,18 @@ no dedicated grants container/network has been created yet at this checkpoint.
   fixes now require a fresh fixed-source run. No repeated97fb pull.
 - M0 readbuffer hard-budget incompatibility reported and parent approved a
   bounded patch. No threshold changed and no buffer/capacity acceptance claimed.
+
+## Minimum grants attempt2 — Sourcee79349b9
+
+Runner exit1 before Go, testExit=null. Official58b remote index and frozen
+child/config/13 RootFS/8 public config fields matched; reused exact image, no
+pull. Actual owned Docker internal bridge returned Ports5432=null while the
+container was running; TypeError occurred before host readiness/Go. This is
+a fixture-network failure, not a grants test result. Exact container
+8b5f631c98d3a4776009cf046fb9541bab020c81c3c15ccdc442362df8ac940c
+and network13257cc9a0ea215da323c84f4a9e20c935dfcb37c2a0fb987a140fb19c89ece6
+were both removed in finally. Raw failure retained under
+grants-e79349b9-1796656684038808288. Fix only this PG unit fixture to an owned
+bounded ordinary bridge with actual loopback publishing; it remains separate
+from TN08 edge isolation. Explicit port-shape checks replace accidental TypeError.
+No host-network fallback or race DB reuse.
