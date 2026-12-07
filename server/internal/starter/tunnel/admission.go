@@ -2,8 +2,10 @@ package tunnel
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -42,18 +44,52 @@ func (m *Module) acquireGateway(ctx context.Context) (func(), error) {
 	}
 }
 
-// net/http normally drains a small unread body when closing it. A malicious
-// client can otherwise leave a rejected handler blocked after module accounting
-// ends. Expire reads without consuming bytes; the owning server closes the reply
-// connection. ResponseController scopes this to the stream where supported.
-func rejectUnreadBody(w http.ResponseWriter, r *http.Request) {
-	if r.Body == nil || r.Body == http.NoBody {
-		return
+// net/http normally drains a small unread body on Close. Track EOF through
+// proxy/MaxBytesReader wrappers and expire reads BEFORE any early Close, including
+// Transport's asynchronous Close. No body bytes are cached or read speculatively.
+type gatewayRequestBody struct {
+	io.ReadCloser
+	eof   atomic.Bool
+	once  sync.Once
+	err   error
+	abort func()
+}
+
+func (b *gatewayRequestBody) Read(p []byte) (int, error) {
+	n, e := b.ReadCloser.Read(p)
+	if e == io.EOF {
+		b.eof.Store(true)
 	}
-	r.Close = true
-	if http.NewResponseController(w).SetReadDeadline(time.Now()) != nil {
-		if conn, ok := r.Context().Value(connectionKey{}).(interface{ SetReadDeadline(time.Time) error }); ok {
-			conn.SetReadDeadline(time.Now())
+	return n, e
+}
+func (b *gatewayRequestBody) Close() error {
+	b.once.Do(func() {
+		if !b.eof.Load() {
+			b.abort()
 		}
+		b.err = b.ReadCloser.Close()
+	})
+	return b.err
+}
+func ownGatewayBody(w http.ResponseWriter, r *http.Request) func() {
+	if r.Body == nil || r.Body == http.NoBody {
+		return func() {}
+	}
+	abort := func() {
+		if http.NewResponseController(w).SetReadDeadline(time.Now()) != nil {
+			if conn, ok := r.Context().Value(connectionKey{}).(interface{ SetReadDeadline(time.Time) error }); ok {
+				conn.SetReadDeadline(time.Now())
+			}
+		}
+	}
+	body := &gatewayRequestBody{ReadCloser: r.Body, abort: abort}
+	r.Body = body
+	return func() {
+		// Only this handler mutates Request.Close. Transport callbacks expire reads,
+		// but never race the server on request metadata. Close joins the owned body.
+		if !body.eof.Load() {
+			r.Close = true
+		}
+		body.Close()
 	}
 }

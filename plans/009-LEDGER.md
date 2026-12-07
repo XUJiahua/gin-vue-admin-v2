@@ -980,3 +980,16 @@ matrix and simultaneous cold two-edge OIDC/business with existing WS/SSE and leg
 32MiB upload. No old suite denominator changed; this new case is not the complete
 32AC suite. Raw process/browser material stays private/encrypted; common public
 result carries private log SHA/size/category only, never copies raw tunnel logs.
+
+## Formal suite wiring Sourcee22dc60e
+
+Preview runner+mount units exit0/9.66s raw
+97f5bb4ba31d005d514872a3a47abbe77749296800f954d0946d7deb61d9e0bb;
+UI lint:starter exit0/2.43s raw
+318c3cba0aa7e9b32a821b197d41efeaca172382f687109e270956210f9417aa,
+clean/unchanged. No actual new suite execution claimed yet. Follow-up closes an
+additional slow-body path found by inspection: proxy Origin/oversize rejection or
+Transport dial failure can return before reading body. A tracked no-cache body
+expires reads before early Close, joins its underlying Close, and preserves EOF
+for successful normal uploads. Real raw TCP cases cover those three failures,
+including zero dials on Origin/oversize and one nonreplayed failed dial.

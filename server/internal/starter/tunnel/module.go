@@ -391,12 +391,7 @@ func (m *Module) authenticateGateway(ctx context.Context, token, host string) (c
 }
 func (m *Module) gateway(w http.ResponseWriter, r *http.Request) {
 	admissionDeadline := time.Now().Add(admissionWindow)
-	forwarded := false
-	defer func() {
-		if !forwarded {
-			rejectUnreadBody(w, r)
-		}
-	}()
+	defer ownGatewayBody(w, r)()
 	noStore(w)
 	w.Header().Set("X-Request-ID", uuid.NewString())
 	if !headersWithinBudget(r) {
@@ -511,7 +506,6 @@ func (m *Module) gateway(w http.ResponseWriter, r *http.Request) {
 		gatewayFailure(w, ErrCapacity)
 		return
 	}
-	forwarded = true
 	proxy.ServeHTTP(w, r.WithContext(lease.Context()))
 }
 func (m *Module) cancelRequest(lease *Lease) { lease.mu.Lock(); lease.endLocked(); lease.mu.Unlock() }

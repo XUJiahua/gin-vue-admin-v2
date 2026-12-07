@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -325,6 +326,73 @@ func TestRejectedSlowBodiesDoNotImplicitlyDrainOrSurviveModuleClose(t *testing.T
 			}
 			if len(m.pending) != 0 || len(m.streams) != 16 {
 				t.Fatal("slow body leaked a waiting slot or another request's credit")
+			}
+		})
+	}
+}
+
+func TestProxyEarlyRejectAndDialFailureCloseSlowBodyWithoutDrain(t *testing.T) {
+	for _, kind := range []string{"origin", "oversize", "dial-failure"} {
+		t.Run(kind, func(t *testing.T) {
+			target, e := ValidateTarget("https://edge.test", "http://approved.internal:8080", "https://control.test", []string{"edge.test"})
+			if e != nil {
+				t.Fatal(e)
+			}
+			var dials atomic.Int64
+			proxy, e := newApplicationProxy(target, func(context.Context, string, string) (net.Conn, error) { dials.Add(1); return nil, ErrTarget }, nil)
+			if e != nil {
+				t.Fatal(e)
+			}
+			closed := make(chan struct{}, 1)
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { defer ownGatewayBody(w, r)(); proxy.ServeHTTP(w, r) }))
+			server.Config.ConnContext = ConnectionContext
+			server.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+				if state == http.StateClosed {
+					closed <- struct{}{}
+				}
+			}
+			server.Start()
+			defer server.Close()
+			conn, e := net.Dial("tcp", server.Listener.Addr().String())
+			if e != nil {
+				t.Fatal(e)
+			}
+			defer conn.Close()
+			conn.SetDeadline(time.Now().Add(time.Second))
+			origin := "https://edge.test"
+			size := 1 << 20
+			expected := 503
+			if kind == "origin" {
+				origin = "https://foreign.invalid"
+				expected = 403
+			}
+			if kind == "oversize" {
+				size = 33 << 20
+				expected = 413
+			}
+			fmt.Fprintf(conn, "POST /upload HTTP/1.1\r\nHost: edge.test\r\nOrigin: %s\r\nContent-Length: %d\r\n\r\nx", origin, size)
+			response, e := http.ReadResponse(bufio.NewReader(conn), nil)
+			if e != nil {
+				t.Fatal(e)
+			}
+			if response.StatusCode != expected {
+				t.Fatalf("status %d want %d", response.StatusCode, expected)
+			}
+			if _, e = io.ReadAll(response.Body); e != nil {
+				t.Fatal(e)
+			}
+			response.Body.Close()
+			select {
+			case <-closed:
+			case <-time.After(time.Second):
+				t.Fatal("proxy rejection drained an unread slow body")
+			}
+			want := int64(0)
+			if kind == "dial-failure" {
+				want = 1
+			}
+			if dials.Load() != want {
+				t.Fatal("rejected body was forwarded/replayed")
 			}
 		})
 	}
