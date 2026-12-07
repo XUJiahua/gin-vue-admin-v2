@@ -12,7 +12,7 @@ import (
 
 func (r *Runtime) starterOIDC() (*externalauth.Service, error) {
 	cfg := r.Config.Starter.OIDC
-	opts := externalauth.Options{DB: r.DB, SecureCookies: r.Config.Starter.IsProduction()}
+	opts := externalauth.Options{DB: r.DB, SecureCookies: r.Config.Starter.IsProduction(), ControlCookies: r.Config.Starter.Tunnel.Enabled}
 	if len(cfg.Providers) == 0 {
 		return externalauth.New(context.Background(), opts)
 	}

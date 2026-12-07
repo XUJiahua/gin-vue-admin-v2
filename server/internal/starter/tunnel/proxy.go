@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -43,7 +44,7 @@ func newApplicationProxy(target Target, dial func(context.Context, string, strin
 				}
 				// Bind to the request/lease, not Transport's reusable dial context. This
 				// explicitly tears down upgraded WS and blocked SSE reads on revocation.
-				return &requestConn{Conn: conn, stop: context.AfterFunc(r.Context(), func() { conn.Close() })}, nil
+				return bindRequestConn(r.Context(), conn), nil
 			},
 		}
 		defer transport.CloseIdleConnections()
@@ -95,10 +96,27 @@ func newApplicationProxy(target Target, dial func(context.Context, string, strin
 
 type requestConn struct {
 	net.Conn
-	stop func() bool
+	stop         func() bool
+	callbackDone chan struct{}
+	once         sync.Once
+	err          error
 }
 
-func (c *requestConn) Close() error { c.stop(); return c.Conn.Close() }
+func bindRequestConn(ctx context.Context, conn net.Conn) *requestConn {
+	c := &requestConn{Conn: conn, callbackDone: make(chan struct{})}
+	c.stop = context.AfterFunc(ctx, func() { defer close(c.callbackDone); conn.Close() })
+	return c
+}
+func (c *requestConn) Close() error {
+	c.once.Do(func() {
+		if c.stop() {
+			close(c.callbackDone)
+		}
+		<-c.callbackDone
+		c.err = c.Conn.Close()
+	})
+	return c.err
+}
 func reservedCookie(name string) bool {
 	switch name {
 	case "__Host-starter_control_session", "starter_control_session", "__Host-starter_control_oidc_flow", "starter_control_oidc_flow", "__Host-starter_gateway", "starter_gateway", "x-token":

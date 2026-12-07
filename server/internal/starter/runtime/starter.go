@@ -21,10 +21,7 @@ import (
 )
 
 func (r *Runtime) registerStarter(engine *gin.Engine, businessRoutes []routecontract.Route) {
-	auth, err := r.starterOIDC()
-	if err != nil {
-		panic(fmt.Errorf("starter OIDC initialization failed: %w", err))
-	}
+	auth := r.External
 	logout := []func(*gin.Context) error{}
 	if r.Config.Starter.HeaderOnly {
 		logout = append(logout, r.Local.Logout)
@@ -56,6 +53,9 @@ func (r *Runtime) registerStarter(engine *gin.Engine, businessRoutes []routecont
 			return
 		}
 		enabled := append([]string{"access"}, r.Config.Starter.Modules...)
+		if r.Tunnel != nil {
+			enabled = append(enabled, "tunnel")
+		}
 		if r.Config.Starter.Projects {
 			enabled = append(enabled, "projects")
 		}

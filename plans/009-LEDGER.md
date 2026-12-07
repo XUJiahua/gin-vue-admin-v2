@@ -505,3 +505,31 @@ owner. Optional startup checks exact function EXECUTE read-only; optional grants
 list only that function, no resource DELETE/default grants expansion. Dedicated
 minimum fixture adds one real missing-function case, restoring PUBLIC state in
 its own disposable cluster. PG barrier and fresh minimum run pending.
+
+## Cross-site quota fixed Sourcef3dd9a65
+
+PG double-site/two-worker barrier race exit0/4.94s, actual backend advisory-lock
+wait observed and exactly one admit/one capacity rejection for pending16/active64.
+rawSHA57642696af47893752a397269e9d4a203981799f524f63037b83aff3cc3f5271,
+quota-green-pg-f3dd9a65dc80-1796661458284516606; source clean/unchanged.
+Fresh independent minimum runner/test exit0, original8+new function EXECUTE case
+all pass, PG170012; rawSHA
+e3ac970e4b1db694f4c191d26b50fe1a20eea4dcef5d6a31927811d40ab52029,
+grants-f3dd9a65dc80-1796661488273586363. Remote official index58b verified again,
+13rootfs/8config exact identity. Exact owned container
+bfab1e0b4d399c628758e55dd07cb3b9aba0e5768435377dde11845ce241ae70 and network
+7e9270410faeede16169caadb947d61a2f09a473b7e6504a973efcf77706e379 removed.
+Independent minimum only, not whole delivery/runtime/restore.
+
+## Runtime lifecycle implementation checkpoint — not yet compiled/tested
+
+Added optional trusted config, lifecycle-aware NewApplication/outer Host dispatch,
+fixed control cookies when enabled, finite machine paths and tenant management
+routes, per-request human+machine leases,2 device/16 request/8 site admission,
+owned frontend socket cancellation and callback joins, Ready/Drain/Close and
+starterd lifecycle wiring. Default New engine API remains for disabled base.
+Header/Host/Origin choose no Principal/target/SNI; only runtime adapter can make
+SessionReference. Revalidation freezes initial target and version; persistent
+changes cancel only matching old version/generation. Enabled validates topology,
+secrets and offline grants before IdP/module initialization. No worker starts in
+constructor. None of this checkpoint is a claimed enabled runtime/SSO pass yet.

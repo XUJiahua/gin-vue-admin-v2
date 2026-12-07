@@ -358,3 +358,25 @@ list it explicitly. SQLite concurrent write conflicts fail closed. No new table,
 dependency, daemon setting or general lock framework. A PG two-site/two-worker
 barrier plus independent monitoring connection must see the second backend
 actually waiting on this advisory lock, then admit exactly one at16/64.
+
+## Finite runtime composition and ownership
+
+Enabled configuration uses lifecycle-aware runtime.NewApplication: an outer
+handler composes only two exact machine paths and an exact application-host
+allowlist; normal authenticated tenant routes stay in unchanged routecontract
+method/path restrictions. The base observer25s and server30s deadlines remain
+for console APIs; only admitted machine WSS/application requests clear owned
+socket deadlines. HTTP server ConnContext supplies that socket, never headers.
+Default disabled skips tunnel secrets/schema checks/routes/workers and keeps the
+original external cookie profile. Enabled picks fixed control session+flow names.
+Machine root leases independently recheck DB credential/site/generation. Gateway
+leases repeat trusted human session/binding/live account/IdP plus connect/read/
+parent scope; no subject hint or direct external token authentication. A captured
+initial target is immutable during renewals. Module admission holds16 requests,
+8 per site and2 actual device handler slots (including closing old generations),
+plus4 enrollment slots. User quotas16/64 are separate persistent limits.
+Drain cancels requests and closes matching owned sockets; stop=false callbacks
+are joined before handler ownership ends. Normal cleanup stops frontend closers
+before cancel, allowing buffered HTTP responses to flush. Gateway normal CA/SNI
+uses a fixed private target name, while Host/Origin remain the configured public
+app authority. All cross-host paths reject arbitrary Forwarded identity/origin.

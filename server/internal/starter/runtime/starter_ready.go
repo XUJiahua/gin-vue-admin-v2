@@ -9,6 +9,11 @@ import (
 
 // Probes select zero rows: validate required columns/permissions without disclosing data.
 func (r *Runtime) starterReady(ctx context.Context) error {
+	if r.Tunnel != nil {
+		if e := r.Tunnel.Ready(ctx); e != nil {
+			return e
+		}
+	}
 	db := r.DB.WithContext(ctx)
 	sqlDB, err := db.DB()
 	if err != nil {

@@ -7,6 +7,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/access"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules/workorders"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/routecontract"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/tunnel"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
@@ -45,6 +46,6 @@ func Routes(db *gorm.DB, names []string) ([]routecontract.Route, error) {
 // membership impact checks. Installing a module must explicitly register its Spec.
 func Catalog() access.Catalog {
 	catalog := access.CoreCatalog()
-	catalog.Modules = append(catalog.Modules, workorders.Spec)
+	catalog.Modules = append(catalog.Modules, workorders.Spec, tunnel.Spec)
 	return catalog
 }
