@@ -12,7 +12,7 @@
       <p v-else-if="loading && !rows.length">正在加载工单…</p>
       <el-empty v-else-if="!rows.length && !error" description="暂无可访问的工单" />
       <div v-else-if="rows.length" class="starter-table-region" role="region" aria-label="工单列表，可横向滚动" tabindex="0">
-      <el-table style="min-inline-size: 900px" v-loading="loading" :data="rows" empty-text="暂无可访问的工单" :cell-style="{ padding: '1rem 0' }">
+      <el-table style="min-inline-size: 900px" v-loading="loading" :data="rows" empty-text="暂无可访问的工单" :cell-style="{ padding: '.5rem 0' }">
         <el-table-column prop="title" label="标题" min-width="200"><template #default="{ row }"><span class="starter-record-name" v-text="row.title || '未命名记录'" /></template></el-table-column>
 
         <el-table-column prop="status" label="状态" min-width="120"><template #default="{ row }"><StatusBadge :label="enumText('status', row.status)" :tone="enumTone('status', row.status)" /></template></el-table-column>
@@ -23,10 +23,10 @@
 
         <el-table-column label="标识" min-width="160"><template #default="{ row }"><EntityId :value="row.id" /></template></el-table-column>
         <el-table-column label="操作" width="180">
-          <template #default="{ row }">
+          <template #default="{ row }"><RowActions>
             <el-button link :disabled="!available || (loading || !canWrite(row))" @click="open(row)">编辑</el-button>
             <el-button link type="danger" :disabled="!available || (loading || !canDelete(row))" @click="destroy(row)">删除</el-button>
-          </template>
+          </RowActions></template>
         </el-table-column>
       </el-table>
       </div>
@@ -64,6 +64,7 @@
 </template>
 
 <script setup>
+import RowActions from '@/components/starter/RowActions.vue'
 import { actionScope, canAct } from '@/starter/permissions'
 import IconAction from '@/components/starter/IconAction.vue'
 import { Refresh } from '@element-plus/icons-vue'

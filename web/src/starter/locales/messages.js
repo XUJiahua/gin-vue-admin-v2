@@ -1,6 +1,9 @@
 // Plain text only. Stored values, permission keys and identity never use translations.
 export const messages = {
   'zh-CN': {
+    "shell.tools": "工具",
+    "customers.sortOptions": "排序选项",
+    "entity.summary": "完整标识 {id}",
     "nav.notFound": "404：页面不存在",
     "nav.disabled": "此模块尚未启用",
     "nav.forbidden": "403：没有此租户的页面访问权限",
@@ -113,6 +116,9 @@ export const messages = {
     'nav.projects': '项目管理', 'nav.workorders': '工单管理', 'nav.customers': '客户管理', 'nav.attachments': '业务附件', 'nav.members': '成员管理', 'nav.access': '角色与授权'
   },
   'en-US': {
+    "shell.tools": "Tools",
+    "customers.sortOptions": "Sort options",
+    "entity.summary": "Full identifier {id}",
     "nav.notFound": "404: Page not found",
     "nav.disabled": "This module is not enabled",
     "nav.forbidden": "403: You do not have page access in this tenant",

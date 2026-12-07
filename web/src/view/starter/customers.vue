@@ -30,29 +30,42 @@
     <section v-else>
       <ListToolbar v-if="canRead" :label="t('customers.search')">
         <el-form label-position="top" @submit.prevent="submitSearch">
-          <div class="toolbar">
+          <div class="customer-search-main">
             <el-form-item :label="t('customers.search')" for="customer-search"><el-input class="starter-control" id="customer-search" v-model="searchText" type="search" :maxlength="100" /></el-form-item>
-            <el-form-item :label="t('common.sort')" for="customer-sort"><select id="customer-sort" class="starter-native-field" v-model="sortField"><option value="id">{{ t('common.id') }}</option><option value="name">{{ t('customers.name') }}</option><option value="updatedAt">{{ t('common.updatedAt') }}</option><option value="createdAt">{{ t('common.createdAt') }}</option></select></el-form-item>
-            <el-form-item :label="t('common.direction')" for="customer-direction"><select id="customer-direction" class="starter-native-field" v-model="direction"><option value="asc">{{ t('common.ascending') }}</option><option value="desc">{{ t('common.descending') }}</option></select></el-form-item>
             <el-button native-type="submit" :disabled="!available || loading">{{ t('common.search') }}</el-button>
             <el-button :disabled="!available || loading" @click="resetQuery">{{ t('common.reset') }}</el-button>
           </div>
+          <details class="customer-query-options" :open="wideViewport">
+            <summary>{{ t('customers.sortOptions') }}</summary>
+            <div class="toolbar">
+              <el-form-item :label="t('common.sort')" for="customer-sort"><select id="customer-sort" class="starter-native-field" v-model="sortField"><option value="id">{{ t('common.id') }}</option><option value="name">{{ t('customers.name') }}</option><option value="updatedAt">{{ t('common.updatedAt') }}</option><option value="createdAt">{{ t('common.createdAt') }}</option></select></el-form-item>
+              <el-form-item :label="t('common.direction')" for="customer-direction"><select id="customer-direction" class="starter-native-field" v-model="direction"><option value="asc">{{ t('common.ascending') }}</option><option value="desc">{{ t('common.descending') }}</option></select></el-form-item>
+            </div>
+          </details>
         </el-form>
       </ListToolbar>
 
       <el-alert v-if="!canRead" :title="t('customers.noRead')" type="info" :closable="false" />
       <p v-else-if="loading && !rows.length">{{ t('customers.loading') }}</p>
       <el-empty v-else-if="!rows.length && !error" :description="route.query.q ? t('customers.noResults') : t('customers.empty')" />
-      <div v-else-if="rows.length" class="starter-table-region" role="region" :aria-label="t('customers.table')" tabindex="0">
-      <el-table style="min-inline-size: 940px" v-loading="loading" :data="rows" :empty-text="t('customers.empty')" :cell-style="{ padding: '1rem 0' }">
+      <ul v-if="rows.length" class="customer-mobile-records">
+        <li v-for="row in rows" :key="row.id" class="starter-panel">
+          <h2><RouterLink :to="{ name: 'StarterCustomerDetail', params: { id: row.id }, query: { ...route.query, tenant } }">{{ row.name || t('common.unnamed') }}</RouterLink></h2>
+          <p>{{ row.phone || t('common.notProvided') }}</p>
+          <p class="customer-card-date"><time :datetime="row.updatedAt" :title="row.updatedAt">{{ formatTimestamp(row.updatedAt, locale) }}</time></p>
+          <RowActions><el-button v-if="canWrite(row)" :disabled="!available || loading || outcomeUnknown" @click="edit(row)">{{ t('common.edit') }}</el-button><el-button v-if="canDelete(row)" type="danger" :disabled="!available || loading || outcomeUnknown" @click="remove(row)">{{ t('common.delete') }}</el-button></RowActions>
+        </li>
+      </ul>
+      <div v-if="rows.length" class="starter-table-region customer-desktop-records" role="region" :aria-label="t('customers.table')" tabindex="0">
+      <el-table style="min-inline-size: 940px" v-loading="loading" :data="rows" :empty-text="t('customers.empty')" :cell-style="{ padding: '.5rem 0' }">
         <el-table-column prop="name" :label="t('customers.name')" min-width="220" ><template #default="{ row }"><RouterLink class="starter-record-name" :to="{ name: 'StarterCustomerDetail', params: { id: row.id }, query: { ...route.query, tenant } }">{{ row.name || t('common.unnamed') }}</RouterLink></template></el-table-column>
         <el-table-column prop="phone" :label="t('customers.phone')" min-width="200" />
         <el-table-column prop="updatedAt" :label="t('common.updatedAt')" min-width="220"><template #default="{ row }"><time :datetime="row.updatedAt" :title="row.updatedAt">{{ formatTimestamp(row.updatedAt, locale) || t('common.notProvided') }}</time></template></el-table-column>
         <el-table-column :label="t('common.id')" min-width="220"><template #default="{ row }"><EntityId :value="row.id" /></template></el-table-column>
-        <el-table-column :label="t('common.actions')" width="180"><template #default="{ row }">
+        <el-table-column :label="t('common.actions')" width="180"><template #default="{ row }"><RowActions>
           <el-button link :disabled="!available || (loading || outcomeUnknown || !canWrite(row))" @click="edit(row)">{{ t('common.edit') }}</el-button>
           <el-button link type="danger" :disabled="!available || (loading || outcomeUnknown || !canDelete(row))" @click="remove(row)">{{ t('common.delete') }}</el-button>
-        </template></el-table-column>
+        </RowActions></template></el-table-column>
       </el-table>
       </div>
       <div v-if="canRead" class="toolbar"><span role="status">{{ t('common.records', { range: rows.length ? `${offset + 1}–${offset + rows.length}` : '0' }) }}</span><el-button :disabled="!available || (loading || offset === 0)" @click="page(-20)">{{ t('common.previous') }}</el-button><el-button :disabled="!available || (loading || !hasMore || offset >= 100000)" @click="page(20)">{{ t('common.next') }}</el-button></div>
@@ -60,9 +73,10 @@
     <el-dialog append-to-body align-center class="starter-application starter-form-dialog" width="min(40rem, calc(100vw - 2rem))" v-model="dialog" :title="editing ? t('customers.edit') : t('customers.create')" :close-on-click-modal="false" :show-close="!loading" :before-close="beforeEditorClose">
       <template #header="{ titleId, titleClass }"><div class="customer-dialog-heading"><h2 :id="titleId" :class="titleClass">{{ editing ? t('customers.edit') : t('customers.create') }}</h2><LanguagePicker /></div></template>
       <el-alert v-if="error && dialog" :title="error" type="error" :closable="false" />
+      <div v-if="!available" class="starter-panel"><el-alert v-if="contextError" :title="contextError" type="error" :closable="false" /><el-button :disabled="loading" @click="recoverReading">{{ t('shell.refresh') }}</el-button></div>
       <div v-if="outcomeUnknown" class="starter-panel" role="alert">
         <p>{{ t('customers.unknown') }}</p>
-        <el-button v-if="!available" :disabled="loading" @click="recoverReading">{{ t('shell.refresh') }}</el-button>
+
         <el-button v-if="canRead" :disabled="!available || loading" @click="inspectUnknown">{{ t('customers.inspectUnknown') }}</el-button>
         <div v-if="unknownRows !== null">
           <p>{{ t('customers.unknownCheck') }}</p>
@@ -97,6 +111,7 @@
 </template>
 <script setup>
 import { refreshContext } from '@/starter/context'
+import RowActions from '@/components/starter/RowActions.vue'
 import { actionScope, canAct } from '@/starter/permissions'
 import LanguagePicker from '@/components/starter/LanguagePicker.vue'
 import ListToolbar from '@/components/starter/ListToolbar.vue'
@@ -107,15 +122,17 @@ import IconAction from '@/components/starter/IconAction.vue'
 import { Refresh } from '@element-plus/icons-vue'
 import { useModalPause } from '@/starter/presentation'
 import { usePageContext, confirmAction, useDirty, usePageLoader, errorText } from '@/starter/page'
-const { memberships, tenant, capabilities, available } = usePageContext()
+const { memberships, tenant, capabilities, available, contextError } = usePageContext()
 
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useWideViewport } from '@/starter/viewport'
 import { locale, t } from '@/starter/locale'
 import { formatTimestamp, formatNumber } from '@/starter/format'
 import { readListQuery } from '@/starter/list-query'
 import { getCustomer, listCustomers, createCustomer, updateCustomer, deleteCustomer } from '@/api/starter/customers'
 const route = useRoute(), router = useRouter()
+const wideViewport = useWideViewport()
 const isDetail = computed(() => !!route.params.id)
 const listLocation = computed(() => ({ name: 'StarterCustomers', query: { ...route.query, tenant: tenant.value } }))
 const detail = ref(null), hasMore = ref(false)
@@ -232,4 +249,19 @@ onMounted(refresh)
 .customer-details { display: grid; gap: .5rem 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
 .customer-details dt { font-weight: 600; }
 .customer-details dd { margin: 0; overflow-wrap: anywhere; }
+ .customer-search-main { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; gap: .5rem; max-inline-size: 42rem; }
+.customer-search-main .el-form-item { margin-block-end: 0; min-inline-size: 0; }
+.customer-query-options { margin-block-start: .5rem; }
+.customer-query-options > summary { min-block-size: 2.75rem; padding-block: .625rem; box-sizing: border-box; cursor: pointer; }
+.customer-query-options .el-form-item { margin: 0; }
+.customer-mobile-records { display: none; padding: 0; list-style: none; }
+@media (max-width: 50rem) {
+  .customer-desktop-records { display: none; }
+  .customer-mobile-records { display: grid; gap: .75rem; }
+  .customer-mobile-records .starter-panel { padding: 1rem; }
+  .customer-mobile-records h2 { margin: 0; font-size: 1rem; }
+  .customer-mobile-records p { margin-block: .5rem; }
+  .customer-card-date { color: var(--starter-muted); }
+}
+@media (min-width: 50rem) { .customer-query-options > summary { display: none; } }
 </style>

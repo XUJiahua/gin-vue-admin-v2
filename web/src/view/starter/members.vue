@@ -13,16 +13,16 @@
       <p v-if="loading && !rows.length">正在加载成员…</p>
       <el-empty v-else-if="!rows.length && !error" description="该租户还没有成员" />
       <div v-else-if="rows.length" class="starter-table-region" role="region" aria-label="成员列表，可横向滚动" tabindex="0">
-      <el-table style="min-inline-size: 830px" v-loading="loading" :data="rows" empty-text="该租户还没有成员" :cell-style="{ padding: '1rem 0' }">
+      <el-table style="min-inline-size: 830px" v-loading="loading" :data="rows" empty-text="该租户还没有成员" :cell-style="{ padding: '.5rem 0' }">
         <el-table-column prop="subject" label="账号标识" min-width="330" />
         <el-table-column label="读取范围" min-width="120"><template #default="{ row }">{{ scopeLabels[row.readScope] }}</template></el-table-column>
         <el-table-column label="写入范围" min-width="120"><template #default="{ row }">{{ scopeLabels[row.writeScope] }}</template></el-table-column>
         <el-table-column label="状态" min-width="100"><template #default="{ row }"><StatusBadge :label="revoked(row) ? '已撤销' : '有效'" :tone="revoked(row) ? 'neutral' : 'success'" /></template></el-table-column>
         <el-table-column label="操作" width="160">
-          <template #default="{ row }">
+          <template #default="{ row }"><RowActions>
             <el-button link :disabled="!available || (loading || !canManage)" @click="open(row)">编辑</el-button>
             <el-button link type="danger" :disabled="!available || (loading || revoked(row) || !canManage)" @click="open(row, true)">撤销</el-button>
-          </template>
+          </RowActions></template>
         </el-table-column>
       </el-table>
       </div>
@@ -59,6 +59,7 @@
 </template>
 
 <script setup>
+import RowActions from '@/components/starter/RowActions.vue'
 import { actionScope } from '@/starter/permissions'
 import PageContainer from '@/components/starter/PageContainer.vue'
 import StatusBadge from '@/components/starter/StatusBadge.vue'

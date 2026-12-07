@@ -135,3 +135,40 @@ test('PX11 switching language keeps a customer draft and does not replay writes'
   await expect(dialog.getByRole('textbox', { name: '客户名称', exact: true })).toHaveValue('Language draft')
   expect(writes).toBe(0)
 })
+
+test('PX03 PX14 desktop actions and compact identifiers leave room for mobile customer tasks', async ({ page }) => {
+  await login(page)
+  const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'Imported customer', exact: true }) })
+  const geometry = await row.evaluate(element => {
+    const buttons = [...element.querySelectorAll('.starter-row-actions button')].map(button => { const rect = button.getBoundingClientRect(); return { x: rect.x, right: rect.right, width: rect.width, height: rect.height } })
+    return { height: element.getBoundingClientRect().height, buttons }
+  })
+  expect(geometry.height).toBeLessThanOrEqual(80)
+  expect(geometry.buttons[1].x - geometry.buttons[0].right).toBeGreaterThanOrEqual(8)
+  for (const button of geometry.buttons) { expect(button.width).toBeGreaterThanOrEqual(44); expect(button.height).toBeGreaterThanOrEqual(44) }
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 900 })
+    const tools = page.locator('details.starter-tools-disclosure > summary')
+    await tools.click()
+    await page.getByRole('combobox', { name: /语言|Language/, exact: true }).selectOption('en-US')
+    await expect(page.getByRole('button', { name: 'Refresh permissions', exact: true })).toBeVisible()
+    await tools.click()
+    await expect(page.getByRole('searchbox', { name: 'Search customer names' })).toBeVisible()
+    const headerHeight = await page.locator('.application-header').evaluate(element => element.getBoundingClientRect().height)
+    expect(headerHeight).toBeLessThan(220)
+    const card = page.locator('.customer-mobile-records > li').filter({ has: page.getByRole('link', { name: 'Imported customer', exact: true }) })
+    await expect(card).toBeVisible()
+    await expect(card.getByText('+1 legacy', { exact: true })).toBeVisible()
+    await expect(page.getByRole('combobox', { name: 'Sort by', exact: true })).toBeHidden()
+    await page.locator('.customer-query-options > summary').click()
+    await page.getByRole('combobox', { name: 'Sort by', exact: true }).selectOption('name')
+    await page.getByRole('combobox', { name: 'Direction', exact: true }).selectOption('desc')
+    await page.getByRole('button', { name: 'Search', exact: true }).click()
+    await expect(page).toHaveURL(/sort=name.*direction=desc/)
+    await page.locator('.customer-query-options > summary').click()
+    await card.getByRole('link', { name: 'Imported customer', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Customer details', exact: true })).toBeVisible()
+    await page.getByRole('link', { name: 'Back to customers' }).click()
+    await expect(page).toHaveURL(/sort=name.*direction=desc/)
+  }
+})

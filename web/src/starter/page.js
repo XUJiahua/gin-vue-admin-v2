@@ -1,4 +1,4 @@
-import { locale } from './locale'
+import { locale, t } from './locale'
 import { errorMessage } from './errors'
 import { computed, onUnmounted, watch } from 'vue'
 import { ElMessageBox } from 'element-plus'
@@ -13,6 +13,7 @@ export function usePageContext() {
     principal: computed(() => application.context?.principal.subject || ''),
     tenant: computed(() => application.tenant),
     capabilities: computed(() => application.context?.capabilities || {}),
+    contextError: computed(() => application.error?.key ? t(application.error.key) : ''),
     available: computed(() => application.status === 'ready' && epochs.status === 'ready')
   }
 }

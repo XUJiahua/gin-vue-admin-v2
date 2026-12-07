@@ -12,15 +12,15 @@
       <p v-else-if="loading && !rows.length">正在加载项目…</p>
       <el-empty v-else-if="!rows.length && !error" description="暂无可访问的项目" />
       <div v-else-if="rows.length" class="starter-table-region" role="region" aria-label="项目列表，可横向滚动" tabindex="0">
-      <el-table style="min-inline-size: 820px" v-loading="loading" :data="rows" empty-text="暂无可访问的项目" :cell-style="{ padding: '1rem 0' }">
+      <el-table style="min-inline-size: 820px" v-loading="loading" :data="rows" empty-text="暂无可访问的项目" :cell-style="{ padding: '.5rem 0' }">
         <el-table-column prop="title" label="项目名称" min-width="200" ><template #default="{ row }"><span class="starter-record-name">{{ row.title || '未命名记录' }}</span></template></el-table-column>
         <el-table-column prop="updatedAt" label="更新时间" min-width="220" />
         <el-table-column label="完整标识" min-width="220"><template #default="{ row }"><EntityId :value="row.id" /></template></el-table-column>
         <el-table-column label="操作" width="180">
-          <template #default="{ row }">
+          <template #default="{ row }"><RowActions>
             <el-button link type="primary" :disabled="!available || (!canWrite(row) || loading)" @click="edit(row)">编辑</el-button>
             <el-button link type="danger" :disabled="!available || (!canDelete(row) || loading)" @click="remove(row)">删除</el-button>
-          </template>
+          </RowActions></template>
         </el-table-column>
       </el-table>
       </div>
@@ -42,6 +42,7 @@
 </template>
 
 <script setup>
+import RowActions from '@/components/starter/RowActions.vue'
 import { actionScope, canAct } from '@/starter/permissions'
 import FormActions from '@/components/starter/FormActions.vue'
 import EntityId from '@/components/starter/EntityId.vue'

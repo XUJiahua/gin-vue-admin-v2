@@ -44,7 +44,7 @@ test('focus refresh retains dirty form and 503 preserves draft while locking sub
   await page.route('**/api/starter/capabilities', (route) => route.fulfill({ status: 503, json: { code: 503, msg: '身份服务暂不可用' } }))
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(page.getByRole('textbox', { name: '客户名称' })).toHaveValue('未保存客户')
-  await expect(page.getByRole('alert').filter({ hasText: '503' })).toBeVisible()
+  await expect(page.getByRole('dialog').getByRole('alert').filter({ hasText: '上下文暂不可用' })).toBeVisible()
   expect(await page.getByRole('dialog').locator('form').evaluate((form) => form.inert)).toBe(true)
 })
 test('write-only projects create without issuing a list GET', async ({ page }) => {
@@ -188,7 +188,8 @@ test('ambiguous mutation response preserves input without automatic replay', asy
   await expect(page.getByRole('dialog').getByRole('button', { name: '保存', exact: true })).toBeDisabled()
   await expect(page.getByText('请求结果未知，请刷新确认；系统不会自动重试写入。')).toBeVisible()
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await expect(page.getByRole('dialog').getByRole('button', { name: '保存', exact: true })).toBeEnabled()
+  await expect(page.getByRole('dialog').getByRole('button', { name: '保存', exact: true })).toBeDisabled()
+  await page.getByRole('dialog').locator('form').evaluate(form => form.requestSubmit())
   expect(mutations).toBe(1)
 })
 

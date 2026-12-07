@@ -16,17 +16,17 @@
       <p v-else-if="loading && !rows.length">正在加载附件…</p>
       <el-empty v-else-if="!rows.length && !error" description="暂无可访问的附件" />
       <div v-else-if="rows.length" class="starter-table-region" role="region" aria-label="附件列表，可横向滚动" tabindex="0">
-      <el-table style="min-inline-size: 1070px" v-loading="loading" :data="rows" empty-text="暂无可访问的附件" :cell-style="{ padding: '1rem 0' }">
+      <el-table style="min-inline-size: 1070px" v-loading="loading" :data="rows" empty-text="暂无可访问的附件" :cell-style="{ padding: '.5rem 0' }">
         <el-table-column prop="name" label="文件名称" min-width="240" ><template #default="{ row }"><span class="starter-record-name">{{ row.name || '未命名记录' }}</span></template></el-table-column>
         <el-table-column label="大小" width="130"><template #default="{ row }">{{ row.sizeBytes }} bytes</template></el-table-column>
         <el-table-column prop="createdAt" label="创建时间" min-width="220" />
         <el-table-column label="完整标识" min-width="220"><template #default="{ row }"><EntityId :value="row.id" /></template></el-table-column>
         <el-table-column label="操作" width="240">
-          <template #default="{ row }">
+          <template #default="{ row }"><RowActions>
             <el-button link :disabled="!available || (loading)" @click="download(row)">下载</el-button>
             <el-button link :disabled="!available || (loading || !canWrite(row))" @click="edit(row)">重命名</el-button>
             <el-button link type="danger" :disabled="!available || (loading || !canDelete(row))" @click="remove(row)">撤销</el-button>
-          </template>
+          </RowActions></template>
         </el-table-column>
       </el-table>
       </div>
@@ -46,6 +46,7 @@
   </PageContainer>
 </template>
 <script setup>
+import RowActions from '@/components/starter/RowActions.vue'
 import { actionScope, canAct } from '@/starter/permissions'
 import EntityId from '@/components/starter/EntityId.vue'
 import PageContainer from '@/components/starter/PageContainer.vue'

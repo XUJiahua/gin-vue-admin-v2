@@ -6,13 +6,13 @@
       <div class="application-header-main">
       <IconAction id="application-navigation-trigger" ref="menuButton" :icon="Menu" :label="drawer ? t('nav.close') : t('nav.open')" aria-controls="application-drawer" class="mobile-menu" :aria-expanded="drawer" @click="drawer = !drawer" />
       <router-link to="/starter" class="application-brand"><Logo /><span>{{ $GIN_VUE_ADMIN.appName }}</span></router-link>
-      <div class="application-tools">
-        <LanguagePicker /><PreviewVersion :paused="modalOpen || application.dirty || authBusy" />
+      <ToolsDisclosure :label="t('shell.tools')"><div class="application-tools">
+        <LanguagePicker />
         <IconAction :icon="Refresh" :label="t('shell.refresh')" @click="refresh" />
         <IconAction :icon="appStore.isDark ? Sunny : Moon" :label="appStore.isDark ? t('shell.light') : t('shell.dark')" @click="appStore.toggleTheme(!appStore.isDark)" />
         <AboutLicense />
         <IconAction :icon="SwitchButton" :label="t('shell.logout')" :disabled="authBusy" :loading="authBusy" @click="logout" />
-      </div>
+      </div></ToolsDisclosure>
       </div>
       <div class="application-context">
       <nav :aria-label="t('nav.breadcrumb')" class="application-breadcrumb"><ol>
@@ -20,8 +20,9 @@
         <li v-if="location.owner"><router-link :to="{ name: location.owner.name, query: { tenant: application.tenant } }">{{ pageTitle(location.owner) }}</router-link></li>
         <li v-if="route.name !== 'StarterHome'"><span aria-current="page">{{ routeTitle(route) }}</span></li>
       </ol></nav>
+      <PreviewVersion class="application-build" :paused="modalOpen || application.dirty || authBusy" />
       <span v-if="application.context" class="application-user">{{ t('shell.account') }}{{ application.context.user?.displayName || application.context.principal.subject }}</span>
-      <label class="tenant-label">{{ t('shell.tenant') }}<el-select :model-value="application.tenant" :aria-label="t('shell.tenant')" @change="selectTenant"><el-option v-for="tenant in tenantRange()" :key="tenant" :label="tenant" :value="tenant" /></el-select></label>
+      <label class="tenant-label"><span class="tenant-caption">{{ t('shell.tenant') }}</span><el-select :model-value="application.tenant" :aria-label="t('shell.tenant')" @change="selectTenant"><el-option v-for="tenant in tenantRange()" :key="tenant" :label="tenant" :value="tenant" /></el-select></label>
       </div>
     </HeaderFrame>
     </template>
@@ -45,6 +46,7 @@
 <script setup>
 import { t } from '@/starter/locale'
 import { pageTitle, routeTitle } from '@/starter/page-title'
+import ToolsDisclosure from '@/components/starter/ToolsDisclosure.vue'
 import LanguagePicker from '@/components/starter/LanguagePicker.vue'
 import { useAppStore } from '@/pinia'
 import { computed, onMounted, onUnmounted, nextTick, ref, watch } from 'vue'
@@ -106,7 +108,8 @@ onUnmounted(() => { cancelNavigationConfirmation(); window.removeEventListener('
 .application-header { padding: .75rem 1.25rem; }
 .application-header-main, .application-context, .application-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; min-inline-size: 0; }
 .application-header-main { justify-content: space-between; }
-.application-tools { gap: .25rem; }
+.application-tools { gap: .5rem; }
+.application-build { order: 4; }
 .application-context { margin-block-start: .5rem; padding-block-start: .75rem; border-block-start: 1px solid var(--starter-border); }
 .application-brand { display: flex; align-items: center; gap: .5rem; font-size: 1.125rem; font-weight: 700; color: inherit; text-decoration: none; min-inline-size: 0; }
 .application-breadcrumb { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
@@ -128,7 +131,15 @@ onUnmounted(() => { cancelNavigationConfirmation(); window.removeEventListener('
   .application-header { padding: .75rem; }
   .application-header-main { justify-content: flex-start; }
   .application-tools { margin-inline-start: auto; }
-  .application-breadcrumb { flex-basis: 100%; }
+  .application-context { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .25rem .5rem; }
+  .application-breadcrumb { grid-column: 1; }
+  .application-build { grid-column: 2; grid-row: 1; justify-self: end; }
+  .application-user { grid-column: 1; }
+  .tenant-label { grid-column: 2; justify-self: end; }
+  .tenant-label .el-select { inline-size: 7.5rem; }
+  .tenant-caption { position: absolute; clip-path: inset(50%); inline-size: 1px; block-size: 1px; overflow: hidden; }
+  .application-header-main { gap: .5rem; }
+  .application-header-main > .starter-tools-disclosure { margin-inline-start: auto; }
   .application-header .starter-icon-action.mobile-menu { display: inline-flex; }
   .application-brand span { font-size: 1rem; }
   .application-main { padding: 1rem .75rem; }

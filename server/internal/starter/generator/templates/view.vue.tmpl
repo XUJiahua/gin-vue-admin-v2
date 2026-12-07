@@ -13,17 +13,17 @@
       <p v-else-if="loading && !rows.length">正在加载{{html .Label}}…</p>
       <el-empty v-else-if="!rows.length && !error" description="暂无可访问的{{html .Label}}" />
       <div v-else-if="rows.length" class="starter-table-region" role="region" aria-label="{{html .Label}}列表，可横向滚动" tabindex="0">
-      <el-table style="min-inline-size: {{.TableMinWidth}}px" v-loading="loading" :data="rows" empty-text="暂无可访问的{{html .Label}}" :cell-style="{ padding: '1rem 0' }">
+      <el-table style="min-inline-size: {{.TableMinWidth}}px" v-loading="loading" :data="rows" empty-text="暂无可访问的{{html .Label}}" :cell-style="{ padding: '.5rem 0' }">
 {{range .DisplayFields}}{{if .Enum}}        <el-table-column prop="{{.Name}}" label="{{html .Label}}" min-width="120"><template #default="{ row }"><StatusBadge :label="enumText('{{.Name}}', row.{{.Name}})" :tone="enumTone('{{.Name}}', row.{{.Name}})" /></template></el-table-column>
 {{else if eq .Name $.DisplayField}}        <el-table-column prop="{{.Name}}" label="{{html .Label}}" min-width="200"><template #default="{ row }"><span class="starter-record-name" v-text="row.{{.Name}} || '未命名记录'" /></template></el-table-column>
 {{else}}        <el-table-column prop="{{.Name}}" label="{{html .Label}}" min-width="120" />
 {{end}}
 {{end}}        <el-table-column label="标识" min-width="160"><template #default="{ row }"><EntityId :value="row.id" /></template></el-table-column>
         <el-table-column label="操作" width="180">
-          <template #default="{ row }">
+          <template #default="{ row }"><RowActions>
             <el-button link :disabled="!available || (loading || !canWrite(row))" @click="open(row)">编辑</el-button>
             <el-button link type="danger" :disabled="!available || (loading || !canDelete(row))" @click="destroy(row)">删除</el-button>
-          </template>
+          </RowActions></template>
         </el-table-column>
       </el-table>
       </div>
@@ -53,6 +53,7 @@
 </template>
 
 <script setup>
+import RowActions from '@/components/starter/RowActions.vue'
 import { actionScope, canAct } from '@/starter/permissions'
 import IconAction from '@/components/starter/IconAction.vue'
 import { Refresh } from '@element-plus/icons-vue'

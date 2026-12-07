@@ -114,3 +114,12 @@ M0：合同/DECISIONS/LEDGER提交后开始源码。M1/M2代表Source+Build预�
 - 固定33354efe：product-experience完整6/6pass（5normal-live+1fault-injected-live）run60493ea6，全部cleanup success；preview Build0d4cfc72.../artifact51392bf9...已显式切换，稳定4宽列表/详情/焦点图已供父早审。其canonical GitSource7ba70156ad5cb01a5543ba2d7cbfc3463c3162af4a319c36a19a082a21b582bf，physical9f715cab...；682文件内容与Git逐一相符，mode差异682。首次误用git archive tar.umask mode的证明保留为invalid-attempt1，正确证明读取git ls-tree。
 - 后续dirty shell i18n：context错误仅改展示键，不改验证/epoch/授权；query更新复用同path+tenant标签保留最新URL，避免截图中重复列表标签。
 - 原frontend-integration三个原始断言改为安全本地化消息（bad password / Network Error / Request failed503原文不再作为产品文案），原case标题/身份/后续凭据与调用顺序断言全部保留；旧69冻结映射文件不改。尚待此源码suite运行，不能套333绿。
+
+## 父早期视觉 REVISE 后的实际消费者迭代
+
+- 父已实际浏览333英文查询/分页/详情返回；意见保存在私有parent-early-33354efe/review.json，非最终批准、不计最终两轮。
+- 修正公开RowActions（6实际消费者+模板）gap/最小目标宽度；EntityId默认摘要不重复完整标识前缀，与复制同一行，展开仍完整原值；表格cell padding降为.5rem，无固定row height/裁剪/缩字号。
+- narrow工具使用原生details披露，desktop原位工具；登录/业务两个消费者，工具打开暂停PreviewVersion，About/退出/主题/语言仍真实可达。品牌、账号、tenant、preview留在chrome。
+- customers narrow改重要字段卡片+真实详情/动作；sort/direction折叠组织，search主操作不隐藏。桌面完整table仍在；旧文档单table横滚约定由本轮用户明确授权的手机任务方案替代，待同步正式文档。
+- frontend-integration在cbc24086跑27例，25pass/2fail、cleanup success：旧503 raw字符串断言与unknown恢复后启用写按钮断言不符新契约。前者改为modal内可达的本地化失败+恢复读取入口并保留form.inert断言；后者加强为unknown仍disabled+显式requestSubmit仍不重放。原case身份/分母不减，失败raw/trace保留。
+- M4仅两份自有metadata源码暂存于明确命名git stash（008 owned M4 metadata work pending representative UX stabilization），待公共实际消费者稳定后原样恢复，不删排除已授权需求。

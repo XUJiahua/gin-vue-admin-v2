@@ -1,7 +1,7 @@
 <template>
   <div class="entity-id">
     <span v-if="label" class="entity-name">{{ label }}</span>
-    <details v-if="value"><summary>{{ t('common.id') }} <span class="entity-id-preview">{{ summary }}</span></summary><code>{{ value }}</code></details>
+    <details v-if="value"><summary :aria-label="t('entity.summary', { id: summary })"><span class="entity-id-preview">{{ summary }}</span></summary><code>{{ value }}</code></details>
     <span v-else>{{ t('entity.none') }}</span>
     <IconAction v-if="value" :icon="CopyDocument" :label="t('entity.copy', { id: value })" @click="copy" />
     <span :id="feedbackId" role="status" aria-atomic="true">{{ feedback }}</span>
@@ -24,10 +24,11 @@ async function copy() {
 }
 </script>
 <style scoped>
-.entity-id { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-inline-size: 0; }
+.entity-id { display: flex; flex-wrap: nowrap; align-items: center; gap: .5rem; min-inline-size: 0; }
 .entity-name, details, code { max-inline-size: 100%; overflow-wrap: anywhere; }
 .entity-name { font-weight: 600; }
-summary { cursor: pointer; padding-block: .625rem; min-block-size: max(44px, 2.75rem); box-sizing: border-box; }
+details { min-inline-size: 0; flex: 0 1 auto; }
+summary { white-space: nowrap; cursor: pointer; padding-block: .625rem; min-block-size: max(44px, 2.75rem); box-sizing: border-box; }
 summary:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; }
 .entity-copy-fallback { display: grid; gap: .25rem; inline-size: 100%; font-size: .875rem; }
 .entity-copy-fallback input { min-block-size: max(44px, 2.75rem); box-sizing: border-box; inline-size: 100%; min-inline-size: 0; border: 1px solid var(--starter-input-border, var(--el-border-color)); border-radius: .25rem; padding: .5rem; }

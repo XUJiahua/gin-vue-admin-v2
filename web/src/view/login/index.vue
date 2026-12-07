@@ -2,7 +2,7 @@
   <StarterViewport><div id="userLayout" class="starter-application starter-login">
     <header class="starter-login-header">
       <div class="starter-login-brand"><Logo /><span>{{ $GIN_VUE_ADMIN.appName }}</span></div>
-      <div class="starter-login-tools"><LanguagePicker /><IconAction :icon="appStore.isDark ? Sunny : Moon" :label="appStore.isDark ? t('shell.light') : t('shell.dark')" @click="appStore.toggleTheme(!appStore.isDark)" /><AboutLicense /></div>
+      <ToolsDisclosure :label="t('shell.tools')"><div class="starter-login-tools"><LanguagePicker /><IconAction :icon="appStore.isDark ? Sunny : Moon" :label="appStore.isDark ? t('shell.light') : t('shell.dark')" @click="appStore.toggleTheme(!appStore.isDark)" /><AboutLicense /></div></ToolsDisclosure>
     </header>
     <main class="starter-login-main"><section class="starter-login-panel">
       <h1>{{ t('common.signIn') }}</h1><p class="starter-login-description">A management platform using Golang and Vue</p>
@@ -85,6 +85,7 @@
 <script setup>
 import { locale, t } from '@/starter/locale'
 import { errorText } from '@/starter/page'
+import ToolsDisclosure from '@/components/starter/ToolsDisclosure.vue'
 import LanguagePicker from '@/components/starter/LanguagePicker.vue'
 import StarterViewport from '@/components/starter/StarterViewport.vue'
   import request from '@/api/starter/client'
