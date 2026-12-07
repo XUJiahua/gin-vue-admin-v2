@@ -140,3 +140,5 @@ M0：合同/DECISIONS/LEDGER提交后开始源码。M1/M2代表Source+Build预�
 - module-install结构测试通过（合成报告明确不算安全执行）。Python14脚本测试首轮9error，原因test_starter_app夹具major仍3；同步当前4后14/14pass，未放宽reader。
 - 严格readPage拒绝缺metadata/非法类型，避免把坏协议伪装最后一页；mock夹具同步真实meta。网关502也按未知写结果锁写；新增真正提交后返回502的fault-injected-live用例，待运行，原断网故障case保留。
 - verify-default-experience移除手写detail/descriptor注入，rich与no-enum各独立生成/验证/安装/embedded；新增no-enum fixture。此前手写fixture历史保留，当前验收不得借用。原module-quality三宽用例改消费生成详情读取/复制完整ID，固定身份/标题/分母不减。
+
+- 固定e0d4aa8c rich下游独立verification实际28+14+query12全pass，plan/source/patch/doctor通过；embedded run7c48bacb：9项4pass/5fail，cleanup各success，不能称M4完成。失败表单保存被固定版权条拦截；原trace与受控diagnostic保留。诊断实际320证明 submit按钮中心被attribution覆盖（未绕点击/隐藏标识）。原样式只匹配.starter-application后代，append-to-body弹窗两类在同根，导致最大高度规则未命中；修为自有公开root同元素选择器，保留版权原字节/可达性。新增rich真实65/只读/双语/409/提交后502用例待新固定头运行。一次diagnostic误用原物理mode的repo被exact-source preflight拒绝，未启动服务；随后正规checkoutSource与cleanup完成。

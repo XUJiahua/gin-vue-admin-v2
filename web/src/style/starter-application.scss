@@ -94,7 +94,7 @@ html.dark:has(.starter-application) { color-scheme: dark; }
   .starter-panel h2 { font-size: 1.125rem; line-height: 1.5; font-weight: 650; margin-block: 0 1rem; }
   .starter-panel p { margin-block: .75rem; }
   .starter-page .el-dialog { max-inline-size: calc(100vw - 1.5rem); }
-  .starter-form-dialog { max-block-size: calc(100dvh - 8rem); overflow: auto; scroll-padding-block: 1rem; }
+
 }
 @media (forced-colors: active) {
   .starter-application, .dark .starter-application { --starter-page: Canvas; --starter-surface: Canvas; --starter-raised: Canvas; --starter-text: CanvasText; --starter-muted: CanvasText; --starter-border: CanvasText; --starter-input-border: ButtonText; --starter-accent: LinkText; --starter-focus: Highlight; --starter-tint: Canvas; --starter-success: CanvasText; --starter-warning: CanvasText; --starter-danger: CanvasText; }
@@ -104,4 +104,11 @@ html.dark:has(.starter-application) { color-scheme: dark; }
 .starter-application .starter-native-field { font: inherit; min-block-size: max(44px, 2.75rem); border: 1px solid var(--starter-input-border); border-radius: .5rem; padding: .5rem; }
 @media (forced-colors: active) {
   .starter-application .starter-control:focus-within { outline: 2px solid Highlight; outline-offset: 2px; }
+}
+
+/* Teleported dialogs carry both public root classes on the same element. */
+.starter-form-dialog.starter-application, .starter-application .starter-form-dialog {
+  max-block-size: calc(100dvh - 8rem);
+  overflow: auto;
+  scroll-padding-block: 1rem;
 }
