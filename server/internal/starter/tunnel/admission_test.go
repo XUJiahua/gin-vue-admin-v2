@@ -217,8 +217,8 @@ func TestAdmissionPhasesShareAbsoluteDeadline(t *testing.T) {
 	go func() {
 		release, e := m.acquireGateway(ctx)
 		if e == nil {
-			defer release()
 			_, e = m.watch(ctx, Application{ID: "app", SiteID: "site"}, AgentIdentity{}, func() {})
+			release() // Publish completion only after this caller releases its credit.
 		}
 		done <- e
 	}()

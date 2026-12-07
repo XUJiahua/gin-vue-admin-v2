@@ -3,12 +3,19 @@ package edge
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"github.com/gorilla/websocket"
 	"github.com/rancher/remotedialer"
 )
+
+type handshakeFailure struct {
+	status int
+	cause  error
+}
+
+func (e *handshakeFailure) Error() string { return "tunnel handshake rejected" }
+func (e *handshakeFailure) Unwrap() error { return e.cause }
 
 // connectTunnel owns shutdown ordering. The upstream convenience client calls
 // Session.Close before its Serve goroutine has necessarily initialized pings,
@@ -25,7 +32,7 @@ func connectTunnel(ctx context.Context, target string, headers http.Header, dial
 	}
 	if err != nil {
 		if response != nil {
-			return fmt.Errorf("tunnel handshake %s: %w", response.Status, err)
+			return &handshakeFailure{status: response.StatusCode, cause: err}
 		}
 		return err
 	}

@@ -202,6 +202,7 @@ type StatusEvent struct {
 	Attempt    uint64    `json:"attempt"`
 	Generation int64     `json:"generation"`
 	CloseCode  int       `json:"closeCode,omitempty"`
+	HTTPStatus int       `json:"httpStatus,omitempty"`
 }
 
 // Run retains the fixed-status callback API used by protocol callers.
@@ -242,7 +243,15 @@ func RunObserved(ctx context.Context, cfg Config, event func(StatusEvent)) error
 	var attempt uint64
 	emit := func(status string, err error) {
 		code, closeCode := transportevent.Classify(err)
-		event(StatusEvent{At: time.Now().UTC(), Status: status, Code: code, Attempt: attempt, Generation: credential.Generation, CloseCode: closeCode})
+		statusCode := 0
+		var handshake *handshakeFailure
+		if errors.As(err, &handshake) {
+			code = "handshake_rejected"
+			if handshake.status >= 100 && handshake.status <= 599 {
+				statusCode = handshake.status
+			}
+		}
+		event(StatusEvent{At: time.Now().UTC(), Status: status, Code: code, Attempt: attempt, Generation: credential.Generation, CloseCode: closeCode, HTTPStatus: statusCode})
 	}
 	for ctx.Err() == nil {
 		attempt++

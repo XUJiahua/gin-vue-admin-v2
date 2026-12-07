@@ -1128,3 +1128,24 @@ contains no500/503 business status before that EOF; definitive per-request origi
 and first close cause were not captured. Old AgentA JSON has no timestamp/code.
 Add finite typed status/lease first reason/proxy error tag/daemon timestamps and
 retain the original failure. No transport fix inferred or budget changed yet.
+
+## Source6124b7e8 diagnosis regression result
+
+Tunnel/edge/runtime PG race exit1/68.67s raw
+31d817e7db33b074fe8dd5099cd8f694beca308e6b876457b302c2ec98392b85:
+all selected packages/cases passed except TestAdmissionPhasesShareAbsoluteDeadline.
+That test failed its credit assertion at0.15s, not its deadline limit. Inspection
+found its test goroutine sent done before deferred release executed, so the
+observer could read the still-owned slot. Publish completion after explicit
+release; keep identical150ms shared deadline/300ms check and production limits.
+Do not rerun without recording this failure, and do not claim whole command green.
+
+The Agent handshake event now carries only bounded HTTP status, independent of
+untrusted reason phrases; no raw errors/headers enter normal logs. This separates
+old revoked-credential handshake rejection from WS peer close/transport errors.
+Final-TCP minimum Sourcebe716 inspected: PG170012,9minimum subcases pass plus
+parent aggregate, testExit0, go rawSHA
+dceb9113c44460274439f3ae2ebe5a7e4cdf36cce16f9480a4177760fc3167a1;
+CIDd655bbe3b0524bc21c09a1375ea3f0923eaeef6a7b4ea6b7714d134db1488e39
+and NIDd8742a39a06ed8d15252410ec6f1328536385704dde3f84812cadf787d79d05b
+both removed. Only that source's minimum proof, not final current-head acceptance.
