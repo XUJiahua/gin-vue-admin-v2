@@ -11,7 +11,7 @@
     {"kind": "virtualhost", "name": "gateway"}
   ],
   "secrets": ["STARTER_TUNNEL_SESSION_KEY"],
-  "workers": ["leases", "sessions"],
+  "workers": ["leases", "sessions", "status"],
   "budget": {
     "edges": 2,
     "streams": 16,

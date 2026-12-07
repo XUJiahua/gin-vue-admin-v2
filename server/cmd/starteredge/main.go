@@ -47,6 +47,8 @@ func run(args []string) error {
 		}
 		return json.NewEncoder(os.Stdout).Encode(map[string]string{"status": "registered", "credential": "stored privately"})
 	}
+	stopResources := startResourceReporter(ctx)
+	defer stopResources()
 	return edge.RunObserved(ctx, cfg, func(event edge.StatusEvent) { _ = json.NewEncoder(os.Stdout).Encode(event) })
 }
 func main() {

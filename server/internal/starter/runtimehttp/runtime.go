@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -122,6 +123,7 @@ func (o *Observer) Register(e *gin.Engine, check func(context.Context) error) {
 			keys = append(keys, k)
 		}
 		sort.Slice(keys, func(i, j int) bool { return fmt.Sprint(keys[i]) < fmt.Sprint(keys[j]) })
+		fmt.Fprintf(c.Writer, "# TYPE starter_go_goroutines gauge\nstarter_go_goroutines %d\n", runtime.NumGoroutine())
 		fmt.Fprintln(c.Writer, "# TYPE starter_http_requests_total counter\n# TYPE starter_http_duration_seconds histogram")
 		for _, k := range keys {
 			s := snapshot[k]

@@ -87,3 +87,12 @@ Agent 不要求安装中控、数据库或 Vue。先校验整个发布清单，�
 留住已退出记账的 handler。停止时取消并 join 等待者；活跃会话继续使用独立授权租约。
 这些名额的 header/socket/handler 内存和 workers 纳入原 RSS/worker 预算。
 2秒上限不是时延通过线；仍须实测新增HTTP p95<=100ms、双边缘冷启动/长流/上传及饱和。
+
+## 有限资源观测
+
+Unix/Linux Agent 的显式 `run` 命令接收 operator 对本 Agent 进程发送的 SIGUSR1，
+输出单条 `status:resources` 的时间与当前 Go goroutine 数；不输出配置、身份、
+凭据或栈。仅有一个容量1的合并信号队列与退出时 join 的 status worker，计入
+原 worker 预算；register/version 不启动它。非 Unix 平台此信号观测未支持。
+中控沿原 observe-token 保护的 metrics 提供 `starter_go_goroutines`。这些数是
+采样观测，不能代替 worker/连接 Close 验证或冒称连续峰值。
