@@ -26,7 +26,7 @@ export class TunnelBrowser {
   for(const ref of d.tunnel.containers){assert.equal((await resources.inspectContainer(ref)).State.Running,true);await resources.endpoints(ref)}
   const browser=await chromium.connectOverCDP(d.tunnel.browserEndpoint,{artifactsDir:d.tunnel.browserArtifacts,isLocal:true})
   browser.contexts()[0].setDefaultTimeout(10000)
-  const h=new TunnelBrowser();Object.assign(h,{manager,d,c,resources,browser,evidence,context:browser.contexts()[0],sites:{},owned:[],streams:[],events:[],responseObservers:[],steps:[]})
+  const h=new TunnelBrowser();Object.assign(h,{manager,d,c,resources,browser,evidence,context:browser.contexts()[0],sites:{},owned:[],streams:[],events:[],responseObservers:[],steps:[],coldObservations:[]})
   h.page=h.context.pages()[0]||await h.context.newPage()
   return h
  }
@@ -40,7 +40,7 @@ export class TunnelBrowser {
     deviceState={status:'actual-db',at:Date.now(),rows:JSON.parse(await this.resources.exec(ref,['psql','-X','-U','operator','-d','business','-At','-v','ON_ERROR_STOP=1'],{input:sql}))}
    }
   }catch{deviceState={status:'unavailable'}}
-  await write(join(this.evidence,'tunnel-browser.json'),{format:'starter-tunnel-browser/v1',status,phase:this.phase||null,source:this.d.source,buildId:this.d.build.buildId,artifactSHA256:this.d.build.artifactSHA256,instanceId:this.d.instanceId,datasetId:this.d.dataset.datasetId,classification:'real task bridge networks + Keycloak + production embedded browser',lastLocalIdentity:this.lastLocalIdentity||null,deviceState,steps:this.steps,events:this.events})}
+  await write(join(this.evidence,'tunnel-browser.json'),{format:'starter-tunnel-browser/v1',status,phase:this.phase||null,source:this.d.source,buildId:this.d.build.buildId,artifactSHA256:this.d.build.artifactSHA256,instanceId:this.d.instanceId,datasetId:this.d.dataset.datasetId,classification:'real task bridge networks + Keycloak + production embedded browser',lastLocalIdentity:this.lastLocalIdentity||null,deviceState,steps:this.steps,events:this.events,coldObservations:this.coldObservations||[]})}
  async checkpoint(phase){this.phase=phase;await write(join(this.evidence,'tunnel-browser-progress.json'),{source:this.d.source,buildId:this.d.build.buildId,phase,at:Date.now()})}
  async close(){
   for(const page of this.owned){try{await page.evaluate(()=>{const s=window.tunnelStreams;if(s){clearInterval(s.timer);s.ws.close();s.sse.close()}});await page.close()}catch{/* exact Environment cleanup still owns all processes */}}
@@ -94,6 +94,9 @@ export class TunnelBrowser {
   if(probe){await card.getByRole('button',{name:'探测目标',exact:true}).click();await card.getByText('目标可达',{exact:true}).waitFor()}
   const pending=this.context.waitForEvent('page');await card.getByRole('button',{name:'打开应用',exact:true}).click();const page=await pending;this.owned.push(page)
   page.on('pageerror',()=>this.events.push({key,kind:'pageerror'}))
+  page.on('framenavigated',frame=>{if(frame===page.mainFrame())this.coldObservations.push({key,phase:'main navigation',at:Date.now(),...this.safePageLocation(page)})})
+  page.on('crash',()=>this.coldObservations.push({key,phase:'page crash',at:Date.now()}))
+  page.on('close',()=>this.coldObservations.push({key,phase:'page closed',at:Date.now()}))
   let authenticated=false
   page.on('response',r=>{
    if(r.status()<400)return
@@ -111,14 +114,24 @@ export class TunnelBrowser {
    await page.waitForFunction(()=>window.tunnelStreams.wsCount>0&&window.tunnelStreams.sseCount>0,null,{timeout:10000});this.streams.push({key,page})
   }
  }
+ safePageLocation(page){
+  try{const u=new URL(page.url());return {origin:Object.entries(this.c.origins).find(([,origin])=>origin===u.origin)?.[0]||'other',route:u.pathname.includes('/callback')?'callback':u.pathname.startsWith('/realms/')?'identity-provider':u.pathname==='/'?(u.hash.startsWith('#/login')?'login':u.hash.startsWith('#/starter')?'application':'root'):'other'}}catch{return {origin:'unavailable',route:'unavailable'}}
+ }
+ async observeCold(key,page,phase){
+  const row={key,phase,at:Date.now(),...this.safePageLocation(page),closed:page.isClosed()}
+  if(!row.closed){let timer;try{Object.assign(row,await Promise.race([page.evaluate(()=>({documentReady:document.readyState,visibility:document.visibilityState,focused:document.hasFocus(),loginButtons:[...document.querySelectorAll('button')].filter(b=>b.textContent.trim()==='使用 本任务 Keycloak 登录').length})),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('finite page observation unavailable')),1000)})]))}catch{row.observation='unavailable'}finally{clearTimeout(timer)}}
+  this.coldObservations.push(row)
+ }
  async coldBootstrap(){
   const cdp=await this.context.newCDPSession(this.page);await cdp.send('Network.clearBrowserCache');await cdp.detach()
   await this.startStreams()
-  const pages=[];for(const key of ['a','b']){const page=await this.launch(key,false);await page.getByRole('button',{name:'使用 本任务 Keycloak 登录',exact:true}).waitFor();pages.push({key,page})}
+  const pages=[];for(const key of ['a','b']){const page=await this.launch(key,false);await page.getByRole('button',{name:'使用 本任务 Keycloak 登录',exact:true}).waitFor();await this.observeCold(key,page,'first login control visible');pages.push({key,page})}
   const upload=this.streams[0].page.evaluate(async()=>{const r=await fetch('/upload?file=bounded',{method:'POST',body:new Uint8Array(32*1024*1024)});return {status:r.status,body:await r.json()}}).then(value=>({value}),()=>({failed:true}))
   await Promise.all(pages.map(async({key,page})=>{
    const redirects=[];page.on('request',r=>{const u=new URL(r.url());if(r.isNavigationRequest()&&u.origin===this.c.origins.idp&&u.searchParams.has('client_id'))redirects.push({clientId:u.searchParams.get('client_id'),redirectURI:u.searchParams.get('redirect_uri')})})
-   await page.getByRole('button',{name:'使用 本任务 Keycloak 登录',exact:true}).click();await page.waitForURL(u=>u.origin===this.c.origins[key]&&!u.pathname.includes('/callback')&&!u.hash.startsWith('#/login'));await page.getByRole('button',{name:'新建项目',exact:true}).waitFor();page.markAuthenticated()
+   await this.observeCold(key,page,'before concurrent login click')
+   try{await page.getByRole('button',{name:'使用 本任务 Keycloak 登录',exact:true}).click()}catch(error){await this.observeCold(key,page,'concurrent login click failed');throw error}
+   await page.waitForURL(u=>u.origin===this.c.origins[key]&&!u.pathname.includes('/callback')&&!u.hash.startsWith('#/login'));await page.getByRole('button',{name:'新建项目',exact:true}).waitFor();page.markAuthenticated()
    const me=await page.evaluate(async()=>{const r=await fetch('/api/starter/me');return {status:r.status,body:await r.json()}});assert.equal(me.status,200);assert.equal(me.body.data.principal.subject,this.c.subjects[key].alice);assert.notEqual(me.body.data.principal.subject,this.c.subjects.control.alice)
    assert.ok(redirects.some(v=>v.clientId===this.c.clients[key].clientId&&v.redirectURI===this.c.origins[key]+'/api/starter/auth/oidc/keycloak/callback'))
    this.steps.push({step:'concurrent cold edge independent OIDC/client/public callback '+key,passed:true,redirects})

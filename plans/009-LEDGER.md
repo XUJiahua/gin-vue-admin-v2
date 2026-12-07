@@ -1559,3 +1559,28 @@ will remain solely assigned to4490 even if implementation HEAD advances.
 A test-e2e --help attempt returned structured Unknown option (--help unsupported)
 before allocation; no product/test success inferred. ParseArgs source gives
 finite suite/source/artifact/target/case options; no guessed extra flags used.
+
+155f1f7bd7fa130790a63e936dc5db1c2c304b86 resource observer/advanced/runtimehttp
+race exit0/2.61s, raw a3f673baac63b63f92e00fd6b26497d0b76e32bccd6ed9549e83a3ac11af2214.
+Only instrumentation seam, no capacity acceptance.
+
+b91c4e7f5f0fbd7834c43a56d7efd822b00fc8f6 fresh role case run6a715911-474a-4c5a-9259-93f28f123ee2
+Build2da24f9c-179a-4bb6-b256-4f17457e16b4 passed/cleanup success; runner0/250.06s
+raw2cb3d43f5570f9c5a7ec4fe68768655c661166b73458bdff344b130af1e020cb,
+case dec0e50b7a14562d7ccf56c3e9b0945862954a45de140b6d3347d34474105fa6.
+Each original stream>=35s before audited connect-role removal. A WS703/SSE647ms,
+B WS592/SSE522ms, new403; audited restore yields new200, no original stream revival.
+Implementation HEAD advanced while this immutable owned test checkout ran;
+result belongs solely to b91, never to later HEAD. Other six modes unverified.
+
+4490 full4case run6628dafa-f7f5-4e27-aee3-deff9990e16e/Buildb01d2b20-bd1b-4b22-a506-3d4528ff57b1
+cold case failed/cleanup success, raw48bf17fa1c25a5054fca7c153a4909c863ab48fc8cc748072ee7d3ba78a55c13.
+Login control initially visible on each edge, later concurrent click timed out10s;
+recorded HTTP events only pre-auth401, Agents both attempt1/gen2 without disconnect
+until finally. No URL/page snapshot was recorded, error-context contains test
+source only, so exact page state remains unknown. No cause inferred from absence
+of an HTTP error. Add finite origin/route/visibility/focus/button-count/navigation
+observations for next fixed cold reproduction; no raw URL/query/DOM, retry or
+timeout increase. Keep this distinct from245 disconnect/provider EOF. The same
+4490 permission case passed/cleanup success (raw029f43ba7c1da8de6e53ca9109c6078e0d45f0bdba603ff693ad096f8f93ce39);
+remaining cases still run naturally, not a whole-suite green.
