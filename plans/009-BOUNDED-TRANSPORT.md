@@ -111,3 +111,23 @@ scoped. Existing business API30s deadlines stay intact.
 If this needs replacement framing/multiplexer, generic configuration or wider
 transport rewrites, STOP that expansion, report evidence/alternatives and
 continue independent service/UI work. Do not silently widen this fork.
+
+## Narrow cancellation addition before implementation
+
+Source inspection of client_dialer.go shows both pipe copies can be blocked on
+real target IO while virtual buffer/window closure alone does not close that
+socket. Add one context.AfterFunc per admitted stream bound to connection.ctx
+(NOT the already-canceled connect timeout context) to close its own approved
+net.Conn. Stop/join that bounded callback on exit. client_dialer.go source before
+SHA256 `fd288dc57aa69cdcac55c240cb7f0f4b04c0156b612d57c5f9b44d00980dcf76`; after remains pending. This adds no mux/framing/API,
+remote target selection or extra unbounded goroutine. The64-per-endpoint budget
+includes at most8 such close callbacks; pipe callers overlap those already counted.
+Test an actual target which neither reads nor responds, then cancellation must
+release both copies and the socket.
+
+Owned tunnel TCP socket buffers request8KiB each direction (Linux accounts twice
+that); unwrap only known net.Conn wrappers, fail closed if ownership/type cannot
+be established. The reserved256KiB headroom includes owned kernel socket buffer
+charges; external browser/application heaps are not claimed as module memory.
+No sysctl or unrelated business API socket changes. Gateway-owned sockets use
+the same constraint at later trusted host dispatch integration.
