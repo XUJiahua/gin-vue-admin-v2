@@ -1415,3 +1415,39 @@ identities. Six GETs/wave,20maximum, explicit browser abort; stop at first error
 BEFORE abort or on the separate uncanceled progress request, retain correlation/
 stage/class. Require200, then both existing WS/SSE each35s. No business write,
 retry, overload relaxation or complete criterion inferred from socket online.
+
+## Sourced2babf99 fixed protocol and UI attempts
+
+PG externalauth/tunnel/runtime race0/70.38s raw26e4116433c85930f68c7246c000b99f5eaee2da6ad2844957225a7c5b332577;
+lint0/2.83s. Fourth live case run d53dd1a3-1594-48bf-bb58-16089eff478e,
+Build3193618f-5455-4374-b194-27999bccdd14, exit1/198.59s,
+raw d3aa85325a9070ab9e909d37f4fc4623b9ab4c41ad70bd78b027e3468e6fa872,
+caseed0e811c54f12b630e4e96f0a010b1424516978a029c077dcda854d2e65e76a2,
+cleanup success. Wave0 progress200, wave1 independent progress503,
+requestID3c08eafa-4368-4ba4-b4a8-010f2c02a860 at1796680538672,
+initial_authorization.control_session/control_identity_provider_peer_eof.
+Actual context active, reference0.449255ms/verification37.626341ms/decision0,
+provider_status0/protocol_code0: provider HTTP exchange returned EOF before a
+response, not a DB/Decision or tunnel target error. A/B attempt1/gen2 until
+finally stopped/cancelled. Controller original log0e55523f88fdd76d12db544984bce958212499f0c7951d342e482fca0e3a4eda.
+This is not the cause of the original245 WSS disconnect; that remains open.
+Parent identified a coverage gap: old pending reject handler unconditionally
+called any rejection cancelled. Preserve this Source's result and no broader
+claim about pre-abort rejects. Next fixed test records signal.aborted+finite
+errorName; only explicitly aborted AbortError is expected, everything else fails.
+An actually absent owned browser-loopback port9224 plus credential-omitting fetch
+exercises the shared classification before abort (no foreign service/network).
+
+Same fixed artifact explicit UI run6a176125-a259-471b-ac57-21614e0c323c,
+exit1/183.64s raw00f2a7e598dbe619cd6c2d81d3ac9cd40cdcb50bc6e3c3f2d575f22257e7241c,
+casefad0e5637aff6782a37cf9adc7881d4de81cd616ee8442ff8340f38d05d5cd2c,
+cleanup success. All earlier focus/version/lost-response steps and actual503
+global lock pass; actual front child502 pair produced, then healthy me/caps read
+too early after controller restart and got non-JSON front502. Source inspection
+of task-installed Playwright1.61.1 coreBundle.js23502 shows sync predicate truthy
+checks; an async false Promise is truthy before resolution. Actual blank owned
+context experiment (no network/login/writes) returned false in102ms instead of
+1000ms timeout, exit0 rawe259154d729727f183c48bc3465f6d583e4c2aa72759906a7a171b06574e5488.
+Replace the async waitForFunction with explicit awaited health fetch polling in
+the SAME10s bound, status first before JSON; no store change/business retry or
+deadline relaxation. Role/expiry not reached, no full UI/case pass claimed.

@@ -174,17 +174,27 @@ export class TunnelBrowser {
  }
  async cancellation(){
   await this.startStreams()
-  const waves=await this.streams.find(s=>s.key==='a').page.evaluate(async()=>{
+  const browserComponent=this.d.tunnel.containers.find(ref=>ref.key==='browser'),local=JSON.parse(await this.resources.exec(browserComponent,['/release/tunnel-fixture','-probe-stdin'],{input:JSON.stringify({mode:'probe',targets:['127.0.0.1:9224']})}));assert.equal(local.probes.length,1);assert.equal(local.probes[0].connected,false)
+  const {probe,waves}=await this.streams.find(s=>s.key==='a').page.evaluate(async()=>{
+   const rejection=(error,controller)=>{
+    const errorName=['AbortError','TypeError','TimeoutError','NetworkError','SecurityError','Error'].includes(error?.name)?error.name:'other',signalAborted=controller.signal.aborted
+    return signalAborted&&errorName==='AbortError'?{cancelled:true}:{cancelled:false,phase:signalAborted?'rejected after explicit abort':'rejected before explicit abort',at:Date.now(),signalAborted,errorName}
+   }
+   const oracle=new AbortController(),limit=setTimeout(()=>oracle.abort(),1000);let probe
+   try{probe=await fetch('http://127.0.0.1:9224/',{credentials:'omit',signal:oracle.signal}).then(()=>({resolved:true}),error=>rejection(error,oracle))}finally{clearTimeout(limit);oracle.abort()}
    const rows=[]
+   if(probe.cancelled!==false||probe.signalAborted!==false)return {probe,waves:rows}
    for(let wave=0;wave<20;wave++){
-    const cancellation=new AbortController(),failures=[],pending=Array.from({length:6},(_,index)=>fetch('/slow?wave='+wave+'-'+index,{signal:cancellation.signal}).then(r=>{if(r.status>=400)failures.push({phase:'before explicit abort',status:r.status,at:Date.now(),gatewayCode:r.headers.get('x-starter-tunnel-error'),gatewayStage:r.headers.get('x-starter-tunnel-stage'),requestID:r.headers.get('x-starter-tunnel-request-id')});return {status:r.status}},()=>({cancelled:true})))
+    const cancellation=new AbortController(),failures=[],pending=Array.from({length:6},(_,index)=>fetch('/slow?wave='+wave+'-'+index,{signal:cancellation.signal}).then(r=>{if(r.status>=400)failures.push({phase:'HTTP failure',signalAborted:cancellation.signal.aborted,status:r.status,at:Date.now(),gatewayCode:r.headers.get('x-starter-tunnel-error'),gatewayStage:r.headers.get('x-starter-tunnel-stage'),requestID:r.headers.get('x-starter-tunnel-request-id')});return {status:r.status}},error=>{const classified=rejection(error,cancellation);if(!classified.cancelled)failures.push({...classified,index});return classified}))
     await new Promise(resolve=>setTimeout(resolve,40));cancellation.abort();await Promise.all(pending)
     if(failures.length){rows.push({wave,failures});break}
     const response=await fetch('/?independent-progress='+wave),row={wave,status:response.status,at:Date.now(),gatewayCode:response.headers.get('x-starter-tunnel-error'),gatewayStage:response.headers.get('x-starter-tunnel-stage'),requestID:response.headers.get('x-starter-tunnel-request-id')};await response.body.cancel();rows.push(row)
     if(response.status!==200)break
    }
-   return rows
+   return {probe,waves:rows}
   })
+  const rejects=probe.cancelled===false&&probe.signalAborted===false
+  this.steps.push({step:'controlled absent browser-local TCP endpoint rejects before abort; shared fetch oracle does not swallow it',passed:rejects,probe});assert.equal(rejects,true)
   await Promise.all(this.responseObservers)
   const passed=waves.length===20&&waves.every(row=>row.status===200&&!row.failures)
   this.steps.push({step:'bounded six canceled GETs per wave preserve independent uncanceled live-authorized progress',passed,waves})
@@ -324,8 +334,8 @@ export class TunnelBrowser {
    await readCDP.send('Fetch.disable');await readCDP.detach()
   }
   try{
-   await page.waitForFunction(async()=>{try{return (await fetch('/readyz')).status===200}catch{return false}},null,{polling:250,timeout:10000})
-   const healthy=await page.evaluate(async()=>{const [me,caps]=await Promise.all(['/api/starter/me','/api/starter/capabilities'].map(async path=>{const r=await fetch(path);return {status:r.status,body:await r.json()}}));return {me,caps}})
+   await bounded((async()=>{for(;;){const ready=await page.evaluate(async()=>{try{return (await fetch('/readyz',{cache:'no-store'})).status===200}catch{return false}});if(ready)return;await page.waitForTimeout(250)}})(),'actual restarted controller readiness')
+   const healthy=await page.evaluate(async()=>{const [me,caps]=await Promise.all(['/api/starter/me','/api/starter/capabilities'].map(async path=>{const r=await fetch(path);return {status:r.status,body:r.headers.get('content-type')?.includes('application/json')?await r.json():null}}));return {me,caps}})
    assert.equal(healthy.me.status,200);assert.equal(healthy.me.body.data.principal.subject,this.c.subjects.control.alice);assert.equal(healthy.caps.status,200);assert.equal(healthy.caps.body.data.fingerprint,fingerprint)
    assert.equal(await page.getByRole('button',{name:'刷新详情',exact:true}).isDisabled(),false);assert.equal(await page.locator('.tunnel-editor').evaluate(el=>!!el.closest('[inert]')),false)
    const save=page.locator('.tunnel-editor').getByRole('button',{name:'保存应用',exact:true});assert.equal(await save.isDisabled(),true);const box=await save.boundingBox();assert.ok(box);await page.mouse.click(box.x+box.width/2,box.y+box.height/2);await page.getByRole('textbox',{name:'应用名称',exact:true}).press('Enter');await page.locator('.tunnel-editor').dispatchEvent('submit');assert.deepEqual(attempted,[])
