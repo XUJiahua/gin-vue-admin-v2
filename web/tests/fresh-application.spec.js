@@ -60,7 +60,7 @@ test('fresh embedded workorder page uses Chinese captions and identifiable unkno
     body.data = body.data.map((item) => item.id === record.id ? { ...item, status: 'future_paused' } : item)
     await route.fulfill({ response, json: body })
   })
-  await page.getByRole('button', { name: '刷新', exact: true }).click()
+  await page.getByRole('button', { name: '刷新数据', exact: true }).click()
   await expect(row.getByRole('cell', { name: '未知状态（future_paused）', exact: true })).toBeVisible()
   await row.getByRole('button', { name: '编辑', exact: true }).click()
   const hint = dialog.locator('.enum-hint')
