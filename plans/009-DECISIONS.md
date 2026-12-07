@@ -843,3 +843,36 @@ and percentile computation. Do not substitute admission2s for100ms p95 or
 raise thresholds after failure. New requests/rejected slow bodies must not leave
 workers/sockets after cancellation/drain; exact component exit/resource cleanup
 remains separate from capacity assertion. Final complete suite remains required.
+
+## Capacity oracle corrections before first formal capacity run
+
+Parent found that sleeping60s after first1024 bytes alone does not prove the
+same transfer stayed active. Keep the malicious60s non-reading client and
+actual SO_RCVBUF; add bounded per-run-ID echo-fixture lifecycle/progress (max2
+records), actual start/end/bytes and finite completion/cancel/write-error reason.
+Observe via separately authorized read on the same gateway while load runs,
+record any early policy close without calling client sleep active transfer.
+After cancel, require actual target lifecycle end within10s and bounded slot
+release;5s frame deadline remains unchanged. Add finite before/during/after
+WS/SSE counters for both edges with positive deltas, not socket-open only.
+No capacity attempt yet consumed the old oracle; keep old built7b8 artifact as
+intermediate source, do not claim measured capacity.
+
+b91 membership fresh red returned400 before mutation. Current access contract
+rejects disabled memberships unless BOTH scopes are none (membership.go67),
+whereas the helper kept own scopes. Use the existing versioned audited DELETE
+Revoke endpoint with ackSharedPolicy (which sets none/none/disabled), not a
+product validation relaxation or changed success expectation.
+
+The c655 cold red remains after finite observation: both pages initially login
+with complete document/visible/focused and one login button; once concurrent
+upload starts, both independent DOM observations become unavailable and clicks
+time out10s, URLs remain finite login classification, no newHTTP/Agent failure.
+Browser PID1 OOMKilled=false; logs contain only usual DBus and one GPU code
+location, no proven crash/root cause. Ranked hypotheses: background renderer
+freeze/throttling (failure-only sequential bringToFront should restore DOM
+observation); upload-triggered main-thread/renderer work (focus does not restore);
+CDP/session transport stall (other browser-local Node/probes alive while target
+commands remain unavailable). Collect controlled failure-only focus observation
+and actual owned cgroup memory/events, no login retry or deadline increase.
+These facts do not merge the red with245/provider EOF.
