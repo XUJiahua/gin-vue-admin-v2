@@ -67,3 +67,7 @@ manifest保留字段类型/边界，新增locales（zh-CN/en-US各含label、fie
 | `server/internal/starter/migrate/sql/0010_access_roles.sql` | `90d513b1547b04a0151d1965ed3fdc875cbca3cc9057cd351c6c39b8c7417266` |
 | `server/internal/starter/migrate/sql/v2/0001_accounts_postgres.sql` | `cb0c40e000abc96fed5b2a3a44d55ef1fc0cd0cec22d68831a1eda55ae81ad2b` |
 | `server/internal/starter/migrate/sql/v2/0001_accounts_sqlite.sql` | `32b35afe916141da415bc9b419d507f9fa547e3222e892c9eb295efa3dc5ee85` |
+
+## D04a 生成声明落地细化（M4源码前）
+
+locales每语言追加groups={groupKey:caption}，用于已授权字段分组的可翻译标题，避免将内部key暴露给用户。zh-CN的label/field.label/enumLabels必须与原显式caption一致，重复声明不允许漂移；en-US独立完整。help为1–240字符普通文本；两语言字段/分组/enum key精确覆盖。query对象和presentation对象必填，即使没有可搜索string或enum也显式声明空数组；sort至少id。columns可为全部字段的有序子集，所有字段仍在详情/表单且分组恰好覆盖一次。无enum的inventory保持纯integer/boolean，查询filters可有boolean，不伪造string字段。格式升级不引入旧reader。
