@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -359,5 +360,80 @@ func TestServiceEnrollmentExpiryDisabledAndAuditFailure(t *testing.T) {
 	f.db.Where("id = ?", agent.ID).Take(&saved)
 	if saved.CredentialHash != "" || saved.Version != 3 {
 		t.Fatal("audit failure persisted credential")
+	}
+}
+
+// A real competing SQL writer runs after commit but before the service returns.
+// The response must remain the row authorized and written by that transaction.
+func TestServiceMutationResponseUsesSingleDecisionDespitePostcommitChanges(t *testing.T) {
+	for _, resource := range []string{"sites", "agents", "applications"} {
+		t.Run(resource, func(t *testing.T) {
+			f := setupService(t)
+			site := createSite(t, f, f.alice, "alpha")
+			id := site.ID
+			if resource == "agents" {
+				id = createAgent(t, f, f.alice, site).ID
+			}
+			if resource == "applications" {
+				id = createApp(t, f, f.alice, site, "edge.example").ID
+			}
+			var snapshots atomic.Int32
+			hook := "tunnel:test-response-snapshot"
+			if e := f.db.Callback().Row().After("gorm:row").Register(hook, func(tx *gorm.DB) {
+				if strings.Contains(tx.Statement.SQL.String(), "SELECT a.live") {
+					snapshots.Add(1)
+				}
+			}); e != nil {
+				t.Fatal(e)
+			}
+			defer f.db.Callback().Row().Remove(hook)
+			committed := make(chan struct{})
+			competitorDone := make(chan error, 1)
+			go func() {
+				<-committed
+				e := f.db.Table(resourceTable(resource)).Where("id = ?", id).Updates(map[string]any{"title": "competing writer", "version": 3}).Error
+				if e == nil {
+					e = f.db.Table("starter_access_role_permissions").Where("role_id = ? AND permission_key = ?", f.roles["alpha"], "tunnel."+resource+".read").Update("enabled", false).Error
+				}
+				competitorDone <- e
+			}()
+			f.s.options.OnChange = func(c Change) {
+				if c.ID != id || c.Version != 1 {
+					t.Error("postcommit cancellation does not identify old resource version")
+				}
+				close(committed)
+				if e := <-competitorDone; e != nil {
+					t.Error("competing SQL failed")
+				}
+			}
+			var response Record
+			var e error
+			switch resource {
+			case "sites":
+				var r Site
+				r, e = f.s.UpdateSite(f.alice, "alpha", id, SiteInput{Title: "my mutation", Enabled: true}, 1)
+				response = r.Record
+			case "agents":
+				var r Agent
+				r, e = f.s.UpdateAgent(f.alice, "alpha", id, AgentInput{Title: "my mutation", Enabled: true}, 1)
+				response = r.Record
+			case "applications":
+				var r Application
+				input := appInput(site, "edge.example")
+				input.Title = "my mutation"
+				r, e = f.s.UpdateApplication(f.alice, "alpha", id, input, 1)
+				response = r.Record
+			}
+			if e != nil || response.Title != "my mutation" || response.Version != 2 {
+				t.Fatal("mutation response escaped its transaction/Decision")
+			}
+			if snapshots.Load() != 1 {
+				t.Fatal("mutation and response used multiple authorization snapshots")
+			}
+			var persisted Record
+			if e = f.db.Table(resourceTable(resource)).Where("id = ?", id).Take(&persisted).Error; e != nil || persisted.Title != "competing writer" || persisted.Version != 3 {
+				t.Fatal("postcommit SQL barrier did not execute")
+			}
+		})
 	}
 }

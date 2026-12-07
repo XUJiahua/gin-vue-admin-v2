@@ -403,3 +403,15 @@ already use UTC. Correct the expired fixture to UTC and explicitly check the
 persisted timestamp is in the past before registration. Add disabled site and
 agent registration negatives. No production expiry check/TTL changed. Fresh fixed
 source verification required; not counted as whole service pass.
+
+## Source7c7b0063 PG service pass; response snapshot review finding
+
+Same tunnel PG race command exit0/17.95s, rawSHA
+27648b8ebc0708715d5fea47ab1fb57c7bcf840d099fcfc61eccb5a543132d88,
+service-pg-7c7b0063d291-1796660473898231202; dedicated minimum-role skip explicit.
+Parent then identified postcommit Get in three Update methods creates a second
+Decision/read and can return403 after committed success or another writer's row.
+This source pass does not cover that contract violation. Add a real SQL barrier
+regression for all three methods before fixing it: after commit, a joined
+competing worker changes the title/version and revokes read; return must remain
+this transaction's row and exactly one SELECT a.live snapshot. Red run pending.
