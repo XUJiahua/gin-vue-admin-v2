@@ -1466,3 +1466,13 @@ legacy `starter operation completed` trailer. Only those two new commands change
 offline checks remain DB/secret-free. Verify actual next release stdout with one
 strict JSON decoder, not the prior explicit legacy-tail workaround. No stopped
 acknowledgement is bypassed or faked to test identity reset on a live deployment.
+
+The cancellation oracle's final verdict now retains ALL bounded reject records
+(signal state/finite name/phase/time) and applies the SAME expectedAbort predicate
+to the controlled rejection and every wave. No unconditional cancellation path
+remains. A separate owned local document is the browser shim's intentionally
+denied HTTP421 entry (no debugger metadata), avoiding mixed-content/private-net
+permission ambiguity on the business origin. Own probe proves loopback9224 is
+unbound; credential-omitting actual fetch must reject BEFORE explicit abort.
+Unexpected resolution/cleanup-time abort fails the oracle, not passes silently.
+Original three case identities remain unchanged. New fixed evidence pending.

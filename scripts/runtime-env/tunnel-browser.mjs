@@ -10,6 +10,7 @@ import {json,write,fail,run} from './core.mjs'
 
 // Test/operator waits are finite; this does not alter any product deadline.
 function bounded(promise,phase){let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('bounded browser phase unavailable: '+phase)),10000)})]).finally(()=>clearTimeout(timer))}
+const expectedAbort=record=>record.signalAborted===true&&record.errorName==='AbortError'
 
 export class TunnelBrowser {
  static async connect(target,chromium,evidence){
@@ -175,28 +176,29 @@ export class TunnelBrowser {
  async cancellation(){
   await this.startStreams()
   const browserComponent=this.d.tunnel.containers.find(ref=>ref.key==='browser'),local=JSON.parse(await this.resources.exec(browserComponent,['/release/tunnel-fixture','-probe-stdin'],{input:JSON.stringify({mode:'probe',targets:['127.0.0.1:9224']})}));assert.equal(local.probes.length,1);assert.equal(local.probes[0].connected,false)
-  const {probe,waves}=await this.streams.find(s=>s.key==='a').page.evaluate(async()=>{
-   const rejection=(error,controller)=>{
-    const errorName=['AbortError','TypeError','TimeoutError','NetworkError','SecurityError','Error'].includes(error?.name)?error.name:'other',signalAborted=controller.signal.aborted
-    return signalAborted&&errorName==='AbortError'?{cancelled:true}:{cancelled:false,phase:signalAborted?'rejected after explicit abort':'rejected before explicit abort',at:Date.now(),signalAborted,errorName}
-   }
-   const oracle=new AbortController(),limit=setTimeout(()=>oracle.abort(),1000);let probe
-   try{probe=await fetch('http://127.0.0.1:9224/',{credentials:'omit',signal:oracle.signal}).then(()=>({resolved:true}),error=>rejection(error,oracle))}finally{clearTimeout(limit);oracle.abort()}
+  const oraclePage=await this.context.newPage();let probe
+  try{
+   assert.equal((await oraclePage.goto('http://127.0.0.1:9223/')).status(),421) // Owned shim's denied entry gives a controlled local document, no debugger data.
+   probe=await oraclePage.evaluate(async()=>{
+    const controller=new AbortController(),limit=setTimeout(()=>controller.abort(),1000)
+    try{return await fetch('http://127.0.0.1:9224/',{credentials:'omit',signal:controller.signal}).then(()=>({resolved:true}),error=>({signalAborted:controller.signal.aborted,errorName:['AbortError','TypeError','TimeoutError','NetworkError','SecurityError','Error'].includes(error?.name)?error.name:'other',at:Date.now()}))}finally{clearTimeout(limit);controller.abort()}
+   })
+  }finally{await oraclePage.close()}
+  const rejects=probe.signalAborted===false&&!expectedAbort(probe)&&typeof probe.errorName==='string'
+  this.steps.push({step:'controlled absent browser-local TCP endpoint rejects before abort; shared fetch oracle does not swallow it',passed:rejects,probe});assert.equal(rejects,true)
+  const waves=await this.streams.find(s=>s.key==='a').page.evaluate(async()=>{
    const rows=[]
-   if(probe.cancelled!==false||probe.signalAborted!==false)return {probe,waves:rows}
    for(let wave=0;wave<20;wave++){
-    const cancellation=new AbortController(),failures=[],pending=Array.from({length:6},(_,index)=>fetch('/slow?wave='+wave+'-'+index,{signal:cancellation.signal}).then(r=>{if(r.status>=400)failures.push({phase:'HTTP failure',signalAborted:cancellation.signal.aborted,status:r.status,at:Date.now(),gatewayCode:r.headers.get('x-starter-tunnel-error'),gatewayStage:r.headers.get('x-starter-tunnel-stage'),requestID:r.headers.get('x-starter-tunnel-request-id')});return {status:r.status}},error=>{const classified=rejection(error,cancellation);if(!classified.cancelled)failures.push({...classified,index});return classified}))
+    const cancellation=new AbortController(),failures=[],rejections=[],pending=Array.from({length:6},(_,index)=>fetch('/slow?wave='+wave+'-'+index,{signal:cancellation.signal}).then(r=>{if(r.status>=400)failures.push({phase:'HTTP failure',signalAborted:cancellation.signal.aborted,status:r.status,at:Date.now(),gatewayCode:r.headers.get('x-starter-tunnel-error'),gatewayStage:r.headers.get('x-starter-tunnel-stage'),requestID:r.headers.get('x-starter-tunnel-request-id')});return {status:r.status}},error=>{const signalAborted=cancellation.signal.aborted,record={index,signalAborted,phase:signalAborted?'after explicit abort':'before explicit abort',errorName:['AbortError','TypeError','TimeoutError','NetworkError','SecurityError','Error'].includes(error?.name)?error.name:'other',at:Date.now()};rejections.push(record);return record}))
     await new Promise(resolve=>setTimeout(resolve,40));cancellation.abort();await Promise.all(pending)
-    if(failures.length){rows.push({wave,failures});break}
-    const response=await fetch('/?independent-progress='+wave),row={wave,status:response.status,at:Date.now(),gatewayCode:response.headers.get('x-starter-tunnel-error'),gatewayStage:response.headers.get('x-starter-tunnel-stage'),requestID:response.headers.get('x-starter-tunnel-request-id')};await response.body.cancel();rows.push(row)
+    if(failures.length||rejections.some(r=>!r.signalAborted||r.errorName!=='AbortError')){rows.push({wave,failures,rejections});break}
+    const response=await fetch('/?independent-progress='+wave),row={wave,rejections,status:response.status,at:Date.now(),gatewayCode:response.headers.get('x-starter-tunnel-error'),gatewayStage:response.headers.get('x-starter-tunnel-stage'),requestID:response.headers.get('x-starter-tunnel-request-id')};await response.body.cancel();rows.push(row)
     if(response.status!==200)break
    }
-   return {probe,waves:rows}
+   return rows
   })
-  const rejects=probe.cancelled===false&&probe.signalAborted===false
-  this.steps.push({step:'controlled absent browser-local TCP endpoint rejects before abort; shared fetch oracle does not swallow it',passed:rejects,probe});assert.equal(rejects,true)
   await Promise.all(this.responseObservers)
-  const passed=waves.length===20&&waves.every(row=>row.status===200&&!row.failures)
+  const passed=waves.length===20&&waves.every(row=>row.status===200&&!row.failures&&row.rejections.every(expectedAbort))
   this.steps.push({step:'bounded six canceled GETs per wave preserve independent uncanceled live-authorized progress',passed,waves})
   assert.equal(passed,true)
   const elapsed=Math.min(...await Promise.all(this.streams.map(({page})=>page.evaluate(()=>performance.now()-window.tunnelStreams.start))));if(elapsed<35500)await this.page.waitForTimeout(35500-elapsed)
