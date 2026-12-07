@@ -101,3 +101,6 @@ M0：合同/DECISIONS/LEDGER提交后开始源码。M1/M2代表Source+Build预�
 - 父提前指出unknown提示无独立锁：dirty补outcomeUnknown守卫、显式人工核对/结束、真实提交后丢响应故障用例；不算父最终review轮次。输入/旧version保留；普通读可恢复，不自动重放。
 - dirty双语foundation lint/state19/build曾exit0；不属于402c结果。原69用例配置显式locale zh-CN保留原中文验收环境；新增双语用例另列，分母不变。
 - 新Dataset公开PG固定digest：postgres@sha256:58b1ad1807d86ca43d0e37fded9f0a899a7ab8763fa9576a63059a52de223e1b（本机RepoDigest核验），不使用race PG为生产fixture。
+
+- 5f33ae46新run d215dfc3-6e97-4ade-82ee-f80756527b30：5例中4pass/1fail（unknown真实提交丢响应与409对照均pass，清理全部success）；查询仍fail。新增原生动态search被全局Search图标解析为img，非输入角色问题；改为ListToolbar用Vue公开h('search')生成原生节点，避免组件解析，待重跑。保留两轮真实失败，不把只读通过当查询通过。
+- 并行启动Build与dev suite触发本任务build.lock unavailable，run0c90e0fd环境失败保留；改串行调度，不放宽锁。preview CLI refresh传全局Build id失败未停止旧成品，随后使用已有Environment.refresh({build:loadArtifact(...)})显式切换成功。

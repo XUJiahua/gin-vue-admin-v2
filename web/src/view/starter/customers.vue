@@ -28,7 +28,7 @@
       </div>
     </section>
     <section v-else>
-      <component :is="'search'" v-if="canRead">
+      <ListToolbar v-if="canRead" :label="t('customers.search')">
         <el-form label-position="top" @submit.prevent="submitSearch">
           <div class="toolbar">
             <el-form-item :label="t('customers.search')" for="customer-search"><el-input id="customer-search" v-model="searchText" type="search" :maxlength="100" /></el-form-item>
@@ -38,7 +38,7 @@
             <el-button :disabled="!available || loading" @click="resetQuery">{{ t('common.reset') }}</el-button>
           </div>
         </el-form>
-      </component>
+      </ListToolbar>
 
       <el-alert v-if="!canRead" :title="t('customers.noRead')" type="info" :closable="false" />
       <p v-else-if="loading && !rows.length">{{ t('customers.loading') }}</p>
@@ -97,6 +97,7 @@
 <script setup>
 import { refreshContext } from '@/starter/context'
 import { actionScope, canAct } from '@/starter/permissions'
+import ListToolbar from '@/components/starter/ListToolbar.vue'
 import FormActions from '@/components/starter/FormActions.vue'
 import EntityId from '@/components/starter/EntityId.vue'
 import PageContainer from '@/components/starter/PageContainer.vue'
