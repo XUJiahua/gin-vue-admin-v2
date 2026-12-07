@@ -140,3 +140,29 @@ proves timeout and a distinct queue test proves no late write. The new target
 closer callback uses a completion channel: stop=false waits for completion,
 without waiting from that callback itself. All tests remain pending at this
 implementation checkpoint.
+
+## Measured socket allocation correction before changing the socket code
+
+Source6784afa3 nested race ran90.16s and failed only the legal32MiB upload
+80s timeout. The other20 test/subcases passed, including scoped target cancel,
+repeated Close, the unrelated live SSE stream and owned callback/pipe completion.
+A private direct TLS/TCP1MiB experiment bypassed the entire mux/credit layer:
+8KiB requested each direction hit12s deadline after983040 received bytes;
+16KiB took4156ms;32KiB took1–2ms. Keeping send8KiB and receive32KiB took42ms.
+Experiment source hashes/results remain private structured proofs in task state;
+this is diagnosis, not product acceptance. The small Linux receive window cannot
+sustain TLS records without repeated TCP window stalls. Do not change the80s
+upload test,1MiB stream, total memory/latency thresholds or any sysctl.
+
+Select asymmetric owned socket request receive32KiB/send8KiB; Linux actual
+getsockopt must be64KiB/16KiB. A stream owns one frontend and one target TCP
+socket:160KiB accounted kernel buffers. Its worst shared WSS loan at one active
+stream on an edge is two endpoints: another160KiB. Reallocate64KiB of the
+previous256KiB HTTP/TCP/WS/TLS adapter reservation into kernel accounting:
+256KiB rings +64KiB decoder +128KiB staging +192KiB HTTP/TLS heap +64KiB
+controls +320KiB actual kernel reservations =1024KiB. No stream budget grows.
+Idle WSS endpoints cost at most320KiB globally for two edges even with zero
+active streams; that fixed module cost remains inside the frozen global memory
+budget and is reported separately, never multiplied into unbounded streams.
+Linux-only getsockopt test must assert the new actual values; other OS buffer
+accounting remains unverified. Full runtime resource measurement is still pending.

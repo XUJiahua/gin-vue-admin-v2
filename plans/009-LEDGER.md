@@ -348,3 +348,18 @@ passed. Private writer-regression-6fbcf9a7fa02-1796659921763768556, rawSHA
 Separate ring test assertion now checks os.ErrDeadlineExceeded, the existing
 net.Conn-compatible deadline sentinel returned by the production read buffer;
 no production timeout changed. Full nested tests at the next source remain pending.
+
+## Source6784afa3 nested race and socket diagnosis
+
+Nested command -race -count=1 -timeout=180s ./... exit1/90.16s; only
+TestStarterSlowStreamOtherStreamAnd32MiBStreamingUpload failed80s deadline;
+20 other test/subcases pass. rawSHA
+f498fbdbecd63fda11efe9971ebe37f3ea5bb20ebec5f74fa58b9d342d28a00c,
+private bounded-nested-6784afa3fd4c-1796659956293494624. Not a transport pass.
+Pure private direct TLS/TCP experiment (no product mux) reproduced8KiB kernel
+window throughput:1MiB failed12s at983040 receive bytes. Asymmetric receive32KiB,
+send8KiB sent and received1MiB/42ms, experimentSHA
+0ac61f5170011c4fe0181ae06ff84fe6afac4a0b3a3ad624d9549525f2f69262,
+state/socket-throughput-proof-asymmetric.json. This evidence only diagnoses socket
+allocation. Recorded redistribution within unchanged1MiB budget before code edit;
+no sysctl/test timeout/global memory/latency threshold changes.
