@@ -29,9 +29,11 @@ Cookie 按 hostname 隔离，换端口不构成隔离；中控与应用不能共
    starterctl identity-sessions-reset -driver pgsql -ack-stopped
    ```
 
-3. 检查结构化 revokedSessions/revokedFlows/auditId。该命令在同一事务内删除
-   两个 profile 的所有本地 OIDC session 与 pending flow 并写审计；审计失败全部回滚。
+3. 检查结构化 revokedSessions/revokedFlows/auditId 和 gateway 结果。该命令在同一事务内删除
+   两个 profile 的所有本地 OIDC session、pending flow、隧道 entry 票据与网关 session
+   （包括本地 JWT 的加密引用）并写审计；任一步失败全部回滚。
    不删除外部绑定、账号、本地角色或 membership，不结束 IdP 的全局 SSO。
+   设备、凭据与站点数据保留。运行命令前需已离线安装本版本迁移。
 4. 再切换 profile 并重启。登录/回调/退出入口清理实际存在的 inactive profile
    session/flow Cookie；旧会话与在途 flow 必须重新登录，不能继续或通过改名恢复。
 5. 恢复任何包含会话的备份后，也先在独立恢复目标执行相同步骤再启动，避免恢复旧授权。

@@ -668,3 +668,18 @@ the existing acknowledged identity reset command, with audit rollback and retain
 device tests; no runtime startup deletion. New fixed-source verification pending.
 Keycloak exact public pin identity proof is download/metadata only, not a product
 SSO result; no new Docker containers/networks have yet been created for M3.
+
+## Offline reset Sourceaf2b218b and initial management UI
+
+Selected PG race command (tunnel+starterctl, two offline reset cases) exit0/5.74s;
+rawSHA 9d997ec8b892d0fc489083377b40fb302d36fbf0b8d440aa622059b3e7793311,
+offline-reset-pg-af2b218bdbef-1796666245774103139; source clean/unchanged.
+This proves the acknowledged offline reset composition and rollback/retained-device
+behavior, not a live Keycloak flow. Keycloak public raw index/child/config are
+committed; exact local index RootFS/config matched, no pull/retag or old realm used.
+
+Add finite tunnel descriptor/API and Chinese management list/detail, inline
+versioned editors, independent credential/connect/probe controls, single-display
+material dialog and separate connection/target diagnostics. Inputs survive write
+errors; tenant/view changes clear sensitive material. No frontend build/browser/
+visual success is claimed before fresh execution. No 008 bilingual claim.

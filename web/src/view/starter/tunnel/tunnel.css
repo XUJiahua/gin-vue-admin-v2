@@ -1,0 +1,29 @@
+.tunnel-page { min-inline-size: 0; }
+.tunnel-page :where(p, h2, h3, dd, a, label, code) { overflow-wrap: anywhere; }
+.tunnel-page :where(h2, h3) { margin: 0; color: var(--starter-text); }
+.tunnel-page h2 { font-size: 1.2rem; }
+.tunnel-page h3 { font-size: 1.05rem; }
+.tunnel-page :where(button, .el-button, input, select, .el-input__wrapper) { min-block-size: 44px; }
+.tunnel-page :where(button, a, input, select):focus-visible { outline: 3px solid var(--el-color-primary); outline-offset: 3px; }
+.tunnel-page .el-button + .el-button { margin-inline-start: 0; }
+.tunnel-actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.tunnel-list { list-style: none; padding: 0; margin-block: 1rem; display: grid; gap: 1rem; }
+.tunnel-card, .tunnel-editor { min-inline-size: 0; padding: clamp(.85rem, 3vw, 1.4rem); border: 1px solid var(--starter-border, var(--el-border-color)); border-radius: 12px; background: var(--starter-surface, var(--el-bg-color)); }
+.tunnel-card > header, .tunnel-section-heading { display: flex; gap: 1rem; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; margin-block-end: 1rem; }
+.tunnel-card dl, .tunnel-summary { display: grid; grid-template-columns: minmax(5rem, 8rem) minmax(0, 1fr); gap: .6rem 1rem; margin-block: 1rem; }
+.tunnel-card dt, .tunnel-summary dt { color: var(--starter-muted); }
+.tunnel-card dd, .tunnel-summary dd { margin: 0; min-inline-size: 0; }
+.tunnel-editor { display: grid; gap: 1rem; margin-block: 1rem; max-inline-size: 46rem; }
+.tunnel-field { display: grid; gap: .4rem; min-inline-size: 0; }
+.tunnel-field > label { font-weight: 600; }
+.tunnel-field small, .tunnel-help { color: var(--starter-muted); line-height: 1.65; }
+.tunnel-checkbox { display: flex; gap: .65rem; align-items: center; min-block-size: 44px; }
+.tunnel-checkbox input { inline-size: 1.25rem; }
+.tunnel-section { margin-block: 2rem; }
+.tunnel-back { display: inline-flex; align-items: center; min-block-size: 44px; gap: .3rem; }
+.tunnel-pagination { margin-block: 1rem; }
+.tunnel-status { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+@media (max-width: 400px) {
+  .tunnel-card dl, .tunnel-summary { grid-template-columns: minmax(0, 1fr); gap: .35rem; }
+  .tunnel-card dd, .tunnel-summary dd { margin-block-end: .6rem; }
+}

@@ -1,0 +1,15 @@
+import request from './client'
+
+const base = (tenant) => `/starter/tenants/${encodeURIComponent(tenant)}/tunnel`
+const resource = (tenant, kind, id) => `${base(tenant)}/${kind}${id ? `/${encodeURIComponent(id)}` : ''}`
+export const listSites = (tenant, offset = 0) => request({ url: resource(tenant, 'sites'), params: { limit: 20, offset } })
+export const getSite = (tenant, id) => request({ url: resource(tenant, 'sites', id) })
+export const listChildren = (tenant, site, kind, offset = 0) => request({ url: `${resource(tenant, 'sites', site)}/${kind}`, params: { limit: 20, offset } })
+export const createRecord = (tenant, kind, fields, site) => request({ url: site ? `${resource(tenant, 'sites', site.id)}/${kind}` : resource(tenant, kind), method: 'post', data: { ...fields, ...(site ? { parentVersion: site.version } : {}) } })
+export const updateRecord = (tenant, kind, row, fields) => request({ url: resource(tenant, kind, row.id), method: 'patch', data: { ...fields, version: row.version } })
+export const deleteRecord = (tenant, kind, row) => request({ url: resource(tenant, kind, row.id), method: 'delete', data: { version: row.version } })
+export const agentStatus = (tenant, id) => request({ url: `${resource(tenant, 'agents', id)}/status` })
+export const rotateAgent = (tenant, row) => request({ url: `${resource(tenant, 'agents', row.id)}/rotate`, method: 'post', data: { version: row.version } })
+export const revokeAgent = (tenant, row) => request({ url: `${resource(tenant, 'agents', row.id)}/revoke`, method: 'post', data: { version: row.version } })
+export const probeApplication = (tenant, row) => request({ url: `${resource(tenant, 'applications', row.id)}/probe`, method: 'post', data: {} })
+export const launchApplication = (tenant, row) => request({ url: `${resource(tenant, 'applications', row.id)}/launch`, method: 'post', data: { version: row.version } })
