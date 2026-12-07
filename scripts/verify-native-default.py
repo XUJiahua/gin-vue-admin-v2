@@ -62,7 +62,14 @@ try:
   assert not shape['overlaps'], ('fixed content covers active action',text,shape)
   assert shape['button']['x']>=0 and shape['button']['right']<=shape['viewport']+1,shape
   assert shape['button']['y']>=0 and shape['button']['bottom']<=shape['viewportHeight']+1,shape
-  if activate:native_key('Return')
+  if activate:
+   if text=='关于与许可':
+    # WebDriver's normal pointer click performs its own interception checks.
+    # Retain the keyboard focus/centre geometry above, then actually click.
+    node=call('GET',prefix+'/element/active')['element-6066-11e4-a52e-4f735466cecf']
+    call('POST',prefix+'/element/'+node+'/click',{})
+    actions[-1]['activation']='webdriver-pointer-click'
+   else:native_key('Return')
  # Native X11 input and window sizing affect only this owned Xvfb display.
  x=ctypes.CDLL('libX11.so.6');xt=ctypes.CDLL('libXtst.so.6')
  x.XOpenDisplay.restype=ctypes.c_void_p;x.XOpenDisplay.argtypes=[ctypes.c_char_p]
@@ -220,6 +227,13 @@ socket.onmessage=event=>{
  original_url=js('return location.href')
  for width in [1280,390,320]:
   viewport(width);time.sleep(.3)
+  if width==320:
+   # Reproduce the original adjacent theme-hint -> About handoff with a real
+   # pointer. Focus alone must not leave the preceding popper intercepting it.
+   js('const d=document.querySelector("details.starter-tools-disclosure");if(d && !d.open)d.querySelector("summary").focus()')
+   if js('const d=document.querySelector("details.starter-tools-disclosure");return d && !d.open'):native_key('Return')
+   theme=element('button[aria-label^="切换主题"]')
+   call('POST',prefix+'/actions',{'actions':[{'type':'pointer','id':'hint-handoff','parameters':{'pointerType':'mouse'},'actions':[{'type':'pointerMove','duration':0,'origin':{'element-6066-11e4-a52e-4f735466cecf':theme},'x':0,'y':0}]}]})
   click_text('关于与许可')
   wait('return !!document.querySelector("dialog[open]")')
   shape=js('const d=document.querySelector("dialog[open]"),c=d.querySelector(".starter-about-content"),r=d.getBoundingClientRect();return {viewport:innerWidth,x:r.x,right:r.right,bottom:r.bottom,height:r.height,viewportHeight:innerHeight,font:getComputedStyle(c).fontSize,focus:document.activeElement.getAttribute("aria-label"),license:d.querySelectorAll("pre")[1].textContent}')
