@@ -22,8 +22,8 @@
           <dt>{{ t('common.updatedAt') }}</dt><dd><RecordTime :value="detail.updatedAt" /></dd>
         </dl>
         <FormActions>
-          <el-button v-if="canWrite(detail)" :disabled="!available || loading" @click="edit(detail)">{{ t('common.edit') }}</el-button>
-          <el-button v-if="canDelete(detail)" type="danger" :disabled="!available || loading" @click="remove(detail)">{{ t('common.delete') }}</el-button>
+          <el-button v-if="canWrite(detail)" :disabled="!available || loading || outcomeUnknown" @click="edit(detail)">{{ t('common.edit') }}</el-button>
+          <el-button v-if="canDelete(detail)" type="danger" :disabled="!available || loading || outcomeUnknown" @click="remove(detail)">{{ t('common.delete') }}</el-button>
         </FormActions>
       </div>
     </section>
@@ -51,7 +51,7 @@
       <EmptyState v-else-if="!rows.length && !error" :kind="route.query.q ? 'no-results' : 'empty'" :message="route.query.q ? t('customers.noResults') : t('customers.empty')"><el-button v-if="route.query.q" @click="resetQuery">{{ t('common.reset') }}</el-button></EmptyState>
       <ul v-if="rows.length" class="customer-mobile-records">
         <li v-for="row in rows" :key="row.id" class="starter-panel">
-          <h2><RouterLink :to="{ name: 'StarterCustomerDetail', params: { id: row.id }, query: { ...route.query, tenant } }">{{ row.name || t('common.unnamed') }}</RouterLink></h2>
+          <h2><RouterLink v-if="validRecordId(row.id)" :to="{ name: 'StarterCustomerDetail', params: { id: row.id }, query: { ...route.query, tenant } }">{{ row.name || t('common.unnamed') }}</RouterLink><span v-else>{{ row.name || t('common.unnamed') }}</span></h2><div v-if="!validRecordId(row.id)"><p>{{ t('crud.invalidIdentifier') }}</p><EntityId :value="row.id" /></div>
           <p>{{ row.phone || t('common.notProvided') }}</p>
           <p class="customer-card-date"><RecordTime :value="row.updatedAt" /></p>
           <RowActions><el-button v-if="canWrite(row)" :disabled="!available || loading || outcomeUnknown" @click="edit(row)">{{ t('common.edit') }}</el-button><el-button v-if="canDelete(row)" type="danger" :disabled="!available || loading || outcomeUnknown" @click="remove(row)">{{ t('common.delete') }}</el-button></RowActions>
@@ -59,7 +59,7 @@
       </ul>
       <div v-if="rows.length" class="starter-table-region customer-desktop-records" role="region" :aria-label="t('customers.table')" tabindex="0">
       <el-table style="min-inline-size: 940px" v-loading="loading" :data="rows" :empty-text="t('customers.empty')" :cell-style="{ padding: '.5rem 0' }">
-        <el-table-column prop="name" :label="t('customers.name')" min-width="220" ><template #default="{ row }"><RouterLink class="starter-record-name" :to="{ name: 'StarterCustomerDetail', params: { id: row.id }, query: { ...route.query, tenant } }">{{ row.name || t('common.unnamed') }}</RouterLink></template></el-table-column>
+        <el-table-column prop="name" :label="t('customers.name')" min-width="220" ><template #default="{ row }"><RouterLink v-if="validRecordId(row.id)" class="starter-record-name" :to="{ name: 'StarterCustomerDetail', params: { id: row.id }, query: { ...route.query, tenant } }">{{ row.name || t('common.unnamed') }}</RouterLink><span v-else>{{ row.name || t('common.unnamed') }}</span></template></el-table-column>
         <el-table-column prop="phone" :label="t('customers.phone')" min-width="200" />
         <el-table-column prop="updatedAt" :label="t('common.updatedAt')" min-width="220"><template #default="{ row }"><RecordTime :value="row.updatedAt" /></template></el-table-column>
         <el-table-column :label="t('common.id')" min-width="220"><template #default="{ row }"><EntityId :value="row.id" /></template></el-table-column>
@@ -113,7 +113,7 @@
 </template>
 <script setup>
 import { isUnknownMutation } from '@/starter/errors'
-import { readPage, invalidResponse } from '@/starter/records'
+import { readPage, invalidResponse, validRecordId } from '@/starter/records'
 import { refreshContext } from '@/starter/context'
 import RowActions from '@/components/starter/RowActions.vue'
 import { actionScope, canAct } from '@/starter/permissions'
@@ -157,8 +157,8 @@ useDirty(() => dialog.value && (name.value !== (editing.value?.name || '') || ph
 let targetTenant = '', requestId = 0
 const canRead = computed(() => actionScope('customers', 'read') !== 'none')
 const canCreate = computed(() => canAct('customers', 'create'))
-const canWrite = (row) => canAct('customers', 'update', row)
-const canDelete = (row) => canAct('customers', 'delete', row)
+const canWrite = (row) => validRecordId(row.id) && canAct('customers', 'update', row)
+const canDelete = (row) => validRecordId(row.id) && canAct('customers', 'delete', row)
 function customerRecord(row) {
   if (!row || typeof row.id !== 'string' || typeof row.name !== 'string' || typeof row.phone !== 'string' || typeof row.ownerId !== 'string' || typeof row.tenantId !== 'string' || !Number.isSafeInteger(row.version) || row.version < 1) throw invalidResponse()
   return row
@@ -185,8 +185,8 @@ async function refresh() { await load() }
 function page(delta) { return router.push({ query: { ...route.query, offset: Math.max(0, Math.min(100000, offset.value + delta)) } }) }
 function submitSearch() { return router.push({ query: { tenant: tenant.value, q: searchText.value.trim(), sort: sortField.value, direction: direction.value, offset: 0 } }) }
 function resetQuery() { return router.push({ query: { tenant: tenant.value } }) }
-function create() { editing.value = null; targetTenant = tenant.value; name.value = ''; phone.value = ''; failure.value = null; fieldErrors.value = {}; conflict.value = false; comparison.value = null; outcomeUnknown.value = false; unknownRows.value = null; dialog.value = true }
-function edit(row) { editing.value = { ...row }; targetTenant = tenant.value; name.value = row.name; phone.value = row.phone; failure.value = null; fieldErrors.value = {}; conflict.value = false; comparison.value = null; outcomeUnknown.value = false; unknownRows.value = null; dialog.value = true }
+function create() { if (outcomeUnknown.value || loading.value || !available.value) return; editing.value = null; targetTenant = tenant.value; name.value = ''; phone.value = ''; failure.value = null; fieldErrors.value = {}; conflict.value = false; comparison.value = null; outcomeUnknown.value = false; unknownRows.value = null; dialog.value = true }
+function edit(row) { if (outcomeUnknown.value || loading.value || !available.value || !validRecordId(row.id)) return; editing.value = { ...row }; targetTenant = tenant.value; name.value = row.name; phone.value = row.phone; failure.value = null; fieldErrors.value = {}; conflict.value = false; comparison.value = null; outcomeUnknown.value = false; unknownRows.value = null; dialog.value = true }
 async function mutate(run, target, { reload = true } = {}) {
   if (outcomeUnknown.value) return false
   succeeded.value = false

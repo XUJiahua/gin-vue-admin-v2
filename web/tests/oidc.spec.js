@@ -167,7 +167,7 @@ test('password and Keycloak share local role management; external roles grant no
   const validPlatformPreview = { kind: 'role', expectedRevision: platform.namespace.revision, role: { name: 'Uncommitted platform draft', enabled: true, version: 0, permissions: {} } }
   for (const headers of [{}, { Origin: 'https://foreign.example' }]) expect((await page.request.post('/api/starter/access/platform/roles/preview', { headers, data: validPlatformPreview })).status()).toBe(403)
   await assertRealmAdministrator(page.request, '00000000-0000-0000-0000-000000000003')
-  const peerContext = await browser.newContext({ baseURL: new URL(page.url()).origin }), peer = await peerContext.newPage()
+  const peerContext = await browser.newContext({ locale: 'zh-CN', baseURL: new URL(page.url()).origin }), peer = await peerContext.newPage()
   const local = await peer.request.post('/api/base/login', { data: { username: 'local.bob', password: (process.env.STARTER_E2E_PASSWORD || 'starter-e2e-password') } })
   const logged = await local.json(); expect(logged.code).toBe(0)
   const localHeaders = { 'x-token': logged.data.token }
@@ -197,7 +197,7 @@ test('password and Keycloak share local role management; external roles grant no
   }
   await grant(true)
   // Independent request context has no external Cookie: actually test password JWT policy.
-  const localContext = await browser.newContext({ baseURL: origin })
+  const localContext = await browser.newContext({ locale: 'zh-CN', baseURL: origin })
   expect((await localContext.request.get('/api/starter/tenants/alpha/access/roles', { headers: localHeaders })).status()).toBe(200)
   expect((await peer.request.get(endpoint + '/roles')).status()).toBe(200)
   const passwordCaps = (await (await localContext.request.get('/api/starter/capabilities', { headers: localHeaders })).json()).data

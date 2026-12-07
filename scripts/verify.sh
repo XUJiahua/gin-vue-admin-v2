@@ -13,6 +13,7 @@ bash scripts/verify-backend.sh
   corepack pnpm run test:e2e
   STARTER_E2E_SUITE=frontend-integration corepack pnpm run test:e2e
   STARTER_E2E_SUITE=presentation corepack pnpm run test:e2e
+  STARTER_E2E_SUITE=product-experience corepack pnpm run test:e2e
   STARTER_E2E_SUITE=roles corepack pnpm run test:e2e
   STARTER_E2E_SUITE=workorders corepack pnpm run test:e2e
   STARTER_E2E_SUITE=admin-boundary corepack pnpm run test:e2e

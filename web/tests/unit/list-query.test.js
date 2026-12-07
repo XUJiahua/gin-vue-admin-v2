@@ -19,3 +19,10 @@ test('missing pagination metadata never masquerades as the end of an authorized 
   assert.deepEqual(readPage({ data: [], meta: { limit: 20, offset: 0, hasMore: false } }), { rows: [], hasMore: false })
   for (const response of [{ data: [] }, { data: [], meta: { limit: 20, offset: 20, hasMore: false } }, { data: [], meta: { limit: 20, offset: 0, hasMore: 'false' } }]) assert.throws(() => readPage(response), { invalidResponse: true })
 })
+
+
+test('invalid display identifiers remain distinguishable without producing broken deep links', async () => {
+  const { validRecordId } = await import('../../src/starter/records.js')
+  assert.equal(validRecordId('98e6e454-c512-4287-b0af-9e2093e71ea3'), true)
+  for (const id of ['', 'long-id-'.repeat(40), '00000000-0000-0000-0000-000000000000', null]) assert.equal(validRecordId(id), false)
+})

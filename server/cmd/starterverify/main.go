@@ -54,14 +54,26 @@ func main() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	// This sibling is outside source/candidate by the same checked parent as report.
+	// Environment jobs retain raw diagnostics in their encrypted-export family.
+	// Standalone invocations use a private sibling outside source/candidate.
 	logs := report + ".private"
-	if err = os.Mkdir(logs, 0700); err != nil {
+	if home := os.Getenv("STARTER_PREVIEW_HOME"); home != "" {
+		logs, err = os.MkdirTemp(filepath.Join(home, "runs"), "independent-verifier-")
+	} else {
+		err = os.Mkdir(logs, 0700)
+	}
+	if err != nil {
 		file.Close()
 		fmt.Fprintln(os.Stderr, "cannot create private evidence directory")
 		os.Exit(2)
 	}
 	result := verifier.VerifyWithLogs(ctx, source, bundle, logs)
+	metadata, _ := json.Marshal(map[string]string{"report": report, "baselineCommit": result.BaselineCommit, "candidateSha256": result.CandidateSHA256})
+	if err = os.WriteFile(filepath.Join(logs, "context.json"), metadata, 0600); err != nil {
+		file.Close()
+		fmt.Fprintln(os.Stderr, "cannot retain private verification context")
+		os.Exit(1)
+	}
 	encoder := json.NewEncoder(file)
 	encoder.SetIndent("", "  ")
 	err = encoder.Encode(result)

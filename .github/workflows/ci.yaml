@@ -267,6 +267,11 @@ jobs:
         working-directory: web
         env:
           STARTER_E2E_SUITE: 'presentation'
+      - name: Product query, deep links, bilingual drafts and committed gateway failure
+        run: pnpm run test:e2e
+        working-directory: web
+        env:
+          STARTER_E2E_SUITE: 'product-experience'
       - name: Real local role administration browser checks
         run: pnpm run test:e2e
         working-directory: web
@@ -728,8 +733,10 @@ jobs:
       - run: echo "STARTER_RELEASE_DIR=$RUNNER_TEMP/shared-release" >> "$GITHUB_ENV"
       - name: Default generated product quality (separate from fixed policy denominator)
         run: node scripts/test-e2e.mjs --suite module-quality --artifact "$STARTER_RELEASE_DIR/manifest.json"
-      - name: Fresh default product and hidden detail installation acceptance
+      - name: Fresh unmodified rich default product installation acceptance
         run: python3 scripts/verify-default-experience.py --out "$RUNNER_TEMP/starter-default-product"
+      - name: Independent no-enum default product installation acceptance
+        run: python3 scripts/verify-default-experience.py --module inventory --out "$RUNNER_TEMP/starter-noenum-product"
       - name: Real production container, runtime role and backup restore drill
         env:
           STARTER_DELIVERY_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}

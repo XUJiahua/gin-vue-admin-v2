@@ -39,7 +39,7 @@ The exact original case/title/source-line migration inventory is in
 explicit new projects and coverage correction in [the case map](../../plans/PREVIEW-CASE-MAP.json).
 `node scripts/preview-case-map.mjs` regenerates discovery-only inventories without
 starting any service; discovery does not count as execution. Existing unit, Go race, PG barriers,
-independent generated28+14, behavioral mutants, delivery/restore, downstream,
+independent generated28+14+query12, behavioral mutants, delivery/restore, downstream,
 evolution and dependency gates remain required. The manager tests join
 `starter-gate`; they do not replace any of those gates.
 
@@ -47,7 +47,7 @@ Original discovery projects come only from that frozen69 map; new suites do not
 change its bytes, identities or denominator. The additional `presentation` suite
 is explicitly mocked and runs separately via `node scripts/test-e2e.mjs --suite
 presentation --source FULL_COMMIT` (also wired in verify.sh and CI). Embedded
-module-quality9 and the default downstream9 remain separately executed suites;
+module-quality9 and the default downstream12 remain separately executed suites;
 the latter includes a real declared `constructor` enum value with an omitted
 tone to verify the neutral fallback reads only own mapping keys.
 Installation structure tests use five hash-locked supported-source fixtures,
@@ -98,11 +98,12 @@ reported separately.
 node scripts/test-e2e.mjs --suite module-quality --source "$(git rev-parse HEAD)"
 # 新下游：两次原样生成、独立verify、只读安装plan、精确source preflight、显式patch应用、doctor、真实Build与embedded suite。
 python3 scripts/verify-default-experience.py --out /absolute/new-default-product-downstream
+python3 scripts/verify-default-experience.py --module inventory --out /absolute/new-noenum-product-downstream
 python3 scripts/module-install.test.py
 ```
 
 `module-quality`验证当前原样工单生成页的中文caption/CRUD/320、390、桌面/键盘展开和复制原ID。
-新下游qualitytasks仅贡献普通静态详情页与显式module suite，原生成列表字节不改；长标签、特殊文本、隐藏归属/深链/刷新/Back/无效ID/独立权限与dirty取消单独验证。unknown enum回包属fault-injected-live测试，不计为正常live响应。
+新下游qualitytasks只贡献显式module suite，原生成列表/详情/表单/descriptor及全部九文件按receipt逐字校验，不手补详情；长标签、特殊文本、隐藏归属/深链/刷新/Back/无效ID/独立权限与dirty取消单独验证。unknown enum回包属fault-injected-live测试，不计为正常live响应。
 这些自动case不等同于原生text-only 200%或Orca通过：后两项须记录真实浏览器字体/几何和读屏输出，禁止deviceScaleFactor/rootCSS代替。
 
 原生放大与真实读屏是两个独立检查，需Linux上已安装Xvfb、Firefox/geckodriver、Google Chrome、Orca和speech-dispatcher；不更换应用工具链，不修改宿主信任/桌面设置。先完成上面的新下游Build，取该run的精确artifact路径：
@@ -113,3 +114,10 @@ node scripts/verify-native-default.mjs --orca --artifact /absolute/qualitytasks-
 ```
 
 两命令使用既有Environment创建一次性test Dataset和精确source-mode checkout，finally清理；浏览器/读屏器用专属X display、D-Bus和runtime目录。Firefox通过自己隔离浏览器的native fullZoom=1/textZoom=2校准14→28，使用[标准BiDi viewport](https://developer.mozilla.org/en-US/docs/Web/WebDriver/Reference/BiDi/Modules/browsingContext/setViewport)精确设置1280/390/320布局宽度，不设置devicePixelRatio/页面CSS字体。只请求窄窗口时Firefox会钳到500px，不能当作320/390通过。native输出单列正常CRUD与unknown回包fault-injected-live。`--orca`以真实Orca的SPEECH OUTPUT检查原生HTML对照、生成表单标签和复制status，不能拿ARIA树当通过；读屏失败保留原日志并返回非零。
+
+
+008增加 product-experience（normal-live/fault-injected-live）与独立query12，原69及28+14保留。当前rich12与noenum3在各自全新派生应用执行，互不借用手写fixture。浏览器family串行调度，避免一个family创建Docker网络打断另一个Chrome静态资源；无自动写重试或测试重试。
+
+原生任务默认使用本任务辅助端口31970、独立X191/X192，先检查占用并记录owner。Orca wrapper创建0700 runtime中的专属Pulse Unix socket和null sink，finally只停自己的进程；没有系统pulseaudio时可显式提供 `STARTER_NATIVE_PULSE_BINARY`/`STARTER_NATIVE_PULSE_MODULES`/对应私有LD_LIBRARY_PATH。既有桌面声音服务、信任库与用户预览不改。完整读屏SPEECH OUTPUT与非静音音频两项都必须实际验证。
+
+显式性能job：`STARTER_PERFORMANCE_REPORT=/private/new-report.json go test -count=1 -run '^TestProductQueryPerformance$' ./internal/starter/runtime`（cwd server；PG另从私有文件设置STARTER_TEST_POSTGRES_DSN）。未给report时只明确skip该性能job，不计性能通过或安全分母；固定28+14+query12没有skip。输出含60/10000、own/tenant、首次/20次median/p95、EXPLAIN与工具信息；first表示候选查询首次调用，之前已执行基线，不称冷缓存。生产浏览器/双语言和资源开销另列。

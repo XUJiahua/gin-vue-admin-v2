@@ -1,6 +1,7 @@
 // Plain text only. Stored values, permission keys and identity never use translations.
 export const messages = {
   'zh-CN': {
+    'crud.invalidIdentifier': '该记录的标识无效。请刷新数据或联系管理员；当前记录无法打开或更改。',
     'projects.deleteTitle': '删除项目',
     'crud.emptyValue': '空值',
     "attachments.detail": "附件详情",
@@ -285,6 +286,7 @@ export const messages = {
     'nav.projects': '项目管理', 'nav.workorders': '工单管理', 'nav.customers': '客户管理', 'nav.attachments': '业务附件', 'nav.members': '成员管理', 'nav.access': '角色与授权'
   },
   'en-US': {
+    'crud.invalidIdentifier': 'This record has an invalid identifier. Refresh or contact an administrator; it cannot be opened or changed.',
     'projects.deleteTitle': 'Delete project',
     'crud.emptyValue': 'empty value',
     "attachments.detail": "Attachment details",

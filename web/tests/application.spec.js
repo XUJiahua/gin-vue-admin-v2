@@ -110,7 +110,7 @@ test('A B A rejects first A payload even with identical tenant string', async ({
   await context(page); let first; let count = 0
   await page.route('**/api/starter/tenants/alpha/projects*', (route) => {
     if (++count === 1) { first = route; return }
-    return route.fulfill({ json: { code: 0, data: [{ id: 'new', title: '最新A', ownerId: 'gva:alice', tenantId: 'alpha', version: 1 }], meta: { limit: 20, offset: 0, hasMore: false } } })
+    return route.fulfill({ json: { code: 0, data: [{ id: '00000000-0000-0000-0000-000000000001', title: '最新A', ownerId: 'gva:alice', tenantId: 'alpha', version: 1 }], meta: { limit: 20, offset: 0, hasMore: false } } })
   })
   await page.goto('/#/starter/projects'); await expect.poll(() => Boolean(first)).toBe(true)
   for (const tenant of ['beta', 'alpha']) {
@@ -315,7 +315,7 @@ test('leaving a confirmed-action view cannot start its old mutation', async ({ p
   await context(page); let deletes = 0
   await page.route('**/api/starter/tenants/**', (route) => {
     if (route.request().method() === 'DELETE') deletes++
-    return route.fulfill({ json: { code: 0, data: [{ id: 'old-row', title: '旧视图项目', ownerId: 'gva:alice', tenantId: 'alpha', version: 1 }], meta: { limit: 20, offset: 0, hasMore: false } } })
+    return route.fulfill({ json: { code: 0, data: [{ id: '00000000-0000-0000-0000-000000000002', title: '旧视图项目', ownerId: 'gva:alice', tenantId: 'alpha', version: 1 }], meta: { limit: 20, offset: 0, hasMore: false } } })
   })
   await page.goto('/#/starter/projects')
   await page.getByRole('button', { name: '删除', exact: true }).click()

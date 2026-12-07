@@ -389,10 +389,10 @@ test('default-product fault cases retain explicit serialized classification with
  const sources=await Promise.all(['scripts/fixtures/qualitytasks-e2e/qualitytasks.spec.js','web/tests/starter-visual.spec.js'].map(file=>fs.readFile(file,'utf8')))
  const titles=sources.flatMap(source=>[...source.matchAll(/^test\('([^']+)'/gm)].map(match=>match[1]))
  const injected=titles.filter(title=>title.startsWith('fault-injected-live ')||title==='login about is static and available when authentication endpoints fail')
- assert.equal(injected.length,4)
+ assert.equal(injected.length,5)
  const raw={specs:[...injected,'all actual consumers retain fields and keyboard-scrollable tables'].map(title=>({title,tests:[{projectName:'module-quality',results:[]}]}))}
  const rows=caseResults(raw,'wrong-fallback')
- assert.equal(rows.filter(row=>row.networkMode==='fault-injected-live').length,4)
+ assert.equal(rows.filter(row=>row.networkMode==='fault-injected-live').length,5)
  assert.equal(rows.at(-1).networkMode,'live')
  assert.ok(rows.every(row=>row.project==='module-quality'))
  assert.ok(caseResults({...raw,specs:raw.specs.map(spec=>({...spec,tests:[{projectName:'frontend-integration',results:[]}]}))}).every(row=>row.networkMode==='mocked'))

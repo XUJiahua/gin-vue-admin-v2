@@ -5,7 +5,7 @@
       <IconAction :icon="Refresh" :label="t('common.refresh')" :disabled="!available || loading" @click="load" />
 
     </template>
-    <Feedback v-if="error && !dialog" kind="error" :message="error"><template #actions><el-button :disabled="loading" @click="resetQuery">{{ t('common.reset') }}</el-button></template></Feedback>
+    <Feedback v-if="error && !dialog" kind="error" :message="error"><template #actions><el-button :disabled="!available || loading" @click="load">{{ t('common.retry') }}</el-button><el-button v-if="hasFilters || failure?.err?.queryInvalid" :disabled="loading" @click="resetQuery">{{ t('common.reset') }}</el-button></template></Feedback>
     <Feedback v-if="outcomeUnknown && !dialog" kind="error" :message="t('crud.unknown')"><template #actions><el-button @click="finishUnknown">{{ t('crud.finishUnknown') }}</el-button></template></Feedback>
     <div v-if="!isDetail" class="toolbar">
       <label :for="fieldId('file')">{{ t('attachments.choose') }}</label><input class="starter-file-input" :id="fieldId('file')" ref="fileInput" type="file" :aria-label="t('attachments.choose')" :disabled="!available || loading || outcomeUnknown || !canCreate" @change="pickFile">
@@ -47,12 +47,12 @@
       <p v-else-if="loading && !rows.length">{{ t('crud.loading', { module: moduleLabel }) }}</p>
       <EmptyState v-else-if="!rows.length && !error" :kind="hasFilters ? 'no-results' : 'empty'"><el-button v-if="hasFilters" @click="resetQuery">{{ t('common.reset') }}</el-button></EmptyState>
       <ul v-if="rows.length" class="starter-generated-cards"><li v-for="row in rows" :key="row.id" class="starter-panel">
-        <h2><RouterLink :to="detailLocation(row)">{{ row.name || t('common.unnamed') }}</RouterLink></h2>
+        <h2><RouterLink v-if="validRecordId(row.id)" :to="detailLocation(row)">{{ row.name || t('common.unnamed') }}</RouterLink><span v-else>{{ row.name || t('common.unnamed') }}</span></h2><div v-if="!validRecordId(row.id)"><p>{{ t('crud.invalidIdentifier') }}</p><EntityId :value="row.id" /></div>
         <p :title="`${row.sizeBytes} bytes`">{{ t('attachments.size') }}: {{ formatFileSize(row.sizeBytes, locale) }}</p><RecordTime :value="row.updatedAt" /><RowActions><el-button :disabled="!available || loading" @click="download(row)">{{ t('attachments.download') }}</el-button><el-button v-if="canWrite(row)" :disabled="!available || loading || outcomeUnknown" @click="open(row)">{{ t('attachments.rename') }}</el-button><el-button v-if="canDelete(row)" type="danger" :disabled="!available || loading || outcomeUnknown" @click="destroy(row)">{{ t('attachments.revoke') }}</el-button></RowActions>
       </li></ul>
       <div v-if="rows.length" class="starter-table-region starter-generated-desktop" role="region" :aria-label="t('crud.table', { module: moduleLabel })" tabindex="0">
         <el-table :data="rows" v-loading="loading" style="min-inline-size: 540px" :cell-style="{ padding: '.5rem 0' }">
-          <el-table-column prop="name" :label="fieldLabel('name')" min-width="200"><template #default="{ row }"><RouterLink class="starter-record-name" :to="detailLocation(row)">{{ row.name || t('common.unnamed') }}</RouterLink></template></el-table-column>
+          <el-table-column prop="name" :label="fieldLabel('name')" min-width="200"><template #default="{ row }"><RouterLink v-if="validRecordId(row.id)" class="starter-record-name" :to="detailLocation(row)">{{ row.name || t('common.unnamed') }}</RouterLink><span v-else>{{ row.name || t('common.unnamed') }}</span></template></el-table-column>
           <el-table-column :label="t('attachments.size')" min-width="130"><template #default="{ row }"><span :title="`${row.sizeBytes} bytes`">{{ formatFileSize(row.sizeBytes, locale) }}</span></template></el-table-column>
           <el-table-column :label="t('common.updatedAt')" min-width="220"><template #default="{ row }"><RecordTime :value="row.updatedAt" /></template></el-table-column>
           <el-table-column :label="t('common.id')" min-width="200"><template #default="{ row }"><EntityId :value="row.id" /></template></el-table-column>
@@ -86,7 +86,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { Refresh } from '@element-plus/icons-vue'
 import { actionScope, canAct } from '@/starter/permissions'
 import { isUnknownMutation } from '@/starter/errors'
-import { readPage, invalidResponse } from '@/starter/records'
+import { readPage, invalidResponse, validRecordId } from '@/starter/records'
 import { refreshContext } from '@/starter/context'
 import { usePageContext, confirmAction, useDirty, usePageLoader, errorText } from '@/starter/page'
 import { useModalPause } from '@/starter/presentation'
@@ -145,8 +145,8 @@ const detailLocation = row => ({ name: 'StarterAttachmentDetail', params: { id: 
 const hasFilters = computed(() => !!route.query.q || Object.keys(route.query).some(key => key.startsWith('filter.')))
 const canRead = computed(() => actionScope('attachments', 'read') !== 'none')
 const canCreate = computed(() => canAct('attachments', 'create'))
-const canWrite = row => canAct('attachments', 'update', row)
-const canDelete = row => canAct('attachments', 'delete', row)
+const canWrite = row => validRecordId(row.id) && canAct('attachments', 'update', row)
+const canDelete = row => validRecordId(row.id) && canAct('attachments', 'delete', row)
 const notice = computed(() => succeeded.value ? t('common.success') + (resultId.value ? ' ' + t('common.id') + ': ' + resultId.value : '') : '')
 const error = computed(() => { if (!failure.value) return ''; const { err, read } = failure.value; return err.stale ? '' : err.attachmentInvalid ? t('attachments.fileHelp') : err.queryInvalid ? t('error.invalidQuery') : err.invalidResponse ? t('error.invalidResponse') : read && !err.response ? t('common.readFailed') : errorText(err) })
 let targetTenant = '', originalForm = '', requestId = 0
@@ -212,7 +212,7 @@ async function upload() {
   await mutate(() => api.uploadAttachment(targetTenant, selected), targetTenant)
 }
 async function download(row) {
-  if (!available.value || loading.value) return
+  if (!available.value || loading.value || !validRecordId(row.id)) return
   loading.value = true; failure.value = null
   try { const response = await api.downloadAttachment(tenant.value, row); const url = URL.createObjectURL(response.data); const link = document.createElement('a'); link.href = url; link.download = row.name; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000) }
   catch (err) { if (err.response?.data instanceof Blob) { try { err.response.data = JSON.parse(await err.response.data.text()) } catch { err.response.data = {} } } failure.value = { err, read: true } }

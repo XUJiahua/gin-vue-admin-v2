@@ -167,3 +167,13 @@ M0：合同/DECISIONS/LEDGER提交后开始源码。M1/M2代表Source+Build预�
 - e11 rich全套12/12pass、cleanup全部success，独立28+14+query12与receipt9一致、plan/source/apply/doctor也通过；controller e11aade36626bb658b73dcc841f55d967c66b582，派生应用Source b4c3893f0048ea1ac887686382fba8ddbed8b6ca，run2713bb13-e3b4-41bc-867a-51357d0f43d0。此为当前该形状正常/故障套件，不替代noenum/native/最终HEAD。
 - 新追加0011后相同D06夹具SQLite/PG首次+20都满足2倍且<500ms；10000 own p95从11.703/10.389降至0.654/1.189ms，ratio0.945/0.963；tenant1.225/0.813ms。实际EXPLAIN与原红例完整保留query-performance-{before,after}-index-*。当前dirty测试证据，最终固定头还要复验；不称任意子串都可索引或浏览器性能通过。
 - e11专属PG -race 的listquery+BuiltinProductQueries+CustomerProductQuery/PolicyMatrix+AttachmentPolicyMatrix exit0，日志m5-query-pg-race-e11aade3.log；尚非最终完整PG/barrier。
+
+- 885 noenum完整3/3pass、cleanup success，9文件receipt逐字/双生成/独立28+14+query12/plan+doctor均pass；native Enter切值后0次PATCH、显式Save后1次，原两失败未重标。run0afe9203-dbce-4c34-b0d0-1e48ea2d6f4b，派生Source见default-noenum-885892a3/report.json。
+- 资源追溯修正：早期固定postgres digest58b1...的RepoTag实际为PG17，故旧embedded成果均标PG17，不充最低PG16/整库恢复。当前只读官方OCI index取得PG16.16 digestce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a，改默认新Dataset固定此digest，并拉取公开镜像；不触旧Dataset或race PG。Keycloak26.8.2与MCR1.61.1公开RepoDigest也明确固定，原tags/private镜像不借用。
+- CI增加产品normal/fault8和noenum3，原69/28+14保持。verifier原始log在配置Environment时放runs独立private family，避免普通报告上传泄露raw；独立CLI默认私有report sibling。
+
+- 分类结构测试首次35/36pass：新增rich提交后502标题已在用例但有限reporter清单漏项（5个标题仅4标fault）。补所有本轮明确故障title（含customers丢响应/502、roles/members提交后502），旧raw/status不改；旧private结果中漏标live的row以本台账实际操作分类更正说明，最终新头必须生成正确分类，不伪称旧raw已正确。
+
+- 现有malformed-display原case仍保留其身份与真实Clipboard权限拒绝；手机先通过实际默认详情复制/粘贴原ID，再回列表验证异常长/空ID。模板/内置消费者增加有限display ID检查：坏ID显示完整EntityId与可纠正提示，不创建缺param的RouterLink或开写；服务继续独立验证ID，正常记录密度不增加。读取失败新增实际GET重试，与reset query和unknown锁分开；客户详情动作也显式保持unknown守卫。
+- 加强生成/无enum开关Enter后的写计数0/Save后1；rich既有65案例加20×两语言生产查询/交互与资源测量附件（仍同一个case身份）。新增管理role/member各一项真实提交后502故障case，原4+4保留单列。fixture自身新context明确zh-CN，不借浏览器系统语言猜测测试文案。
+- 原preview reporting结构测试的漏分类已修正，新定向36/36pass（原35/36失败原件保留），web lint/25state pass；新头完整浏览器/最低PG16/native与CI仍pending。

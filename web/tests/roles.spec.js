@@ -65,7 +65,7 @@ test('real role matrix, first member, explicit binding and immediate revocation 
   await page.getByRole('checkbox', { name: 'Browser project owners', exact: true }).check()
   await page.getByRole('button', { name: '预览绑定变更' }).click()
   await applyPreview(page)
-  const peerContext = await browser.newContext(), peer = await peerContext.newPage()
+  const peerContext = await browser.newContext({ locale: 'zh-CN' }), peer = await peerContext.newPage()
   await peer.addInitScript((token) => localStorage.setItem('token', token), logged.data.token)
   await peer.goto('/#/starter/projects')
   await expect(peer.getByText('暂无记录')).toBeVisible()
@@ -156,4 +156,35 @@ test('zero-data member can administer roles and members without receiving busine
   expect(scope.actions.projects).toBeUndefined()
   expect(scope.actions.members.manage).toBe('tenant')
   expect((await page.request.get('/api/starter/tenants/alpha/projects', { headers })).status()).toBe(403)
+})
+
+
+test('fault-injected-live committed role create with gateway 502 locks confirmation until manual resolution', async ({ page }) => {
+  await signIn(page)
+  await accessPage(page)
+  let writes = 0
+  await page.route('**/api/starter/tenants/alpha/access/roles', async route => {
+    if (route.request().method() !== 'POST') return route.continue()
+    writes++
+    const response = await route.fetch()
+    expect(response.status()).toBe(200)
+    await route.fulfill({ status: 502, contentType: 'text/plain', body: 'Bad Gateway' })
+  })
+  await page.getByRole('button', { name: '创建业务角色', exact: true }).click()
+  await page.getByRole('textbox', { name: '角色名称', exact: true }).fill('Committed unknown role')
+  await page.getByRole('combobox', { name: 'projects.read', exact: true }).selectOption('own')
+  await page.getByRole('button', { name: '预览角色变更', exact: true }).click()
+  const preview = page.getByRole('region', { name: '授权变更预览', exact: true })
+  await preview.getByRole('checkbox').check()
+  const apply = preview.getByRole('button', { name: '确认应用授权', exact: true })
+  await apply.click()
+  await expect(apply).toBeDisabled()
+  await expect(page.getByRole('textbox', { name: '角色名称', exact: true })).toHaveValue('Committed unknown role')
+  await page.getByRole('button', { name: '刷新授权', exact: true }).click()
+  await expect(apply).toBeDisabled()
+  expect(writes).toBe(1)
+  const headers = { 'x-token': await page.evaluate(() => localStorage.getItem('token')) }
+  const response = await page.request.get(base + '/roles', { headers })
+  expect(response.status()).toBe(200)
+  expect((await response.json()).data.roles.filter(role => role.name === 'Committed unknown role')).toHaveLength(1)
 })

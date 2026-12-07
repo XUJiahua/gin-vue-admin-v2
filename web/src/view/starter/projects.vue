@@ -5,7 +5,7 @@
       <IconAction :icon="Refresh" :label="t('common.refresh')" :disabled="!available || loading" @click="load" />
       <el-button type="primary" :disabled="!available || loading || outcomeUnknown || !canCreate" @click="open()">{{ t('crud.create', { module: moduleLabel }) }}</el-button>
     </template>
-    <Feedback v-if="error && !dialog" kind="error" :message="error"><template #actions><el-button :disabled="loading" @click="resetQuery">{{ t('common.reset') }}</el-button></template></Feedback>
+    <Feedback v-if="error && !dialog" kind="error" :message="error"><template #actions><el-button :disabled="!available || loading" @click="load">{{ t('common.retry') }}</el-button><el-button v-if="hasFilters || failure?.err?.queryInvalid" :disabled="loading" @click="resetQuery">{{ t('common.reset') }}</el-button></template></Feedback>
     <Feedback v-if="outcomeUnknown && !dialog" kind="error" :message="t('crud.unknown')"><template #actions><el-button @click="finishUnknown">{{ t('crud.finishUnknown') }}</el-button></template></Feedback>
     <EmptyState v-if="!memberships.length" kind="forbidden" />
     <section v-else-if="isDetail">
@@ -39,12 +39,12 @@
       <p v-else-if="loading && !rows.length">{{ t('crud.loading', { module: moduleLabel }) }}</p>
       <EmptyState v-else-if="!rows.length && !error" :kind="hasFilters ? 'no-results' : 'empty'"><el-button v-if="hasFilters" @click="resetQuery">{{ t('common.reset') }}</el-button></EmptyState>
       <ul v-if="rows.length" class="starter-generated-cards"><li v-for="row in rows" :key="row.id" class="starter-panel">
-        <h2><RouterLink :to="detailLocation(row)">{{ row.title || t('common.unnamed') }}</RouterLink></h2>
+        <h2><RouterLink v-if="validRecordId(row.id)" :to="detailLocation(row)">{{ row.title || t('common.unnamed') }}</RouterLink><span v-else>{{ row.title || t('common.unnamed') }}</span></h2><div v-if="!validRecordId(row.id)"><p>{{ t('crud.invalidIdentifier') }}</p><EntityId :value="row.id" /></div>
         <RecordTime :value="row.updatedAt" /><RowActions><el-button v-if="canWrite(row)" :disabled="!available || loading || outcomeUnknown" @click="open(row)">{{ t('common.edit') }}</el-button><el-button v-if="canDelete(row)" type="danger" :disabled="!available || loading || outcomeUnknown" @click="destroy(row)">{{ t('common.delete') }}</el-button></RowActions>
       </li></ul>
       <div v-if="rows.length" class="starter-table-region starter-generated-desktop" role="region" :aria-label="t('crud.table', { module: moduleLabel })" tabindex="0">
         <el-table :data="rows" v-loading="loading" style="min-inline-size: 540px" :cell-style="{ padding: '.5rem 0' }">
-          <el-table-column prop="title" :label="fieldLabel('title')" min-width="200"><template #default="{ row }"><RouterLink class="starter-record-name" :to="detailLocation(row)">{{ row.title || t('common.unnamed') }}</RouterLink></template></el-table-column>
+          <el-table-column prop="title" :label="fieldLabel('title')" min-width="200"><template #default="{ row }"><RouterLink v-if="validRecordId(row.id)" class="starter-record-name" :to="detailLocation(row)">{{ row.title || t('common.unnamed') }}</RouterLink><span v-else>{{ row.title || t('common.unnamed') }}</span></template></el-table-column>
           <el-table-column :label="t('common.updatedAt')" min-width="220"><template #default="{ row }"><RecordTime :value="row.updatedAt" /></template></el-table-column>
           <el-table-column :label="t('common.id')" min-width="200"><template #default="{ row }"><EntityId :value="row.id" /></template></el-table-column>
           <el-table-column :label="t('common.actions')" width="180"><template #default="{ row }"><RowActions><el-button link :disabled="!available || loading || outcomeUnknown || !canWrite(row)" @click="open(row)">{{ t('common.edit') }}</el-button><el-button link type="danger" :disabled="!available || loading || outcomeUnknown || !canDelete(row)" @click="destroy(row)">{{ t('common.delete') }}</el-button></RowActions></template></el-table-column>
@@ -77,7 +77,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { Refresh } from '@element-plus/icons-vue'
 import { actionScope, canAct } from '@/starter/permissions'
 import { isUnknownMutation } from '@/starter/errors'
-import { readPage, invalidResponse } from '@/starter/records'
+import { readPage, invalidResponse, validRecordId } from '@/starter/records'
 import { refreshContext } from '@/starter/context'
 import { usePageContext, confirmAction, useDirty, usePageLoader, errorText } from '@/starter/page'
 import { useModalPause } from '@/starter/presentation'
@@ -134,8 +134,8 @@ const detailLocation = row => ({ name: 'StarterProjectDetail', params: { id: row
 const hasFilters = computed(() => !!route.query.q || Object.keys(route.query).some(key => key.startsWith('filter.')))
 const canRead = computed(() => actionScope('projects', 'read') !== 'none')
 const canCreate = computed(() => canAct('projects', 'create'))
-const canWrite = row => canAct('projects', 'update', row)
-const canDelete = row => canAct('projects', 'delete', row)
+const canWrite = row => validRecordId(row.id) && canAct('projects', 'update', row)
+const canDelete = row => validRecordId(row.id) && canAct('projects', 'delete', row)
 const notice = computed(() => succeeded.value ? t('common.success') + (resultId.value ? ' ' + t('common.id') + ': ' + resultId.value : '') : '')
 const error = computed(() => { if (!failure.value) return ''; const { err, read } = failure.value; return err.stale ? '' : err.queryInvalid ? t('error.invalidQuery') : err.invalidResponse ? t('error.invalidResponse') : read && !err.response ? t('common.readFailed') : errorText(err) })
 let targetTenant = '', originalForm = '', requestId = 0

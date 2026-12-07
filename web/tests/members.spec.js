@@ -119,3 +119,33 @@ test('stale member editor refreshes and never overwrites a newer grant', async (
   const latest = (await (await page.request.get('/api/starter/tenants/alpha/members', { headers })).json()).data.find((row) => row.subject === target)
   expect(latest).toMatchObject({ version: current.version + 1, readScope: 'tenant', writeScope: 'none' })
 })
+
+
+test('fault-injected-live committed membership create with gateway 502 keeps the form locked after reading', async ({ page }) => {
+  await signIn(page)
+  await page.getByRole('navigation', { name: '业务导航' }).getByRole('link', { name: '成员管理', exact: true }).click()
+  let writes = 0
+  await page.route('**/api/starter/tenants/alpha/members', async route => {
+    if (route.request().method() !== 'POST') return route.continue()
+    writes++
+    const response = await route.fetch()
+    expect(response.status()).toBe(200)
+    await route.fulfill({ status: 502, contentType: 'text/plain', body: 'Bad Gateway' })
+  })
+  await page.getByRole('button', { name: '添加成员', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('textbox', { name: '账号标识', exact: true }).fill(target)
+  await acknowledge(page)
+  const save = dialog.getByRole('button', { name: '保存', exact: true })
+  await save.click()
+  await expect(save).toBeDisabled()
+  await expect(dialog.getByRole('textbox', { name: '账号标识', exact: true })).toHaveValue(target)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(save).toBeDisabled()
+  await dialog.locator('form').evaluate(form => form.requestSubmit())
+  expect(writes).toBe(1)
+  const headers = { 'x-token': await token(page) }
+  const response = await page.request.get('/api/starter/tenants/alpha/members', { headers })
+  expect(response.status()).toBe(200)
+  expect((await response.json()).data.filter(row => row.subject === target)).toHaveLength(1)
+})

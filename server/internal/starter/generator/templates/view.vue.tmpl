@@ -6,7 +6,7 @@
       <IconAction :icon="Refresh" :label="t('common.refresh')" :disabled="!available || loading" @click="load" />
       <el-button type="primary" :disabled="!available || loading || outcomeUnknown || !canCreate" @click="open()">{{ t('crud.create', { module: moduleLabel }) }}</el-button>
     </template>
-    <Feedback v-if="error && !dialog" kind="error" :message="error"><template #actions><el-button :disabled="loading" @click="resetQuery">{{ t('common.reset') }}</el-button></template></Feedback>
+    <Feedback v-if="error && !dialog" kind="error" :message="error"><template #actions><el-button :disabled="!available || loading" @click="load">{{ t('common.retry') }}</el-button><el-button v-if="hasFilters || failure?.err?.queryInvalid" :disabled="loading" @click="resetQuery">{{ t('common.reset') }}</el-button></template></Feedback>
     <Feedback v-if="outcomeUnknown && !dialog" kind="error" :message="t('crud.unknown')"><template #actions><el-button @click="finishUnknown">{{ t('crud.finishUnknown') }}</el-button></template></Feedback>
     <EmptyState v-if="!memberships.length" kind="forbidden" />
     <section v-else-if="isDetail">
@@ -41,16 +41,16 @@
       <p v-else-if="loading && !rows.length">{{ t('crud.loading', { module: moduleLabel }) }}</p>
       <EmptyState v-else-if="!rows.length && !error" :kind="hasFilters ? 'no-results' : 'empty'"><el-button v-if="hasFilters" @click="resetQuery">{{ t('common.reset') }}</el-button></EmptyState>
       <ul v-if="rows.length" class="starter-generated-cards"><li v-for="row in rows" :key="row.id" class="starter-panel">
-        <h2><RouterLink :to="detailLocation(row)">[[if .DisplayField]]{{ row.[[.DisplayField]] || t('common.unnamed') }}[[else]]{{ t('crud.record', { module: moduleLabel, id: row.id.slice(0, 8) }) }}[[end]]</RouterLink></h2>
+        <h2><RouterLink v-if="validRecordId(row.id)" :to="detailLocation(row)">[[if .DisplayField]]{{ row.[[.DisplayField]] || t('common.unnamed') }}[[else]]{{ t('crud.record', { module: moduleLabel, id: row.id.slice(0, 8) }) }}[[end]]</RouterLink><span v-else>[[if .DisplayField]]{{ row.[[.DisplayField]] || t('common.unnamed') }}[[else]]{{ t('crud.record', { module: moduleLabel, id: row.id.slice(0, 8) }) }}[[end]]</span></h2><div v-if="!validRecordId(row.id)"><p>{{ t('crud.invalidIdentifier') }}</p><EntityId :value="row.id" /></div>
 [[range .DisplayFields]][[if ne .Name $.DisplayField]]        <p><span>{{ fieldLabel('[[.Name]]') }}: </span>[[if .Enum]]<StatusBadge :label="enumText('[[.Name]]', row.[[.Name]])" :tone="enumTone('[[.Name]]', row.[[.Name]])" />[[else]]{{ valueText('[[.Name]]', row.[[.Name]]) }}[[end]]</p>
 [[end]][[end]]        <RecordTime :value="row.updatedAt" /><RowActions><el-button v-if="canWrite(row)" :disabled="!available || loading || outcomeUnknown" @click="open(row)">{{ t('common.edit') }}</el-button><el-button v-if="canDelete(row)" type="danger" :disabled="!available || loading || outcomeUnknown" @click="destroy(row)">{{ t('common.delete') }}</el-button></RowActions>
       </li></ul>
       <div v-if="rows.length" class="starter-table-region starter-generated-desktop" role="region" :aria-label="t('crud.table', { module: moduleLabel })" tabindex="0">
         <el-table :data="rows" v-loading="loading" style="min-inline-size: [[.TableMinWidth]]px" :cell-style="{ padding: '.5rem 0' }">
-[[range .DisplayFields]]          <el-table-column prop="[[.Name]]" :label="fieldLabel('[[.Name]]')" min-width="[[if eq .Name $.DisplayField]]200[[else]]120[[end]]"><template #default="{ row }">[[if .Enum]]<StatusBadge :label="enumText('[[.Name]]', row.[[.Name]])" :tone="enumTone('[[.Name]]', row.[[.Name]])" />[[else if eq .Name $.DisplayField]]<RouterLink class="starter-record-name" :to="detailLocation(row)">{{ row.[[.Name]] || t('common.unnamed') }}</RouterLink>[[else]]{{ valueText('[[.Name]]', row.[[.Name]]) }}[[end]]</template></el-table-column>
+[[range .DisplayFields]]          <el-table-column prop="[[.Name]]" :label="fieldLabel('[[.Name]]')" min-width="[[if eq .Name $.DisplayField]]200[[else]]120[[end]]"><template #default="{ row }">[[if .Enum]]<StatusBadge :label="enumText('[[.Name]]', row.[[.Name]])" :tone="enumTone('[[.Name]]', row.[[.Name]])" />[[else if eq .Name $.DisplayField]]<RouterLink v-if="validRecordId(row.id)" class="starter-record-name" :to="detailLocation(row)">{{ row.[[.Name]] || t('common.unnamed') }}</RouterLink><span v-else>{{ row.[[.Name]] || t('common.unnamed') }}</span>[[else]]{{ valueText('[[.Name]]', row.[[.Name]]) }}[[end]]</template></el-table-column>
 [[end]]          <el-table-column :label="t('common.updatedAt')" min-width="220"><template #default="{ row }"><RecordTime :value="row.updatedAt" /></template></el-table-column>
           <el-table-column :label="t('common.id')" min-width="200"><template #default="{ row }"><EntityId :value="row.id" /></template></el-table-column>
-          <el-table-column :label="t('common.actions')" width="[[if .DisplayField]]180[[else]]260[[end]]"><template #default="{ row }"><RowActions>[[if not .DisplayField]]<RouterLink class="starter-row-link" :to="detailLocation(row)">{{ t('crud.viewDetails') }}</RouterLink>[[end]]<el-button link :disabled="!available || loading || outcomeUnknown || !canWrite(row)" @click="open(row)">{{ t('common.edit') }}</el-button><el-button link type="danger" :disabled="!available || loading || outcomeUnknown || !canDelete(row)" @click="destroy(row)">{{ t('common.delete') }}</el-button></RowActions></template></el-table-column>
+          <el-table-column :label="t('common.actions')" width="[[if .DisplayField]]180[[else]]260[[end]]"><template #default="{ row }"><RowActions>[[if not .DisplayField]]<RouterLink v-if="validRecordId(row.id)" class="starter-row-link" :to="detailLocation(row)">{{ t('crud.viewDetails') }}</RouterLink>[[end]]<el-button link :disabled="!available || loading || outcomeUnknown || !canWrite(row)" @click="open(row)">{{ t('common.edit') }}</el-button><el-button link type="danger" :disabled="!available || loading || outcomeUnknown || !canDelete(row)" @click="destroy(row)">{{ t('common.delete') }}</el-button></RowActions></template></el-table-column>
         </el-table>
       </div>
       <div v-if="canRead" class="toolbar"><span role="status">{{ t('common.records', { range: rows.length ? `${offset + 1}–${offset + rows.length}` : '0' }) }}</span><el-button :disabled="!available || loading || offset === 0" @click="page(-20)">{{ t('common.previous') }}</el-button><el-button :disabled="!available || loading || !hasMore || offset >= 100000" @click="page(20)">{{ t('common.next') }}</el-button></div>
@@ -72,7 +72,7 @@
             <p class="enum-hint" v-if="!enumValues.[[.Name]].includes(form.[[.Name]])" :id="unknownId('[[.Name]]')">{{ enumText('[[.Name]]', form.[[.Name]]) }}</p>
 [[else if eq .Type "string"]]            <el-input class="starter-control" :ref="el => fieldRefs.[[.Name]] = el" :id="fieldId('[[.Name]]')" v-model="form.[[.Name]]" :aria-label="fieldLabel('[[.Name]]')" :aria-describedby="descriptionId('[[.Name]]')" :aria-invalid="!!fieldErrors.[[.Name]]" :maxlength="[[.MaxLength]] * 2" :disabled="!available || loading" @input="clearError('[[.Name]]')" />
 [[else if eq .Type "integer"]]            <el-input-number class="starter-control" :ref="el => fieldRefs.[[.Name]] = el" :id="fieldId('[[.Name]]')" v-model="form.[[.Name]]" :aria-label="fieldLabel('[[.Name]]')" :aria-describedby="descriptionId('[[.Name]]')" :aria-invalid="!!fieldErrors.[[.Name]]" :min="[[.Minimum]]" :max="[[.Maximum]]" :precision="0" :disabled="!available || loading" @change="clearError('[[.Name]]')" />
-[[else]]            <el-switch @keydown.enter.prevent :ref="el => fieldRefs.[[.Name]] = el" :id="fieldId('[[.Name]]')" v-model="form.[[.Name]]" :aria-label="fieldLabel('[[.Name]]')" :aria-describedby="descriptionId('[[.Name]]')" :aria-invalid="!!fieldErrors.[[.Name]]" :disabled="!available || loading" @change="clearError('[[.Name]]')" />
+[[else]]            <el-switch class="starter-control" @keydown.enter.prevent :ref="el => fieldRefs.[[.Name]] = el" :id="fieldId('[[.Name]]')" v-model="form.[[.Name]]" :aria-label="fieldLabel('[[.Name]]')" :aria-describedby="descriptionId('[[.Name]]')" :aria-invalid="!!fieldErrors.[[.Name]]" :disabled="!available || loading" @change="clearError('[[.Name]]')" />
 [[end]]            <template #error="{ error: message }"><p :id="errorId('[[.Name]]')" role="alert">{{ message }}</p></template>
           </el-form-item>
 [[end]]        </fieldset>
@@ -87,7 +87,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { Refresh } from '@element-plus/icons-vue'
 import { actionScope, canAct } from '@/starter/permissions'
 import { isUnknownMutation } from '@/starter/errors'
-import { readPage, invalidResponse } from '@/starter/records'
+import { readPage, invalidResponse, validRecordId } from '@/starter/records'
 import { refreshContext } from '@/starter/context'
 import { usePageContext, confirmAction, useDirty, usePageLoader, errorText } from '@/starter/page'
 import { useModalPause } from '@/starter/presentation'
@@ -157,8 +157,8 @@ const detailLocation = row => ({ name: '[[pageName .Name]]Detail', params: { id:
 const hasFilters = computed(() => !!route.query.q || Object.keys(route.query).some(key => key.startsWith('filter.')))
 const canRead = computed(() => actionScope('[[.Name]]', 'read') !== 'none')
 const canCreate = computed(() => canAct('[[.Name]]', 'create'))
-const canWrite = row => canAct('[[.Name]]', 'update', row)
-const canDelete = row => canAct('[[.Name]]', 'delete', row)
+const canWrite = row => validRecordId(row.id) && canAct('[[.Name]]', 'update', row)
+const canDelete = row => validRecordId(row.id) && canAct('[[.Name]]', 'delete', row)
 const notice = computed(() => succeeded.value ? t('common.success') + (resultId.value ? ' ' + t('common.id') + ': ' + resultId.value : '') : '')
 const error = computed(() => { if (!failure.value) return ''; const { err, read } = failure.value; return err.stale ? '' : err.queryInvalid ? t('error.invalidQuery') : err.invalidResponse ? t('error.invalidResponse') : read && !err.response ? t('common.readFailed') : errorText(err) })
 let targetTenant = '', originalForm = '', requestId = 0

@@ -36,7 +36,7 @@ bash scripts/verify.sh
 ```
 
 该脚本含backend全Go vet/race/build、state/lint/Vue build、Starter/应用/角色/五模块/退役API/开户浏览器、
-当前生成精确重放、固定28+独立14角色断言、有效receipt owner/漏read/漏role变异体。
+当前生成精确重放、固定28+独立14角色断言+query12、有效receipt owner/漏read/漏role变异体。
 报告必须在仓库外，生成验收要求clean tracked源码；候选代码不是恶意代码沙箱。
 
 PostgreSQL专用一次性集群中，账号需CREATE SCHEMA，各例创建/删除独立schema：
@@ -69,3 +69,5 @@ README全新副本用verify-readme.py；当前下游用verify-fresh-application.
 具体一次性资源/参数见脚本 --help 与维护文档。dependencies门禁保留完整扫描，不用skip/阈值放宽换绿。
 
 最终同一HEAD完整CI/starter-gate必须通过全部jobs，仍需独立源码review；不自动合并或部署。
+
+默认Dataset最低PG16与Keycloak/可信浏览器使用明确官方镜像digest；既有旧PG17 preview证据不重标为最低PG16。新schema升版/恢复使用单独Dataset，不借race集群代替整库恢复。

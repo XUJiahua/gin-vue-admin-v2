@@ -211,7 +211,7 @@ test('absent generated read key denies until a distinct zero-data manager explic
   expect((await page.request.patch(access + '/roles/' + role.id, { headers: operatorHeaders, data: change })).status()).toBe(200)
   await page.goto(`/#/starter/qualitytasks/${record.id}?tenant=alpha`)
   await expect(page.getByText('403：没有此租户的页面访问权限')).toBeVisible()
-  const context = await browser.newContext({ baseURL: new URL(page.url()).origin })
+  const context = await browser.newContext({ locale: 'zh-CN', baseURL: new URL(page.url()).origin })
   const admin = await context.newPage()
   try {
     await login(admin, 'manager')
@@ -241,7 +241,8 @@ test('absent generated read key denies until a distinct zero-data manager explic
 })
 
 
-test('unmodified rich product bilingual 65-row query, read-only deep link and return state', async ({ page, browser }) => {
+test('unmodified rich product bilingual 65-row query, read-only deep link and return state', async ({ page, browser }, info) => {
+  test.setTimeout(60000)
   await login(page)
   const token = await page.evaluate(() => localStorage.getItem('token'))
   for (let i = 0; i < 65; i++) {
@@ -254,6 +255,28 @@ test('unmodified rich product bilingual 65-row query, read-only deep link and re
   await page.getByRole('combobox', { name: 'Current task status and exception notes', exact: true }).selectOption('open')
   await page.getByRole('searchbox', { name: 'Search Product quality tasks', exact: true }).press('Enter')
   await expect(page.getByRole('link', { name: 'Product 01', exact: true })).toBeVisible()
+  const timings = [], writes = []
+  page.on('request', request => { if (request.url().includes('/qualitytasks') && ['POST', 'PATCH', 'DELETE'].includes(request.method())) writes.push(request.method()) })
+  for (const language of ['zh-CN', 'en-US']) {
+    await page.getByRole('combobox', { name: /语言|Language/, exact: true }).selectOption(language)
+    for (let i = 0; i < 20; i++) {
+      const query = i % 2 ? 'Product' : 'Product 0'
+      const input = page.getByRole('searchbox', { name: language === 'zh-CN' ? '查找产品质量任务' : 'Search Product quality tasks', exact: true })
+      await input.fill(query)
+      const pending = page.waitForResponse(response => { const url = new URL(response.url()); return response.request().method() === 'GET' && url.pathname.endsWith('/qualitytasks') && url.searchParams.get('q') === query })
+      const started = performance.now()
+      await input.press('Enter')
+      const response = await pending, body = await response.json()
+      expect(response.status()).toBe(200)
+      expect(body.data).toHaveLength(i % 2 ? 20 : 5)
+      expect(body.meta.hasMore).toBe(Boolean(i % 2))
+      await expect(page.getByRole('status').filter({ hasText: i % 2 ? /1–20/ : /1–5/ })).toBeVisible()
+      timings.push({ language, query, ms: performance.now() - started, rows: body.data.length, responseBytes: Buffer.byteLength(JSON.stringify(body)) })
+    }
+  }
+  expect(writes).toEqual([])
+  const browserMetrics = await page.evaluate(() => ({ userAgent: navigator.userAgent, hardwareConcurrency: navigator.hardwareConcurrency, navigation: performance.getEntriesByType('navigation').map(entry => ({ duration: entry.duration, domContentLoaded: entry.domContentLoadedEventEnd, transferSize: entry.transferSize })), resources: performance.getEntriesByType('resource').filter(entry => /\.(js|css)(?:$|[?])/.test(entry.name)).map(entry => ({ path: new URL(entry.name).pathname, transferSize: entry.transferSize, decodedBodySize: entry.decodedBodySize, duration: entry.duration })) }))
+  await info.attach('production-query-performance', { body: JSON.stringify({ format: 'starter-browser-query-performance/v1', fixtureRows: 65, measurements: timings, browserMetrics, scope: 'actual embedded authorized enum-filtered queries,20 interactions per language; private loopback device measurement, no cold-cache or general SLA claim' }), contentType: 'application/json' })
   await page.getByRole('button', { name: 'Next', exact: true }).click()
   await expect(page).toHaveURL(/offset=20/)
   const link = page.getByRole('link', { name: /^Product \d/ }).first()
@@ -264,7 +287,7 @@ test('unmodified rich product bilingual 65-row query, read-only deep link and re
   await expect(page.getByRole('main').getByText(label, { exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Back to Product quality tasks', exact: true }).click()
   await expect(page).toHaveURL(/offset=20/)
-  const context = await browser.newContext({ baseURL: new URL(page.url()).origin })
+  const context = await browser.newContext({ locale: 'zh-CN', baseURL: new URL(page.url()).origin })
   try {
     const reader = await context.newPage()
     await login(reader, 'reader')
