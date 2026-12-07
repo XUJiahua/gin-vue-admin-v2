@@ -10,3 +10,13 @@ export function errorMessage(err, language) {
   const reference = typeof requestId === 'string' && /^[a-zA-Z0-9-]{1,100}$/.test(requestId) ? ' ' + translate(language, 'error.reference', { id: requestId }) : ''
   return translate(language, key) + reference
 }
+
+// A gateway failure is not proof that a write rolled back. Only stable application
+// rejection codes identify known failures; stale responses belong to another view.
+export function isUnknownMutation(err) {
+  if (err.stale) return false
+  if (!err.response) return true
+  const { status, data } = err.response
+  if (status >= 500) return !['internal', 'unavailable'].includes(data?.error?.key)
+  return status >= 200 && status < 300 && data?.code !== 0
+}

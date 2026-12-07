@@ -4,17 +4,17 @@
         <IconAction :icon="Refresh" label="刷新" :disabled="!available || (!tenant || loading)" @click="load" />
         <el-button type="primary" :disabled="!available || (!canCreate || loading)" @click="create">新建项目</el-button>
     </template>
-    <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
+    <Feedback v-if="error" kind="error" :message="error" />
     <el-empty v-if="!loading && !memberships.length" description="你还没有租户访问权限，请联系管理员。" />
     <section v-else>
 
       <el-alert v-if="!canRead" title="当前授权不允许读取项目列表。" type="info" :closable="false" />
       <p v-else-if="loading && !rows.length">正在加载项目…</p>
-      <el-empty v-else-if="!rows.length && !error" description="暂无可访问的项目" />
+      <EmptyState v-else-if="!rows.length && !error" kind="empty" message="暂无可访问的项目" />
       <div v-else-if="rows.length" class="starter-table-region" role="region" aria-label="项目列表，可横向滚动" tabindex="0">
       <el-table style="min-inline-size: 820px" v-loading="loading" :data="rows" empty-text="暂无可访问的项目" :cell-style="{ padding: '.5rem 0' }">
         <el-table-column prop="title" label="项目名称" min-width="200" ><template #default="{ row }"><span class="starter-record-name">{{ row.title || '未命名记录' }}</span></template></el-table-column>
-        <el-table-column prop="updatedAt" label="更新时间" min-width="220" />
+        <el-table-column prop="updatedAt" label="更新时间" min-width="220"> <template #default="{ row }"><RecordTime :value="row.updatedAt" /></template></el-table-column>
         <el-table-column label="完整标识" min-width="220"><template #default="{ row }"><EntityId :value="row.id" /></template></el-table-column>
         <el-table-column label="操作" width="180">
           <template #default="{ row }"><RowActions>
@@ -42,6 +42,9 @@
 </template>
 
 <script setup>
+import Feedback from '@/components/starter/Feedback.vue'
+import EmptyState from '@/components/starter/EmptyState.vue'
+import RecordTime from '@/components/starter/RecordTime.vue'
 import RowActions from '@/components/starter/RowActions.vue'
 import { actionScope, canAct } from '@/starter/permissions'
 import FormActions from '@/components/starter/FormActions.vue'

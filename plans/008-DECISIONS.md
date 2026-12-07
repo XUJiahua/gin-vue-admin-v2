@@ -71,3 +71,17 @@ manifest保留字段类型/边界，新增locales（zh-CN/en-US各含label、fie
 ## D04a 生成声明落地细化（M4源码前）
 
 locales每语言追加groups={groupKey:caption}，用于已授权字段分组的可翻译标题，避免将内部key暴露给用户。zh-CN的label/field.label/enumLabels必须与原显式caption一致，重复声明不允许漂移；en-US独立完整。help为1–240字符普通文本；两语言字段/分组/enum key精确覆盖。query对象和presentation对象必填，即使没有可搜索string或enum也显式声明空数组；sort至少id。columns可为全部字段的有序子集，所有字段仍在详情/表单且分组恰好覆盖一次。无enum的inventory保持纯integer/boolean，查询filters可有boolean，不伪造string字段。格式升级不引入旧reader。
+
+## D04b 一致边界与兼容标记（M4）
+
+现有生成器允许12×2000 Unicode码点，却把HTTP body固定4096 bytes，不能接受其自身声明边界。新HTTP adapter按静态字段编译 `8192 + 12×sum(string.maxLength)` bytes上限（最坏约290KiB，覆盖显式JSON Unicode escape与字段键），不接受无界body；服务与前端仍按Unicode码点验证，native maxlength若使用取2×码点上限以免截断合法代理对。此变更只调整有限DTO大小，不改变身份/权限/字段白名单。foundation JSON形状仍v3，兼容major提升4，与crud/v2同步；未知/旧模块格式拒绝，无历史reader。
+
+## D01a 跨SQLite/PostgreSQL的相同文本匹配
+
+统一使用区分大小写的字面子串，SQLite instr/PostgreSQL strpos，值仍参数化且列为编译白名单；避免LIKE在两个数据库上大小写语义不同。%/_/!都是普通字符。该规则同时供customers与生成模块，不增加查询字段或权限；UI明确提示。SQL scope与所有过滤先于limit+1，仍无count。
+
+## D19a 报告与安装当前格式
+
+原28+14不变，新增独立query12（匿名/own hasMore/跨页/稳定tie/严格参数/字面搜索或禁用/声明过滤或拒绝/tenant metadata/撤权/授权存储失败/服务直调/版本审计回滚），无skip；verification/v2报告绑定crud/v2、bundle/v4、generator/v4、module、candidate hash和baselineCommit。安装plan/v2只读检查每个已知check的pass，不只看汇总数字；旧/未知格式、缺check、skip、其他module/source报告拒绝。结构单测可显式合成报告，但绝不作为实际安全通过证据；报告不是签名凭证，仍需可信独立verifier执行及人审diff。
+
+字段约束文案由编译出的MaxLength/min/max/enum类型生成；自由help只补业务说明，避免手写数字与服务校验漂移。查询提示说明相同大小写规则；locale只改变呈现。

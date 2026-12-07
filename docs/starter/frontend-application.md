@@ -6,7 +6,7 @@
 entry只投影最终动作；不从membership scope、旧authority、manager提示或角色名字猜权限。
 零数据member仍可有管理入口，platform角色可无tenant；平台权限不会产生tenant数据入口。
 
-唯一当前生成格式是starter-bundle/v3、startergen/v3、tenant-permissions-v1；没有旧reader/receipt兼容。
+唯一当前生成格式是starter-bundle/v4、startergen/v4、tenant-permissions-v1；没有旧reader/receipt兼容。
 安装还需显式Go Catalog/registry/config、starterd模块列表与PG grant。权限不因生成或导航安装自动授予。
 当前各CRUD页面分别按read/create/update/delete最终范围控制，不把可更新等同可删除。
 角色编辑用逐key矩阵与完整holder预览，binding未改项保留，dormant重审批显式选择；行政profile只读。

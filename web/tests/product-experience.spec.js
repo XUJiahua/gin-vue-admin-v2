@@ -63,7 +63,7 @@ test('PX08 required customer field reports an error and retains contact input', 
   await expect(dialog.getByRole('textbox', { name: '联系方式' })).toHaveValue('kept-contact')
 })
 
-test('PX09 fault-injected-live committed create with lost response locks the draft against replay', async ({ page }) => {
+for (const failure of ['lost response', 'gateway 502']) test(`PX09 fault-injected-live committed create with ${failure} locks the draft against replay`, async ({ page }) => {
   await login(page)
   let posts = 0
   await page.route('**/starter/tenants/alpha/customers', async route => {
@@ -71,7 +71,8 @@ test('PX09 fault-injected-live committed create with lost response locks the dra
     posts++
     const response = await route.fetch()
     expect(response.status()).toBe(200) // Real service, transaction and audit committed.
-    await route.abort('failed') // Only the response is lost.
+    if (failure === 'lost response') await route.abort('failed') // Only the response is lost.
+    else await route.fulfill({ status: 502, contentType: 'text/plain', body: 'Bad Gateway' })
   })
   await page.getByRole('button', { name: '新建客户' }).click()
   const dialog = page.getByRole('dialog')

@@ -7,6 +7,7 @@ import (
 	authz "github.com/flipped-aurora/gin-vue-admin/server/internal/starter/access"
 	starteraudit "github.com/flipped-aurora/gin-vue-admin/server/internal/starter/audit"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identity"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/listquery"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/projects"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -127,15 +128,10 @@ func Audit(tx *gorm.DB, tenant, actor, action, id string) error {
 }
 
 // Query selects only within the single authorized read Decision.
-type Query struct {
-	Limit, Offset      int
-	Q, Sort, Direction string
-}
-type PageMeta struct {
-	Limit   int  `json:"limit"`
-	Offset  int  `json:"offset"`
-	HasMore bool `json:"hasMore"`
-}
+type Query = listquery.Query
+type PageMeta = listquery.Meta
+
+var querySpec = listquery.Spec{Search: []string{"name"}, Sort: map[string]string{"id": "id", "name": "name", "createdAt": "created_at", "updatedAt": "updated_at"}}
 
 func (s *Service) List(ctx context.Context, tenant string, limit, offset int) ([]Record, error) {
 	rows, _, err := s.Query(ctx, tenant, Query{Limit: limit, Offset: offset})
@@ -143,36 +139,12 @@ func (s *Service) List(ctx context.Context, tenant string, limit, offset int) ([
 }
 func (s *Service) Query(ctx context.Context, tenant string, q Query) ([]Record, PageMeta, error) {
 	p, scope, err := access(ctx, s.db, tenant, "read")
-	meta := PageMeta{Limit: q.Limit, Offset: q.Offset}
 	if err != nil {
-		return nil, meta, err
+		return nil, PageMeta{}, err
 	}
-	columns := map[string]string{"id": "id", "name": "name", "createdAt": "created_at", "updatedAt": "updated_at"}
-	if q.Sort == "" {
-		q.Sort = "id"
-	}
-	if q.Direction == "" {
-		q.Direction = "asc"
-	}
-	column, ok := columns[q.Sort]
-	if !ok || (q.Direction != "asc" && q.Direction != "desc") || q.Limit < 1 || q.Limit > 100 || q.Offset < 0 || q.Offset > 100000 || !validText(q.Q, 0, 100) {
-		return nil, meta, ErrInvalid
-	}
-	query := scoped(s.db.WithContext(ctx), tenant, p, scope)
-	if q.Q != "" {
-		// Escape SQL LIKE metacharacters so q is a literal substring.
-		escaped := strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(q.Q)
-		query = query.Where("name LIKE ? ESCAPE '!'", "%"+escaped+"%")
-	}
-	query = query.Order(clause.OrderByColumn{Column: clause.Column{Name: column}, Desc: q.Direction == "desc"})
-	if column != "id" {
-		query = query.Order(clause.OrderByColumn{Column: clause.Column{Name: "id"}, Desc: q.Direction == "desc"})
-	}
-	rows := []Record{}
-	err = query.Limit(q.Limit + 1).Offset(q.Offset).Find(&rows).Error
-	if len(rows) > q.Limit {
-		meta.HasMore = true
-		rows = rows[:q.Limit]
+	rows, meta, err := listquery.Page[Record](scoped(s.db.WithContext(ctx), tenant, p, scope), q, querySpec)
+	if errors.Is(err, listquery.ErrInvalid) {
+		err = ErrInvalid
 	}
 	return rows, meta, err
 }

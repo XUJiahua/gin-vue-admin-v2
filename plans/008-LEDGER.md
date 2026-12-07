@@ -129,3 +129,14 @@ M0：合同/DECISIONS/LEDGER提交后开始源码。M1/M2代表Source+Build预�
 - 固定c51d5cb0定向新增几何/手机case run8cb4c215-a9fe-4f98-8ab7-4f13f742226b：normal-live1pass、cleanup success，桌面row<=80、gap>=8、宽高>=44、390/320英文工具/排序/详情返回实际完成。
 - 专属operator提供的PG DSN通过文件读取且不打印；`cd server && go test -race -count=1 ./internal/starter/runtime -run 'TestCustomer(ProductQuery|PolicyMatrix)'` PostgreSQL exit0，私有customer-query-pg-race.log。该定向结果不是PG全量/barrier门禁。
 - fbe完整frontend-integration 26pass/1fail：原窄屏CSS200压力case未先开新工具披露即找主题按钮，保留失败trace；补真实打开工具步骤，保留原暗色/溢出/任务断言。不将该CSS压力case算原生Firefox200%通过。
+
+
+## M4 当前格式与默认生成源码候选（尚未最终验收）
+
+- 父独立复核 adf68211 的英文1280/390/320、320表单和1280详情，1440实测row65.16px/buttons49×44/gap10.49，390 header140.61/首卡y419/no document overflow；实走详情返回offset20、单列表+单record tab及Tools键盘。四项早期发现对已测路径closed，非30AC批准。私有父proof parent-early-adf68211/{review,tools-keyboard-playwright}.json。保留自然时间长文行高，不硬裁。
+- M4提升crud/v2、bundle/v4、generator/v4与foundation compatibilityMajor4，locale/query/presentation有限声明、完整反例；不引生产解释器/历史reader。workorders按模板重生，0003 SQL逐字断言相同。
+- 新公共listquery同时供customers与生成服务，tenant/owner Decision前置不变；instr/strpos参数化字面搜索、enum/boolean过滤、编译白名单排序/id tie和limit+1。新增独立query12；原28+14保持。
+- 当前dirty定向：Go listquery/modulecontract/generator/verifier测试通过；acceptance TestWorkordersQueryPolicy与customers目标测试exit0。前端lint、24状态测试、production build exit0（Vite既有native-config/大chunk警告保留）。尚非clean snapshot/同HEAD最终全门禁。
+- module-install结构测试通过（合成报告明确不算安全执行）。Python14脚本测试首轮9error，原因test_starter_app夹具major仍3；同步当前4后14/14pass，未放宽reader。
+- 严格readPage拒绝缺metadata/非法类型，避免把坏协议伪装最后一页；mock夹具同步真实meta。网关502也按未知写结果锁写；新增真正提交后返回502的fault-injected-live用例，待运行，原断网故障case保留。
+- verify-default-experience移除手写detail/descriptor注入，rich与no-enum各独立生成/验证/安装/embedded；新增no-enum fixture。此前手写fixture历史保留，当前验收不得借用。原module-quality三宽用例改消费生成详情读取/复制完整ID，固定身份/标题/分母不减。

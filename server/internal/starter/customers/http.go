@@ -6,11 +6,10 @@ import (
 	authz "github.com/flipped-aurora/gin-vue-admin/server/internal/starter/access"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/httpinput"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identity"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/listquery"
 	"github.com/gin-gonic/gin"
 	"io"
 	"net/http"
-	"net/url"
-	"strconv"
 
 	"unicode/utf8"
 )
@@ -18,29 +17,12 @@ import (
 func Register(group *gin.RouterGroup, s *Service) {
 	routes := group.Group("/tenants/:tenantID/customers")
 	routes.GET("", func(c *gin.Context) {
-		allowed := map[string]bool{"limit": true, "offset": true, "q": true, "sort": true, "direction": true}
-		parameters, err := url.ParseQuery(c.Request.URL.RawQuery)
-		if err != nil {
-			send(c, nil, ErrInvalid)
-			return
-		}
-		for key, values := range parameters {
-			if !allowed[key] || len(values) != 1 {
-				send(c, nil, ErrInvalid)
-				return
-			}
-		}
-		limit, e := strconv.Atoi(c.DefaultQuery("limit", "20"))
+		query, e := listquery.Parse(c.Request.URL.RawQuery, querySpec)
 		if e != nil {
 			send(c, nil, ErrInvalid)
 			return
 		}
-		offset, e := strconv.Atoi(c.DefaultQuery("offset", "0"))
-		if e != nil {
-			send(c, nil, ErrInvalid)
-			return
-		}
-		rows, meta, e := s.Query(c.Request.Context(), c.Param("tenantID"), Query{Limit: limit, Offset: offset, Q: c.Query("q"), Sort: c.Query("sort"), Direction: c.Query("direction")})
+		rows, meta, e := s.Query(c.Request.Context(), c.Param("tenantID"), query)
 		if e != nil {
 			send(c, nil, e)
 			return

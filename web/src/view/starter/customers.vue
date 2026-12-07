@@ -2,12 +2,12 @@
   <PageContainer :notice="notice" :title="isDetail ? t('customers.detail') : t('nav.customers')">
     <template #actions>
         <IconAction :icon="Refresh" :label="t('common.refresh')" :disabled="!available || (loading)" @click="refresh" />
-        <el-button type="primary" :disabled="!available || (loading || outcomeUnknown || !canCreate)" @click="create">{{ t('customers.create') }}</el-button>
+        <el-button type="primary" :disabled="!available || (loading || outcomeUnknown || !canCreate)" @click="create" :aria-label="t('customers.create')"><span class="customer-create-wide">{{ t('customers.create') }}</span><span class="customer-create-short" aria-hidden="true">{{ t('common.new') }}</span></el-button>
     </template>
-    <el-alert v-if="error && !dialog" :title="error" type="error" :closable="false" />
+    <Feedback v-if="error && !dialog" kind="error" :message="error"><template #actions><el-button :disabled="!available || loading" @click="refresh">{{ t('common.retry') }}</el-button></template></Feedback>
     <div v-if="outcomeUnknown && !dialog" role="alert" class="starter-panel"><p>{{ t('customers.unknown') }}</p><el-button @click="finishUnknown">{{ t('customers.unknownTitle') }}</el-button></div>
-    <el-empty v-if="!loading && !enabled" :description="t('customers.disabled')" />
-    <el-empty v-else-if="!loading && !memberships.length" :description="t('customers.noAccess')" />
+    <EmptyState v-if="!loading && !enabled" kind="disabled" :message="t('customers.disabled')" />
+    <EmptyState v-else-if="!loading && !memberships.length" kind="forbidden" :message="t('customers.noAccess')" />
     <section v-else-if="isDetail">
       <RouterLink :to="listLocation">{{ t('customers.return') }}</RouterLink>
       <p v-if="loading">{{ t('customers.loading') }}</p>
@@ -18,8 +18,8 @@
           <dt>{{ t('common.id') }}</dt><dd><EntityId :value="detail.id" /></dd>
           <dt>{{ t('common.owner') }}</dt><dd><EntityId :value="detail.ownerId" /></dd>
           <dt>{{ t('common.version') }}</dt><dd>{{ formatNumber(detail.version, locale) }}</dd>
-          <dt>{{ t('common.createdAt') }}</dt><dd><time :datetime="detail.createdAt" :title="detail.createdAt">{{ formatTimestamp(detail.createdAt, locale) || t('common.notProvided') }}</time></dd>
-          <dt>{{ t('common.updatedAt') }}</dt><dd><time :datetime="detail.updatedAt" :title="detail.updatedAt">{{ formatTimestamp(detail.updatedAt, locale) || t('common.notProvided') }}</time></dd>
+          <dt>{{ t('common.createdAt') }}</dt><dd><RecordTime :value="detail.createdAt" /></dd>
+          <dt>{{ t('common.updatedAt') }}</dt><dd><RecordTime :value="detail.updatedAt" /></dd>
         </dl>
         <FormActions>
           <el-button v-if="canWrite(detail)" :disabled="!available || loading" @click="edit(detail)">{{ t('common.edit') }}</el-button>
@@ -31,12 +31,13 @@
       <ListToolbar v-if="canRead" :label="t('customers.search')">
         <el-form label-position="top" @submit.prevent="submitSearch">
           <div class="customer-search-main">
-            <el-form-item :label="t('customers.search')" for="customer-search"><el-input class="starter-control" id="customer-search" v-model="searchText" type="search" :maxlength="100" /></el-form-item>
+            <label class="customer-search-label" for="customer-search">{{ t('customers.search') }}</label><el-input class="starter-control" id="customer-search" v-model="searchText" type="search" aria-describedby="customer-search-help" :maxlength="200" />
             <el-button native-type="submit" :disabled="!available || loading">{{ t('common.search') }}</el-button>
             <el-button :disabled="!available || loading" @click="resetQuery">{{ t('common.reset') }}</el-button>
           </div>
           <details class="customer-query-options" :open="wideViewport">
             <summary>{{ t('customers.sortOptions') }}</summary>
+            <p id="customer-search-help" class="customer-query-hint">{{ t('crud.searchHint') }}</p>
             <div class="toolbar">
               <el-form-item :label="t('common.sort')" for="customer-sort"><select id="customer-sort" class="starter-native-field" v-model="sortField"><option value="id">{{ t('common.id') }}</option><option value="name">{{ t('customers.name') }}</option><option value="updatedAt">{{ t('common.updatedAt') }}</option><option value="createdAt">{{ t('common.createdAt') }}</option></select></el-form-item>
               <el-form-item :label="t('common.direction')" for="customer-direction"><select id="customer-direction" class="starter-native-field" v-model="direction"><option value="asc">{{ t('common.ascending') }}</option><option value="desc">{{ t('common.descending') }}</option></select></el-form-item>
@@ -47,12 +48,12 @@
 
       <el-alert v-if="!canRead" :title="t('customers.noRead')" type="info" :closable="false" />
       <p v-else-if="loading && !rows.length">{{ t('customers.loading') }}</p>
-      <el-empty v-else-if="!rows.length && !error" :description="route.query.q ? t('customers.noResults') : t('customers.empty')" />
+      <EmptyState v-else-if="!rows.length && !error" :kind="route.query.q ? 'no-results' : 'empty'" :message="route.query.q ? t('customers.noResults') : t('customers.empty')"><el-button v-if="route.query.q" @click="resetQuery">{{ t('common.reset') }}</el-button></EmptyState>
       <ul v-if="rows.length" class="customer-mobile-records">
         <li v-for="row in rows" :key="row.id" class="starter-panel">
           <h2><RouterLink :to="{ name: 'StarterCustomerDetail', params: { id: row.id }, query: { ...route.query, tenant } }">{{ row.name || t('common.unnamed') }}</RouterLink></h2>
           <p>{{ row.phone || t('common.notProvided') }}</p>
-          <p class="customer-card-date"><time :datetime="row.updatedAt" :title="row.updatedAt">{{ formatTimestamp(row.updatedAt, locale) }}</time></p>
+          <p class="customer-card-date"><RecordTime :value="row.updatedAt" /></p>
           <RowActions><el-button v-if="canWrite(row)" :disabled="!available || loading || outcomeUnknown" @click="edit(row)">{{ t('common.edit') }}</el-button><el-button v-if="canDelete(row)" type="danger" :disabled="!available || loading || outcomeUnknown" @click="remove(row)">{{ t('common.delete') }}</el-button></RowActions>
         </li>
       </ul>
@@ -60,7 +61,7 @@
       <el-table style="min-inline-size: 940px" v-loading="loading" :data="rows" :empty-text="t('customers.empty')" :cell-style="{ padding: '.5rem 0' }">
         <el-table-column prop="name" :label="t('customers.name')" min-width="220" ><template #default="{ row }"><RouterLink class="starter-record-name" :to="{ name: 'StarterCustomerDetail', params: { id: row.id }, query: { ...route.query, tenant } }">{{ row.name || t('common.unnamed') }}</RouterLink></template></el-table-column>
         <el-table-column prop="phone" :label="t('customers.phone')" min-width="200" />
-        <el-table-column prop="updatedAt" :label="t('common.updatedAt')" min-width="220"><template #default="{ row }"><time :datetime="row.updatedAt" :title="row.updatedAt">{{ formatTimestamp(row.updatedAt, locale) || t('common.notProvided') }}</time></template></el-table-column>
+        <el-table-column prop="updatedAt" :label="t('common.updatedAt')" min-width="220"><template #default="{ row }"><RecordTime :value="row.updatedAt" /></template></el-table-column>
         <el-table-column :label="t('common.id')" min-width="220"><template #default="{ row }"><EntityId :value="row.id" /></template></el-table-column>
         <el-table-column :label="t('common.actions')" width="180"><template #default="{ row }"><RowActions>
           <el-button link :disabled="!available || (loading || outcomeUnknown || !canWrite(row))" @click="edit(row)">{{ t('common.edit') }}</el-button>
@@ -94,12 +95,12 @@
       <el-form label-position="top" :inert="!available" @submit.prevent="save">
         <el-form-item :label="t('customers.nameRequired')" for="customer-name" :error="fieldErrors.name ? t(fieldErrors.name) : ''">
           <p id="customer-name-help">{{ t('customers.nameHelp') }}</p>
-          <el-input class="starter-control" id="customer-name" ref="nameInput" v-model="name" :aria-label="t('customers.name')" :aria-describedby="fieldErrors.name ? 'customer-name-help customer-name-error' : 'customer-name-help'" :aria-invalid="!!fieldErrors.name" :maxlength="200" :disabled="!available || loading" @input="fieldErrors.name = ''" />
+          <el-input class="starter-control" id="customer-name" ref="nameInput" v-model="name" :aria-label="t('customers.name')" :aria-describedby="fieldErrors.name ? 'customer-name-help customer-name-error' : 'customer-name-help'" :aria-invalid="!!fieldErrors.name" :maxlength="400" :disabled="!available || loading" @input="fieldErrors.name = ''" />
           <template #error="{ error: message }"><p id="customer-name-error" role="alert">{{ message }}</p></template>
         </el-form-item>
         <el-form-item :label="t('customers.phone')" for="customer-phone" :error="fieldErrors.phone ? t(fieldErrors.phone) : ''">
           <p id="customer-phone-help">{{ t('customers.phoneHelp') }}</p>
-          <el-input class="starter-control" id="customer-phone" ref="phoneInput" v-model="phone" :aria-label="t('customers.phone')" :aria-describedby="fieldErrors.phone ? 'customer-phone-help customer-phone-error' : 'customer-phone-help'" :aria-invalid="!!fieldErrors.phone" :maxlength="64" :disabled="!available || loading" @input="fieldErrors.phone = ''" />
+          <el-input class="starter-control" id="customer-phone" ref="phoneInput" v-model="phone" :aria-label="t('customers.phone')" :aria-describedby="fieldErrors.phone ? 'customer-phone-help customer-phone-error' : 'customer-phone-help'" :aria-invalid="!!fieldErrors.phone" :maxlength="128" :disabled="!available || loading" @input="fieldErrors.phone = ''" />
           <template #error="{ error: message }"><p id="customer-phone-error" role="alert">{{ message }}</p></template>
         </el-form-item>
         <FormActions>
@@ -110,9 +111,14 @@
   </PageContainer>
 </template>
 <script setup>
+import { isUnknownMutation } from '@/starter/errors'
+import { readPage, invalidResponse } from '@/starter/records'
 import { refreshContext } from '@/starter/context'
 import RowActions from '@/components/starter/RowActions.vue'
 import { actionScope, canAct } from '@/starter/permissions'
+import Feedback from '@/components/starter/Feedback.vue'
+import EmptyState from '@/components/starter/EmptyState.vue'
+import RecordTime from '@/components/starter/RecordTime.vue'
 import LanguagePicker from '@/components/starter/LanguagePicker.vue'
 import ListToolbar from '@/components/starter/ListToolbar.vue'
 import FormActions from '@/components/starter/FormActions.vue'
@@ -124,11 +130,11 @@ import { useModalPause } from '@/starter/presentation'
 import { usePageContext, confirmAction, useDirty, usePageLoader, errorText } from '@/starter/page'
 const { memberships, tenant, capabilities, available, contextError } = usePageContext()
 
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useWideViewport } from '@/starter/viewport'
 import { locale, t } from '@/starter/locale'
-import { formatTimestamp, formatNumber } from '@/starter/format'
+import { formatNumber } from '@/starter/format'
 import { readListQuery } from '@/starter/list-query'
 import { getCustomer, listCustomers, createCustomer, updateCustomer, deleteCustomer } from '@/api/starter/customers'
 const route = useRoute(), router = useRouter()
@@ -139,9 +145,12 @@ const detail = ref(null), hasMore = ref(false)
 const conflict = ref(false), comparison = ref(null), outcomeUnknown = ref(false), unknownRows = ref(null)
 const fieldErrors = ref({}), nameInput = ref(null), phoneInput = ref(null)
 const searchText = ref(''), sortField = ref('id'), direction = ref('asc')
-const notice = ref('')
+const succeeded = ref(false), resultId = ref('')
+const notice = computed(() => succeeded.value ? t('common.success') + (resultId.value ? ' ' + t('common.id') + ': ' + resultId.value : '') : '')
+const failure = shallowRef(null)
+const error = computed(() => { if (!failure.value) return ''; const { err, read } = failure.value; return err.stale ? '' : err.queryInvalid ? t('error.invalidQuery') : err.invalidResponse ? t('error.invalidResponse') : read && !err.response ? t('common.readFailed') : errorText(err) })
 const rows = ref([]), enabled = computed(() => capabilities.value.customers)
-const loading = ref(false), error = ref(''), offset = ref(0), dialog = ref(false), name = ref(''), phone = ref(''), editing = ref(null)
+const loading = ref(false), offset = ref(0), dialog = ref(false), name = ref(''), phone = ref(''), editing = ref(null)
 useModalPause(dialog)
 useDirty(() => dialog.value && (name.value !== (editing.value?.name || '') || phone.value !== (editing.value?.phone || '')))
 let targetTenant = '', requestId = 0
@@ -149,10 +158,14 @@ const canRead = computed(() => actionScope('customers', 'read') !== 'none')
 const canCreate = computed(() => canAct('customers', 'create'))
 const canWrite = (row) => canAct('customers', 'update', row)
 const canDelete = (row) => canAct('customers', 'delete', row)
+function customerRecord(row) {
+  if (!row || typeof row.id !== 'string' || typeof row.name !== 'string' || typeof row.phone !== 'string' || typeof row.ownerId !== 'string' || typeof row.tenantId !== 'string' || !Number.isSafeInteger(row.version) || row.version < 1) throw invalidResponse()
+  return row
+}
 async function load() {
   const current = ++requestId
   if (!available.value || !tenant.value || !canRead.value) return
-  loading.value = true; error.value = ''; detail.value = null
+  loading.value = true; failure.value = null; detail.value = null
   try {
     const state = readListQuery(route.query, ['id', 'name', 'createdAt', 'updatedAt'])
     const query = state.query
@@ -160,27 +173,27 @@ async function load() {
     searchText.value = query.q; sortField.value = query.sort; direction.value = query.direction
     const response = isDetail.value ? await getCustomer(tenant.value, route.params.id) : await listCustomers(tenant.value, offset.value, query)
     if (current === requestId) {
-      if (isDetail.value) detail.value = response.data
-      else { rows.value = response.data || []; hasMore.value = response.meta?.hasMore === true }
+      if (isDetail.value) detail.value = customerRecord(response.data)
+      else { const page = readPage(response, { offset: offset.value }); rows.value = page.rows.map(customerRecord); hasMore.value = page.hasMore }
     }
   }
-  catch (err) { if (current === requestId) error.value = err.stale ? '' : err.queryInvalid ? t('error.invalidQuery') : !err.response ? t('common.readFailed') : errorText(err) }
+  catch (err) { if (current === requestId) failure.value = { err, read: true } }
   finally { if (current === requestId) loading.value = false }
 }
 async function refresh() { await load() }
-function page(delta) { return router.push({ query: { ...route.query, offset: offset.value + delta } }) }
+function page(delta) { return router.push({ query: { ...route.query, offset: Math.max(0, Math.min(100000, offset.value + delta)) } }) }
 function submitSearch() { return router.push({ query: { tenant: tenant.value, q: searchText.value.trim(), sort: sortField.value, direction: direction.value, offset: 0 } }) }
 function resetQuery() { return router.push({ query: { tenant: tenant.value } }) }
-function create() { editing.value = null; targetTenant = tenant.value; name.value = ''; phone.value = ''; error.value = ''; fieldErrors.value = {}; conflict.value = false; comparison.value = null; outcomeUnknown.value = false; unknownRows.value = null; dialog.value = true }
-function edit(row) { editing.value = { ...row }; targetTenant = tenant.value; name.value = row.name; phone.value = row.phone; error.value = ''; fieldErrors.value = {}; conflict.value = false; comparison.value = null; outcomeUnknown.value = false; unknownRows.value = null; dialog.value = true }
+function create() { editing.value = null; targetTenant = tenant.value; name.value = ''; phone.value = ''; failure.value = null; fieldErrors.value = {}; conflict.value = false; comparison.value = null; outcomeUnknown.value = false; unknownRows.value = null; dialog.value = true }
+function edit(row) { editing.value = { ...row }; targetTenant = tenant.value; name.value = row.name; phone.value = row.phone; failure.value = null; fieldErrors.value = {}; conflict.value = false; comparison.value = null; outcomeUnknown.value = false; unknownRows.value = null; dialog.value = true }
 async function mutate(run, target, { reload = true } = {}) {
   if (outcomeUnknown.value) return false
-  notice.value = ''
-  loading.value = true; error.value = ''
-  try { const result = await run(); notice.value = t('common.success') + (result?.data?.id ? ' 标识：' + result.data.id : ''); dialog.value = false; if (reload && tenant.value === target) await load(); return true }
+  succeeded.value = false
+  loading.value = true; failure.value = null
+  try { const result = await run(); succeeded.value = true; resultId.value = result?.data?.id || ''; dialog.value = false; if (reload && tenant.value === target) await load(); return true }
   catch (err) {
-    error.value = errorText(err)
-    if (!err.response && !err.stale) outcomeUnknown.value = true
+    failure.value = { err, read: false }
+    if (isUnknownMutation(err)) outcomeUnknown.value = true
     conflict.value = err.response?.status === 409
     comparison.value = null
     const field = err.response?.data?.error?.field
@@ -189,7 +202,7 @@ async function mutate(run, target, { reload = true } = {}) {
   } finally { loading.value = false }
 }
 async function save() {
-  notice.value = ''
+  succeeded.value = false
   if (conflict.value || outcomeUnknown.value || loading.value || !available.value) return
   const target = targetTenant, row = editing.value, nextName = name.value.trim(), nextPhone = phone.value.trim()
   fieldErrors.value = {}
@@ -210,33 +223,33 @@ async function finishUnknown() {
   try { await confirmAction(t('customers.closeUnknown'), t('customers.unknownTitle')); outcomeUnknown.value = false; unknownRows.value = null } catch { /* Preserve the lock until explicit confirmation. */ }
 }
 async function recoverReading() {
-  try { await refreshContext() } catch (err) { error.value = errorText(err) }
+  try { await refreshContext() } catch (err) { failure.value = { err, read: true } }
 }
 async function inspectUnknown() {
   if (!canRead.value || !available.value || loading.value) return
   loading.value = true
   try {
     // A read helps a human check the result; it never decides that a write succeeded.
-    unknownRows.value = (await listCustomers(targetTenant, 0, { q: [...name.value.trim()].slice(0,100).join(''), sort: 'createdAt', direction: 'desc' })).data
-  } catch (err) { error.value = errorText(err) }
+    unknownRows.value = readPage(await listCustomers(targetTenant, 0, { q: [...name.value.trim()].slice(0,100).join(''), sort: 'createdAt', direction: 'desc' })).rows.map(customerRecord)
+  } catch (err) { failure.value = { err, read: true } }
   finally { loading.value = false }
 }
 async function compareCurrent() {
   if (!editing.value || !available.value || loading.value) return
   loading.value = true
-  try { comparison.value = (await getCustomer(targetTenant, editing.value.id)).data }
-  catch (err) { error.value = errorText(err) }
+  try { comparison.value = customerRecord((await getCustomer(targetTenant, editing.value.id)).data) }
+  catch (err) { failure.value = { err, read: true } }
   finally { loading.value = false }
 }
 function acceptComparison() {
   if (!comparison.value) return
-  editing.value = { ...comparison.value }; comparison.value = null; conflict.value = false; error.value = ''
+  editing.value = { ...comparison.value }; comparison.value = null; conflict.value = false; failure.value = null
 }
 async function focusField(field) { await nextTick(); (field === 'name' ? nameInput : phoneInput).value?.focus() }
 async function remove(row) {
   const target = tenant.value
   try { await confirmAction(t('customers.deleteConfirm', { name: row.name }), t('customers.deleteTitle')); const fromDetail = isDetail.value; const saved = await mutate(() => deleteCustomer(target, row), target, { reload: !fromDetail }); if (saved && fromDetail && tenant.value === target) await router.push(listLocation.value) }
-  catch (err) { if (err !== 'cancel' && err !== 'close') error.value = errorText(err) }
+  catch (err) { if (err !== 'cancel' && err !== 'close') failure.value = { err, read: false } }
 }
 usePageLoader(load)
 watch(() => route.fullPath, refresh)
@@ -250,13 +263,16 @@ onMounted(refresh)
 .customer-details dt { font-weight: 600; }
 .customer-details dd { margin: 0; overflow-wrap: anywhere; }
  .customer-search-main { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; gap: .5rem; max-inline-size: 42rem; }
-.customer-search-main .el-form-item { margin-block-end: 0; min-inline-size: 0; }
+.customer-search-label { grid-column: 1 / -1; }
+.customer-create-short { display: none; }
 .customer-query-options { margin-block-start: .5rem; }
+.customer-query-hint { color: var(--starter-muted); margin-block: .5rem; }
 .customer-query-options > summary { min-block-size: max(44px, 2.75rem); padding-block: .625rem; box-sizing: border-box; cursor: pointer; }
 .customer-query-options .el-form-item { margin: 0; }
 .customer-mobile-records { display: none; padding: 0; list-style: none; }
 @media (max-width: 50rem) {
-  .customer-desktop-records { display: none; }
+  .customer-desktop-records, .customer-create-wide { display: none; }
+  .customer-create-short { display: inline; }
   .customer-mobile-records { display: grid; gap: .75rem; }
   .customer-mobile-records .starter-panel { padding: 1rem; }
   .customer-mobile-records h2 { margin: 0; font-size: 1rem; }

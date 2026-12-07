@@ -7,7 +7,7 @@ const caps = { format: 'starter-capabilities/v3', fingerprint: 'fixture-effectiv
 async function context(page) {
   await page.route('**/api/starter/me', (route) => route.fulfill({ json: { code: 0, data: me } }))
   await page.route('**/api/starter/capabilities', (route) => route.fulfill({ json: { code: 0, data: caps } }))
-  await page.route('**/api/starter/tenants/**', (route) => route.fulfill({ json: { code: 0, data: [] } }))
+  await page.route('**/api/starter/tenants/**', (route) => route.fulfill({ json: { code: 0, data: [], meta: { limit: 20, offset: 0, hasMore: false } } }))
 }
 async function customerDraft(page) {
   await context(page)
@@ -183,7 +183,7 @@ test('ambiguous mutation response preserves input without automatic replay', asy
   await customerDraft(page); let mutations = 0
   await page.route('**/api/starter/tenants/alpha/customers', (route) => {
     if (route.request().method() === 'POST') { mutations++; return route.abort('failed') }
-    return route.fulfill({ json: { code: 0, data: [] } })
+    return route.fulfill({ json: { code: 0, data: [], meta: { limit: 20, offset: 0, hasMore: false } } })
   })
   await page.getByRole('dialog').getByRole('button', { name: '保存', exact: true }).click()
   await expect(page.getByRole('textbox', { name: '客户名称' })).toHaveValue('未保存客户')

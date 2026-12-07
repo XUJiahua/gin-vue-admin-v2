@@ -19,7 +19,7 @@
       <el-table style="min-inline-size: 1070px" v-loading="loading" :data="rows" empty-text="暂无可访问的附件" :cell-style="{ padding: '.5rem 0' }">
         <el-table-column prop="name" label="文件名称" min-width="240" ><template #default="{ row }"><span class="starter-record-name">{{ row.name || '未命名记录' }}</span></template></el-table-column>
         <el-table-column label="大小" width="130"><template #default="{ row }">{{ row.sizeBytes }} bytes</template></el-table-column>
-        <el-table-column prop="createdAt" label="创建时间" min-width="220" />
+        <el-table-column prop="createdAt" label="创建时间" min-width="220"> <template #default="{ row }"><RecordTime :value="row.createdAt" /></template></el-table-column>
         <el-table-column label="完整标识" min-width="220"><template #default="{ row }"><EntityId :value="row.id" /></template></el-table-column>
         <el-table-column label="操作" width="240">
           <template #default="{ row }"><RowActions>
@@ -46,6 +46,7 @@
   </PageContainer>
 </template>
 <script setup>
+import RecordTime from '@/components/starter/RecordTime.vue'
 import RowActions from '@/components/starter/RowActions.vue'
 import { actionScope, canAct } from '@/starter/permissions'
 import EntityId from '@/components/starter/EntityId.vue'
