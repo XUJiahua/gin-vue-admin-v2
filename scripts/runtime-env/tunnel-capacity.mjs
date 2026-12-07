@@ -95,7 +95,7 @@ export async function capacity(h){
   witness=await workloadWitness(h,h.d.allocationId)
   await h.checkpoint('capacity slow reader and dual-edge workload')
   slow=h.resources.exec(browser,['/release/tunnel-fixture','-request-stdin'],{input:JSON.stringify({mode:'slow-client',targets:[endpoint.ipv4+':8443'],hosts:['stream-a.tunnel.test'],cookie:cookie.name+'='+cookie.value,probeId:h.d.allocationId})}).then(raw=>{slowResult=JSON.parse(raw)},error=>{slowError=error})
-  const uploads=Promise.all([a,b].map(page=>page.evaluate(async()=>{let remaining=32*1024*1024;const body=new ReadableStream({pull(controller){if(!remaining){controller.close();return}const size=Math.min(65536,remaining);controller.enqueue(new Uint8Array(size));remaining-=size}});const r=await fetch('/upload?capacity',{method:'POST',body,duplex:'half'});const result=await r.json(),protocol=performance.getEntriesByName(location.origin+'/upload?capacity').at(-1)?.nextHopProtocol||'unknown';return {status:r.status,body:result,protocol,chunkBytes:65536}}))).then(value=>({value}),()=>({failed:true}))
+  const uploads=Promise.all([a,b].map(page=>page.evaluate(async()=>{let remaining=32*1024*1024;const body=new ReadableStream({pull(controller){if(!remaining){controller.close();return}const size=Math.min(65536,remaining);controller.enqueue(new Uint8Array(size));remaining-=size}},{highWaterMark:1,size:()=>1});const r=await fetch('/upload?capacity',{method:'POST',body,duplex:'half'});const result=await r.json(),protocol=performance.getEntriesByName(location.origin+'/upload?capacity').at(-1)?.nextHopProtocol||'unknown';return {status:r.status,body:result,protocol,chunkBytes:65536,generatedBytes:32*1024*1024-remaining}}))).then(value=>({value}),()=>({failed:true}))
   const direct=JSON.parse(await h.resources.exec(agent,['/release/tunnel-fixture','-request-stdin'],{input:JSON.stringify({mode:'measure',targets:[h.resources.ip(edge,6)+':8081']})})),gateway=await gatewaySamples(a)
   requireSamples(direct);requireSamples(gateway)
   const directP95=percentile(direct.samples.map(r=>r.milliseconds)),gatewayP95=percentile(gateway.samples.map(r=>r.milliseconds)),addedP95=gatewayP95-directP95
@@ -103,7 +103,7 @@ export async function capacity(h){
   assert.ok(addedP95<=100,'frozen100ms added HTTP p95 exceeded')
   const zero=createHash('sha256');for(let i=0;i<512;i++)zero.update(Buffer.alloc(65536));const expectedUpload=zero.digest('hex')
   const uploadedBatch=await uploads;assert.equal(uploadedBatch.failed,undefined)
-  for(const uploaded of uploadedBatch.value){assert.equal(uploaded.status,200);assert.equal(uploaded.protocol,'h2');assert.equal(uploaded.body.bytes,32*1024*1024);assert.equal(uploaded.body.sha256,expectedUpload)}
+  for(const uploaded of uploadedBatch.value){assert.equal(uploaded.status,200);assert.equal(uploaded.protocol,'h2');assert.equal(uploaded.generatedBytes,32*1024*1024);assert.equal(uploaded.body.bytes,32*1024*1024);assert.equal(uploaded.body.sha256,expectedUpload)}
   await witness.observe('after latency and dual uploads')
   await slow;assert.equal(slowError,undefined);assert.equal(slowResult.status,200);assert.equal(slowResult.verifiedTLS,true);assert.equal(slowResult.readBytes,1024);assert.ok(slowResult.milliseconds>=60000);assert.ok(slowResult.receiveBufferEffectiveBytes>0&&slowResult.receiveBufferEffectiveBytes<=64*1024)
   const clientFinished=Date.now(),releaseDeadline=clientFinished+10000

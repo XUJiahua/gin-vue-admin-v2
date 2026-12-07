@@ -1646,3 +1646,10 @@ cold failed, permission/UI/cancellation passed; all4 cleanup success.
 UI rawde3a6cee0e319c2a4dcfcc178a3cdb1f54f58fe0a75b90dfcbe2fe327fb6dfa4,
 cancellation rawa3bd5378824d3be6cfad8e2aba36c592da52c0eb745627d8f8cd1196bbea63da.
 This run's immutable Source remains4490 although implementation HEAD advanced.
+
+The bounded browser producer explicitly sets highWaterMark1 chunk and records
+actual generatedBytes alongside received33554432/digest/protocol. Each pull
+enqueues at most64KiB, never fills whole body in start. No HTTP1 fallback, CORS
+change, redirect exception or retry; same browser1GiB/product budgets remain.
+New comparison not run yet; successful result can only establish this streamed
+load is observable/completes under these budgets, not isolate Chromium cause.
