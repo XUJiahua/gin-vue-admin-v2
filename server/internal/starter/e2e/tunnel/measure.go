@@ -61,7 +61,7 @@ func measure(c configuration) error {
 }
 
 func slowClient(c configuration) error {
-	if len(c.Targets) != 1 || !(c.Hosts != nil && len(c.Hosts) == 1 && (c.Hosts[0] == "stream-a.tunnel.test" || c.Hosts[0] == "stream-b.tunnel.test")) || !strings.HasPrefix(c.Cookie, "__Host-starter_gateway=") || len(c.Cookie) != len("__Host-starter_gateway=")+43 {
+	if !validCapacityID(c.ProbeID) || len(c.Targets) != 1 || !(c.Hosts != nil && len(c.Hosts) == 1 && (c.Hosts[0] == "stream-a.tunnel.test" || c.Hosts[0] == "stream-b.tunnel.test")) || !strings.HasPrefix(c.Cookie, "__Host-starter_gateway=") || len(c.Cookie) != len("__Host-starter_gateway=")+43 {
 		return errors.New("invalid finite slow-client fixture")
 	}
 	for _, v := range strings.TrimPrefix(c.Cookie, "__Host-starter_gateway=") {
@@ -136,4 +136,30 @@ func slowClient(c configuration) error {
 	cancel()
 	res.Body.Close()
 	return json.NewEncoder(os.Stdout).Encode(map[string]any{"mode": "real-slow-tcp-reader", "status": res.StatusCode, "protocol": res.Proto, "readBytes": n, "milliseconds": float64(time.Since(start)) / float64(time.Millisecond), "verifiedTLS": true, "receiveBufferRequestedBytes": 16 << 10, "receiveBufferEffectiveBytes": effectiveReceiveBuffer})
+}
+
+// One fresh fixture permits at most two bounded, non-secret lifecycle records.
+type largeState struct {
+	ID           string `json:"id"`
+	StartedAt    int64  `json:"startedAt"`
+	EndedAt      int64  `json:"endedAt"`
+	LastWriteAt  int64  `json:"lastWriteAt"`
+	BytesWritten int64  `json:"bytesWritten"`
+	Reason       string `json:"reason"`
+}
+
+func validCapacityID(id string) bool {
+	if len(id) != 36 {
+		return false
+	}
+	for i, c := range id {
+		if i == 8 || i == 13 || i == 18 || i == 23 {
+			if c != '-' {
+				return false
+			}
+		} else if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return false
+		}
+	}
+	return true
 }

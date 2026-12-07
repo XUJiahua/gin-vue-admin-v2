@@ -1594,3 +1594,34 @@ evidence only; new capacity case has not passed. Public CI evidence whitelist
 adds only finite per-sample latency/resource JSON, never cookie/config/raw trace.
 The suite now has original4 +7 fresh revocation modes +1 independent capacity
 case, each independently accounted;180s/retries0 remains.
+
+### Independent red cases and exact old preview retirement
+
+b91 membership case run ca573eed-0777-41f8-9453-5979e484bb19/Build2da24f9c failed,
+cleanup success, case6bc919e2062d81ff63a82530cd996d4c52958f701f634c2f51f87af920a401d9,
+runner1/233.72 rawdc414c8c2b9f75d9e2dfffd8d2e8e395cff1f329eea6601a268d7094fd5d7ed2.
+Actual invalid input400 occurred before member mutation; both35s baselines pass,
+no membership revoke conclusion. Correct helper to canonical audited Revoke.
+
+c655 cold diagnosis runb8b08957-8286-4e1f-86cf-21384ab12746/Buildbb5ebba7-a3b5-470c-997f-61ebabd58735
+failed/cleanup success; case9c928f9a8a8e27d1c223cd56f2626c24b3a69126f25d40396ecb036c89c53655,
+runner1/244.6 rawfc17eeb04274e223ba2a9eece28c4fe5984250dcd8d52b2f9ea79b257cec1af1.
+Both pages finite login route, initially complete/visible/focused/button1; after
+upload starts ordinary DOM evaluate unavailable even before click. Both click
+actions time out10s. No unexpected HTTP or Agent disconnect. Browser PID1 OOM
+false/actual exit0, not evidence all child renderers healthy. Add failure-only
+serialized foreground probe and private-cgroup counters/tmp free facts; retain
+original failure (no retry login); do not infer first cause yet.
+
+Source2dd old preview exact instance8322c4ef-118a-4a2e-9564-ac926470fffe /
+allocation9d50abe5-e20c-471c-8fc0-4eedd8382be2 retired with original frozen
+verifyFrozen then original Environment hook. Actual runner0/12.69s raw
+35fa3001cd903cbcb640864758752556ddcadf4ec7ba10977b81b637bfdae40f.
+15 runtime containers +7 networks removed,5 old negative never-started containers
+already removed and exact absence rechecked. Actual PID1 exit14x0/IdP143; noOOM.
+Not a new product/SSO test; no graceful child exit inferred. No parent readers.
+
+7b8 capacity release build0/19.34s rawea9cc5311b9be0c9c4ba98fea98d9616868e953683cb8ccea8af53bcf44c2a26,
+lint0; capacity NOT RUN. Oracle corrections (bounded target lifecycle by fresh
+allocation ID, actual phase counter deltas and post-cancel target end) precede
+first formal capacity test; old artifact preserved as unmeasured intermediate.

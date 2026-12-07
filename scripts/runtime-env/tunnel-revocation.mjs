@@ -27,7 +27,7 @@ async function membership(admin,subject){
  return admin.page.evaluate(async subject=>{
   const root='/api/starter/tenants/alpha/members',listed=await fetch(root+'?limit=100&offset=0');if(listed.status!==200)return {stage:'list',status:listed.status}
   const body=await listed.json(),row=body.data.find(r=>r.subject===subject);if(!row)return {stage:'member missing',status:0}
-  const changed=await fetch(root+'/'+encodeURIComponent(subject),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:row.version,readScope:row.readScope,writeScope:row.writeScope,enabled:false,ackSharedPolicy:true})});return {stage:'apply',status:changed.status}
+  const changed=await fetch(root+'/'+encodeURIComponent(subject),{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:row.version,ackSharedPolicy:true})});return {stage:'apply',status:changed.status}
  },subject)
 }
 async function expire(h){

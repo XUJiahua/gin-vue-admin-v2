@@ -66,16 +66,35 @@ async function gatewaySamples(page){
 }
 function requireSamples(batch){assert.equal(batch.warmups,20);assert.equal(batch.samples.length,200);for(const r of batch.samples){assert.equal(r.status,200);assert.equal(r.bytes,1024);assert.equal(r.sha256,digest);assert.ok(['HTTP/1.1','h2','http/1.1'].includes(r.protocol));assert.ok(Number.isFinite(r.milliseconds)&&r.milliseconds>=0)}}
 
+async function counters(h){return Promise.all(h.streams.map(async({key,page})=>({key,...await page.evaluate(()=>{const s=window.tunnelStreams;return {at:Date.now(),wsCount:s.wsCount,sseCount:s.sseCount,wsClosed:s.wsClosed,sseErrors:s.sseErrors}})})))}
+function requireProgress(previous,current){for(const row of current){assert.ok(!row.wsClosed&&!row.sseErrors);const old=previous?.find(r=>r.key===row.key);if(old){assert.ok(row.wsCount>=old.wsCount&&row.sseCount>=old.sseCount);if(row.at-old.at>=1000)assert.ok(row.wsCount>old.wsCount&&row.sseCount>old.sseCount,'both WS and SSE must actually advance during load')}}}
+async function workloadWitness(h,probeId){
+ const rows=[];let stopped=false,error,chain=Promise.resolve()
+ const observe=phase=>{const operation=chain.then(async()=>{
+  assert.ok(rows.length<160,'finite workload observation limit')
+  let timer
+  const edges=await Promise.race([Promise.all(h.streams.map(async({key,page})=>({key,...await page.evaluate(async({key,probeId})=>{const s=window.tunnelStreams;let lifecycle;if(key==='a'){const r=await fetch('/large-state?capacityRun='+probeId,{cache:'no-store',signal:AbortSignal.timeout(1500)});if(r.status!==200)throw Error('lifecycle read unavailable');lifecycle=await r.json()}return {at:Date.now(),wsCount:s.wsCount,sseCount:s.sseCount,wsClosed:s.wsClosed,sseErrors:s.sseErrors,lifecycle}},{key,probeId})}))),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('finite workload observation unavailable')),2000)})]).finally(()=>clearTimeout(timer))
+  requireProgress(rows.at(-1)?.edges,edges)
+  const lifecycle=edges.find(r=>r.key==='a').lifecycle
+  if(lifecycle.known){assert.equal(lifecycle.state.id,probeId);assert.ok(lifecycle.state.startedAt>0&&lifecycle.state.bytesWritten>=0&&lifecycle.state.bytesWritten<=32*1024**2);assert.ok(['active','completed','request_cancelled','write_error'].includes(lifecycle.state.reason))}
+  const row={phase,at:Date.now(),edges,lifecycle};rows.push(row);return row
+ });chain=operation.catch(()=>{});return operation}
+ await observe('before workload')
+ const loop=(async()=>{let last=Date.now();const deadline=last+120000;try{while(!stopped){await wait(250);if(stopped)break;if(Date.now()>deadline)throw Error('finite workload observation deadline');if(Date.now()-last>=5000){await observe('during workload');last=Date.now()}}}catch(e){error=e}})()
+ return {rows,observe,async stop(){stopped=true;await loop;await chain;if(error)throw error;return rows}}
+}
+
 export async function capacity(h){
  await h.startStreams()
  const a=h.streams.find(r=>r.key==='a').page,b=h.streams.find(r=>r.key==='b').page,agent=h.d.tunnel.containers.find(r=>r.key==='agent-a'),browser=h.d.tunnel.containers.find(r=>r.key==='browser'),front=h.d.tunnel.containers.find(r=>r.key==='front')
  const edge=h.d.tunnel.networks.find(r=>r.key==='edge-a'),publicNet=h.d.tunnel.networks.find(r=>r.key==='public'),endpoint=(await h.resources.endpoints(front)).find(r=>r.networkId===publicNet.id)
  const cookies=await h.context.cookies(h.c.origins.streamA),cookie=cookies.find(c=>c.name==='__Host-starter_gateway');assert.ok(cookie)
  const sampling=await startSampling(h)
- let stoppedSampling=false,slow,slowResult,slowError
+ let witness,stoppedSampling=false,stoppedWitness=false,slow,slowResult,slowError
  try{
+  witness=await workloadWitness(h,h.d.allocationId)
   await h.checkpoint('capacity slow reader and dual-edge workload')
-  slow=h.resources.exec(browser,['/release/tunnel-fixture','-request-stdin'],{input:JSON.stringify({mode:'slow-client',targets:[endpoint.ipv4+':8443'],hosts:['stream-a.tunnel.test'],cookie:cookie.name+'='+cookie.value})}).then(raw=>{slowResult=JSON.parse(raw)},error=>{slowError=error})
+  slow=h.resources.exec(browser,['/release/tunnel-fixture','-request-stdin'],{input:JSON.stringify({mode:'slow-client',targets:[endpoint.ipv4+':8443'],hosts:['stream-a.tunnel.test'],cookie:cookie.name+'='+cookie.value,probeId:h.d.allocationId})}).then(raw=>{slowResult=JSON.parse(raw)},error=>{slowError=error})
   const uploads=Promise.all([a,b].map(page=>page.evaluate(async()=>{const r=await fetch('/upload?capacity',{method:'POST',body:new Uint8Array(32*1024*1024)});return {status:r.status,body:await r.json()}}))).then(value=>({value}),()=>({failed:true}))
   const direct=JSON.parse(await h.resources.exec(agent,['/release/tunnel-fixture','-request-stdin'],{input:JSON.stringify({mode:'measure',targets:[h.resources.ip(edge,6)+':8081']})})),gateway=await gatewaySamples(a)
   requireSamples(direct);requireSamples(gateway)
@@ -85,8 +104,18 @@ export async function capacity(h){
   const zero=createHash('sha256');for(let i=0;i<512;i++)zero.update(Buffer.alloc(65536));const expectedUpload=zero.digest('hex')
   const uploadedBatch=await uploads;assert.equal(uploadedBatch.failed,undefined)
   for(const uploaded of uploadedBatch.value){assert.equal(uploaded.status,200);assert.equal(uploaded.body.bytes,32*1024*1024);assert.equal(uploaded.body.sha256,expectedUpload)}
+  await witness.observe('after latency and dual uploads')
   await slow;assert.equal(slowError,undefined);assert.equal(slowResult.status,200);assert.equal(slowResult.verifiedTLS,true);assert.equal(slowResult.readBytes,1024);assert.ok(slowResult.milliseconds>=60000);assert.ok(slowResult.receiveBufferEffectiveBytes>0&&slowResult.receiveBufferEffectiveBytes<=64*1024)
-  h.steps.push({step:'both edges legal32MiB uploads and real TCP slow reader60s while HTTP1KiB added p95 stays100ms',passed:true,directP95,gatewayP95,addedP95,slow:slowResult})
+  const clientFinished=Date.now(),releaseDeadline=clientFinished+10000
+  let ended
+  do{ended=await witness.observe('after slow client cancellation');if(ended.lifecycle.known&&ended.lifecycle.state.endedAt>0)break;await wait(100)}while(Date.now()<releaseDeadline)
+  assert.ok(ended.lifecycle.known&&ended.lifecycle.state.endedAt>=ended.lifecycle.state.startedAt&&ended.lifecycle.state.endedAt<=releaseDeadline,'actual slow target did not end within10s of client close')
+  assert.ok(witness.rows.filter(r=>r.phase==='during workload').length>=8)
+  const lifecycle=ended.lifecycle.state
+  const witnessRows=await witness.stop();stoppedWitness=true
+  await write(join(h.evidence,'tunnel-capacity-stream-lifecycle.json'),{source:h.d.source,buildId:h.d.build.buildId,probeId:h.d.allocationId,client:slowResult,clientFinished,lifecycle,rows:witnessRows,classification:'client non-reading60s; upstream lifecycle independently observed, including early close if any; client sleep is not active-transfer duration'})
+  h.steps.push({step:'both edges actual incremental WS/SSE progress during dual32MiB uploads, HTTP p95 and60s malicious slow reader; target lifecycle ends within10s of client cancel',passed:true,directP95,gatewayP95,addedP95,slow:slowResult,lifecycle,upstreamMilliseconds:lifecycle.endedAt-lifecycle.startedAt})
+  const beforeSaturation=await counters(h);requireProgress(witnessRows.at(-1).edges,beforeSaturation)
   await h.checkpoint('capacity exact16 active plus bounded pending saturation')
   for(const page of [a,b])await page.evaluate(()=>{const state={headers:[],controllers:[],pending:[]};window.capacityHeld=state;for(let i=0;i<6;i++){const c=new AbortController();state.controllers.push(c);state.pending.push(fetch('/held',{signal:c.signal}).then(async r=>{state.headers.push(r.status);try{await r.text()}catch{}},()=>{state.headers.push(0)}))}})
   for(const page of [a,b]){await page.waitForFunction(()=>window.capacityHeld.headers.length===6);assert.deepEqual(await page.evaluate(()=>window.capacityHeld.headers),[200,200,200,200,200,200])}
@@ -94,7 +123,8 @@ export async function capacity(h){
   assert.equal(overflow.length,32);assert.ok(overflow.every(r=>r.status===429&&r.code==='gateway_capacity'))
   for(const page of [a,b])await page.evaluate(async()=>{for(const c of window.capacityHeld.controllers)c.abort();await Promise.all(window.capacityHeld.pending)})
   for(const page of [a,b])assert.equal(await page.evaluate(async()=>{const r=await fetch('/one-kib');await r.body.cancel();return r.status}),200)
-  h.steps.push({step:'16 active with12 confirmed held HTTP plus4 WS/SSE,32 overflow requests rejected429; cancellation releases slots',passed:true,overflow})
+  const afterSaturation=await counters(h);requireProgress(beforeSaturation,afterSaturation)
+  h.steps.push({step:'16 active with12 confirmed held HTTP plus4 WS/SSE,32 overflow requests rejected429; cancellation releases slots and both edges still advance',passed:true,overflow,beforeSaturation,afterSaturation})
   for(const {key,page}of h.streams){const metrics=await page.evaluate(()=>{const s=window.tunnelStreams;return {milliseconds:performance.now()-s.start,wsCount:s.wsCount,sseCount:s.sseCount,wsClosed:s.wsClosed,sseErrors:s.sseErrors}});assert.ok(metrics.milliseconds>=60000&&!metrics.wsClosed&&!metrics.sseErrors);h.steps.push({step:'existing '+key+' WS/SSE progress throughout capacity workload',passed:true,metrics})}
   const samples=await sampling.stop();stoppedSampling=true
   const rss=Math.max(...samples.map(r=>r.rssBytes)),peak=Math.max(...samples.map(r=>r.conservativePeakBytes)),go=Math.max(...samples.map(r=>r.observedGoroutines))
@@ -108,6 +138,7 @@ export async function capacity(h){
   for(const {page}of h.streams)await page.waitForFunction(()=>window.tunnelStreams.wsClosed&&window.tunnelStreams.sseErrors>0,null,{timeout:Math.max(1,started+10000-Date.now())})
   h.steps.push({step:'actual owned controller Drain exits0 and closes both edge WS/SSE within10s',passed:true,milliseconds:Date.now()-started,containerId:control.id})
  }finally{
+  if(witness&&!stoppedWitness){try{const rows=await witness.stop();await write(join(h.evidence,'tunnel-capacity-stream-lifecycle-failed.json'),{source:h.d.source,buildId:h.d.build.buildId,rows})}catch{await write(join(h.evidence,'tunnel-capacity-stream-lifecycle-failed.json'),{source:h.d.source,buildId:h.d.build.buildId,status:'observation failed'})}}
   try{if(slow)await slow}finally{if(!stoppedSampling){try{const samples=await sampling.stop();await write(join(h.evidence,'tunnel-capacity-resources-failed.json'),{source:h.d.source,buildId:h.d.build.buildId,samples})}catch{await write(join(h.evidence,'tunnel-capacity-resources-failed.json'),{source:h.d.source,buildId:h.d.build.buildId,status:'observation failed'})}}}
  }
 }

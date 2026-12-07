@@ -13,6 +13,7 @@ function bounded(promise,phase){let timer;return Promise.race([promise,new Promi
 const expectedAbort=record=>record.signalAborted===true&&record.errorName==='AbortError'
 
 export class TunnelBrowser {
+ coldObservations=[]
  static async connect(target,chromium,evidence){
   if(target.mode!=='test'||target.state!=='ready'||target.targetKind!=='tunnel-topology'||target.dataset?.fixtureVersion!=='tunnel/v1')fail('fresh owned tunnel test Dataset required')
   const manager=new Environment(),d=await manager.select(target.instanceId)
@@ -114,6 +115,11 @@ export class TunnelBrowser {
    await page.waitForFunction(()=>window.tunnelStreams.wsCount>0&&window.tunnelStreams.sseCount>0,null,{timeout:10000});this.streams.push({key,page})
   }
  }
+ async coldContainerObservation(){
+  if(this.coldContainerObserved)return;this.coldContainerObserved=true
+  const ref=this.d.tunnel.containers.find(r=>r.key==='browser'),code=`const fs=require('node:fs');const read=p=>fs.readFileSync(p,'utf8').trim();if(read('/proc/self/cgroup')!=='0::/'){process.stdout.write(JSON.stringify({status:'private cgroup namespace not observed'}));process.exit(0)}const fields=(p,keys)=>Object.fromEntries(read(p).split('\\n').map(l=>l.split(' ')).filter(([k,v])=>keys.includes(k)&&/^\\d+$/.test(v)).map(([k,v])=>[k,Number(v)]));process.stdout.write(JSON.stringify({status:'actual private browser cgroup',memoryBytes:Number(read('/sys/fs/cgroup/memory.current')),peakBytes:Number(read('/sys/fs/cgroup/memory.peak')),tmpFreeBytes:fs.statfsSync('/tmp').bavail*fs.statfsSync('/tmp').bsize,events:fields('/sys/fs/cgroup/memory.events',['low','high','max','oom','oom_kill','oom_group_kill']),cpu:fields('/sys/fs/cgroup/cpu.stat',['usage_usec','user_usec','system_usec','nr_periods','nr_throttled','throttled_usec'])}));`
+  try{const facts=JSON.parse(await this.resources.exec(ref,['node','-e',code]));this.coldObservations.push({phase:'failure-only browser resource observation',at:Date.now(),facts})}catch{this.coldObservations.push({phase:'failure-only browser resource observation unavailable',at:Date.now()})}
+ }
  safePageLocation(page){
   try{const u=new URL(page.url());return {origin:Object.entries(this.c.origins).find(([,origin])=>origin===u.origin)?.[0]||'other',route:u.pathname.includes('/callback')?'callback':u.pathname.startsWith('/realms/')?'identity-provider':u.pathname==='/'?(u.hash.startsWith('#/login')?'login':u.hash.startsWith('#/starter')?'application':'root'):'other'}}catch{return {origin:'unavailable',route:'unavailable'}}
  }
@@ -126,16 +132,17 @@ export class TunnelBrowser {
   const cdp=await this.context.newCDPSession(this.page);await cdp.send('Network.clearBrowserCache');await cdp.detach()
   await this.startStreams()
   const pages=[];for(const key of ['a','b']){const page=await this.launch(key,false);await page.getByRole('button',{name:'使用 本任务 Keycloak 登录',exact:true}).waitFor();await this.observeCold(key,page,'first login control visible');pages.push({key,page})}
-  const upload=this.streams[0].page.evaluate(async()=>{const r=await fetch('/upload?file=bounded',{method:'POST',body:new Uint8Array(32*1024*1024)});return {status:r.status,body:await r.json()}}).then(value=>({value}),()=>({failed:true}))
-  await Promise.all(pages.map(async({key,page})=>{
+  const upload=this.streams[0].page.evaluate(async()=>{const r=await fetch('/upload?file=bounded',{method:'POST',body:new Uint8Array(32*1024*1024)});return {status:r.status,body:await r.json()}}).then(value=>{this.coldObservations.push({phase:'upload settled',at:Date.now(),status:value.status,bytes:value.body?.bytes});return {value}},()=>{this.coldObservations.push({phase:'upload rejected',at:Date.now()});return {failed:true}})
+  const loginResults=await Promise.allSettled(pages.map(async({key,page})=>{
    const redirects=[];page.on('request',r=>{const u=new URL(r.url());if(r.isNavigationRequest()&&u.origin===this.c.origins.idp&&u.searchParams.has('client_id'))redirects.push({clientId:u.searchParams.get('client_id'),redirectURI:u.searchParams.get('redirect_uri')})})
    await this.observeCold(key,page,'before concurrent login click')
-   try{await page.getByRole('button',{name:'使用 本任务 Keycloak 登录',exact:true}).click()}catch(error){await this.observeCold(key,page,'concurrent login click failed');throw error}
+   try{await page.getByRole('button',{name:'使用 本任务 Keycloak 登录',exact:true}).click()}catch(error){await this.observeCold(key,page,'concurrent login click failed');this.coldFocusProbe=(this.coldFocusProbe||Promise.resolve()).then(async()=>{await this.coldContainerObservation();try{await page.bringToFront();await this.observeCold(key,page,'failure-only foreground probe')}catch{this.coldObservations.push({key,phase:'failure-only foreground probe unavailable',at:Date.now()})}});await this.coldFocusProbe;throw error}
    await page.waitForURL(u=>u.origin===this.c.origins[key]&&!u.pathname.includes('/callback')&&!u.hash.startsWith('#/login'));await page.getByRole('button',{name:'新建项目',exact:true}).waitFor();page.markAuthenticated()
    const me=await page.evaluate(async()=>{const r=await fetch('/api/starter/me');return {status:r.status,body:await r.json()}});assert.equal(me.status,200);assert.equal(me.body.data.principal.subject,this.c.subjects[key].alice);assert.notEqual(me.body.data.principal.subject,this.c.subjects.control.alice)
    assert.ok(redirects.some(v=>v.clientId===this.c.clients[key].clientId&&v.redirectURI===this.c.origins[key]+'/api/starter/auth/oidc/keycloak/callback'))
    this.steps.push({step:'concurrent cold edge independent OIDC/client/public callback '+key,passed:true,redirects})
   }))
+  const loginFailure=loginResults.find(r=>r.status==='rejected');if(loginFailure)throw loginFailure.reason
   const uploaded=await upload;assert.equal(uploaded.failed,undefined);assert.equal(uploaded.value.status,200);assert.equal(uploaded.value.body.bytes,32*1024*1024);assert.equal(uploaded.value.body.method,'POST');assert.equal(uploaded.value.body.query,'file=bounded');assert.equal(uploaded.value.body.identityHeaderAbsent,true);assert.ok(!uploaded.value.body.cookieNames.some(name=>['__Host-starter_gateway','__Host-starter_control_session','__Host-starter_control_oidc_flow'].includes(name)))
   const digest=createHash('sha256'),chunk=Buffer.alloc(65536);for(let i=0;i<512;i++)digest.update(chunk);assert.equal(uploaded.value.body.sha256,digest.digest('hex'))
   this.steps.push({step:'legal32MiB upload while both cold bootstraps and existing WS/SSE progress',passed:true,bytes:uploaded.value.body.bytes})

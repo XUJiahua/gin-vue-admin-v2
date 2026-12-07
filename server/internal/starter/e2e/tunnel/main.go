@@ -45,6 +45,7 @@ type configuration struct {
 	Backend   string   `json:"backend"`
 	Targets   []string `json:"targets"`
 	Cookie    string   `json:"cookie"`
+	ProbeID   string   `json:"probeId"`
 }
 
 func certificates(c configuration) error {
@@ -266,6 +267,8 @@ func browserCDP(c configuration) (http.Handler, error) {
 
 func echo() http.Handler {
 	var writes atomic.Int64
+	var largeMu sync.Mutex
+	largeStates := map[string]*largeState{}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		switch r.URL.Path {
@@ -308,14 +311,63 @@ func echo() http.Handler {
 		case "/one-kib":
 			w.Header().Set("Content-Type", "application/octet-stream")
 			w.Write(bytes.Repeat([]byte("x"), 1024))
+		case "/large-state":
+			id := r.URL.Query().Get("capacityRun")
+			if !validCapacityID(id) {
+				w.WriteHeader(400)
+				return
+			}
+			largeMu.Lock()
+			state := largeStates[id]
+			var copy largeState
+			if state != nil {
+				copy = *state
+			}
+			largeMu.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]any{"known": state != nil, "state": copy})
+			return
 		case "/large":
+			id := r.URL.Query().Get("capacityRun")
+			if !validCapacityID(id) {
+				w.WriteHeader(400)
+				return
+			}
+			largeMu.Lock()
+			if largeStates[id] != nil || len(largeStates) >= 2 {
+				largeMu.Unlock()
+				w.WriteHeader(429)
+				return
+			}
+			state := &largeState{ID: id, StartedAt: time.Now().UnixMilli(), Reason: "active"}
+			largeStates[id] = state
+			largeMu.Unlock()
+			reason := "completed"
+			defer func() {
+				largeMu.Lock()
+				defer largeMu.Unlock()
+				state.EndedAt = time.Now().UnixMilli()
+				if r.Context().Err() != nil {
+					state.Reason = "request_cancelled"
+				} else {
+					state.Reason = reason
+				}
+			}()
 			w.Header().Set("Content-Type", "application/octet-stream")
 			chunk := bytes.Repeat([]byte("x"), 16<<10)
 			for range 2048 {
-				if _, e := w.Write(chunk); e != nil {
+				n, e := w.Write(chunk)
+				largeMu.Lock()
+				state.BytesWritten += int64(n)
+				state.LastWriteAt = time.Now().UnixMilli()
+				largeMu.Unlock()
+				if e != nil {
+					reason = "write_error"
 					return
 				}
-				w.(http.Flusher).Flush()
+				if e = http.NewResponseController(w).Flush(); e != nil {
+					reason = "write_error"
+					return
+				}
 			}
 		case "/held":
 			w.WriteHeader(200)
