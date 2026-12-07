@@ -57,4 +57,4 @@ git -C /absolute/downstream apply /absolute/new-plan/installation.patch
 python3 scripts/module-install.py doctor --repo /absolute/downstream --plan /absolute/new-plan/plan.json
 ```
 
-plan核对受验候选完整hash、28+14通过、相同source commit、所有tracked source hash、当前有限公共接线形状、迁移追加及文件冲突；未知结构要求人工审阅。plan/doctor都不连接DB、执行SQL/seed/role或改变源文件。patch仅新增候选九文件与五处明确接线；本工具没有apply引擎，git apply前应核source commit/hash并审阅。doctor检查预期完整文件hash，缺项/漂移返回非零。`generated`、`installed`、`authorized`是三个独立状态：安装通过仍将DB/授权标unknown。显式迁移、PG权限和业务角色/profile审批及live验证仍属operator；membership与Catalog不构成授权。
+plan核对受验候选完整hash、28+14通过、相同source commit、所有tracked source hash、当前有限公共接线形状、迁移追加及文件冲突；未知结构要求人工审阅。plan/doctor都不连接DB、执行SQL/seed/role或改变源文件。patch仅新增候选九文件与五处明确接线；本工具没有apply引擎，git apply前应核source commit/hash并审阅。doctor检查完整allowlist/source hash，并从计划原commit重算受支持五处接线的预期hash，拒绝空清单、其他模块路径与伪造接线hash；缺项/漂移返回非零。`generated`、`installed`、`authorized`是三个独立状态：安装通过仍将DB/授权标unknown。显式迁移、PG权限和业务角色/profile审批及live验证仍属operator；membership与Catalog不构成授权。

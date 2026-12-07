@@ -723,6 +723,8 @@ jobs:
       - run: echo "STARTER_RELEASE_DIR=$RUNNER_TEMP/shared-release" >> "$GITHUB_ENV"
       - name: Default generated product quality (separate from fixed policy denominator)
         run: node scripts/test-e2e.mjs --suite module-quality --artifact "$STARTER_RELEASE_DIR/manifest.json"
+      - name: Fresh default product and hidden detail installation acceptance
+        run: python3 scripts/verify-default-experience.py --out "$RUNNER_TEMP/starter-default-product"
       - name: Real production container, runtime role and backup restore drill
         env:
           STARTER_DELIVERY_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}

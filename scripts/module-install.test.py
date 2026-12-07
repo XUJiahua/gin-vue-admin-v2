@@ -58,6 +58,17 @@ class InstallationTest(unittest.TestCase):
             git('apply', str(base / 'plan-a/installation.patch'))
             self.assertEqual(installer.doctor(doctor), 0)
             p = json.loads(Path(doctor.plan).read_text())
+            valid_plan = Path(doctor.plan).read_bytes()
+            for mutation in ('empty changes', 'foreign module', 'source hash', 'wiring hash'):
+                invalid = json.loads(valid_plan)
+                if mutation == 'empty changes': invalid['changes'] = []
+                if mutation == 'foreign module': invalid['changes'][0]['path'] = 'server/internal/starter/modules/other/service.go'
+                if mutation == 'source hash': invalid['sourceSha256'] = '0' * 64
+                if mutation == 'wiring hash':
+                    next(c for c in invalid['changes'] if c['kind'] == 'wiring')['after'] = '0' * 64
+                Path(doctor.plan).write_text(json.dumps(invalid))
+                with self.assertRaises(ValueError, msg=mutation): installer.doctor(doctor)
+                Path(doctor.plan).write_bytes(valid_plan)
             # Every generated and wiring omission must fail, including SQL grant/config/frontend.
             for change in p['changes']:
                 path = repo / change['path']

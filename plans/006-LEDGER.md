@@ -28,3 +28,17 @@
 - 细化caption声明：非enum连显式空map也拒绝；工具碰撞测试分别确认source mismatch和真实installed collision（非单一前置失败掩盖）。定向Go两包和工具结构测试exit0（m3-tool-test-attempt3.log）。
 - db70ca6f首轮真实module-quality失败：新测试错误地对ElementPlus combobox input断言textContent；实际input空textContent，选中caption在可见文本span。修正本轮新测试为可见caption定位，未改旧测试/产品预期。run de8d5c78-6f90-4af4-8f33-f433bf11b4aa原case结果/trace与cleanup成功保留。
 - 首轮qualitytasks新下游独立28+14通过，但安装plan正确拒绝starter-app产出的untracked starter.base.json（真实source未clean）。两个下游流程现在先单独commit foundation metadata建立可核baseline，再独立verify/plan；不放宽clean guard。原downstream/日志保留。
+
+## 实际embedded与新下游证据
+- c6677786：module-quality run6a183e16-1093-4edb-9c2a-81c1bd10bb7b，3/3 passed+cleanup success（320/390/1280，真实CRUD/caption/键盘展开复制原ID）；Build085263e4-c68b-4a11-94e7-72e99a590729。已目视320截图。选项过渡截图出现淡出残影，后续截图等待公开listbox隐藏，非改产品/预期。
+- c6677786→新qualitytasks下游commit2e9d89377ce4e2d01a07103dcb44c3871dadc5e3；双生成一致，独立28/28+14/14整体通过；受审阅有限patch的source preflight/git apply/doctor通过。Build d1141e8e-2f53-49a2-be7f-50e899e76f76；run5a5eafd1-98c1-422d-b75a-8b66c19fd790 index=passed，6/6 case且cleanup成功（5 normal live；unknown单case为fault-injected-live）。原样generated列表字节未改，fixture只新增本模块详情/descriptor及显式tests。
+- `python3 scripts/verify-snapshot-mutant.py --out STATE/snapshot-mutant-attempt1` exit0，报告baseline db70ca6f；专属PG DSN未输出。baseline+split-key mutant行为拒绝证据保留。
+- `python3 scripts/verify-fresh-application.py --out STATE/stocktasks-downstream-attempt1` exit0；report=build-passed-runtime-pending，foundation c6677786、application25dd928ebf72a3a8c8dc86634b8671a358e94b95；真实runtime/manager module suite仍待执行。
+- 原生校准独立Firefox157.0.1：WebDriver模拟键和XTest试验均仍14px，不计200%；通过自己隔离浏览器的native fullZoom=1/textZoom=2（无CSS/DSF）实际14→28px。真实UI/Orca当前未通过。原probe失败/输出均保留。
+- native第一次直接以原下游workspace请求Build被exact sourceHash拒绝：字节一致但工作区文件mode0664与canonical case checkout0644不同。改用既有checkoutSource建立新的精确Build case checkout；未改fingerprint/clean guard。之前case checkout已正常清理，未把缺失目录冒充source。
+- 安装doctor进一步严格化：要求精确9+5路径、migration/source map总hash，从source commit读取受支持原接线并重算after hash；拒绝空changes/foreign module/伪sourcehash/伪wiringhash。新增四类负例，工具结构测试attempt4/5均exit0；旧已产出计划不重标为新工具验收。
+- 新qualitytasks source suite增加迟到真实GET回包与撤权（fault-injected-live）及独立zero-data manager在实际role UI恢复缺失read key的case，尚未执行，分母由6增至8，原6/6保留不得冒充新8项通过。
+- native-live-attempt15/16以Firefox157.0.1的native fullZoom1/textZoom2及标准BiDi viewport，实际1280/390/320均28px，正常真实创建完成。此前attempt11请求390/320实际500，已明确仅桌面/500证据。所有driver开发失败仍保留：snap包装器cgroup失败、输入append默认值、focus时序、TIME_WAIT bind检查、X隐藏窗口focus等；只按完整cmdline确认停止本任务遗留785137/785253与835450/835540，未动他人。
+- Firefox/Chrome Orca目前仅标题输出，不能标label/nav/feedback通过；Chrome/Orca原生HTML对照正在执行以判断环境边界。原生测量与真实读屏分开，不以ARIA树补缺。
+- 当前依赖gate `dependencies-attempt1/report.json` passed：production0项，full有1 moderate、0 high/critical，完整扫描保留。
+- 原生新driver将Firefox窗口最小500限制与layout viewport分开：标准BiDi仅设置layout尺寸、无devicePixelRatio override，native15/16实际1280/390/320均28px。native unknown/error专项已加入但尚未执行；Chrome/Orca现有两次label失败和两次原生HTML对照失败保留，下一次对照先加载静态原生HTML再启动Orca以排除初始化与导航竞争，仍不冒充读屏通过。

@@ -89,29 +89,30 @@ def replace_once(text, old, new):
 SUPPORTED_WIRING = {'server/internal/starter/modules/registry.go': '524d457fbf5f99907e5926b4600128734b0f9a12aafa8a7f3183be9339fc0368', 'server/config/starter.go': 'e8653fad5eeae280ad91af5af3c1277f62264501f22444c22f2ccb6a851340bf', 'server/cmd/starterd/config.go': '8b6533390f951b258d3071240a401e43348b00fdcfca4f5d871939918c0cc749', 'web/src/starter/modules/index.js': 'ccff7ac3febd2bf1a9c8785ad107031649b385a73847ad67e6a2787b0efaa98f', 'deploy/starter/runtime-grants.sql': 'f48ea714def96a6a25c42f8fa2df75bddd38b05db8b88ba5000c396f3a9c610b'}
 
 
-def wiring(repo, name):
+def wiring(repo, name, base=None):
+    read = lambda path: base[path] if base is not None else regular(repo / path)
     for path, expected in SUPPORTED_WIRING.items():
-        if digest(regular(repo / path)) != expected:
+        if digest(read(path)) != expected:
             raise ValueError("unknown public wiring structure; manual review required: " + path)
     # Only these finite current integration points are supported. No arbitrary code editor.
     edits = {}
     path = 'server/internal/starter/modules/registry.go'
-    text = regular(repo / path).decode()
+    text = read(path).decode()
     text = replace_once(text, '"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules/workorders"', '"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules/workorders"\n"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules/' + name + '"')
     text = replace_once(text, 'name != "workorders" || seen[name]', f'(name != "workorders" && name != "{name}") || seen[name]')
     text = replace_once(text, 'case "workorders":', f'case "{name}":\nroutes = append(routes, {name}.Routes({name}.New(db))...)\ncase "workorders":')
     text = replace_once(text, 'catalog.Modules = append(catalog.Modules, workorders.Spec)', f'catalog.Modules = append(catalog.Modules, workorders.Spec, {name}.Spec)')
     edits[path] = subprocess.check_output(['gofmt'], input=text.encode())
     path = 'server/config/starter.go'
-    text = replace_once(regular(repo / path).decode(), 'name != "workorders" || seen[name]', f'(name != "workorders" && name != "{name}") || seen[name]')
+    text = replace_once(read(path).decode(), 'name != "workorders" || seen[name]', f'(name != "workorders" && name != "{name}") || seen[name]')
     edits[path] = subprocess.check_output(['gofmt'], input=text.encode())
     path = 'server/cmd/starterd/config.go'
-    edits[path] = replace_once(regular(repo / path).decode(), 'Modules: []string{"workorders"}', f'Modules: []string{{"workorders", "{name}"}}').encode()
+    edits[path] = replace_once(read(path).decode(), 'Modules: []string{"workorders"}', f'Modules: []string{{"workorders", "{name}"}}').encode()
     path = 'web/src/starter/modules/index.js'
-    text = replace_once(regular(repo / path).decode(), 'collectPages([', f'collectPages([\n  {name},')
+    text = replace_once(read(path).decode(), 'collectPages([', f'collectPages([\n  {name},')
     edits[path] = (f"import {name} from './{name}'\n" + text).encode()
     path = 'deploy/starter/runtime-grants.sql'
-    edits[path] = replace_once(regular(repo / path).decode(), 'COMMIT;', f'GRANT SELECT,INSERT,UPDATE,DELETE ON starter_{name} TO :"app_role";\nCOMMIT;').encode()
+    edits[path] = replace_once(read(path).decode(), 'COMMIT;', f'GRANT SELECT,INSERT,UPDATE,DELETE ON starter_{name} TO :"app_role";\nCOMMIT;').encode()
     return edits
 
 
@@ -136,7 +137,7 @@ def plan(args):
         changes.append({'path': path, 'before': digest(before) if path in edits else None, 'after': digest(data), 'kind': 'wiring' if path in edits else 'generated'})
         patch.extend(difflib.unified_diff(before.decode().splitlines(True), data.decode().splitlines(True), fromfile='a/' + path if path in edits else '/dev/null', tofile='b/' + path))
     patch = ''.join(patch).encode()
-    result = {'format': 'starter-install-plan/v1', 'module': name, 'sourceCommit': head, 'sourceFiles': hashes, 'sourceSha256': digest(json.dumps(hashes, sort_keys=True).encode()), 'candidateSha256': candidate_hash, 'verificationSha256': digest(regular(Path(args.verification))), 'changes': changes, 'patchSha256': digest(patch), 'database': 'unknown: offline tool never connects', 'authorization': 'unknown: explicit role/profile review required; installation grants no application permissions', 'permissionKeysPendingApproval': [name + '.' + action for action in ('read', 'create', 'update', 'delete')], 'unfinished': ['review and explicitly apply patch', 'offline migration', 'review and execute minimum PG grant', 'explicit bounded role/profile assignment', 'live authorization and embedded UI verification']}
+    result = {'format': 'starter-install-plan/v1', 'module': name, 'migration': m['migration'], 'sourceCommit': head, 'sourceFiles': hashes, 'sourceSha256': digest(json.dumps(hashes, sort_keys=True).encode()), 'candidateSha256': candidate_hash, 'verificationSha256': digest(regular(Path(args.verification))), 'changes': changes, 'patchSha256': digest(patch), 'database': 'unknown: offline tool never connects', 'authorization': 'unknown: explicit role/profile review required; installation grants no application permissions', 'permissionKeysPendingApproval': [name + '.' + action for action in ('read', 'create', 'update', 'delete')], 'unfinished': ['review and explicitly apply patch', 'offline migration', 'review and execute minimum PG grant', 'explicit bounded role/profile assignment', 'live authorization and embedded UI verification']}
     # Output is new, outside inputs; plan generation itself never mutates source/candidate.
     for base in (repo, root):
         if out == base or base in out.parents:
@@ -156,6 +157,27 @@ def doctor(args):
     p = json.loads(regular(path))
     if p.get('format') != 'starter-install-plan/v1':
         raise ValueError('unsupported plan')
+    name = p['module']
+    migration = p['migration']
+    if not re.fullmatch('[a-z][a-z0-9]{2,31}', name) or not re.fullmatch('[0-9]{4}_' + name, migration) or not re.fullmatch('[a-f0-9]{40}', p['sourceCommit']):
+        raise ValueError('invalid plan module/migration/source')
+    if not p['sourceFiles'] or digest(json.dumps(p['sourceFiles'], sort_keys=True).encode()) != p['sourceSha256']:
+        raise ValueError('plan source hash mismatch')
+    generated = {f'server/internal/starter/modules/{name}/{file}.go' for file in ('service', 'http', 'permissions')}
+    generated.update([f'server/internal/starter/migrate/sql/{migration}.sql', f'web/src/api/starter/generated/{name}.js', f'web/src/view/starter/generated/{name}.vue', f'web/src/starter/modules/{name}/index.js', f'contracts/modules/{name}.json', f'contracts/seeds/{name}.json'])
+    changes = p['changes']
+    if len(changes) != len(generated) + len(SUPPORTED_WIRING) or {c['path'] for c in changes} != generated | set(SUPPORTED_WIRING):
+        raise ValueError('plan changes differ from exact installation allowlist')
+    base = {name: run(repo, 'git', 'show', p['sourceCommit'] + ':' + name) for name in SUPPORTED_WIRING}
+    expected_wiring = wiring(repo, p['module'], base)
+    for change in changes:
+        if not re.fullmatch('[a-f0-9]{64}', change['after']):
+            raise ValueError('invalid planned hash')
+        if change['path'] in SUPPORTED_WIRING:
+            if change['before'] != digest(base[change['path']]) or change['after'] != digest(expected_wiring[change['path']]) or p['sourceFiles'].get(change['path']) != change['before']:
+                raise ValueError('plan wiring hash mismatch: ' + change['path'])
+        elif change['before'] is not None or change['path'] in p['sourceFiles']:
+            raise ValueError('plan overwrites an installed module')
     if digest(regular(path.parent / 'installation.patch')) != p['patchSha256']:
         raise ValueError('plan patch hash mismatch')
     errors = []

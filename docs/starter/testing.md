@@ -93,3 +93,12 @@ python3 scripts/module-install.test.py
 `module-quality`验证当前原样工单生成页的中文caption/CRUD/320、390、桌面/键盘展开和复制原ID。
 新下游qualitytasks仅贡献普通静态详情页与显式module suite，原生成列表字节不改；长标签、特殊文本、隐藏归属/深链/刷新/Back/无效ID/独立权限与dirty取消单独验证。unknown enum回包属fault-injected-live测试，不计为正常live响应。
 这些自动case不等同于原生text-only 200%或Orca通过：后两项须记录真实浏览器字体/几何和读屏输出，禁止deviceScaleFactor/rootCSS代替。
+
+原生放大与真实读屏是两个独立检查，需Linux上已安装Xvfb、Firefox/geckodriver、Google Chrome、Orca和speech-dispatcher；不更换应用工具链，不修改宿主信任/桌面设置。先完成上面的新下游Build，取该run的精确artifact路径：
+
+```bash
+node scripts/verify-native-default.mjs --artifact /absolute/qualitytasks-release/manifest.json --repo /absolute/qualitytasks-application --out /absolute/new-native-evidence
+node scripts/verify-native-default.mjs --orca --artifact /absolute/qualitytasks-release/manifest.json --repo /absolute/qualitytasks-application --out /absolute/new-orca-evidence
+```
+
+两命令使用既有Environment创建一次性test Dataset和精确source-mode checkout，finally清理；浏览器/读屏器用专属X display、D-Bus和runtime目录。Firefox通过自己隔离浏览器的native fullZoom=1/textZoom=2校准14→28，使用[标准BiDi viewport](https://developer.mozilla.org/en-US/docs/Web/WebDriver/Reference/BiDi/Modules/browsingContext/setViewport)精确设置1280/390/320布局宽度，不设置devicePixelRatio/页面CSS字体。只请求窄窗口时Firefox会钳到500px，不能当作320/390通过。native输出单列正常CRUD与unknown回包fault-injected-live。`--orca`以真实Orca的SPEECH OUTPUT检查原生HTML对照、生成表单标签和复制status，不能拿ARIA树当通过；读屏失败保留原日志并返回非零。
