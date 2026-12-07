@@ -1,0 +1,330 @@
+// Task-owned acceptance fixture, never linked into production commands. Its
+// explicit modes cannot invoke shell commands or select an arbitrary IdP relay.
+package main
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/hex"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"io"
+	"math/big"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	"github.com/gorilla/websocket"
+)
+
+type configuration struct {
+	Mode      string   `json:"mode"`
+	Listen    string   `json:"listen"`
+	Directory string   `json:"directory"`
+	Names     []string `json:"names"`
+	Hosts     []string `json:"hosts"`
+	Backend   string   `json:"backend"`
+	Targets   []string `json:"targets"`
+}
+
+func certificates(c configuration) error {
+	if !filepath.IsAbs(c.Directory) || len(c.Names) == 0 || len(c.Names) > 64 {
+		return errors.New("invalid certificate fixture")
+	}
+	key, e := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if e != nil {
+		return e
+	}
+	serial, e := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 120))
+	if e != nil {
+		return e
+	}
+	ca := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: "disposable-tunnel-suite"}, NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(12 * time.Hour), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature}
+	der, e := x509.CreateCertificate(rand.Reader, ca, ca, &key.PublicKey, key)
+	if e != nil {
+		return e
+	}
+	ca, e = x509.ParseCertificate(der)
+	if e != nil {
+		return e
+	}
+	serverKey, e := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if e != nil {
+		return e
+	}
+	serial, e = rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 120))
+	if e != nil {
+		return e
+	}
+	server := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: "task-owned-fixture"}, NotBefore: ca.NotBefore, NotAfter: ca.NotAfter, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
+	for _, name := range c.Names {
+		if ip := net.ParseIP(name); ip != nil {
+			server.IPAddresses = append(server.IPAddresses, ip)
+		} else {
+			if strings.ContainsAny(name, "/:* ") || len(name) > 253 {
+				return errors.New("invalid certificate name")
+			}
+			server.DNSNames = append(server.DNSNames, name)
+		}
+	}
+	serverDER, e := x509.CreateCertificate(rand.Reader, server, ca, &serverKey.PublicKey, key)
+	if e != nil {
+		return e
+	}
+	if e = os.MkdirAll(c.Directory, 0700); e != nil {
+		return e
+	}
+	write := func(name, kind string, b []byte, mode os.FileMode) error {
+		return os.WriteFile(filepath.Join(c.Directory, name), pem.EncodeToMemory(&pem.Block{Type: kind, Bytes: b}), mode)
+	}
+	caKey, e := x509.MarshalPKCS8PrivateKey(key)
+	if e != nil {
+		return e
+	}
+	serverPK, e := x509.MarshalPKCS8PrivateKey(serverKey)
+	if e != nil {
+		return e
+	}
+	for _, file := range []struct {
+		name, kind string
+		b          []byte
+		mode       os.FileMode
+	}{{"ca.crt", "CERTIFICATE", der, 0644}, {"ca.key", "PRIVATE KEY", caKey, 0600}, {"server.crt", "CERTIFICATE", serverDER, 0644}, {"server.key", "PRIVATE KEY", serverPK, 0600}} {
+		if e = write(file.name, file.kind, file.b, file.mode); e != nil {
+			return e
+		}
+	}
+	return json.NewEncoder(os.Stdout).Encode(map[string]any{"status": "created", "names": len(c.Names), "caSHA256": fmt.Sprintf("%x", sha256.Sum256(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})))})
+}
+
+func probe(c configuration) error {
+	if len(c.Targets) > 128 {
+		return errors.New("too many probe targets")
+	}
+	interfaces, e := net.Interfaces()
+	if e != nil {
+		return e
+	}
+	inventory := map[string][]string{}
+	for _, nic := range interfaces {
+		addresses, e := nic.Addrs()
+		if e != nil {
+			return e
+		}
+		for _, address := range addresses {
+			inventory[nic.Name] = append(inventory[nic.Name], address.String())
+		}
+	}
+	type result struct {
+		Address   string `json:"address"`
+		Connected bool   `json:"connected"`
+	}
+	results := make([]result, len(c.Targets))
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, 8)
+	for i, address := range c.Targets {
+		host, _, e := net.SplitHostPort(address)
+		if e != nil || net.ParseIP(host) == nil {
+			return errors.New("probe requires explicit owned IP and port")
+		}
+		slots <- struct{}{}
+		wg.Add(1)
+		go func(i int, address string) {
+			defer wg.Done()
+			defer func() { <-slots }()
+			conn, e := net.DialTimeout("tcp", address, 500*time.Millisecond)
+			results[i] = result{address, e == nil}
+			if conn != nil {
+				conn.Close()
+			}
+		}(i, address)
+	}
+	wg.Wait()
+	return json.NewEncoder(os.Stdout).Encode(map[string]any{"interfaces": inventory, "probes": results})
+}
+
+func frontend(c configuration) (http.Handler, error) {
+	u, e := url.Parse(c.Backend)
+	if e != nil || u.Scheme != "http" || net.ParseIP(u.Hostname()) == nil || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "" || len(c.Hosts) == 0 || len(c.Hosts) > 16 {
+		return nil, errors.New("invalid fixed frontend backend")
+	}
+	allowed := map[string]bool{}
+	for _, host := range c.Hosts {
+		if host == "" || allowed[host] {
+			return nil, errors.New("invalid frontend hosts")
+		}
+		allowed[host] = true
+	}
+	proxy := &httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) {
+		r.SetURL(u)
+		r.Out.Host = r.In.Host
+		for _, key := range []string{"Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Forwarded-Port", "X-Real-Ip"} {
+			r.Out.Header.Del(key)
+		}
+	}, FlushInterval: -1, Transport: &http.Transport{Proxy: nil, MaxResponseHeaderBytes: 64 << 10, DisableCompression: true}, ErrorLog: nil, ErrorHandler: func(w http.ResponseWriter, r *http.Request, e error) {
+		http.Error(w, "fixture backend unavailable", 502)
+	}}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !allowed[r.Host] {
+			http.Error(w, "unlisted host", 421)
+			return
+		}
+		proxy.ServeHTTP(w, r)
+	}), nil
+}
+
+func echo() http.Handler {
+	var writes atomic.Int64
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		switch r.URL.Path {
+		case "/ws":
+			conn, e := (&websocket.Upgrader{CheckOrigin: func(r *http.Request) bool { return r.Header.Get("Origin") == "https://"+r.Host }}).Upgrade(w, r, nil)
+			if e != nil {
+				return
+			}
+			defer conn.Close()
+			conn.SetReadLimit(64 << 10)
+			for {
+				kind, b, e := conn.ReadMessage()
+				if e != nil {
+					return
+				}
+				if conn.WriteMessage(kind, b) != nil {
+					return
+				}
+			}
+		case "/sse":
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.WriteHeader(200)
+			flusher, ok := w.(http.Flusher)
+			if !ok {
+				return
+			}
+			ticker := time.NewTicker(250 * time.Millisecond)
+			defer ticker.Stop()
+			for i := 0; ; i++ {
+				if _, e := fmt.Fprintf(w, "data: %d\n\n", i); e != nil {
+					return
+				}
+				flusher.Flush()
+				select {
+				case <-r.Context().Done():
+					return
+				case <-ticker.C:
+				}
+			}
+		case "/slow":
+			<-r.Context().Done()
+		case "/write-and-disconnect":
+			writes.Add(1)
+			if h, ok := w.(http.Hijacker); ok {
+				conn, _, e := h.Hijack()
+				if e == nil {
+					conn.Close()
+				}
+			}
+		case "/write-count":
+			_ = json.NewEncoder(w).Encode(map[string]int64{"writes": writes.Load()})
+		default:
+			h := sha256.New()
+			n, e := io.Copy(h, http.MaxBytesReader(w, r.Body, 32<<20))
+			if e != nil {
+				http.Error(w, "body limit", 413)
+				return
+			}
+			if r.Method != "GET" && r.Method != "HEAD" {
+				writes.Add(1)
+			}
+			cookieNames := []string{}
+			for _, cookie := range r.Cookies() {
+				cookieNames = append(cookieNames, cookie.Name)
+			}
+			w.Header().Set("X-Tunnel-Fixture", "owned-diagnostic")
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{"fixture": "transport-only", "method": r.Method, "path": r.URL.Path, "query": r.URL.RawQuery, "host": r.Host, "origin": r.Header.Get("Origin"), "bytes": n, "sha256": hex.EncodeToString(h.Sum(nil)), "cookieNames": cookieNames, "identityHeaderAbsent": r.Header.Get("X-Token") == "" && r.Header.Get("Authorization") == "" && r.Header.Get("Forwarded") == ""})
+		}
+	})
+}
+
+func run() error {
+	if len(os.Args) != 2 {
+		return errors.New("explicit fixture configuration required")
+	}
+	f, e := os.Open(os.Args[1])
+	if e != nil {
+		return errors.New("fixture config unavailable")
+	}
+	defer f.Close()
+	var c configuration
+	decoder := json.NewDecoder(io.LimitReader(f, 32769))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&c) != nil || decoder.Decode(new(any)) != io.EOF {
+		return errors.New("invalid fixture config")
+	}
+	if c.Mode == "certificates" {
+		return certificates(c)
+	}
+	if c.Mode == "probe" {
+		return probe(c)
+	}
+	var handler http.Handler
+	switch c.Mode {
+	case "frontend":
+		handler, e = frontend(c)
+	case "echo":
+		handler = echo()
+	default:
+		return errors.New("unknown fixture mode")
+	}
+	if e != nil {
+		return e
+	}
+	server := &http.Server{Addr: c.Listen, Handler: handler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 64 << 10, TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12}}
+	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		if c.Mode == "frontend" {
+			done <- server.ListenAndServeTLS(filepath.Join(c.Directory, "server.crt"), filepath.Join(c.Directory, "server.key"))
+		} else {
+			done <- server.ListenAndServe()
+		}
+	}()
+	select {
+	case e = <-done:
+		if e != http.ErrServerClosed {
+			return errors.New("fixture listener failed")
+		}
+	case <-ctx.Done():
+		stop, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if server.Shutdown(stop) != nil {
+			return server.Close()
+		}
+	}
+	return nil
+}
+func main() {
+	if run() != nil {
+		fmt.Fprintln(os.Stderr, "tunnel fixture failed; private diagnostic required")
+		os.Exit(1)
+	}
+}

@@ -721,3 +721,8 @@ Not yet a running preview/SSO/TN08 result. Task registry was empty; changed only
 its default owner/slots under existing registry.lock, before/after private proof
 worker-registry-owner.json, no prior instance or resource borrowed. M3 topology
 design and official browser metadata frozen before adapter implementation.
+
+M3 adapter foundation adds only a source-built acceptance fixture (TLS front,
+transport-only target, finite owned-IP probe and disposable CA) and finite image
+identity verifier. No topology allocation or login success yet; verify on the next
+fixed source before runtime wiring. All production business auth remains in Starter.
