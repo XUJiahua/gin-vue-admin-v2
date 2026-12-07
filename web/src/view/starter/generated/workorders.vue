@@ -84,7 +84,7 @@
               <el-option :label="enumText('status', 'in_progress')" value="in_progress" />
               <el-option :label="enumText('status', 'closed')" value="closed" />
             </el-select>
-            <p v-if="!enumValues.status.includes(form.status)" :id="unknownId('status')">{{ enumText('status', form.status) }}</p>
+            <p class="enum-hint" v-if="!enumValues.status.includes(form.status)" :id="unknownId('status')">{{ enumText('status', form.status) }}</p>
             <template #error="{ error: message }"><p :id="errorId('status')" role="alert">{{ message }}</p></template>
           </el-form-item>
           <el-form-item :label="fieldLabel('priority')" :for="fieldId('priority')" :error="fieldErrors.priority ? fieldError('priority') : ''">
@@ -150,7 +150,7 @@ const filterOptions = { "status": ["open","in_progress","closed"], "urgent": ['t
 const enumValues = { "status": ["open","in_progress","closed"],  }
 const enumTones = { "status": {"closed":"success","in_progress":"warning","open":"info"},  }
 function enumText(field, value) {
-  if (!Object.hasOwn(enumValues, field) || !enumValues[field].includes(value)) return t('crud.unknownValue', { label: fieldLabel(field), value: value == null || value === '' ? t('common.notProvided') : String(value) })
+  if (!Object.hasOwn(enumValues, field) || !enumValues[field].includes(value)) return t('crud.unknownValue', { label: fieldLabel(field), value: value == null || value === '' ? t('crud.emptyValue') : String(value) })
   const labels = moduleLocales[locale.value].fields[field].enumLabels
   return Object.hasOwn(labels, value) ? labels[value] : t('common.notProvided')
 }
@@ -159,7 +159,7 @@ function enumTone(field, value) {
   return Object.hasOwn(enumValues, field) && enumValues[field].includes(value) && tones && Object.hasOwn(tones, value) ? tones[value] : 'neutral'
 }
 function valueText(field, value) {
-  if (field === 'title') { return value == null || value === '' ? t('common.notProvided') : String(value) }
+  if (field === 'title') { return value == null || value === '' ? t('crud.emptyValue') : String(value) }
   if (field === 'status') { return enumText(field, value) }
   if (field === 'priority') { return formatNumber(value, locale.value) || t('common.notProvided') }
   if (field === 'urgent') { return typeof value === 'boolean' ? t(value ? 'common.yes' : 'common.no') : t('crud.unknownValue', { label: fieldLabel(field), value: String(value) }) }
@@ -195,7 +195,7 @@ useDirty(() => dialog.value && JSON.stringify(form.value) !== originalForm)
 function recordValue(row) {
   if (!row || typeof row.id !== 'string' || typeof row.ownerId !== 'string' || typeof row.tenantId !== 'string' || !Number.isSafeInteger(row.version) || row.version < 1) throw invalidResponse()
   if (typeof row.title !== 'string') throw invalidResponse()
-  if (typeof row.status !== 'string') throw invalidResponse()
+  if (row.status !== null && typeof row.status !== 'string') throw invalidResponse()
   if (!Number.isSafeInteger(row.priority)) throw invalidResponse()
   if (typeof row.urgent !== 'boolean') throw invalidResponse()
   return row

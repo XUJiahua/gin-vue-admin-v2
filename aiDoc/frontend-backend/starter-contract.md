@@ -50,12 +50,16 @@ capabilities format=starter-capabilities/v3，namespaces包含permissions、动�
 role/binding使用版本、Namespace revision、预览hash/集合hash；unchanged项保持，旧代次启用须显式reauthorize。
 管理本地凭据只header，OIDC外Cookie遵循Origin/逐次introspection/live-account，不回退。
 
-## 008 customers 查询与详情（实施中）
+## 当前产品查询与详情
 
 GET `/starter/tenants/:tenantID/customers` 保持data数组，顶层追加meta={limit,offset,hasMore}，无total。
-limit默认20/1–100，offset默认0/0–100000；q默认空、1–100Unicode码点、UTF8、无控制符/边缘空白，字面子串仅搜索name。
+limit默认20/1–100，offset默认0/0–100000；q默认空、1–100Unicode码点、UTF8、无控制符/边缘空白，字面子串仅搜索name，区分大小写；SQLite instr/PostgreSQL strpos同义。
 sort允许id（默认）/name/createdAt/updatedAt；direction只asc（默认）/desc；非id排序追加同向id。
 未知/重复query与非法值HTTP400；不接受tenant/owner提示。授权Decision及tenant/owner过滤先于查询/limit+1，hasMore不能包含不可见记录。
 HTTP路径、read/create/update/delete权限与身份边界不变；GET单条仍read、范围外或删除404，无授权403。
-新增错误error={key,field?}，key为invalid_request/invalid_field/unauthenticated/forbidden/not_found/conflict/unavailable/internal；field仅name/phone。
+新增错误error={key,field?}，key为invalid_request/invalid_field/unauthenticated/forbidden/not_found/conflict/unavailable/internal；field为当前模块编译声明的业务字段；customers为name/phone，projects为title。
 表单400可定位字段；409草稿保留，显式读取对照并确认采用版本后才允许保存，不自动重放写入。不新增schema或授权。
+
+projects 和 attachments 列表同样提供有限查询与 meta：q 分别匹配 title/name，sort 为 id/title或name/createdAt/updatedAt，方向与边界同上。附件大小/摘要字段可读取但不接受任意查询列。GET详情、附件content及原版本/事务审计边界不变，未新增schema。
+
+生成模块采用 crud/v2、bundle/v4、generator/v4；有限 search/filter/sort 在声明时编译，enum/boolean过滤为 `filter.<field>=<raw value>`。每个过滤独立AND，字符串查询在声明列间OR，所有scope前置；无可搜索字段时拒绝非空q，无过滤字段时拒绝filter参数。生成静态list/detail/form及两语言字段/帮助/分组/caption，数据值不翻译。unknown结果（网络丢响应/不带稳定应用拒绝key的网关5xx）锁住原草稿，不自动重试；显式读取核对与人工确认结束后才能开启新草稿。

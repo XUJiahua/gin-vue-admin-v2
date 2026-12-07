@@ -32,7 +32,7 @@ test('mapped legacy customer stays private; owner CRUD and tenant switch', async
   await save(page)
   await expect(row(page, 'Revised customer').getByRole('cell', { name: 'revised-contact', exact: true })).toBeVisible()
   await row(page, 'Revised customer').getByRole('button', { name: '删除', exact: true }).click()
-  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认/i }).click()
+  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认|保存/i }).click()
   await expect(row(page, 'Revised customer')).toHaveCount(0)
   await page.getByRole('combobox', { name: '当前租户' }).press('Enter')
   await page.getByRole('option', { name: 'beta', exact: true }).click()

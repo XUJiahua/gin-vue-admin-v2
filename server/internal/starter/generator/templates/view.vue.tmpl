@@ -69,7 +69,7 @@
               <el-option v-if="!enumValues.[[.Name]].includes(form.[[.Name]])" :label="enumText('[[.Name]]', form.[[.Name]])" :value="form.[[.Name]]" disabled />
 [[range .Enum]]              <el-option :label="enumText('[[$field.Name]]', '[[.]]')" value="[[.]]" />
 [[end]]            </el-select>
-            <p v-if="!enumValues.[[.Name]].includes(form.[[.Name]])" :id="unknownId('[[.Name]]')">{{ enumText('[[.Name]]', form.[[.Name]]) }}</p>
+            <p class="enum-hint" v-if="!enumValues.[[.Name]].includes(form.[[.Name]])" :id="unknownId('[[.Name]]')">{{ enumText('[[.Name]]', form.[[.Name]]) }}</p>
 [[else if eq .Type "string"]]            <el-input class="starter-control" :ref="el => fieldRefs.[[.Name]] = el" :id="fieldId('[[.Name]]')" v-model="form.[[.Name]]" :aria-label="fieldLabel('[[.Name]]')" :aria-describedby="descriptionId('[[.Name]]')" :aria-invalid="!!fieldErrors.[[.Name]]" :maxlength="[[.MaxLength]] * 2" :disabled="!available || loading" @input="clearError('[[.Name]]')" />
 [[else if eq .Type "integer"]]            <el-input-number class="starter-control" :ref="el => fieldRefs.[[.Name]] = el" :id="fieldId('[[.Name]]')" v-model="form.[[.Name]]" :aria-label="fieldLabel('[[.Name]]')" :aria-describedby="descriptionId('[[.Name]]')" :aria-invalid="!!fieldErrors.[[.Name]]" :min="[[.Minimum]]" :max="[[.Maximum]]" :precision="0" :disabled="!available || loading" @change="clearError('[[.Name]]')" />
 [[else]]            <el-switch :ref="el => fieldRefs.[[.Name]] = el" :id="fieldId('[[.Name]]')" v-model="form.[[.Name]]" :aria-label="fieldLabel('[[.Name]]')" :aria-describedby="descriptionId('[[.Name]]')" :aria-invalid="!!fieldErrors.[[.Name]]" :disabled="!available || loading" @change="clearError('[[.Name]]')" />
@@ -125,7 +125,7 @@ const filterOptions = { [[range .FilterFields]][[quote .Name]]: [[if .Enum]][[js
 const enumValues = { [[range .Fields]][[if .Enum]][[quote .Name]]: [[json .Enum]], [[end]][[end]] }
 [[if $hasEnums]]const enumTones = { [[range .Fields]][[if .Enum]][[quote .Name]]: [[json .EnumTones]], [[end]][[end]] }
 function enumText(field, value) {
-  if (!Object.hasOwn(enumValues, field) || !enumValues[field].includes(value)) return t('crud.unknownValue', { label: fieldLabel(field), value: value == null || value === '' ? t('common.notProvided') : String(value) })
+  if (!Object.hasOwn(enumValues, field) || !enumValues[field].includes(value)) return t('crud.unknownValue', { label: fieldLabel(field), value: value == null || value === '' ? t('crud.emptyValue') : String(value) })
   const labels = moduleLocales[locale.value].fields[field].enumLabels
   return Object.hasOwn(labels, value) ? labels[value] : t('common.notProvided')
 }
@@ -134,7 +134,7 @@ function enumTone(field, value) {
   return Object.hasOwn(enumValues, field) && enumValues[field].includes(value) && tones && Object.hasOwn(tones, value) ? tones[value] : 'neutral'
 }
 [[end]]function valueText(field, value) {
-[[range .Fields]]  if (field === '[[.Name]]') { [[if .Enum]]return enumText(field, value)[[else if eq .Type "integer"]]return formatNumber(value, locale.value) || t('common.notProvided')[[else if eq .Type "boolean"]]return typeof value === 'boolean' ? t(value ? 'common.yes' : 'common.no') : t('crud.unknownValue', { label: fieldLabel(field), value: String(value) })[[else]]return value == null || value === '' ? t('common.notProvided') : String(value)[[end]] }
+[[range .Fields]]  if (field === '[[.Name]]') { [[if .Enum]]return enumText(field, value)[[else if eq .Type "integer"]]return formatNumber(value, locale.value) || t('common.notProvided')[[else if eq .Type "boolean"]]return typeof value === 'boolean' ? t(value ? 'common.yes' : 'common.no') : t('crud.unknownValue', { label: fieldLabel(field), value: String(value) })[[else]]return value == null || value === '' ? t('crud.emptyValue') : String(value)[[end]] }
 [[end]]  return t('common.notProvided')
 }
 const sortLabel = field => ['id', 'createdAt', 'updatedAt'].includes(field) ? t(`common.${field}`) : fieldLabel(field)
@@ -166,7 +166,7 @@ useModalPause(dialog)
 useDirty(() => dialog.value && JSON.stringify(form.value) !== originalForm)
 function recordValue(row) {
   if (!row || typeof row.id !== 'string' || typeof row.ownerId !== 'string' || typeof row.tenantId !== 'string' || !Number.isSafeInteger(row.version) || row.version < 1) throw invalidResponse()
-[[range .Fields]]  if ([[if eq .Type "integer"]]!Number.isSafeInteger(row.[[.Name]])[[else]]typeof row.[[.Name]] !== '[[if eq .Type "boolean"]]boolean[[else]]string[[end]]'[[end]]) throw invalidResponse()
+[[range .Fields]]  if ([[if eq .Type "integer"]]!Number.isSafeInteger(row.[[.Name]])[[else if .Enum]]row.[[.Name]] !== null && typeof row.[[.Name]] !== 'string'[[else]]typeof row.[[.Name]] !== '[[if eq .Type "boolean"]]boolean[[else]]string[[end]]'[[end]]) throw invalidResponse()
 [[end]]  return row
 }
 async function load() {

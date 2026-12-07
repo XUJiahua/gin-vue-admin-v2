@@ -10,7 +10,7 @@ async function signIn(page, username = 'alice') {
 }
 test('generated typed form CRUD, ownership and tenant switch', async ({ page }) => {
   await signIn(page)
-  await expect(page.getByText('暂无可访问的工单')).toBeVisible()
+  await expect(page.getByText('暂无记录')).toBeVisible()
   await expect(page.getByText('Bob private order')).toHaveCount(0)
   await page.getByRole('button', { name: '新建工单' }).click()
   const dialog = page.getByRole('dialog')
@@ -29,8 +29,8 @@ test('generated typed form CRUD, ownership and tenant switch', async ({ page }) 
   await page.getByRole('button', { name: '编辑', exact: true }).click()
   await dialog.getByRole('textbox', { name: '标题' }).fill('Browser revised order')
   await dialog.getByRole('combobox', { name: '状态' }).press('Enter')
-  for (const label of ['待处理', '处理中', '已关闭']) await expect(page.getByRole('option', { name: label, exact: true })).toBeVisible()
-  await page.getByRole('option', { name: '已关闭', exact: true }).click()
+  for (const label of ['待处理', '处理中', '已关闭']) await expect(page.getByRole('listbox').getByRole('option', { name: label, exact: true })).toBeVisible()
+  await page.getByRole('listbox').getByRole('option', { name: '已关闭', exact: true }).click()
   const updatedResponse = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().includes('/starter/tenants/alpha/workorders/'))
   await dialog.getByRole('button', { name: '保存' }).click()
   const updated = await updatedResponse
@@ -40,11 +40,11 @@ test('generated typed form CRUD, ownership and tenant switch', async ({ page }) 
   await expect(page.getByRole('cell', { name: 'Browser revised order', exact: true })).toBeVisible()
   await expect(page.getByRole('cell', { name: '已关闭', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '删除', exact: true }).click()
-  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认/i }).click()
-  await expect(page.getByText('暂无可访问的工单')).toBeVisible()
+  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认|保存/i }).click()
+  await expect(page.getByText('暂无记录')).toBeVisible()
   await expect(page.getByRole('dialog')).not.toBeVisible()
   await page.getByRole('combobox', { name: '当前租户' }).press('Enter')
-  await page.getByRole('option', { name: 'beta', exact: true }).click()
+  await page.getByRole('listbox').getByRole('option', { name: 'beta', exact: true }).click()
   await expect(page.getByRole('cell', { name: 'Beta private order', exact: true })).toBeVisible()
   await expect(page.getByText('Bob private order')).toHaveCount(0)
 })
@@ -77,7 +77,7 @@ test('workorder captions and unknown fallback preserve actual API enum values', 
   expect(created.ok()).toBe(true)
   const record = (await created.json()).data
   expect(record.status).toBe('in_progress')
-  await page.getByRole('button', { name: '刷新', exact: true }).click()
+  await page.getByRole('button', { name: '刷新数据', exact: true }).click()
   const row = page.getByRole('row').filter({ hasText: '中文状态验证工单' })
   await expect(row.getByRole('cell', { name: '处理中', exact: true })).toBeVisible()
   await expect(row.locator('code')).toHaveText(record.id)
@@ -99,7 +99,7 @@ test('workorder captions and unknown fallback preserve actual API enum values', 
     [null, '未知状态（空值）', '处理中', 'in_progress']
   ]) {
     inject = true; unknown = value
-    await page.getByRole('button', { name: '刷新', exact: true }).click()
+    await page.getByRole('button', { name: '刷新数据', exact: true }).click()
     await expect(row.getByRole('cell', { name: caption, exact: true })).toBeVisible()
     await row.getByRole('button', { name: '编辑', exact: true }).click()
     const dialog = page.getByRole('dialog')
@@ -111,17 +111,17 @@ test('workorder captions and unknown fallback preserve actual API enum values', 
     expect(hintId).toBeTruthy()
     if (previousHintId) expect(hintId).toBe(previousHintId)
     previousHintId = hintId
-    await expect(dialog.getByRole('combobox', { name: '状态' })).toHaveAttribute('aria-describedby', hintId)
+    await expect(dialog.getByRole('combobox', { name: '状态' })).toHaveAttribute('aria-describedby', new RegExp('(^| )' + hintId + '( |$)'))
     await page.evaluate(() => document.fonts.ready)
     const screenshot = test.info().outputPath(value === null ? 'empty-status-form.png' : 'unknown-status-form.png')
     await page.screenshot({ path: screenshot, animations: 'disabled' })
     await test.info().attach('status-form', { path: screenshot, contentType: 'image/png' })
     const before = mutations.length
     await dialog.getByRole('combobox', { name: '状态' }).press('Enter')
-    if (value !== null) await expect(page.getByRole('option', { name: caption, exact: true })).toBeDisabled()
-    for (const label of ['待处理', '处理中', '已关闭']) await expect(page.getByRole('option', { name: label, exact: true })).toBeVisible()
-    await page.getByRole('option', { name: choice, exact: true }).click()
-    await expect(dialog.getByRole('combobox', { name: '状态' })).not.toHaveAttribute('aria-describedby')
+    if (value !== null) await expect(page.getByRole('listbox').getByRole('option', { name: caption, exact: true })).toBeDisabled()
+    for (const label of ['待处理', '处理中', '已关闭']) await expect(page.getByRole('listbox').getByRole('option', { name: label, exact: true })).toBeVisible()
+    await page.getByRole('listbox').getByRole('option', { name: choice, exact: true }).click()
+    await expect(dialog.getByRole('combobox', { name: '状态' })).toHaveAttribute('aria-describedby', /-status-help$/)
     expect(mutations.length).toBe(before) // Choosing a caption never auto-submits.
     inject = false
     const updatedResponse = page.waitForResponse((res) => res.request().method() === 'PATCH' && res.url().endsWith(`/workorders/${record.id}`))
@@ -161,11 +161,11 @@ test('two generated instances in one Vue app isolate description IDs through lif
   expect(new Set([firstCaption, secondCaption]).size).toBe(2); expect(reads).toBe(2)
 
   await second.getByRole('button', { name: '编辑', exact: true }).click()
-  await expect(page.getByRole('dialog', { name: '工单', exact: true })).toHaveCount(1)
+  await expect(page.getByRole('dialog', { name: /^(编辑|新建)工单$/, exact: true })).toHaveCount(1)
   // Invoke the other real Edit button's Vue handler under the modal backdrop.
   // No DOM nodes/inputs are copied or inserted and no component state is exposed.
   await first.getByRole('button', { name: '编辑', exact: true }).evaluate((button) => button.click())
-  const dialogs = page.getByRole('dialog', { name: '工单', exact: true, includeHidden: true })
+  const dialogs = page.getByRole('dialog', { name: /^(编辑|新建)工单$/, exact: true, includeHidden: true })
   await expect(dialogs).toHaveCount(2)
   const firstDialog = dialogs.filter({ has: page.locator('.enum-hint').filter({ hasText: firstCaption }) })
   const secondDialog = dialogs.filter({ has: page.locator('.enum-hint').filter({ hasText: secondCaption }) })
@@ -175,7 +175,8 @@ test('two generated instances in one Vue app isolate description IDs through lif
   const relation = (dialog) => dialog.evaluate((root) => {
     const input = root.querySelector('[role="combobox"][aria-label="状态"]')
     const hint = root.querySelector('.enum-hint')
-    const id = input?.getAttribute('aria-describedby') || null
+    const described = (input?.getAttribute('aria-describedby') || '').split(' ')
+    const id = described.find(id => id === hint?.id) || null
     const target = id ? document.getElementById(id) : null
     return { id, ownId: hint?.id || null, ownText: hint?.textContent || null, resolvedText: target?.textContent || null,
       resolvesOwn: Boolean(target && target === hint && root.contains(target)),
@@ -189,7 +190,7 @@ test('two generated instances in one Vue app isolate description IDs through lif
     expect(value).toMatchObject({ ownId: value.id, ownText: caption, resolvedText: caption, resolvesOwn: true, occurrences: 1 })
   }
   await firstDialog.getByRole('combobox', { name: '状态', includeHidden: true }).press('Enter')
-  await page.getByRole('option', { name: '已关闭', exact: true }).click()
+  await page.getByRole('listbox').getByRole('option', { name: '已关闭', exact: true }).click()
   await expect.poll(() => relation(a)).toMatchObject({ id: null, ownId: null })
   await expect.poll(() => relation(b)).toEqual(initial.second)
   expect(await page.evaluate((id) => document.getElementById(id) === null, initial.first.id)).toBe(true)

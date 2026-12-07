@@ -16,13 +16,13 @@ async function legacyRequest(page, url, token) {
 }
 test('retired management routes are absent for business users', async ({ page }) => {
   const token = await signIn(page, 'alice')
-  await expect(page.getByText('暂无可访问的项目')).toBeVisible()
+  await expect(page.getByText('暂无记录')).toBeVisible()
   for (const path of ['/sysParams/getSysParamsList?page=1&pageSize=10', '/info/getInfoPublic', '/api/freshCasbin']) {
     expect((await legacyRequest(page, path, token)).status).toBe(404)
   }
   await page.getByRole('button', { name: '新建项目' }).click()
   await page.getByRole('dialog').getByRole('textbox').fill('Boundary business project')
-  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认/i }).click()
+  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认|保存/i }).click()
   await expect(page.getByRole('cell', { name: 'Boundary business project', exact: true })).toBeVisible()
 })
 test('retired management routes stay absent for operator identities and ambient cookies', async ({ page }) => {

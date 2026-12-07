@@ -7,7 +7,7 @@ const caps = { format: 'starter-capabilities/v3', fingerprint: 'fixture-effectiv
 async function context(page) {
   await page.route('**/api/starter/me', (route) => route.fulfill({ json: { code: 0, data: me } }))
   await page.route('**/api/starter/capabilities', (route) => route.fulfill({ json: { code: 0, data: caps } }))
-  await page.route('**/api/starter/tenants/**', (route) => route.fulfill({ json: { code: 0, data: [] } }))
+  await page.route('**/api/starter/tenants/**', (route) => route.fulfill({ json: { code: 0, data: [], meta: { limit: 20, offset: 0, hasMore: false } } }))
 }
 
 test('tabs mark only the committed full tenant location as current', async ({ page }) => {

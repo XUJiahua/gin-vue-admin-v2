@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Finite default-product downstream: untouched generated list, detail, query and form."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -52,7 +53,10 @@ def main():
     # All business UI and route descriptors come from the candidate, without edits.
     generated = repo / ('web/src/view/starter/generated/' + module + '.vue')
     descriptor = repo / ('web/src/starter/modules/' + module + '/index.js')
-    originals = {p: p.read_bytes() for p in (generated, descriptor)}
+    receipt = json.loads((out / 'candidate/bundle.json').read_text())
+    originals = {repo / name: (out / 'candidate/files' / name).read_bytes() for name in receipt['files']}
+    assert all(hashlib.sha256(content).hexdigest() == receipt['files'][str(p.relative_to(repo))] for p, content in originals.items())
+    assert all(p.read_bytes() == content for p, content in originals.items())
     fixtures = repo / ('web/tests/modules/' + module)
     fixtures.mkdir(parents=True)
     for name in ('suite.json', 'fixture.json', module + '.spec.js'):
@@ -65,7 +69,7 @@ def main():
     log = out / 'suite.log'
     with log.open('wb') as output:
         result = subprocess.run(['node', 'scripts/test-e2e.mjs', '--suite', 'module:' + module, '--source', downstream_sha], cwd=repo, stdout=output, stderr=subprocess.STDOUT)
-    (out / 'report.json').write_text(json.dumps({'module': module, 'sourceCommit': sha, 'applicationCommit': downstream_sha, 'generatedListDetailFormAndDescriptorUnmodified': True, 'suiteExitCode': result.returncode, 'suiteLog': str(log), 'status': 'passed' if result.returncode == 0 else 'failed'}, indent=2) + '\n')
+    (out / 'report.json').write_text(json.dumps({'module': module, 'sourceCommit': sha, 'applicationCommit': downstream_sha, 'generatedListDetailFormAndDescriptorUnmodified': True, 'generatedFilesSHA256': receipt['files'], 'suiteExitCode': result.returncode, 'suiteLog': str(log), 'status': 'passed' if result.returncode == 0 else 'failed'}, indent=2) + '\n')
     raise SystemExit(result.returncode)
 
 

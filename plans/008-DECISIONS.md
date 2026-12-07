@@ -85,3 +85,8 @@ locales每语言追加groups={groupKey:caption}，用于已授权字段分组的
 原28+14不变，新增独立query12（匿名/own hasMore/跨页/稳定tie/严格参数/字面搜索或禁用/声明过滤或拒绝/tenant metadata/撤权/授权存储失败/服务直调/版本审计回滚），无skip；verification/v2报告绑定crud/v2、bundle/v4、generator/v4、module、candidate hash和baselineCommit。安装plan/v2只读检查每个已知check的pass，不只看汇总数字；旧/未知格式、缺check、skip、其他module/source报告拒绝。结构单测可显式合成报告，但绝不作为实际安全通过证据；报告不是签名凭证，仍需可信独立verifier执行及人审diff。
 
 字段约束文案由编译出的MaxLength/min/max/enum类型生成；自由help只补业务说明，避免手写数字与服务校验漂移。查询提示说明相同大小写规则；locale只改变呈现。
+
+
+## D20 内置消费者迁移
+
+projects与attachments复用相同有限query helper，分别仅搜索title/name且仅排序id/业务名称/createdAt/updatedAt；无enum/boolean业务字段则不造过滤。项目保持硬删除原schema，附件保留deleted_at/content私密存储/摘要/5MiB上限；不把生成service或SQL覆盖内置服务。前端沿已稳定静态模板模式接入各自API与隐藏详情；附件保留上传/下载/重命名/撤销，大小使用统一格式并保留bytes和SHA256。成员与access只迁移文本/布局/反馈及unknown防重放，不改变管理权限/委派/审批算法。仅路由接线增量同步installer当前已知source hash，不放宽未知结构。

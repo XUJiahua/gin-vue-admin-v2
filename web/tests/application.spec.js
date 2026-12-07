@@ -55,7 +55,7 @@ test('write-only projects create without issuing a list GET', async ({ page }) =
   await page.route('**/api/starter/tenants/**', (route) => { if (route.request().method() === 'GET') lists++; return route.fulfill({ json: { code: 0, data: { id: 'created' } } }) })
   await page.goto('/#/starter/projects'); await page.getByRole('button', { name: '新建项目' }).click()
   await page.getByRole('dialog').getByRole('textbox').fill('只写创建')
-  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认/ }).click()
+  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认|保存/ }).click()
   await expect(page.getByRole('dialog')).toBeHidden(); expect(lists).toBe(0)
   await expect(page.getByRole('status').filter({ hasText: '操作成功。' })).toBeVisible()
 })
@@ -110,7 +110,7 @@ test('A B A rejects first A payload even with identical tenant string', async ({
   await context(page); let first; let count = 0
   await page.route('**/api/starter/tenants/alpha/projects*', (route) => {
     if (++count === 1) { first = route; return }
-    return route.fulfill({ json: { code: 0, data: [{ id: 'new', title: '最新A', ownerId: 'gva:alice' }] } })
+    return route.fulfill({ json: { code: 0, data: [{ id: 'new', title: '最新A', ownerId: 'gva:alice', tenantId: 'alpha', version: 1 }], meta: { limit: 20, offset: 0, hasMore: false } } })
   })
   await page.goto('/#/starter/projects'); await expect.poll(() => Boolean(first)).toBe(true)
   for (const tenant of ['beta', 'alpha']) {
@@ -119,7 +119,7 @@ test('A B A rejects first A payload even with identical tenant string', async ({
     await expect(page).toHaveURL(new RegExp(`tenant=${tenant}`))
   }
   await expect(page.getByRole('cell', { name: '最新A', exact: true })).toBeVisible()
-  await first.fulfill({ json: { code: 0, data: [{ title: '过时A', ownerId: 'gva:alice' }] } })
+  await first.fulfill({ json: { code: 0, data: [{ title: '过时A', ownerId: 'gva:alice', tenantId: 'alpha', version: 1 }] } })
   await expect(page.getByRole('cell', { name: '最新A', exact: true })).toBeVisible()
   await expect(page.getByText('过时A')).toHaveCount(0)
 })
@@ -256,7 +256,7 @@ test('320px business form remains usable with 200 percent text', async ({ page }
   await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
   await page.getByRole('button', { name: '新建项目' }).click()
   await page.getByRole('dialog').getByRole('textbox', { name: '项目名称' }).fill('移动端项目')
-  await page.getByRole('dialog').getByRole('button', { name: '确定' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '保存' }).click()
   await expect(page.getByRole('dialog')).toBeHidden()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
@@ -315,7 +315,7 @@ test('leaving a confirmed-action view cannot start its old mutation', async ({ p
   await context(page); let deletes = 0
   await page.route('**/api/starter/tenants/**', (route) => {
     if (route.request().method() === 'DELETE') deletes++
-    return route.fulfill({ json: { code: 0, data: [{ id: 'old-row', title: '旧视图项目', ownerId: 'gva:alice', version: 1 }] } })
+    return route.fulfill({ json: { code: 0, data: [{ id: 'old-row', title: '旧视图项目', ownerId: 'gva:alice', tenantId: 'alpha', version: 1 }], meta: { limit: 20, offset: 0, hasMore: false } } })
   })
   await page.goto('/#/starter/projects')
   await page.getByRole('button', { name: '删除', exact: true }).click()

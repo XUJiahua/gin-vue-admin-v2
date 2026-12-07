@@ -142,3 +142,11 @@ M0：合同/DECISIONS/LEDGER提交后开始源码。M1/M2代表Source+Build预�
 - verify-default-experience移除手写detail/descriptor注入，rich与no-enum各独立生成/验证/安装/embedded；新增no-enum fixture。此前手写fixture历史保留，当前验收不得借用。原module-quality三宽用例改消费生成详情读取/复制完整ID，固定身份/标题/分母不减。
 
 - 固定e0d4aa8c rich下游独立verification实际28+14+query12全pass，plan/source/patch/doctor通过；embedded run7c48bacb：9项4pass/5fail，cleanup各success，不能称M4完成。失败表单保存被固定版权条拦截；原trace与受控diagnostic保留。诊断实际320证明 submit按钮中心被attribution覆盖（未绕点击/隐藏标识）。原样式只匹配.starter-application后代，append-to-body弹窗两类在同根，导致最大高度规则未命中；修为自有公开root同元素选择器，保留版权原字节/可达性。新增rich真实65/只读/双语/409/提交后502用例待新固定头运行。一次diagnostic误用原物理mode的repo被exact-source preflight拒绝，未启动服务；随后正规checkoutSource与cleanup完成。
+
+
+## M5 内置迁移候选
+
+- 项目/附件真实Query采用同一个Decision之后的listquery，新增TestBuiltinProductQueries（各65行、跨页/同向排序、foreign owner/tenant、匿名/platform、HTTP非法参数与服务直调），与CustomerProductQuery/AttachmentPolicyMatrix定向SQLite全部exit0；PG与全门禁待固定头。
+- projects/attachments获得真实GET只读详情/返回查询/手机卡片；附件保留私有content、大小bytes/摘要、上传/下载/rename/revoke。members/access完整静态资源键与动态插值，原管理权限、namespace/revision/preview/changed-binding算法未改；unknown锁住写入待显式核对结束。home/login早期公共翻译继续使用。
+- 内置页定向web lint/24state/build exit0，10条静态路由；installer已知接线hash随新增内置详情同步，结构测试exit0。模板null enum保持显式unknown，其他错误类型拒绝；原多实例case继续用真实组件，接入其现在需要的真实router，help与unknown描述ID同时验证。旧69标题/身份不减少。
+- 8c3c04d8 rich第二轮12项6pass/6fail，cleanup成功：409真实竞争和真实提交后网关502通过；失败含4个同名option定位冲突、dirty确认退场两个dialog重叠和query误选导航Product前缀。改为公开listbox作用域/等待确认框实际关闭/精确record名称，不force点击或放宽入口。原失败保留run210d631c。新全套仍待跑，不能拼接成绿。

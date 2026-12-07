@@ -41,7 +41,7 @@ test('mapped legacy bytes stay private; owner uploads, downloads, renames, revok
   const list = await (await page.request.get('/api/starter/tenants/alpha/attachments', { headers: await headers(page) })).json()
   const created = list.data.find((file) => file.name === 'Renamed browser.txt')
   await row(page, 'Renamed browser.txt').getByRole('button', { name: '撤销', exact: true }).click()
-  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认/i }).click()
+  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认|保存/i }).click()
   await expect(row(page, 'Renamed browser.txt')).toHaveCount(0)
   expect((await page.request.get(`/api/starter/tenants/alpha/attachments/${created.id}/content`, { headers: await headers(page) })).status()).toBe(404)
   const select = page.getByRole('combobox', { name: '当前租户' })

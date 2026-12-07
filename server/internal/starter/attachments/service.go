@@ -9,6 +9,7 @@ import (
 	"errors"
 	authz "github.com/flipped-aurora/gin-vue-admin/server/internal/starter/access"
 	starteraudit "github.com/flipped-aurora/gin-vue-admin/server/internal/starter/audit"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/listquery"
 	"strings"
 	"time"
 	"unicode"
@@ -97,18 +98,28 @@ func (s *Service) CanUpload(ctx context.Context, tenant string) error {
 	_, _, err := access(ctx, s.db, tenant, "create")
 	return err
 }
+
+type Query = listquery.Query
+type PageMeta = listquery.Meta
+
+var querySpec = listquery.Spec{Search: []string{"name"}, Sort: map[string]string{"id": "id", "name": "name", "createdAt": "created_at", "updatedAt": "updated_at"}}
+
 func (s *Service) List(ctx context.Context, tenant string, limit, offset int) ([]Record, error) {
-	p, scope, err := access(ctx, s.db, tenant, "read")
-	if err != nil {
-		return nil, err
-	}
-	if limit < 1 || limit > 100 || offset < 0 || offset > 100000 {
-		return nil, ErrInvalid
-	}
-	rows := []Record{}
-	err = scoped(s.db.WithContext(ctx), tenant, p, scope).Order("id").Limit(limit).Offset(offset).Find(&rows).Error
+	rows, _, err := s.Query(ctx, tenant, Query{Limit: limit, Offset: offset})
 	return rows, err
 }
+func (s *Service) Query(ctx context.Context, tenant string, query Query) ([]Record, PageMeta, error) {
+	p, scope, err := access(ctx, s.db, tenant, "read")
+	if err != nil {
+		return nil, PageMeta{}, err
+	}
+	rows, meta, err := listquery.Page[Record](scoped(s.db.WithContext(ctx).Model(&Record{}), tenant, p, scope), query, querySpec)
+	if errors.Is(err, listquery.ErrInvalid) {
+		err = ErrInvalid
+	}
+	return rows, meta, err
+}
+
 func (s *Service) Get(ctx context.Context, tenant, id string) (Record, error) {
 	p, scope, err := access(ctx, s.db, tenant, "read")
 	if err != nil {

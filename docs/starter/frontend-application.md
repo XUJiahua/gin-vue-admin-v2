@@ -29,3 +29,8 @@ session/controller是唯一凭据写入口；业务client独立于旧Axios singl
 生成表单与项目等公共消费者使用ElementPlus公开top label和viewport约束dialog。EntityId可用键盘展开完整ID并复制原字节，以status文本反馈；缺失显示明确回退，不调用跨租户用户目录。
 
 公共展示接口、原文迁移、图标/状态/表格与真实大字读屏的重放入口见[视觉系统维护](visual-system.md)。视觉层不读取token或重新加载membership；modal状态只暂停预览提示轮询，不改变导航/认证/权限guard。
+
+
+当前默认业务页（customers/projects/workorders/attachments）以真实 RouterLink 进入只读详情，保留 tenant 和查询/页位置。普通列表由服务端返回授权范围内 data+meta，显示真实行范围与hasMore；手机使用重要字段卡片和折叠查询工具，全部字段在详情可达。表单使用 FormActions/RowActions、分组帮助、字段定位、显式409版本对照和unknown写入锁。成员与角色页继续专用管理流程，两语言文本不改变提交值/账号/角色/权限。
+
+传送到 body 的表单弹窗在公开根 class 上限制高度并内部滚动，给原固定版权标识留空间；固定短浮条是本仓库保留差异，不是对Apache许可的UI要求。语言切换在弹窗内可达且不清草稿；时间保持完整ISO/timezone可获取。

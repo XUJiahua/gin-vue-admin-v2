@@ -19,7 +19,7 @@ for (const width of [320, 390, 1280]) test(`default generated captions, keyboard
   await title.fill('默认成品 & "特殊普通文本"')
   await expect(dialog.getByText('待处理', { exact: true })).toBeVisible()
   await dialog.getByRole('combobox', { name: '状态' }).press('Enter')
-  await page.getByRole('option', { name: '处理中', exact: true }).click()
+  await page.getByRole('listbox').getByRole('option', { name: '处理中', exact: true }).click()
   await expect(page.getByRole('listbox')).not.toBeVisible()
   const geometry = await dialog.evaluate((el) => ({ width: el.getBoundingClientRect().width, viewport: innerWidth, font: getComputedStyle(el.querySelector('label')).fontSize, labels: [...el.querySelectorAll('label')].map((label) => ({ text: label.textContent, top: label.getBoundingClientRect().top, bottom: label.getBoundingClientRect().bottom })) }))
   expect(geometry.width).toBeLessThanOrEqual(width)

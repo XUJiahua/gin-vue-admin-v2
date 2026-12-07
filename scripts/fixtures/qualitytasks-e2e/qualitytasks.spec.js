@@ -30,7 +30,7 @@ for (const width of [320, 390, 1280]) test(`untouched generated long labels and 
   const dialog = page.getByRole('dialog')
   const combo = dialog.getByRole('combobox', { name: statusLabel })
   await combo.press('Enter')
-  await page.getByRole('option', { name: '已关闭 / 完成', exact: true }).click()
+  await page.getByRole('listbox').getByRole('option', { name: '已关闭 / 完成', exact: true }).click()
   await expect(page.getByRole('listbox')).not.toBeVisible()
   const geometry = await dialog.evaluate((el) => {
     const bounds = (node) => { const r = node.getBoundingClientRect(); return { x: r.x, y: r.y, right: r.right, bottom: r.bottom, width: r.width, height: r.height } }
@@ -53,7 +53,7 @@ test('declared constructor enum key retains caption and neutral tone through rea
   await page.getByRole('button', { name: '编辑', exact: true }).filter({ visible: true }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('combobox', { name: statusLabel }).press('Enter')
-  await page.getByRole('option', { name: caption, exact: true }).click()
+  await page.getByRole('listbox').getByRole('option', { name: caption, exact: true }).click()
   const updated = page.waitForResponse((res) => res.request().method() === 'PATCH' && res.url().endsWith('/' + record.id))
   await dialog.getByRole('button', { name: '保存', exact: true }).click()
   const response = await updated
@@ -97,7 +97,9 @@ test('hidden detail deep link, refresh, Back, invalid IDs and dirty tenant cance
   await page.evaluate(() => new Promise(requestAnimationFrame))
   await expect(page.getByRole('textbox', { name: nameLabel })).toHaveValue('尚未保存')
   await page.evaluate(() => { location.hash = '/starter/qualitytasks?tenant=beta' })
-  await page.getByRole('dialog').getByRole('button', { name: '继续编辑' }).click()
+  const leaveDialog = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: '继续编辑', exact: true }) })
+  await leaveDialog.getByRole('button', { name: '继续编辑', exact: true }).click()
+  await expect(leaveDialog).toBeHidden()
   await expect(page).toHaveURL(/tenant=alpha/)
   await expect(page.getByRole('textbox', { name: nameLabel })).toHaveValue('尚未保存')
   await page.evaluate(() => { location.hash = '/starter/qualitytasks?tenant=alpha' })
@@ -112,7 +114,7 @@ test('hidden detail deep link, refresh, Back, invalid IDs and dirty tenant cance
   }
   await page.goto('/#/starter/qualitytasks?tenant=alpha')
   await page.getByRole('combobox', { name: '当前租户' }).press('Enter')
-  await page.getByRole('option', { name: 'beta', exact: true }).click()
+  await page.getByRole('listbox').getByRole('option', { name: 'beta', exact: true }).click()
   await expect(page).toHaveURL(/tenant=beta/)
   const tabs = page.getByRole('navigation', { name: '已打开页面' })
   await expect(tabs.locator('a[aria-current=page]')).toHaveCount(1)
@@ -253,7 +255,7 @@ test('unmodified rich product bilingual 65-row query, read-only deep link and re
   await expect(page.getByRole('link', { name: 'Product 01', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Next', exact: true }).click()
   await expect(page).toHaveURL(/offset=20/)
-  const link = page.getByRole('link', { name: /^Product / }).first()
+  const link = page.getByRole('link', { name: /^Product \d/ }).first()
   const href = await link.getAttribute('href'), label = await link.textContent()
   await link.click()
   await expect(page.getByRole('heading', { name: 'Product quality tasks details', exact: true })).toBeVisible()

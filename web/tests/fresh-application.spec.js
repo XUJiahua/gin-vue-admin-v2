@@ -36,7 +36,7 @@ test('fresh write-only account can create project without list request', async (
   await page.getByRole('navigation', { name: '业务导航' }).getByRole('link', { name: '项目管理' }).click()
   await page.getByRole('button', { name: '新建项目' }).click()
   await page.getByRole('dialog').getByRole('textbox', { name: '项目名称' }).fill('嵌入应用只写项目')
-  await page.getByRole('dialog').getByRole('button', { name: '确定' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '保存' }).click()
   await expect(page.getByRole('dialog')).toBeHidden(); expect(lists).toBe(0)
   await expect(page.getByRole('navigation', { name: '业务导航' }).getByRole('link', { name: '库存任务管理' })).toHaveCount(0)
 })
