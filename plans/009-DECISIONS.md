@@ -876,3 +876,32 @@ CDP/session transport stall (other browser-local Node/probes alive while target
 commands remain unavailable). Collect controlled failure-only focus observation
 and actual owned cgroup memory/events, no login retry or deadline increase.
 These facts do not merge the red with245/provider EOF.
+
+## Bounded browser streaming upload after measured observer pressure
+
+44cdbebe fresh cold red run6d99a75c-5757-450b-b518-abf187b78f30 measured the
+actual private browser cgroup peak1073745920 bytes (about1GiB limit), memory.max
+events2526, oom/oom_kill0, tmp free182730752. Failed-page DOM calls unavailable;
+upload later actually returns200/33554432; both login pages then observable.
+Foreground action and upload settlement overlap, so this does not isolate
+focus versus renderer/CDP/resource pressure, nor prove a Chromium bug. Both
+Agents and HTTP tunnel stay connected; keep separate from245 and IdP EOF.
+
+Change only acceptance-client upload construction to a bounded ReadableStream
+producing the SAME32MiB zero bytes in64KiB chunks with duplex half. Keep concurrent
+SSO timing, same hashes/body limit, browser1GiB, product budgets and10s click
+deadline. This matches the original streaming-upload goal and avoids requiring
+a prebuffered32MiB JS body/observer serialization. Do not replace binary payload
+with printable data, shrink it, move upload after login, retry or relax deadline.
+Retain the buffered variant's transport200 and concurrent UI red as a limitation.
+A green supports bounded-streaming acceptance under this observer, not general
+claims that buffered browsers cannot work or that proxy defects are disproved.
+
+Official Chrome request-stream documentation checked this turn:
+https://developer.chrome.com/docs/capabilities/web-apis/fetch-streaming-requests
+ReadableStream chunks must be Uint8Array; duplex half is required, HTTPS HTTP2/3
+is required (HTTP1 browser streams reject), redirect replay is restricted.
+The fixture public TLS frontend already negotiates H2; record actual upload
+protocol and feature support rather than add an HTTP1 fallback or buffer.
+Use source-authored pull producer, not imported sample code. Record owned browser
+cgroup after successful upload too so the measured pressure comparison is reviewable.

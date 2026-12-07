@@ -1625,3 +1625,24 @@ Not a new product/SSO test; no graceful child exit inferred. No parent readers.
 lint0; capacity NOT RUN. Oracle corrections (bounded target lifecycle by fresh
 allocation ID, actual phase counter deltas and post-cancel target end) precede
 first formal capacity test; old artifact preserved as unmeasured intermediate.
+
+44cdbebe7968a02ff368e9ecf708ee4af9658d28 cold failure-focus attempt run6d99a75c
+Build27c47f59-ea31-4838-9831-64741389de30 failed/cleanup success,
+runner1/222.7 raw756fdaf04211145b61bd5d7e253aec91580a1fb6156145f31bb2603682f4b9d0,
+case6f9f65d0e6ce9ae4f5dfca45dd7e49b22baf2c00b6c97ba4b7c2f0aa19d967be;
+clean/unchanged. Browser cgroup pressure/focus facts in DECISIONS, no root cause
+claim or deadline change. All runtime resources cleaned by exact allocation hook.
+
+b91 actual Keycloak Alice disable case run3f69214d-0185-4ec8-84bd-923b35ed9ee9,
+Build2da24f9c passed/cleanup success; casefd410b26d265b390513b7797ba43372f6825ce1967d4a08868f7cb0edbf32714,
+runner0/219.88 rawd0989667f293dee0777f2c8d776887d69bf800c71954545fc6cf27a6725ba87a.
+A WS614/SSE552ms, B WS613/SSE615ms, all new401. Frozen product/browser Sourceb91,
+execution worktree7b8 later advanced/dirty during separate implementation; not
+44 evidence or same-current-HEAD full gate.
+
+4490 complete original4 run6628dafa exit1/831.35s, raw
+760ddf771d341d040ced5116fe9b3d9c2ac505bf25701c4416a47bc27a2a7943:
+cold failed, permission/UI/cancellation passed; all4 cleanup success.
+UI rawde3a6cee0e319c2a4dcfcc178a3cdb1f54f58fe0a75b90dfcbe2fe327fb6dfa4,
+cancellation rawa3bd5378824d3be6cfad8e2aba36c592da52c0eb745627d8f8cd1196bbea63da.
+This run's immutable Source remains4490 although implementation HEAD advanced.
