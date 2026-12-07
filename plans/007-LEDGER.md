@@ -99,3 +99,7 @@ EntityId补全007明确要求的可见紧凑ID摘要：按Unicode code point取�
 7cafdb11质量suite7/9，新增390/320 drawer expanded断言真实失败：label已改变，但Tooltip默认trigger接管native button后移除了调用者的aria-expanded。原run4fa79c8e-8c15-4aae-8917-bcf784bd65ee/trace保留，非环境失败。选ElementPlus公开virtual-triggering/virtual-ref接口分离提示与button，沿已有focus/hover/Esc受控visible，不读私有DOM/实现、不降低断言。官方文档https://element-plus.org/en-US/component/tooltip.html#virtual-triggering 已实际读取。此修正也保护折叠导航的调用者ARIA属性。
 
 20d5bf05同样7/9失败：将实际button直接传virtual-ref仍会被组件管理ARIA。随后读取官方公开源码 https://raw.githubusercontent.com/element-plus/element-plus/dev/packages/components/popper/src/trigger.vue 确认virtual HTMLElement会被设置/移除aria-controls/expanded；未读取node_modules。改为官方文档示例的非DOM geometry virtual reference，只提供button的getBoundingClientRect和contextElement定位，提示仍由本按钮既有focus/hover/Esc控制；按钮语义完整由本组件及调用者负责。先通过既有--case精确重放390新断言，再运行完整9case，不把单例通过冒充全量。
+
+1851ff7e：390精确case、完整质量9/9、新下游8/8+独立28+14、native7/Orca7均passed/cleanup success；Go专属PG race26测试包/10无测试包、真实snapshot barrier/mutant通过。累计Draft PR23已创建；push与PR自动双CI，push47756256167在无失败snapshot后主动取消，完整PR47756379312保留。主线PR21仅交接docs，fetch/merge-tree及GitHub确认无冲突；未更新父计划索引。
+
+本地full-verify-attempt4与CI frontend在新增tabs测试同处失败：新增断言错误地把ElementPlus readonly combobox input.value当作选中caption。实际input为空，不代表tenant未切换；原URL/current tab独立断言继续保持。将本轮新增断言改为自有tenant-label可见文字alpha/beta，同时将新增视觉suite原“比较两次空input”改为比较真实可见tenant文字，强化保持检查，不改旧安全断言/固定分母。原本地run51f62b70-22b5-497a-be84-abf0afc29b9f及CI frontend failure/加密诊断上传success均保留，CI其余job自然收尾，不取消真实失败。仅测试/台账变化，产品源码未变；新head仍重新build/验证，不以旧Build冒充最终源。

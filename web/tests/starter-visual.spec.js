@@ -39,7 +39,7 @@ for (const width of [1440, 390, 320]) test(`real chrome, icons and about preserv
     await expect(trigger).toHaveAttribute('aria-expanded', 'false')
     await expect(trigger).toHaveAttribute('aria-label', '打开业务导航')
   }
-  const url = page.url(), tenant = await page.getByRole('combobox', { name: '当前租户' }).inputValue()
+  const url = page.url(), tenant = await page.locator('.tenant-label').textContent()
   for (const label of ['关于与许可', '刷新权限', '退出登录']) {
     const button = page.getByRole('button', { name: label, exact: true })
     const box = await button.boundingBox(); expect(box.width).toBeGreaterThanOrEqual(44); expect(box.height).toBeGreaterThanOrEqual(44)
@@ -59,7 +59,7 @@ for (const width of [1440, 390, 320]) test(`real chrome, icons and about preserv
     if (mode === 'dark') await page.getByRole('button', { name: '切换主题：使用深色' }).click()
     if (mode === 'forced') await page.emulateMedia({ forcedColors: 'active' })
     await about(page, close)
-    expect(page.url()).toBe(url); await expect(page.getByRole('combobox', { name: '当前租户' })).toHaveValue(tenant)
+    expect(page.url()).toBe(url); await expect(page.locator('.tenant-label')).toHaveText(tenant)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.getByRole('main').focus(); await page.mouse.move(0, 0)
     await page.screenshot({ path: info.outputPath(`${width}-${mode}-list.png`), fullPage: true })
