@@ -547,3 +547,8 @@ Added next real module protocol test: normal private CA frontend HTTPS, actual
 approved registration/WSS and tunneled HTTP/WS/SSE,35s streaming beyond default
 business deadline, real DB connect revocation and owned Close. Its human identity
 verifier is an explicitly trusted fixture, not real Keycloak/TN08; pending run.
+
+Module test first attempt Source893512a2 exit1/0.25s at compile (unused strings
+import), no test execution. rawSHA
+003d29fc4a6673b60ad6d711200c20691a9cfaf8e7daabb855ae8bd6e417e69f.
+Remove only that import before fixed-source rerun; no runtime result inferred.
