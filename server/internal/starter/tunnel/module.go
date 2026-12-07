@@ -32,6 +32,8 @@ type ModuleEvent struct {
 	Connection                       uint64
 	ContextState                     string
 	Authorization                    AuthorizationTimings
+	ProviderStatus                   int
+	ProviderProtocolCode             uint32
 }
 
 type ModuleOptions struct {
@@ -224,6 +226,7 @@ func (m *Module) gatewayReject(w http.ResponseWriter, e error, stage string) {
 		event := ModuleEvent{At: time.Now().UTC(), Kind: "gateway_rejected", Reason: stage + ":" + w.Header().Get("X-Starter-Tunnel-Error"), RequestID: w.Header().Get("X-Starter-Tunnel-Request-ID")}
 		if failure != nil {
 			event.ContextState, event.Authorization = failure.contextState, failure.timings
+			_, event.ProviderStatus, event.ProviderProtocolCode = providerDetails(e)
 		}
 		m.options.Observe(event)
 	}

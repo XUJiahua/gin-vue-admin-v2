@@ -57,8 +57,32 @@ func authorizationClass(err error, fallback string) string {
 	if errors.As(err, &classified) {
 		switch code := classified.GatewayFailureClass(); code {
 		case "control_identity_provider", "control_identity_invalid", "control_identity_storage":
+			if code == "control_identity_provider" {
+				detail, _, _ := providerDetails(err)
+				return code + "_" + detail
+			}
 			return code
 		}
 	}
 	return fallback
+}
+
+func providerDetails(err error) (string, int, uint32) {
+	var detail interface{ GatewayProviderDetails() (string, int, uint32) }
+	if !errors.As(err, &detail) {
+		return "unavailable", 0, 0
+	}
+	code, status, protocol := detail.GatewayProviderDetails()
+	switch code {
+	case "request_configuration", "context_cancelled", "deadline", "peer_eof", "connection_closed", "tls_verification", "http2_stream", "http2_goaway", "network_timeout", "network", "http_status", "invalid_response", "response_eof", "unavailable":
+	default:
+		code = "unavailable"
+	}
+	if status < 100 || status > 599 {
+		status = 0
+	}
+	if protocol > 13 {
+		protocol = 0
+	}
+	return code, status, protocol
 }

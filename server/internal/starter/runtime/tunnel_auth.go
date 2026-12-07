@@ -27,8 +27,9 @@ type gatewayAuthentication struct {
 }
 
 type gatewayVerificationFailure struct {
-	cause error
-	class string
+	cause    error
+	class    string
+	provider externalauth.AvailabilityDiagnostic
 }
 
 func (e *gatewayVerificationFailure) Error() string {
@@ -36,6 +37,9 @@ func (e *gatewayVerificationFailure) Error() string {
 }
 func (e *gatewayVerificationFailure) Unwrap() error               { return e.cause }
 func (e *gatewayVerificationFailure) GatewayFailureClass() string { return e.class }
+func (e *gatewayVerificationFailure) GatewayProviderDetails() (string, int, uint32) {
+	return e.provider.Class, e.provider.HTTPStatus, e.provider.ProtocolCode
+}
 
 func newGatewayAuthentication(external *externalauth.Service, local *localauth.Service, key []byte) (*gatewayAuthentication, error) {
 	if len(key) != 32 {
@@ -102,12 +106,14 @@ func (a *gatewayAuthentication) Verify(ctx context.Context, ref tunnel.SessionRe
 		principal, err := a.external.AuthenticateControlHandle(ctx, ref.Reference)
 		if err != nil {
 			class := "control_identity_storage"
+			var detail externalauth.AvailabilityDiagnostic
 			if errors.Is(err, externalauth.ErrUnavailable) {
 				class = "control_identity_provider"
+				detail = externalauth.AvailabilityDetails(err)
 			} else if errors.Is(err, identity.ErrUnauthenticated) {
 				class = "control_identity_invalid"
 			}
-			return principal, &gatewayVerificationFailure{cause: err, class: class}
+			return principal, &gatewayVerificationFailure{cause: err, class: class, provider: detail}
 		}
 		return principal, nil
 	case "jwt":

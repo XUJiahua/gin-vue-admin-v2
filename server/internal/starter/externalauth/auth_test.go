@@ -226,6 +226,9 @@ func TestCodeFlowSessionAndLiveRevocation(t *testing.T) {
 	if !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("outage: %v", err)
 	}
+	if detail := AvailabilityDetails(err); detail.Class != "http_status" || detail.HTTPStatus != 503 {
+		t.Fatal("real introspection outage classification lost")
+	}
 	f.bad = ""
 	if err := Unbind(ctx, db, f.host.URL, "external-alice"); err != nil {
 		t.Fatal(err)

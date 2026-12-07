@@ -1392,3 +1392,12 @@ Original logs captured read-only0/raw1c49ef529e15357fc00b3d1d1b6cd0b7f8e64b79155
 private diagnosis-1796679940418/summary.json. Parent now owns a read context on
 this preview; DO NOT retire it until parent explicitly closes that context.
 Further formal/fresh diagnostic allocations remain separate.245 disconnect open.
+
+Add only the finite availability details justified by that real22.48ms provider
+failure. Original ErrUnavailable identity and HTTP503 remain, with fixed Error
+and no raw cause retained. Actual HTTP unit cases exercise503, truncated200,
+closed connection, cancellation and bounded HTTP2 numeric error codes; the older
+full fake-IdP login/live-binding outage regression also checks its real status.
+These are protocol/privacy unit proofs, not Keycloak acceptance. The next fresh
+formal cancellation case must capture a real underlying class before any fix.
+Parent now has a read context on8322c4ef; retain it until explicitly closed.

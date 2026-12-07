@@ -700,3 +700,22 @@ only its finite categories and valid five-character SQLSTATE. Error wrappers
 never stringify a cause into logs/body. No DB parameters, token/hash, subject or
 IdP response is emitted. No extra check/cache/retry/deadline/worker change.
 The external service itself and its introspection remain unchanged in this step.
+
+Subsequent2dd live evidence identifies provider/introspection availability with
+active request context in22.48ms, not its underlying cause. Add finite availability
+details to existing introspection failures: request construction, caller cancel/
+deadline, timeout/EOF/closed/TLS/network, HTTP status, invalid/truncated response,
+HTTP2 numeric stream/GOAWAY code. Keep ErrUnavailable via Unwrap, fixed Error text,
+discard raw causes/bodies/URLs after classification. Never change calls, retries,
+cache, CA checks, credential/binding policy or deadlines. Go1.27 official local
+source confirms internal HTTP2 StreamError.As supports x/net/http2.StreamError;
+internal GoAwayError lacks that bridge. Only exact Go/internal or x/net GoAway
+type's numeric ErrCode is read; never DebugData, StreamError.Cause or Error text.
+Bound metadata again in tunnel adapter before logging. No new dependency version.
+
+Promote the finite cancellation reproducer to its own live test case, preserving
+original three identities and denominator. Twenty waves maximum, six GETs with
+explicit browser abort alongside both edges' existing WS/SSE; the independent
+uncanceled progress GET must remain200. Abort on first non200 and retain its
+generated correlation/stage/class; never retry a business write. This is a new
+real regression, not accepted overload or a relaxed503 expectation.
