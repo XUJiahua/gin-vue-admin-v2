@@ -21,13 +21,15 @@ for (const language of ['zh-CN', 'en-US']) test(`R1 ST1 captcha failures use saf
   await context(page)
   await page.addInitScript(language => localStorage.setItem('starter.locale', language), language)
   let authentication = 0
+  let opened = false
   page.on('request', request => { if (/\/auth\/logout|\/base\/login/.test(request.url())) authentication++ })
   for (const failure of ['network', 'http', 'application', 'invalid-id', 'long-id']) {
     await page.unroute('**/api/base/captcha')
     const marker = `SYNTHETIC-CAPTCHA-DIAGNOSTIC-${failure}`
     const id = failure === 'invalid-id' ? 'invalid/id' : failure === 'long-id' ? 'a'.repeat(101) : 'captcha-reference-123'
     await page.route('**/api/base/captcha', route => failure === 'network' ? route.abort('failed') : route.fulfill({ status: failure === 'application' ? 200 : 500, headers: { 'x-request-id': id }, json: { code: 7, msg: marker } }))
-    await page.goto('/#/login')
+    if (opened) await page.reload()
+    else { await page.goto('/#/login'); opened = true }
     await expect(page.locator('html')).toHaveAttribute('lang', language)
     const safeId = !['network', 'invalid-id', 'long-id'].includes(failure)
     const message = translate(language, failure === 'network' ? 'error.unknown' : 'error.internal') + (safeId ? ' ' + translate(language, 'error.reference', { id }) : '')
