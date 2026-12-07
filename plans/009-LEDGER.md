@@ -1169,3 +1169,11 @@ reads/displays it), requires locked writes and refresh+explicit NEW rotation.
 No request retry or material screenshot. Ordinary screenshots require closed/
 cleared material and carry Source/Build/hash/category; only their fixed prefix is
 allowed in the public CI artifact. This new case is not yet run or passed.
+
+Sourceb081 lint0/2.43s raw318c3cba0aa7e9b32a821b197d41efeaca172382f687109e270956210f9417aa;
+preview/mount/subnet unit0/9.86s raw2080fa537bc70b97260e5a075d0052f5b0240628b6993ca61b98464769a915ff.
+Read-only CSS inspection finds shared starter-application.scss:71 still adds an
+inner input outline. Suppress only that inner outline when the same focused
+component wrapper supplies the explicit high-contrast outline; unsupported :has
+continues to use the inner fallback. No shared styles changed. Browser proof is
+still pending, and the original245 connection failure is not fixed by diagnostics.
