@@ -91,6 +91,13 @@ func (s *Service) Launch(ctx context.Context, tenant, id string, version int64, 
 	}
 	var result Launch
 	e = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		p, e := identity.FromContext(ctx)
+		if e != nil {
+			return e
+		}
+		if e = lockOwnerQuota(tx, p.Subject); e != nil {
+			return e
+		}
 		app, d, e := authorizedApplication(ctx, tx, tenant, id, "connect", true)
 		if e != nil {
 			return e
@@ -164,6 +171,9 @@ func (s *Service) ConsumeEntry(ctx context.Context, token, host string) (string,
 		return "", e
 	}
 	e = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if e := lockOwnerQuota(tx, p.Subject); e != nil {
+			return e
+		}
 		// Read ancestry first; lock order agrees with resource mutations (site, app,
 		// ticket). Ticket fields are immutable; consume is the only allowed mutation.
 		var row ticket

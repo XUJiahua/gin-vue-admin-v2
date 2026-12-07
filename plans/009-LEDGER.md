@@ -494,3 +494,14 @@ No enabled-module runtime wiring/Keycloak/isolation claim. Dedicated grants skip
 Added separate PG two-site quota barrier before fix: independent worker pools
 and base monitor, joined workers, exact owner count; require actual advisory-lock
 wait and exactly one success/one capacity rejection at16/64. Red run pending.
+
+## Cross-site quota red Source88e3aaa1
+
+Independent PG two-site barrier -race exit1/3.85s: pending16 and active64 both
+failed; rawSHA da7a39e79101c54baa12e0fe613a4124845c3ff9e05edcd2fe02aba049f91be4,
+quota-red-pg-88e3aaa11628-1796661405529219120. Fix uses reserved TUN1 two-int
+transaction advisory lock before any site/app/ticket lock, keyed by authenticated
+owner. Optional startup checks exact function EXECUTE read-only; optional grants
+list only that function, no resource DELETE/default grants expansion. Dedicated
+minimum fixture adds one real missing-function case, restoring PUBLIC state in
+its own disposable cluster. PG barrier and fresh minimum run pending.

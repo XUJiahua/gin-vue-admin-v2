@@ -57,6 +57,9 @@ func TestPostgresRequiredDMLGrants(t *testing.T) {
 				t.Error("grants role identity changed; retained")
 				return
 			}
+			if e := admin.WithContext(cleanup).Exec("REVOKE EXECUTE ON FUNCTION " + quotaLockFunction + " FROM " + role).Error; e != nil {
+				t.Error("quota function role grant cleanup failed")
+			}
 			if e := admin.WithContext(cleanup).Exec("DROP ROLE " + role).Error; e != nil {
 				t.Error("grants role cleanup failed")
 			}
@@ -105,9 +108,26 @@ func TestPostgresRequiredDMLGrants(t *testing.T) {
 	if e = app.WithContext(ctx).Raw("SELECT current_user").Scan(&current).Error; e != nil || current != role {
 		t.Fatal("minimum role not in use")
 	}
+	// This is the dedicated disposable cluster, never the ordinary race DSN.
+	// Save/restore the exact PUBLIC execute state to test a real missing grant.
+	var publicExecute bool
+	if e = admin.WithContext(ctx).Raw(`SELECT EXISTS(SELECT 1 FROM pg_proc p CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=CAST(? AS regprocedure) AND a.grantee=0 AND a.privilege_type='EXECUTE')`, quotaLockFunction).Scan(&publicExecute).Error; e != nil {
+		t.Fatal("public function ACL unavailable")
+	}
+	if e = admin.WithContext(ctx).Exec("REVOKE EXECUTE ON FUNCTION " + quotaLockFunction + " FROM PUBLIC").Error; e != nil {
+		t.Fatal("private fixture function ACL setup failed")
+	}
+	t.Cleanup(func() {
+		if publicExecute {
+			if e := admin.Exec("GRANT EXECUTE ON FUNCTION " + quotaLockFunction + " TO PUBLIC").Error; e != nil {
+				t.Error("private fixture function ACL restore failed")
+			}
+		}
+	})
 	cases := []struct {
 		name, table, missing string
 		readOnly             bool
+		missingFunction      bool
 	}{
 		{name: "exact minimum accepted"},
 		{name: "resource insert missing", table: "starter_tunnel_sites", missing: "INSERT"},
@@ -117,6 +137,7 @@ func TestPostgresRequiredDMLGrants(t *testing.T) {
 		{name: "ticket delete missing", table: "starter_tunnel_tickets", missing: "DELETE"},
 		{name: "session delete missing", table: "starter_tunnel_sessions", missing: "DELETE"},
 		{name: "read only rejected", readOnly: true},
+		{name: "quota function execute missing", missingFunction: true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -142,8 +163,15 @@ func TestPostgresRequiredDMLGrants(t *testing.T) {
 					t.Fatal("fixture grant assignment failed")
 				}
 			}
+			command := "GRANT EXECUTE ON FUNCTION " + quotaLockFunction + " TO " + role
+			if c.missingFunction {
+				command = "REVOKE EXECUTE ON FUNCTION " + quotaLockFunction + " FROM " + role
+			}
+			if e := admin.WithContext(ctx).Exec(command).Error; e != nil {
+				t.Fatal("fixture function grant setup failed")
+			}
 			err := CheckSchema(ctx, app)
-			if c.table == "" && !c.readOnly {
+			if c.table == "" && !c.readOnly && !c.missingFunction {
 				if err != nil {
 					t.Fatal("exact minimum grants refused")
 				}

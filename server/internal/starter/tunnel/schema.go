@@ -39,6 +39,12 @@ func CheckSchema(ctx context.Context, db *gorm.DB) error {
 	if db == nil {
 		return ErrSchema
 	}
+	if db.Dialector.Name() == "postgres" {
+		var allowed bool
+		if e := db.WithContext(ctx).Raw("SELECT has_function_privilege(current_user, ?, 'EXECUTE')", quotaLockFunction).Scan(&allowed).Error; e != nil || !allowed {
+			return ErrSchema
+		}
+	}
 	for table, columns := range schemaColumns {
 		if db.Dialector.Name() == "postgres" {
 			privileges := []string{"SELECT", "INSERT", "UPDATE"}
