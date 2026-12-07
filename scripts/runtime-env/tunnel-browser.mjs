@@ -186,7 +186,16 @@ export class TunnelBrowser {
   const field=page.getByRole('textbox',{name:'站点名称',exact:true})
   assert.equal(await field.evaluate(el=>el===document.activeElement),true)
   await field.fill(original+' 键盘草稿');const draft=await field.inputValue()
-  const refreshed=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/starter/capabilities');await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await refreshed
+  let releaseRefresh,enteredRefresh
+  const refreshHeld=new Promise(resolve=>{enteredRefresh=resolve}),refreshRelease=new Promise(resolve=>{releaseRefresh=resolve})
+  const refreshURL=base+'/api/starter/capabilities',holdRefresh=async route=>{enteredRefresh();await refreshRelease;await route.continue()}
+  await page.route(refreshURL,holdRefresh)
+  try{
+   const refreshed=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/starter/capabilities');await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await refreshHeld
+   assert.equal(await page.locator('.tunnel-editor').getByRole('button',{name:'保存站点',exact:true}).isDisabled(),true)
+   assert.equal(await field.evaluate(el=>el===document.activeElement),true)
+   releaseRefresh();await refreshed
+  }finally{releaseRefresh();await page.unroute(refreshURL,holdRefresh)}
   assert.equal(await field.inputValue(),draft);assert.equal(await field.evaluate(el=>el===document.activeElement),true)
   await field.press('Tab');await page.keyboard.press('Shift+Tab')
   const screenshot=async(mode,width)=>{

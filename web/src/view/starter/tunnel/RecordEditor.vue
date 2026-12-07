@@ -1,5 +1,5 @@
 <template>
-  <form ref="form" class="tunnel-editor" :inert="!available" @submit.prevent="submit">
+  <form ref="form" class="tunnel-editor" @submit.prevent="submit">
     <h2>{{ heading }}</h2>
     <p v-if="error" role="alert">{{ error }}</p>
     <div class="tunnel-field">

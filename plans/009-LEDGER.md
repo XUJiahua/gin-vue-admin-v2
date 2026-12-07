@@ -1177,3 +1177,49 @@ inner input outline. Suppress only that inner outline when the same focused
 component wrapper supplies the explicit high-contrast outline; unsupported :has
 continues to use the inner fallback. No shared styles changed. Browser proof is
 still pending, and the original245 connection failure is not fixed by diagnostics.
+
+## Source35751ee9 fixed three-case evidence
+
+Full immutable-source run4569de1f-19e6-4c3d-8d5e-3feb851b390a exit1/597.59s,
+raw1945c41ed503fcdf8e8ebdf4e22fe635966ae956c027b40e47c8709ecf6460a3,
+clean/unchanged. All share Build8d7849bc-b5f8-4ce0-ba96-64712c03379f,
+artifactf524064705eb3b74140104169b4b48268fce5a36eda3f711a9c5dcfe9bb91a1a:
+- original cold dual-edge/Keycloak/business/upload/35s WS/SSE case passed,
+  cleanup success, raw0ebd4d4c74e8aba379842caae58497b30b7fb77fb79ba651827020ee5656ac2a;
+- independent permission/connector case passed, cleanup success,
+  raw7365e3e9b700f42b21cf812c1f8a6a38c8ec6734d7b0e2117251358c33b0f335.
+  AgentA/B attempt1/generation2 throughout test, only stopped/cancelled in finally.
+  Edge connector me200 and business read/write403; no proxy503 this time. The245
+  intermittent disconnect remains UNRESOLVED, not fixed by diagnosis or one green;
+- new independent UI case failed, cleanup success,
+  raw73cc6c08d686b5a0b3c79a2c9419aee61ac798b793b02fd56bdbaf6eacc0a10c.
+  Canonical tenant/page2/detail/back/no duplicate tab and initial editor focus
+  passed. Draft survived background refresh but focus became BODY at helper190.
+  Context refresh temporarily makes available=false; form inert defocuses it.
+  Remove only this module editor's inert: save remains disabled and both submit
+  and parent mutation still check live available/permission. Draft editing is
+  local state; confirmed permission changes still invalidate the view. Strengthen
+  browser regression by holding the actual refresh request, checking focus and
+  disabled save while pending, then allowing the real backend response. Forced
+  colors/screenshots and lost registration response were not reached, not passed.
+
+Other357 fixed evidence: full Starter PG race0/85.15s raw
+804de402f8c1465bbeb4bad4c1be7298e85f152b245bdd9e4a4290b9d12fd97c;
+selected tunnel/runtime race0/65.73s rawa45bac93e6ce663d2a929e6e9e79e4ff11fcac4a310dbec2761ae73adcdd56d5;
+nested race0/14.77s rawad7d1066066813d283fe7406078eba8b53d2874d72109ed41bb7e3f9cdfd18e7,
+vet0; advanced+CLI race0/8.52s raw2f176d97d366c1e9f617bb6441462d3814b48462685e6bf5cfbad5ca6d866b88;
+lint0, provenance0. Independent minimum PG170012/testExit0/9subcases pass,
+go rawefdc2a663e3d4eea1f817f2c30fab81e342efc185bba24ea16e0368c7374ef4d,
+CID707bc1bc5eae87aa840488039a0292ed66bc5102a7c12d5db7e340805be412a9
+and NIDee0cf321e8556e5c6873ca8e732691f5657d3b67d101892105cca1720a29854a removed.
+First short-SHA suite call was rejected before resources (exit1/0.09s); first PG
+command additionally listed nonexistent internal/starter/edge (exit1/65.35s),
+raw d97cbd41e4038c5a618a616efc8ccc2b52e678d5832e9886f0823399e5014744;
+corrected command includes tunnel/edge via tunnel/... and is recorded separately.
+
+Retired exact old80 preview with its verified frozen80 source/original Environment
+hook, instance7c6f4363-88eb-4f8d-8ebf-6adcd690c9f9,
+allocationea7ff203-a39d-4194-81f5-0acfdf645aef, exit0/11.78s,
+raw130e22af02e5564f3988dac55a08bc0d779db5f1282a691db7370581630ba632.
+Original logs/process retirements/resource cleanup remain in its descriptor;
+PID1 states are actual observations, not inferred child/graceful exit claims.
