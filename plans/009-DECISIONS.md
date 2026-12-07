@@ -934,3 +934,34 @@ separate dedicated restore fixture/gate, never the race/minimum database.
 The application must be stopped throughout; -ack-stopped is an operator statement,
 not a claim table locks can fence a running server. Loss of a reset report is
 resolved through audited offline inspection; do not restart midway.
+
+## Dedicated whole-PG recovery proof and baseline image provenance
+
+The recovery gate uses the existing Environment/Dataset lifecycle with TWO new,
+independent task-owned PostgreSQL containers and prepareOnly=true (no HTTP app
+started). It never uses race or minimum datasets. It snapshots every public
+table and compares exact per-table sorted-row SHA256 before quarantine, runs
+real owner pg_dump/custom + single-transaction pg_restore, then invokes the
+actual release starterctl tunnel-restore-reset with stopped acknowledgement.
+The separately named PG test uses the existing controlled signed OIDC provider
+fixture for exact standard/control session and flow replay; this is recovery
+protocol/storage evidence, NOT a new real-Keycloak/isolated-edge claim. Real
+Keycloak and bridge acceptance keep their own case identities and results.
+Old valid local JWT is tested with a newly generated deployment signing key.
+A separate approved fixture policy records post-backup account/binding/member/
+role withdrawals and reapplies them before any restored app is started; a stale
+backup is not treated as current authorization truth. Topology remains, old
+credentials and enrollment fail, and explicit newly authorized registration and
+real TLS/WSS reconnect are checked. All subprocess diagnostics stay private;
+commands carry password environment NAMES, never values. Cleanup is independent.
+
+The original005 baseline currently executes mutable postgres:17/Keycloak26.8.2/
+Playwright1.61.1 tags (plus a browser override). Necessary fixture-only wiring
+will select the SAME reviewed public versions through the existing finite009
+immutable manifest/config/rootfs verifier, before creating a fresh Dataset/IdP/
+browser. The committed Keycloak config explicitly identifies26.8.2. Add finite
+purpose labels; keep baseline005 network/lifecycle/case identities unchanged.
+No generic host-network switch or new tunnel host-network path is introduced.
+The verifier uses the running acceptance driver's committed metadata so historical
+baseline artifacts without009 files remain usable. Default-off product runtime
+and OIDC behavior are unchanged by this fixture provenance change.

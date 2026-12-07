@@ -1679,3 +1679,27 @@ Static source shows slowClient validated ProbeID but URL omitted capacityRun;
 echo /large rejects missing ID before recording lifecycle. Correct that wiring
 and add finite mode/phase/status/read-count failure diagnostics, retaining all
 budgets and the complete red result. No capacity threshold tuning or retry.
+
+### dc0c02ae offline reset unit/PG evidence; recovery still pending
+
+Actual PG targeted race exit0/4.17s, no skip, clean/unchanged, raw
+d0153fc45ca5e8103fbda4101bdfac6239538162ce06f1a3aa24bd5908a6e802.
+SQLite targeted race exit0/8.84s raw45a29093069c4079e8dfbb8737aaf6e04b678c4f39c5567462eea52d38786b43.
+These prove transaction/counter/CLI boundaries, not whole dump/restore or TN30.
+Corrected fresh membership case runner0/235.77s, raw
+31fd32da81f4d55a3a6e5c0f9f2423467e9ab32e1fd091fafa70bca2c4d3ceb2;
+formal result/cleanup and stream times to be indexed separately. Old b91 invalid
+400 helper remains failed. Four new explicit logout/expiry/database/provider
+cases started against frozen dc0 artifact58c41393, not yet results.
+
+4132 capacity full result passed/cleanup success, source4132e93e86893f9efe7b171b936cc9fea9abc3af,
+Build442e0eee-7697-42b3-881d-1628c09523a3/artifact4e0264e405939489d5cf4494f71faed297a4f218069f31d3b5a954abd77b7b72.
+Runner0/264.28s raw0d7435f357db88e036d0ff4aa0b5996b4dead892d2a839117422a26f286a38bd;
+case5364187027f5fd0937f9347010ba6dc6d3470c67932dd68baea0937eb6bde6b1.
+200+20 samples each: directp95 .201717/gateway90.3999998569/added90.1982828569ms.
+83 resource samples, conservative summed lifetime HWM94347264 and observedGo175;
+not continuous worker high-water proof by sampling alone. Actual slow target
+1796685336765..1796685396822/1076378 bytes/request_cancelled,14 lifecycle
+observations incl11 periodic, both-edge WS/SSE progress. Exact capacity/Drain
+and cleanup remain distinct. Implementation head advanced while its immutable
+source ran, so not dc0 or final-source acceptance.
