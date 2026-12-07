@@ -652,3 +652,10 @@ official npm direct retry succeeded. Read guides form-factor-adaptation/dialog/
 forms/accessibility; UI uses44px+ controls,320px wrapping, labels/focus and native
 read-only material dialog, with inline editors to retain existing app navigation.
 No UI source or visual success is claimed at this API checkpoint.
+
+Detail API first run Source75e12d6c exit1/3.78s: Gin registration rejected GET
+/sites/:siteID children against existing GET/sites/:id wildcard name; test panic
+prevented later selected cases from running. rawSHA
+0521d10e984bf14f6fa93c0f4064fe6c89f3bb6968c1666671d3436b5a191ec6.
+Use the existing :id name in GET child paths and handlers; POST creation keeps
+its consistent :siteID method tree. URL shape/scopes unchanged; rerun required.

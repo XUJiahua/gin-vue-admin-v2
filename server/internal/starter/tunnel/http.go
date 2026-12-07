@@ -143,8 +143,8 @@ func Routes(s *Service, options HTTPOptions) []routecontract.Route {
 			send(c, nil, e)
 		})
 	}
-	group.GET("/sites/:siteID/agents", func(c *gin.Context) {
-		if !validID(c.Param("siteID")) {
+	group.GET("/sites/:id/agents", func(c *gin.Context) {
+		if !validID(c.Param("id")) {
 			send(c, nil, ErrInvalid)
 			return
 		}
@@ -153,11 +153,11 @@ func Routes(s *Service, options HTTPOptions) []routecontract.Route {
 			send(c, nil, e)
 			return
 		}
-		rows, e := s.ListSiteAgents(c.Request.Context(), c.Param("tenantID"), c.Param("siteID"), limit, offset)
+		rows, e := s.ListSiteAgents(c.Request.Context(), c.Param("tenantID"), c.Param("id"), limit, offset)
 		send(c, rows, e)
 	})
-	group.GET("/sites/:siteID/applications", func(c *gin.Context) {
-		if !validID(c.Param("siteID")) {
+	group.GET("/sites/:id/applications", func(c *gin.Context) {
+		if !validID(c.Param("id")) {
 			send(c, nil, ErrInvalid)
 			return
 		}
@@ -166,7 +166,7 @@ func Routes(s *Service, options HTTPOptions) []routecontract.Route {
 			send(c, nil, e)
 			return
 		}
-		rows, e := s.ListSiteApplications(c.Request.Context(), c.Param("tenantID"), c.Param("siteID"), limit, offset)
+		rows, e := s.ListSiteApplications(c.Request.Context(), c.Param("tenantID"), c.Param("id"), limit, offset)
 		send(c, rows, e)
 	})
 	group.GET("/agents/:id/status", func(c *gin.Context) {
