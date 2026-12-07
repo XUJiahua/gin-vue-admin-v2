@@ -313,3 +313,34 @@ STARTER_TEST_TUNNEL_GRANTS_DSN is private and scoped to the new required case.
 Ordinary Go runs without this independent fixture report that new case skipped;
 the dedicated runner requires its exact case PASS with zero skip, and will be
 a distinct mandatory tunnel CI gate. All other existing case IDs remain intact.
+
+## Frozen buffer budget incompatibility and approved repair
+
+Readbuffer original MaxBuffer=1<<21 is a soft Pause threshold; Offer io.Copy
+can grow bytes.Buffer without a hard bound and >2*MaxBuffer only logs. This
+disproves the 1MiB aggregate/stream assumption for the untouched dependency.
+Parent explicitly approved a separate Starter bounded-buffer patch under the
+ORIGINAL frozen budget, not an increased threshold. Original 23-file hashes
+remain the source baseline; patched files must list before/after hashes, reason
+and tests, never claim modified copies remain byte-identical. Inspect frame
+decoding, control payloads, peer maps, connection admission and write queues
+before allocation. Reject overflow explicitly, unblock cancellation and avoid
+blocking the multiplexed reader on a slow stream. Required tests include actual
+malicious frames, slow read/other-stream progress, cancellation/race, and large
+legitimate streamed uploads. Patch not implemented at this checkpoint.
+
+## Grants image transfer fix and cleanup accounting
+
+Original immutable registry index97fb... was remotely verified but its pull
+timed out before any create request. Keep that failed attempt. Parent supplied
+public registry-verified EXISTING PG17.12 immutable index58b1ad..., child9d4105...,
+config41d7a9...; all three public raw JSON objects are retained byte-for-byte in
+contracts/advanced/postgres17 with their content hashes and Merkle linkage.
+The runner revalidates remote index, then local full RootFS diffIDs and finite
+public runtime config fields plus RepoDigest before reuse. Local engine image ID
+is reported separately, never substituted for config or registry digest. Only
+pull the exact pin if genuinely absent; no arbitrary image override.
+Cleanup records creation-attempted intent before commands. Before create, report
+not-created/no-resources; after a create request, recover only by exact nonce
+name+labels/ID and distinguish exact case-insensitive Docker absence diagnostics
+from daemon/permission/other errors. Recheck immutable source before/after Go.

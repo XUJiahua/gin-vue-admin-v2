@@ -246,3 +246,21 @@ Parent review fix and independent minimum-grants runner/tests are now authored,
 not yet executed. Startup still does not mutate tables or expand default grants.
 Remote postgres:17 registry manifest inspection exit0 returned pinned digest97fb...;
 no dedicated grants container/network has been created yet at this checkpoint.
+
+## Source82980464 strict shape results and independent fixture failure
+
+- tunnel+migrate race PostgreSQL exit0/14.74s, raw3bb8df546321c9c4ff7e293853ff3945e9659e7ade3739c595fa040b95483b68;
+  SQLite exit0/15.65s raw958776d0b704bbc99e644cd3b9404a8b4c215796e16056dab71f9fc2a6aa1ec2.
+  Both explicitly skip new TestPostgresRequiredDMLGrants, requiring its independent fixture.
+- Independent grants script session43128 exit1 in IMAGE phase: pinned97fb registry
+  verified, docker pull180s timeout, testExit=null. Original cleanup container
+  intent probe marked failed because Docker emitted lowercase `error: no such
+  object`; network not-created. Original failure not overwritten.
+- Follow-up exact nonce selectors both exit1/exact absence true, and recorded
+  commands prove no network-create/docker-run executed. Private cleanup-followup.json
+  under grants-829804641506-1796655983827916493 records no resources created.
+- Parent supplied official existing PG17.12 receipt; three copied public raw
+  JSON SHA match index58b1ad/child9d4105/config41d7a9. Script image/intent/source
+  fixes now require a fresh fixed-source run. No repeated97fb pull.
+- M0 readbuffer hard-budget incompatibility reported and parent approved a
+  bounded patch. No threshold changed and no buffer/capacity acceptance claimed.

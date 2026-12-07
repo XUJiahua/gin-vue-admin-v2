@@ -13,7 +13,7 @@ import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
-IMAGE = 'docker.io/library/postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9'
+IMAGE = 'docker.io/library/postgres@sha256:58b1ad1807d86ca43d0e37fded9f0a899a7ab8763fa9576a63059a52de223e1b'
 TASK = os.environ.get('STARTER_PREVIEW_TASK', 'starter-tunnel-module-11my3o3u')
 PURPOSE = 'tunnel-schema-grants'
 
@@ -44,8 +44,9 @@ def main():
     container_name = 'tunnel-grants-pg-' + allocation[:12]
     summary = {'classification': 'independent real PG minimum grants; not full delivery/restore',
                'task': TASK, 'purpose': PURPOSE, 'allocation': allocation, 'image': IMAGE,
-               'testExit': None, 'cleanup': [], 'status': 'failed'}
+               'testExit': None, 'cleanup': [], 'status': 'running'}
     resources = {'network': None, 'container': None}
+    attempted = {'network': False, 'container': False}
     phase = 'source'
     sequence = 0
     commands = []
@@ -55,9 +56,9 @@ def main():
         (out / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
         (out / 'resources.json').write_text(json.dumps({'task': TASK, 'purpose': PURPOSE, 'allocation': allocation,
                                                        'networkName': network_name, 'containerName': container_name,
-                                                       **resources}, indent=2) + '\n')
+                                                       'creationAttempted':attempted, **resources}, indent=2) + '\n')
 
-    def run(command, env=None, timeout=120):
+    def run(command, env=None, timeout=120, check=True):
         nonlocal sequence
         sequence += 1
         started = time.monotonic()
@@ -71,9 +72,9 @@ def main():
         save()
         raw = result.stdout + result.stderr
         (out / ('command-%03d.log' % sequence)).write_bytes(raw)
-        if result.returncode:
+        if result.returncode and check:
             raise RuntimeError('command-exit-' + str(result.returncode))
-        return result.stdout
+        return result.stdout if check else result
 
     def inspect(kind, reference):
         command = ['docker', 'inspect' if kind == 'container' else 'network', 'inspect']
@@ -101,8 +102,49 @@ def main():
             raise RuntimeError('remote-digest-mismatch')
         summary['verifiedRegistryDigest'] = digest
         phase = 'image'
-        run(['docker', 'pull', IMAGE], timeout=180)
+        receipt_dir = ROOT/'contracts/advanced/postgres17'
+        expected = {'index':'58b1ad1807d86ca43d0e37fded9f0a899a7ab8763fa9576a63059a52de223e1b',
+                    'amd64-manifest':'9d4105e2fcb1308961d4ee01f0ebc14fdd0497b11243982a4a0935fdb1a8f8dc',
+                    'config':'41d7a92bda0ef66b5d0bb6b8d0f5b253976a9e538173596bcdb813c209faa3b5'}
+        receipt = {}
+        for kind, sha in expected.items():
+            raw = (receipt_dir/(kind+'.json')).read_bytes()
+            if hashlib.sha256(raw).hexdigest() != sha:
+                raise RuntimeError('public-image-receipt-changed')
+            receipt[kind] = json.loads(raw)
+        amd64 = [m for m in receipt['index']['manifests'] if m.get('platform',{}).get('os')=='linux' and m.get('platform',{}).get('architecture')=='amd64']
+        if len(amd64)!=1 or amd64[0]['digest']!='sha256:'+expected['amd64-manifest'] or receipt['amd64-manifest']['config']['digest']!='sha256:'+expected['config']:
+            raise RuntimeError('public-image-receipt-chain-invalid')
+        local = run(['docker', 'image', 'inspect', IMAGE], check=False)
+        if local.returncode:
+            message = local.stderr.decode(errors='replace').lower()
+            references = [IMAGE, IMAGE.removeprefix('docker.io/library/')]
+            if not any(('no such image: '+reference.lower()) in message or ('no such object: '+reference.lower()) in message for reference in references):
+                raise RuntimeError('image-inspect-unavailable')
+            run(['docker', 'pull', IMAGE], timeout=180)
+            local = run(['docker', 'image', 'inspect', IMAGE], check=False)
+            if local.returncode:
+                raise RuntimeError('pulled-image-unavailable')
+            summary['imageChannel'] = 'pulled-pinned-registry-image'
+        else:
+            summary['imageChannel'] = 'existing-pinned-registry-image'
+        image = json.loads(local.stdout)[0]
+        public_config = receipt['config']
+        if image['RootFS']['Layers'] != public_config['rootfs']['diff_ids']:
+            raise RuntimeError('image-rootfs-diffids-mismatch')
+        fields = ['Env','Entrypoint','Cmd','WorkingDir','User','ExposedPorts','Labels','StopSignal']
+        if any(image['Config'].get(k) != public_config['config'].get(k) for k in fields):
+            raise RuntimeError('image-public-config-mismatch')
+        if not any(reference.endswith('@'+digest) and reference.split('@')[0] in ('postgres','library/postgres','docker.io/library/postgres') for reference in image.get('RepoDigests',[])):
+            raise RuntimeError('image-registry-reference-mismatch')
+        summary['imageIdentity'] = {'engineImageId':image['Id'], 'remoteIndexDigest':digest,
+                                    'amd64ManifestDigest':'sha256:'+expected['amd64-manifest'],
+                                    'configDigest':'sha256:'+expected['config'], 'rootfsDiffIDsMatched':len(image['RootFS']['Layers']),
+                                    'publicConfigFieldsMatched':fields}
+
         phase = 'network'
+        attempted['network'] = True
+        save()
         resources['network'] = run(['docker', 'network', 'create', '--internal', '--driver', 'bridge', '--label', 'task='+TASK,
                                     '--label', 'purpose='+PURPOSE, '--label', 'starter.allocation='+allocation, network_name]).decode().strip()
         save()
@@ -117,6 +159,8 @@ def main():
                    '--memory=512m', '--cpus=1', '--pids-limit=128', '--tmpfs', '/var/lib/postgresql/data:rw,size=1g,mode=0700',
                    '-p', '127.0.0.1::5432', '-e', 'POSTGRES_PASSWORD', IMAGE, 'postgres',
                    '-c', 'max_wal_size=128MB', '-c', 'min_wal_size=32MB', '-c', 'checkpoint_timeout=30s']
+        attempted['container'] = True
+        save()
         resources['container'] = run(command, env=env).decode().strip()
         save()
         value = check_owned('container', resources['container'])
@@ -142,6 +186,8 @@ def main():
             raise RuntimeError('unexpected-postgres-version')
         summary['postgresVersionNum'] = int(version)
         phase = 'go-test'
+        if run(['git', 'rev-parse', 'HEAD']).decode().strip() != source or run(['git', 'status', '--porcelain']).strip():
+            raise RuntimeError('source-changed-before-test')
         go_env = os.environ.copy()
         go_env.pop('STARTER_TEST_POSTGRES_DSN', None)
         go_env['STARTER_TEST_TUNNEL_GRANTS_DSN'] = 'postgres://postgres:'+env['POSTGRES_PASSWORD']+'@127.0.0.1:'+str(port)+'/postgres?sslmode=disable'
@@ -158,22 +204,27 @@ def main():
         top = [e for e in events if e.get('Test') == 'TestPostgresRequiredDMLGrants' and e.get('Action') in ('pass', 'fail', 'skip')]
         summary.update(testExit=result.returncode, command=command, rawSHA256=hashlib.sha256(raw).hexdigest(),
                        cases=[{'name':e['Test'], 'result':e['Action']} for e in events if 'Test' in e and e.get('Action') in ('pass', 'fail', 'skip')])
+        if run(['git', 'rev-parse', 'HEAD']).decode().strip() != source or run(['git', 'status', '--porcelain']).strip():
+            raise RuntimeError('source-changed-during-test')
         if result.returncode or len(top) != 1 or top[0]['Action'] != 'pass':
             raise RuntimeError('required-grants-case-not-passed')
         summary['status'] = 'passed'
     except Exception as error:
-        summary.update(failedPhase=phase, errorType=type(error).__name__)
+        summary.update(status='failed', failedPhase=phase, errorType=type(error).__name__)
     finally:
         for kind, name in [('container', container_name), ('network', network_name)]:
             reference = resources[kind]
             try:
+                if reference is None and not attempted[kind]:
+                    summary['cleanup'].append({'kind':kind, 'result':'not-created', 'reason':'creation-not-attempted'})
+                    continue
                 if reference is None:
                     # Intent recovery uses exact unique name + all ownership labels.
                     result = subprocess.run(['docker', 'inspect' if kind == 'container' else 'network', *([] if kind == 'container' else ['inspect']), name],
                                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
                     if result.returncode:
-                        message = result.stderr.decode(errors='replace')
-                        absent = ('No such object: '+name) in message if kind == 'container' else ('network '+name+' not found') in message
+                        message = result.stderr.decode(errors='replace').lower()
+                        absent = (('no such object: '+name.lower()) in message or ('no such container: '+name.lower()) in message) if kind == 'container' else ('network '+name.lower()+' not found') in message
                         if not absent:
                             raise RuntimeError('cleanup-inspect-unavailable')
                         summary['cleanup'].append({'kind':kind, 'result':'not-created'})
