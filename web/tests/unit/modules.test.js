@@ -35,3 +35,22 @@ test('hidden detail routes retain explicit entry checks without becoming navigat
  assert.equal(canEnter(registered[1],context,'a'),true);assert.equal(canEnter(registered[1],context,'foreign'),false)
  assert.throws(()=>collectPages([{...module,pages:[details,{...details,name:'StarterOtherDetails',path:'widgets/:otherId'}]}]))
 })
+
+test('navigation ownership rejects unsafe graphs and preserves independent entry checks', async () => {
+ const { navigationLocation } = await import('../../src/starter/modules/registry.js')
+ const detail = { ...page, name: 'StarterWidgetDetails', path: 'widgets/:id', hidden: true, navOwner: page.name, entry: 'dataReadable' }
+ for (const pages of [
+   [page, { ...detail, navOwner: detail.name }],
+   [page, { ...detail, navOwner: 'StarterMissing' }],
+   [{ ...page, navOwner: detail.name }, detail],
+   [{ ...page, hidden: true, navOwner: detail.name }, detail],
+   [{ ...page, path: 'widgets/:id' }, { ...detail, path: 'other/:id' }]
+ ]) assert.throws(() => collectPages([{ ...module, pages }]))
+ const registered = collectPages([{ ...module, pages: [page, detail] }])
+ const context = { capabilities: { enabledModules: ['widgets'], namespaces: [{ namespace: { id: 'tenant:a' }, actions: { widgets: { create: 'own' } } }] } }
+ assert.equal(navigationLocation(registered, detail.name, context, 'a').activeName, '')
+ context.capabilities.namespaces[0].actions.widgets.read = 'own'
+ assert.equal(navigationLocation(registered, detail.name, context, 'a').activeName, page.name)
+ assert.equal(navigationPages(registered, context, 'a').length, 1)
+ assert.throws(() => collectPages([{ ...module, pages: [detail] }, { id: 'other', pages: [page] }]))
+})

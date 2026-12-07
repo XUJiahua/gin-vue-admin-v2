@@ -20,19 +20,17 @@ def run(args, cwd=ROOT, env=None):
     return result.stdout.decode().strip()
 
 def install(repo, candidate):
-    for source in (candidate/'files').rglob('*'):
-        if source.is_file():
-            target=repo/source.relative_to(candidate/'files');target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(source,target)
-    registry=repo/'server/internal/starter/modules/registry.go'
-    source=registry.read_text().replace('"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules/workorders"','"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules/workorders"\n"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules/stocktasks"')
-    source=source.replace('name != "workorders" || seen[name]', '(name != "workorders" && name != "stocktasks") || seen[name]')
-    source=source.replace('case "workorders":','case "stocktasks":\nroutes=append(routes,stocktasks.Routes(stocktasks.New(db))...)\ncase "workorders":')
-    source=source.replace("catalog.Modules = append(catalog.Modules, workorders.Spec)", "catalog.Modules = append(catalog.Modules, workorders.Spec, stocktasks.Spec)")
-    registry.write_text(source)
-    p=repo/'server/config/starter.go';p.write_text(p.read_text().replace('name != "workorders" || seen[name]', '(name != "workorders" && name != "stocktasks") || seen[name]'))
-    p=repo/'server/cmd/starterd/config.go';p.write_text(p.read_text().replace('Modules: []string{"workorders"}', 'Modules: []string{"workorders", "stocktasks"}'))
-    p=repo/'web/src/starter/modules/index.js';p.write_text("import stocktasks from './stocktasks'\n"+p.read_text().replace('collectPages([','collectPages([\n stocktasks,'))
-    p=repo/'deploy/starter/runtime-grants.sql';p.write_text(p.read_text()+'\nGRANT SELECT,INSERT,UPDATE,DELETE ON starter_stocktasks TO :"app_role";\n')
+    # Verify the untouched generated candidate before any domain customization.
+    run(['corepack','pnpm','install','--frozen-lockfile'],cwd=repo/'web')
+    verification=candidate.parent/'independent-verification.json'
+    run(['go','run','./cmd/starterverify','-repo',str(repo),'-candidate',str(candidate),'-report',str(verification)],cwd=ROOT/'server')
+    installation=candidate.parent/'installation-plan'
+    tool=[sys.executable,str(ROOT/'scripts/module-install.py')]
+    run(tool+['plan','--repo',str(repo),'--candidate',str(candidate),'--verification',str(verification),'--out',str(installation)])
+    run(tool+['doctor','--repo',str(repo),'--plan',str(installation/'plan.json'),'--stage','source'])
+    run(['git','apply','--check',str(installation/'installation.patch')],cwd=repo)
+    run(['git','apply',str(installation/'installation.patch')],cwd=repo)
+    run(tool+['doctor','--repo',str(repo),'--plan',str(installation/'plan.json')])
     # The explicitly installed domain command needs read + conditional write.
     p=repo/'server/internal/starter/modules/stocktasks/http.go'
     p.write_text(p.read_text().replace('return group.Routes()', '''resources.POST("/:id/activate",func(c *gin.Context){
@@ -84,6 +82,10 @@ def main():
     sha=run(['git','rev-parse','HEAD'])
     repo=out/'application';candidate=out/'candidate'
     run([sys.executable,'scripts/starter-app.py','create','--source',str(ROOT),'--commit',sha,'--name','starter-current-acceptance','--out',str(repo)])
+    # starter-app emits explicit untracked foundation metadata; establish the clean
+    # downstream baseline before independent verification and installation planning.
+    run(['git', 'add', 'starter.base.json'], cwd=repo)
+    run(['git', '-c', 'user.name=Starter fixture', '-c', 'user.email=starter-fixture@example.invalid', 'commit', '-m', 'Record downstream foundation metadata'], cwd=repo)
     manifest=json.loads((ROOT/'contracts/examples/inventory.json').read_text())
     next_seq=max(int(p.name[:4]) for p in (repo/'server/internal/starter/migrate/sql').glob('*.sql'))+1
     manifest.update(name='stocktasks',label='库存任务',migration=f'{next_seq:04d}_stocktasks')
@@ -93,7 +95,7 @@ def main():
     # Reviewable, finite installation diff. No Layout/guard/boundary exceptions.
     run(['git','add','.'],cwd=repo)
     paths=run(['git','diff','--cached','--name-only'],cwd=repo).splitlines()
-    allowed={'starter.base.json','server/config/starter.go','server/internal/starter/modules/registry.go','server/cmd/starterd/config.go','web/src/starter/modules/index.js','deploy/starter/runtime-grants.sql'}
+    allowed={'server/config/starter.go','server/internal/starter/modules/registry.go','server/cmd/starterd/config.go','web/src/starter/modules/index.js','deploy/starter/runtime-grants.sql'}
     generated={str(p.relative_to(candidate/'files')) for p in (candidate/'files').rglob('*') if p.is_file()}
     contributions={'web/tests/modules/stocktasks/'+name for name in ['suite.json','fixture.json','stocktasks.spec.js']}
     assert set(paths)==allowed|generated|contributions, paths

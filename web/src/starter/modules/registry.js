@@ -6,6 +6,16 @@ export function defineModule(module) {
   for (const page of module.pages) {
     if (!validPath(page.path) || (page.hidden !== undefined && typeof page.hidden !== 'boolean') || !/^Starter[A-Za-z][A-Za-z0-9]*$/.test(page.name) || !page.title || !entries.has(page.entry) || !icons.has(page.icon) || typeof page.component !== 'function') throw Error('非法页面声明')
   }
+  const names = new Set(); const paths = new Set()
+  for (const page of module.pages) {
+    const pathKey = page.path.replace(/:[a-z][A-Za-z0-9]*/g, ':param')
+    if (names.has(page.name) || paths.has(pathKey)) throw Error('重复页面 name/path')
+    names.add(page.name); paths.add(pathKey)
+    if (page.navOwner !== undefined) {
+      const owner = module.pages.find((item) => item.name === page.navOwner)
+      if (!page.hidden || typeof page.navOwner !== 'string' || !owner || owner === page || owner.hidden || owner.navOwner !== undefined || owner.path.includes(':')) throw Error('非法导航归属：隐藏页只能属于同模块可见静态入口')
+    }
+  }
   return module
 }
 export function collectPages(modules) {
@@ -30,3 +40,11 @@ export function canEnter(page, context, tenant) {
 }
 
 export const navigationPages = (pages, context, tenant) => pages.filter((page) => !page.hidden && canEnter(page, context, tenant))
+
+// Ownership affects location only; the routed page still passes its own entry check.
+export function navigationLocation(pages, routeName, context, tenant) {
+  const current = pages.find((page) => page.name === routeName)
+  if (!current || !canEnter(current, context, tenant)) return { current, owner: null, activeName: '' }
+  const owner = current.navOwner ? pages.find((page) => page.name === current.navOwner && page.module === current.module && !page.hidden && canEnter(page, context, tenant)) : null
+  return { current, owner, activeName: owner?.name || (!current.hidden ? current.name : '') }
+}

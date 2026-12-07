@@ -208,3 +208,31 @@ func (s *Service) mutate(ctx context.Context, tenant, id string, version int64, 
 func Grant(ctx context.Context, db *gorm.DB, m Membership) error {
 	return authz.New(db, authz.CoreCatalog()).OperatorMember(ctx, m.TenantID, m.Subject, m.ReadScope, m.WriteScope)
 }
+
+// SelfDisplay projects only the current live account, never an arbitrary subject directory.
+// Display values do not participate in Principal construction or authorization.
+func (s *Service) SelfDisplay(ctx context.Context) (map[string]string, error) {
+	p, err := identity.FromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !strings.HasPrefix(p.Subject, "gva:") {
+		return map[string]string{}, nil
+	}
+	var rows []struct {
+		Username string
+		NickName string
+	}
+	err = s.db.WithContext(ctx).Table("sys_users").Select("username,nick_name").Where("uuid = ? AND enable = 1 AND deleted_at IS NULL", strings.TrimPrefix(p.Subject, "gva:")).Limit(2).Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) != 1 {
+		return map[string]string{}, nil
+	}
+	display := strings.TrimSpace(rows[0].NickName)
+	if display == "" {
+		display = strings.TrimSpace(rows[0].Username)
+	}
+	return map[string]string{"displayName": display, "username": rows[0].Username}, nil
+}

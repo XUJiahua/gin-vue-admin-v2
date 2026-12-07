@@ -1,0 +1,236 @@
+import { test, expect } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+const personas = JSON.parse(readFileSync(process.env.STARTER_E2E_PERSONAS, 'utf8'))
+const nameLabel = '任务的完整业务名称与编号说明（必填）'
+const statusLabel = '当前任务的处理状态与异常说明'
+async function login(page, user = 'alice') {
+  await page.goto('/#/starter/qualitytasks')
+  await page.getByPlaceholder('请输入用户名').fill(personas.usernames[user])
+  await page.getByPlaceholder('请输入密码', { exact: true }).fill(personas.password)
+  await page.getByRole('button', { name: /登\s*录/ }).click()
+  await expect(page.getByRole('heading', { name: '产品质量任务管理' })).toBeVisible()
+}
+async function create(page) {
+  await page.getByRole('button', { name: '新建产品质量任务' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('textbox', { name: nameLabel }).fill('质量任务编号 Q-006')
+  const response = page.waitForResponse((res) => res.request().method() === 'POST' && res.url().endsWith('/qualitytasks'))
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  const result = await response
+  expect(result.status()).toBe(200)
+  await expect(dialog).not.toBeVisible()
+  return (await result.json()).data
+}
+for (const width of [320, 390, 1280]) test(`untouched generated long labels and declared captions at ${width}`, async ({ page }, info) => {
+  await page.setViewportSize({ width, height: 900 })
+  await login(page)
+  const record = await create(page)
+  await expect(page.getByRole('cell', { name: '待处理 & "复核"', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '编辑', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  const combo = dialog.getByRole('combobox', { name: statusLabel })
+  await combo.press('Enter')
+  await page.getByRole('option', { name: '已关闭 / 完成', exact: true }).click()
+  await expect(page.getByRole('listbox')).not.toBeVisible()
+  const geometry = await dialog.evaluate((el) => {
+    const bounds = (node) => { const r = node.getBoundingClientRect(); return { x: r.x, y: r.y, right: r.right, bottom: r.bottom, width: r.width, height: r.height } }
+    return { viewport: innerWidth, dialog: bounds(el), labels: [...el.querySelectorAll('label')].map((label) => ({ text: label.textContent, font: getComputedStyle(label).fontSize, box: bounds(label) })), controls: [...el.querySelectorAll('input,button,[role="switch"]')].map(bounds) }
+  })
+  expect(geometry.dialog.width).toBeLessThanOrEqual(width)
+  expect(geometry.dialog.x).toBeGreaterThanOrEqual(0)
+  for (const label of geometry.labels) expect(label.box.right).toBeLessThanOrEqual(width)
+  await info.attach('geometry-normal-text-size', { body: JSON.stringify(geometry), contentType: 'application/json' })
+  await page.screenshot({ path: info.outputPath('long-label-form.png'), fullPage: true, animations: 'disabled' })
+  const response = page.waitForResponse((res) => res.request().method() === 'PATCH' && res.url().endsWith('/' + record.id))
+  await dialog.getByRole('button', { name: '保存', exact: true }).focus()
+  await page.keyboard.press('Enter')
+  expect((await (await response).json()).data.status).toBe('closed')
+  await expect(page.getByRole('cell', { name: '已关闭 / 完成', exact: true })).toBeVisible()
+})
+test('declared constructor enum key retains caption and neutral tone through real CRUD', async ({ page }, info) => {
+  await login(page)
+  const record = await create(page), caption = '构造阶段（默认色调）'
+  await page.getByRole('button', { name: '编辑', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('combobox', { name: statusLabel }).press('Enter')
+  await page.getByRole('option', { name: caption, exact: true }).click()
+  const updated = page.waitForResponse((res) => res.request().method() === 'PATCH' && res.url().endsWith('/' + record.id))
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  const response = await updated
+  expect(response.status()).toBe(200)
+  expect((await response.json()).data.status).toBe('constructor')
+  const cell = page.getByRole('cell', { name: caption, exact: true })
+  await expect(cell).toBeVisible()
+  await expect(cell.locator('[data-tone]')).toHaveAttribute('data-tone', 'neutral')
+  await page.getByRole('button', { name: '编辑', exact: true }).click()
+  await expect(dialog.getByText(caption, { exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: '取消', exact: true }).click()
+  await page.goto(`/#/starter/qualitytasks/detail/${record.id}?tenant=alpha`)
+  await expect(page.getByRole('main').getByText(caption, { exact: true })).toBeVisible()
+  await expect(page.getByRole('main').locator('[data-tone]')).toHaveAttribute('data-tone', 'neutral')
+  await page.screenshot({ path: info.outputPath('normal-constructor-neutral.png'), fullPage: true, animations: 'disabled' })
+})
+test('hidden detail deep link, refresh, Back, invalid IDs and dirty tenant cancellation', async ({ page }) => {
+  await login(page)
+  const record = await create(page)
+  const detail = `/#/starter/qualitytasks/detail/${record.id}?tenant=alpha`
+  await page.goto(detail)
+  await expect(page.getByRole('heading', { name: '质量任务编号 Q-006' })).toBeVisible()
+  const navigation = page.getByRole('navigation', { name: '业务导航' })
+  await expect(navigation.getByRole('link', { name: '产品质量任务详情' })).toHaveCount(0)
+  await expect(navigation.getByRole('link', { name: '产品质量任务管理' })).toHaveAttribute('aria-current', 'location')
+  const breadcrumb = page.getByRole('navigation', { name: '面包屑' })
+  await expect(breadcrumb.getByRole('link', { name: '产品质量任务管理' })).toBeVisible()
+  await expect(breadcrumb.locator('[aria-current="page"]')).toHaveText('产品质量任务详情')
+  await expect(breadcrumb.getByRole('link', { name: '产品质量任务详情' })).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: '质量任务编号 Q-006' })).toBeVisible()
+  await page.screenshot({ path: test.info().outputPath('normal-live-detail.png'), fullPage: true, animations: 'disabled' })
+  await page.getByRole('textbox', { name: nameLabel }).fill('尚未保存')
+  const draftURL = page.url()
+  await page.getByRole('button', { name: '关于与许可', exact: true }).focus(); await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog', { name: '关于与许可', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  expect(page.url()).toBe(draftURL)
+  await expect(page.getByRole('textbox', { name: nameLabel })).toHaveValue('尚未保存')
+
+  const refreshed = page.waitForResponse((res) => res.url().endsWith('/starter/capabilities'))
+  await page.getByRole('button', { name: '刷新权限', exact: true }).click()
+  await (await refreshed).finished()
+  await page.evaluate(() => new Promise(requestAnimationFrame))
+  await expect(page.getByRole('textbox', { name: nameLabel })).toHaveValue('尚未保存')
+  await page.getByRole('combobox', { name: '当前租户' }).press('Enter')
+  await page.getByRole('option', { name: 'beta', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '继续编辑' }).click()
+  await expect(page).toHaveURL(/tenant=alpha/)
+  await expect(page.getByRole('textbox', { name: nameLabel })).toHaveValue('尚未保存')
+  await breadcrumb.getByRole('link', { name: '产品质量任务管理' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '离开', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '产品质量任务管理' })).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole('heading', { name: '质量任务编号 Q-006' })).toBeVisible()
+  for (const suffix of ['', '/invalid']) {
+    await page.goto('/#/starter/qualitytasks/detail' + suffix + '?tenant=alpha')
+    await expect(page.getByRole('alert')).toContainText('任务标识缺失或格式不正确')
+  }
+  await page.goto('/#/starter/qualitytasks?tenant=alpha')
+  await page.getByRole('combobox', { name: '当前租户' }).press('Enter')
+  await page.getByRole('option', { name: 'beta', exact: true }).click()
+  await expect(page).toHaveURL(/tenant=beta/)
+  const tabs = page.getByRole('navigation', { name: '已打开页面' })
+  await expect(tabs.locator('a[aria-current=page]')).toHaveCount(1)
+  await expect(tabs.locator('a[aria-current=page]')).toHaveAttribute('href', /tenant=beta$/)
+  await expect(page.getByRole('cell', { name: '质量任务编号 Q-006', exact: true })).toHaveCount(0)
+
+})
+test('hidden detail ownership grants no read/create permissions', async ({ page }) => {
+  await login(page, 'writer')
+  await expect(page.getByRole('button', { name: '新建产品质量任务' })).toBeEnabled()
+  await page.goto('/#/starter/qualitytasks/detail/00000000-0000-0000-0000-000000000001?tenant=alpha')
+  await expect(page.getByText('403：没有此租户的页面访问权限')).toBeVisible()
+  await expect(page.getByRole('button', { name: '保存详情' })).toHaveCount(0)
+})
+test('fault-injected-live unknown enum stays identifiable and is never silently replaced', async ({ page }) => {
+  await login(page)
+  const record = await create(page)
+  await page.route('**/api/starter/tenants/alpha/qualitytasks?*', async (route) => {
+    const response = await route.fetch(), body = await response.json()
+    body.data = body.data.map((row) => row.id === record.id ? { ...row, status: 'unexpected_key' } : row)
+    await route.fulfill({ response, json: body })
+  })
+  await page.getByRole('button', { name: '刷新', exact: true }).click()
+  await expect(page.getByRole('cell', { name: '未知当前任务的处理状态与异常说明（unexpected_key）', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '编辑', exact: true }).click()
+  await expect(page.getByRole('dialog').getByText('未知当前任务的处理状态与异常说明（unexpected_key）', { exact: true }).last()).toBeVisible()
+  const response = page.waitForResponse((res) => res.request().method() === 'PATCH' && res.url().endsWith('/' + record.id))
+  await page.getByRole('dialog').getByRole('button', { name: '保存', exact: true }).click()
+  const result = await response
+  expect(result.request().postDataJSON().status).toBe('unexpected_key')
+  expect(result.status()).toBe(400)
+})
+
+test('fault-injected-live late detail response cannot restore revoked data or navigation ownership', async ({ page }) => {
+  await login(page)
+  const record = await create(page)
+  const signedIn = await page.request.post('/api/base/login', { data: { username: personas.usernames.operator, password: personas.password } })
+  const headers = { 'x-token': (await signedIn.json()).data.token }
+  const access = '/api/starter/tenants/alpha/access'
+  const rolesResponse = await page.request.get(access + '/roles', { headers })
+  const roles = (await rolesResponse.json()).data
+  const role = roles.roles.find((r) => r.name === 'Business ' + personas.subjects.alice)
+  expect(role).toBeTruthy()
+  const permissions = { ...role.permissions }
+  delete permissions['qualitytasks.read']
+  const change = { kind: 'role', expectedRevision: roles.namespace.revision, role: { id: role.id, name: role.name, description: role.description, administrative: role.administrative, enabled: role.enabled, version: role.version, permissions } }
+  const preview = await page.request.post(access + '/roles/preview', { headers, data: change })
+  expect(preview.status()).toBe(200)
+  change.previewHash = (await preview.json()).data.previewHash
+  let release, fetched
+  const barrier = new Promise((resolve) => { fetched = resolve })
+  const delayed = new Promise((resolve) => { release = resolve })
+  await page.route(`**/api/starter/tenants/alpha/qualitytasks/${record.id}`, async (route) => {
+    const response = await route.fetch()
+    expect(response.status()).toBe(200)
+    fetched()
+    await delayed
+    await route.fulfill({ response })
+  })
+  const lateResponse = page.waitForResponse((res) => res.url().endsWith('/qualitytasks/' + record.id) && res.request().method() === 'GET')
+  await page.goto(`/#/starter/qualitytasks/detail/${record.id}?tenant=alpha`)
+  await barrier
+  const applied = await page.request.patch(access + '/roles/' + role.id, { headers, data: change })
+  expect(applied.status()).toBe(200)
+  await page.getByRole('button', { name: '刷新权限', exact: true }).click()
+  await expect(page.getByText('403：没有此租户的页面访问权限')).toBeVisible()
+  release()
+  await (await lateResponse).finished()
+  await page.evaluate(() => new Promise(requestAnimationFrame))
+  await expect(page.getByRole('heading', { name: '质量任务编号 Q-006' })).toHaveCount(0)
+  await expect(page.getByRole('navigation', { name: '业务导航' }).getByRole('link', { name: '产品质量任务管理' })).not.toHaveAttribute('aria-current', 'location')
+  await expect(page).toHaveURL(new RegExp(record.id + '[?]tenant=alpha$'))
+})
+
+test('absent generated read key denies until a distinct zero-data manager explicitly authorizes through role UI', async ({ page, browser }, info) => {
+  await login(page)
+  const record = await create(page)
+  const operatorLogin = await page.request.post('/api/base/login', { data: { username: personas.usernames.operator, password: personas.password } })
+  const operatorHeaders = { 'x-token': (await operatorLogin.json()).data.token }
+  const access = '/api/starter/tenants/alpha/access'
+  const roles = (await (await page.request.get(access + '/roles', { headers: operatorHeaders })).json()).data
+  const role = roles.roles.find((r) => r.name === 'Business ' + personas.subjects.alice)
+  const permissions = { ...role.permissions }
+  delete permissions['qualitytasks.read']
+  const change = { kind: 'role', expectedRevision: roles.namespace.revision, role: { id: role.id, name: role.name, description: role.description, administrative: role.administrative, enabled: role.enabled, version: role.version, permissions } }
+  const preview = await page.request.post(access + '/roles/preview', { headers: operatorHeaders, data: change })
+  expect(preview.status()).toBe(200)
+  change.previewHash = (await preview.json()).data.previewHash
+  expect((await page.request.patch(access + '/roles/' + role.id, { headers: operatorHeaders, data: change })).status()).toBe(200)
+  await page.goto(`/#/starter/qualitytasks/detail/${record.id}?tenant=alpha`)
+  await expect(page.getByText('403：没有此租户的页面访问权限')).toBeVisible()
+  const context = await browser.newContext({ baseURL: new URL(page.url()).origin })
+  const admin = await context.newPage()
+  try {
+    await login(admin, 'manager')
+    const signedIn = await admin.request.post('/api/base/login', { data: { username: personas.usernames.manager, password: personas.password } })
+    const headers = { 'x-token': (await signedIn.json()).data.token }
+    expect((await admin.request.get('/api/starter/tenants/alpha/qualitytasks', { headers })).status()).toBe(403)
+    await admin.getByRole('navigation', { name: '业务导航' }).getByRole('link', { name: '角色与授权', exact: true }).click()
+    const roleRow = admin.getByRole('row').filter({ has: admin.getByRole('rowheader', { name: 'Business ' + personas.subjects.alice, exact: true }) })
+    await roleRow.getByRole('button', { name: '编辑矩阵', exact: true }).click()
+    const read = admin.getByRole('combobox', { name: 'qualitytasks.read', exact: true })
+    await expect(read).toHaveValue('none')
+    await read.selectOption('own')
+    await admin.getByRole('button', { name: '预览角色变更', exact: true }).click()
+    const confirmation = admin.getByRole('region', { name: '授权变更预览', exact: true })
+    await expect(confirmation).toContainText('qualitytasks.read')
+    await confirmation.getByRole('checkbox', { name: '我已核对完整角色与持有人影响' }).check()
+    const applied = admin.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().includes('/access/roles/'))
+    await confirmation.getByRole('button', { name: '确认应用授权', exact: true }).click()
+    const result = await applied
+    expect(result.status()).toBe(200)
+    expect(result.request().postDataJSON().role.permissions['qualitytasks.read']).toBe('own')
+    await info.attach('explicit-generated-key-role-ui', { body: JSON.stringify({ actor: personas.subjects.manager, beneficiary: personas.subjects.alice, key: 'qualitytasks.read', scope: 'own', status: result.status() }), contentType: 'application/json' })
+  } finally { await context.close() }
+  await page.getByRole('button', { name: '刷新权限', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '质量任务编号 Q-006' })).toBeVisible()
+})
