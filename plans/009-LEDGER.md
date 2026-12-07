@@ -159,3 +159,14 @@ standard names/hashes stay compatible; newly reserved inactive names deliberatel
 reject authentication instead of acting as ignored hints. Fake-IdP profile tests
 are authored but NOT RUN. Offline reset command/test is the next required step
 before profile switching is operationally supported; no startup deletes.
+
+## Source c291b3bd nested transport verification
+
+- With official task file GOPROXY and unchanged sumdb/checksums:
+  nested `go mod download`: exit0; `go test -race -count=1 ./...`: session26542
+  exit0, remotedialer1.124s, metrics has no test files. Source transport receipt
+  remains exactly 23/23; root reset implementation edits were not read by nested tests.
+- Nested `go vet ./...` launched session22863, result pending at this entry.
+- WSS edge/root MVS and full Starter gates remain pending.
+- Offline profile reset command/service/actual CLI and transactional tests authored,
+  not yet run. Deployment switching instructions added in tunnel.md as draft.

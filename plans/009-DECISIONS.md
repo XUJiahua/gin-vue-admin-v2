@@ -205,3 +205,16 @@ and rejects upstream Set-Cookie attempts for reserved names. Strip Domain
 on forwarded edge cookies to enforce the bound application host. Real browser
 SSO tests must prove this distinction, including console-cookie injection.
 This profile and the proxy are not implemented yet.
+
+## Explicit offline profile invalidation
+
+Add `starterctl identity-sessions-reset -driver pgsql|sqlite -ack-stopped`.
+Reject missing acknowledgement before opening DB. Require current schema,
+transactionally delete all OIDC sessions AND pending flows for both profiles,
+insert an operator audit and expose counts/audit UUID only. On PostgreSQL take
+fixed session/flow table locks, while documenting these cannot fence an old
+in-flight token exchange after commit: stop every deployment HTTP process first.
+No runtime/startup deletion. Reset before either direction of profile switch
+and after backup restore before start. Bindings/accounts/roles remain intact.
+Tests cover actual CLI acknowledgement, both profiles, stale flow/session
+rejection/new login and audit-failure rollback. Tests are pending until deps ready.
