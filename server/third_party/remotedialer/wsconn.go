@@ -49,6 +49,7 @@ type wsWrapper struct {
 	frameSeq     uint64
 	frameActive  bool
 	frameTimer   *time.Timer
+	frameWait    sync.WaitGroup
 	pongMu       sync.Mutex
 	pong         [125]byte
 	pongLen      int
@@ -318,14 +319,12 @@ func (w *wsWrapper) Abort() {
 		w.enqueueMu.Unlock()
 		w.frameMu.Lock()
 		w.frameActive = false
-		if w.frameTimer != nil {
-			w.frameTimer.Stop()
-		}
+		w.stopFrameTimerLocked()
 		w.frameMu.Unlock()
 		_ = w.conn.Close()
 	})
 }
-func (w *wsWrapper) Close() error { w.Abort(); <-w.done; return nil }
+func (w *wsWrapper) Close() error { w.Abort(); <-w.done; w.frameWait.Wait(); return nil }
 func (w *wsWrapper) NextReader() (int, io.Reader, error) {
 	kind, reader, e := w.conn.NextReader()
 	if e != nil {
@@ -333,13 +332,19 @@ func (w *wsWrapper) NextReader() (int, io.Reader, error) {
 		return kind, nil, e
 	}
 	w.frameMu.Lock()
+	select {
+	case <-w.closed:
+		w.frameMu.Unlock()
+		return kind, nil, ErrClosed
+	default:
+	}
 	w.frameSeq++
 	seq := w.frameSeq
 	w.frameActive = true
-	if w.frameTimer != nil {
-		w.frameTimer.Stop()
-	}
+	w.stopFrameTimerLocked()
+	w.frameWait.Add(1)
 	w.frameTimer = time.AfterFunc(FrameTimeout, func() {
+		defer w.frameWait.Done()
 		w.frameMu.Lock()
 		expired := w.frameActive && w.frameSeq == seq
 		if expired {
@@ -355,9 +360,7 @@ func (w *wsWrapper) NextReader() (int, io.Reader, error) {
 		w.frameMu.Lock()
 		if w.frameSeq == seq {
 			w.frameActive = false
-			if w.frameTimer != nil {
-				w.frameTimer.Stop()
-			}
+			w.stopFrameTimerLocked()
 		}
 		w.frameMu.Unlock()
 	}, abort: w.Abort}, nil
@@ -401,4 +404,13 @@ func (w *wsWrapper) setupDeadline() {
 		w.Abort()
 		return &websocket.CloseError{Code: code, Text: "tunnel closed"}
 	})
+}
+
+// frameMu guards timer admission; closed prevents Add after Close begins Wait.
+func (w *wsWrapper) stopFrameTimerLocked() {
+	timer := w.frameTimer
+	w.frameTimer = nil
+	if timer != nil && timer.Stop() {
+		w.frameWait.Done()
+	}
 }

@@ -13,7 +13,7 @@
     {
       "path": "client_dialer.go",
       "beforeSHA256": "fd288dc57aa69cdcac55c240cb7f0f4b04c0156b612d57c5f9b44d00980dcf76",
-      "afterSHA256": "280c31c85329067c27e8fd5d3590ff69381ac4a9ef3ed21e66a1101e74b389d8",
+      "afterSHA256": "9a3e920cac50f9d45b10312bf75fcf16db608fe6c3cc573af84292adbaaef76c",
       "reason": "Close and join only the admitted target socket on stream cancellation; unblock both pipe copies."
     },
     {
@@ -43,7 +43,7 @@
     {
       "path": "session.go",
       "beforeSHA256": "d708be78490e4474e476d6bbd9b12ec2c6622d08bbe5e02f944d7b32cd7a0128",
-      "afterSHA256": "6c9d58002edecb943704a7b746851f2c60ca17efa18f8cc6aaf3f64279a021d8",
+      "afterSHA256": "2a3c0c97c3dd9d11b319902cafd683e734db3eddd280f7340c2fcffa947eff2e",
       "reason": "Finite stream admission before allocation, context dial without background waiters, scoped joined close."
     },
     {
@@ -85,7 +85,7 @@
     {
       "path": "wsconn.go",
       "beforeSHA256": "e569fbc02dbc30e5bac4322be1538b5e2f5651f4179e0daed2c2e8919f7ab29f",
-      "afterSHA256": "7f51c22563871a0e320303c58229256fd902f83c386f643786e82d8c9a3bdfe8",
+      "afterSHA256": "b6a64d47dd52a0e7f6d3eb2cd6e9938b5d09fe2a066a278b99cce7623ca6d90b",
       "reason": "One bounded writer/control queue, writer-owned deadlines, frame bounds/watchdog and explicit abort/join."
     },
     {

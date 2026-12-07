@@ -588,3 +588,16 @@ Added a distinct real TCP emitted-prefix barrier: cancel after partial frame,
 reuse caller bytes, finish intact frame then sibling. Added target actual socket
 Close held callback proving Session.Close cannot return before all pipes/callbacks.
 The latter is expected red before bounded worker tracking/join implementation.
+
+## Actual frame/callback barrier Sourcea65c8d6e
+
+Two-case nested race exit1/1.69s. Actual emitted TCP frame prefix cancellation,
+caller buffer reuse, intact completion then sibling passed. Session.Close with a
+held actual target Close callback failed (returned prematurely). rawSHA
+0388bc0a72e54f2aa8293d8e93de36a416f7b6d8d089641978ce2e6ea4d4b577,
+frame-and-join-red-a65c8d6e79d3-1796663547274788307. Implement admitted worker
+WaitGroup under admission lock, done after full pipe/socket callback cleanup,
+and conn.ctx dial cancellation. Join root abort callback stop=false with shared
+once owner, never from itself. Frame watchdog admission is closed-gated; WS Close
+joins all started watchdogs while Abort remains nonjoining for callback use.
+No wire/dependency/budget changes. Full nested tests/vet fresh-source pending.

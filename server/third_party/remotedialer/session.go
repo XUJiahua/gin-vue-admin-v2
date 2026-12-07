@@ -36,6 +36,8 @@ type Session struct {
 	auth             ConnectAuthorizer
 	pingCancel       context.CancelFunc
 	pingWait         sync.WaitGroup
+	pipeWait         sync.WaitGroup
+	rootCallback     *ownedCallback
 	dialer           Dialer
 	client           bool
 }
@@ -109,6 +111,8 @@ func (s *Session) addConnection(id int64, proto, address string, remote bool) (*
 	conn := newConnection(id, s, proto, address)
 	s.conns[id] = conn
 	if remote {
+		// Admission and Close share this lock: no Add can race a zero-count Wait.
+		s.pipeWait.Add(1)
 		s.lastRemoteConnID = id
 	}
 	return conn, nil
@@ -257,11 +261,16 @@ func (s *Session) Serve(ctx context.Context) (int, error) {
 		return 400, ErrProtocol
 	}
 	defer s.Close()
-	stop := context.AfterFunc(ctx, s.conn.Abort)
-	defer stop()
+	s.lifecycleMu.Lock()
 	if s.ctx.Err() != nil {
+		s.lifecycleMu.Unlock()
 		return 400, ErrClosed
 	}
+	owner := &ownedCallback{done: make(chan struct{})}
+	owner.stop = context.AfterFunc(ctx, func() { defer close(owner.done); s.conn.Abort() })
+	s.rootCallback = owner
+	s.lifecycleMu.Unlock()
+	defer owner.join()
 	if s.client {
 		s.startPings(ctx)
 	}
@@ -352,9 +361,18 @@ func (s *Session) Close() {
 		s.cancel()
 		s.conn.Abort()
 		s.stopPings()
+		s.lifecycleMu.Lock()
+		root := s.rootCallback
+		s.lifecycleMu.Unlock()
+		if root != nil {
+			root.join()
+		}
 		for _, conn := range conns {
 			conn.doTunnelClose(ErrClosed)
 		}
+		// Includes workers whose stream has already left the connection map.
+		// clientDial calls connection.Close only, so this cannot join itself.
+		s.pipeWait.Wait()
 		_ = s.conn.Close()
 	})
 }
@@ -373,4 +391,21 @@ func (s *Session) sessionRemoved(clientKey string, sessionKey int64) {
 	if err != nil {
 		s.conn.Close()
 	}
+}
+
+// ownedCallback is joined only by Serve/Close, never from its own callback.
+// Multiple lifecycle callers may stop/join concurrently without double-closing.
+type ownedCallback struct {
+	stop func() bool
+	done chan struct{}
+	once sync.Once
+}
+
+func (c *ownedCallback) join() {
+	c.once.Do(func() {
+		if c.stop() {
+			close(c.done)
+		}
+	})
+	<-c.done
 }

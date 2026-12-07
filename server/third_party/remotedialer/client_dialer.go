@@ -8,7 +8,8 @@ import (
 	"time"
 )
 
-func clientDial(ctx context.Context, dialer Dialer, conn *connection, message *message) {
+func clientDial(_ context.Context, dialer Dialer, conn *connection, message *message) {
+	defer conn.session.pipeWait.Done()
 	defer close(conn.pipeDone)
 	defer conn.Close()
 
@@ -17,7 +18,7 @@ func clientDial(ctx context.Context, dialer Dialer, conn *connection, message *m
 		err     error
 	)
 
-	ctx, cancel := context.WithDeadline(ctx, time.Now().Add(time.Minute))
+	ctx, cancel := context.WithDeadline(conn.ctx, time.Now().Add(time.Minute))
 	if dialer == nil {
 		d := net.Dialer{}
 		netConn, err = d.DialContext(ctx, message.proto, message.address)
