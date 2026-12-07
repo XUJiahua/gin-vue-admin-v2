@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -62,7 +63,7 @@ func TestIntrospectionOwnsVerifiedSingleUseHTTP1Connection(t *testing.T) {
 	issuer = server.URL
 	original := server.Client()
 	original.Timeout = 2 * time.Second
-	s, err := New(context.Background(), Options{DB: testutil.Open(t), Providers: []ProviderConfig{{ID: "owned", Issuer: issuer, ClientID: "owned", ClientSecret: "fixture"}}, PublicBaseURL: "https://control.example", SecureCookies: true, EncryptionKey: []byte(strings.Repeat("x", 32)), HTTPClient: original})
+	s, err := New(context.Background(), Options{ControlCookies: true, DB: testutil.Open(t), Providers: []ProviderConfig{{ID: "owned", Issuer: issuer, ClientID: "owned", ClientSecret: "fixture"}}, PublicBaseURL: "https://control.example", SecureCookies: true, EncryptionKey: []byte(strings.Repeat("x", 32)), HTTPClient: original})
 	if err != nil {
 		t.Fatal("trusted TLS discovery failed")
 	}
@@ -133,5 +134,35 @@ func TestIntrospectionOwnsVerifiedSingleUseHTTP1Connection(t *testing.T) {
 		io.Copy(io.Discard, res.Body)
 		res.Body.Close()
 		t.Fatal("untrusted CA accepted")
+	}
+}
+
+// A trusted adapter may supply a custom transport for standard OIDC. Tunnel's
+// finite connection profile must not impose its restrictions on disabled mode.
+type ordinaryOIDCTransport struct{ base http.RoundTripper }
+
+func (t ordinaryOIDCTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	return t.base.RoundTrip(r)
+}
+
+func TestIntrospectionConnectionProfileIsControlOnly(t *testing.T) {
+	f := newIDP(t)
+	ordinary := &http.Client{Transport: ordinaryOIDCTransport{base: http.DefaultTransport}, Timeout: time.Second}
+	opts := Options{DB: testutil.Open(t), Providers: []ProviderConfig{f.config("owned")}, PublicBaseURL: "http://127.0.0.1:18080", EncryptionKey: []byte(strings.Repeat("x", 32)), HTTPClient: ordinary}
+	standard, err := New(context.Background(), opts)
+	if err != nil {
+		t.Fatal("standard OIDC rejected its existing custom transport")
+	}
+	if standard.introspectionClient != standard.client || standard.client.Transport != ordinary.Transport {
+		t.Fatal("disabled tunnel changed standard introspection transport")
+	}
+	opts.ControlCookies = true
+	if _, err = New(context.Background(), opts); err == nil {
+		t.Fatal("control profile accepted a transport it cannot isolate")
+	}
+	tlsDial := http.DefaultTransport.(*http.Transport).Clone()
+	tlsDial.DialTLSContext = func(context.Context, string, string) (net.Conn, error) { return nil, errors.New("not called") }
+	if _, err = isolatedIntrospectionClient(&http.Client{Transport: tlsDial}); err == nil {
+		t.Fatal("custom TLS dialer bypassed ALPN profile")
 	}
 }

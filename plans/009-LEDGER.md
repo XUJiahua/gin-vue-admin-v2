@@ -1514,3 +1514,9 @@ Raw SHA256d86b887e0f1db58929888304fc5679976c6ba06646474e093d63cd0f261505ea.
 Cancellation completed and independent live check reached its assertion; no
 compile/environment failure substituted for the intended red seam. Implement
 the finite derived client next; original fresh Keycloak reproduction still red.
+
+2833b0fc initially applies isolation to all OIDC clients (not tested/deployed).
+Before any validation, correct it to trusted control profile only as parent's
+explicit scope clarification; record this intermediate source, do not call it a
+passed product change. The red346 test predates profile selection and exercises
+the same TLS connection ownership seam; subsequent fixed test opts into control.

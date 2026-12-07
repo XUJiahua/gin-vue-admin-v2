@@ -764,3 +764,20 @@ introspection uses fresh verified H1 connections; concurrent cancellation leaves
 an independent live check working; wrong CA/redirect/expired result still fail
 closed and no request is replayed. Then rerun the original fresh Keycloak20-wave
 case and full suite. A local TLS test alone cannot establish real IdP correction.
+
+Parent clarified772's experiment boundary: protocol and reuse both change, so a
+green can only support independent-connection mitigation of this reproducer.
+It cannot prove an H2 protocol bug or245 WSS root cause; those remain unseparated.
+Restrict the derived client to the already compiled trusted ControlCookies
+profile selected by enabled tunnel runtime. Standard/default-off/edge OIDC
+introspection keeps its existing transport, including custom RoundTrippers;
+unsupported custom transport only rejects that enabled control profile.
+Discovery/JWKS/code exchange are unchanged in both modes. Add explicit ordinary
+custom-transport compatibility and control rejection tests. All socket/TLS costs
+and cancellation still count in original resource/latency budgets.
+
+6fb UI's tenant transition failure is a harness pointer target: the readonly
+Element Plus combobox's visible selected-label overlays its input. No product
+security/state issue inferred. Use normal keyboard focus + ArrowDown to open
+its list, then the real visible beta option; no forced click/store mutation.
+Preserve the actual10s timeout failure and remaining role/expiry as unverified.

@@ -125,9 +125,12 @@ func New(ctx context.Context, opts Options) (*Service, error) {
 	clientCopy := *s.client
 	clientCopy.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	s.client = &clientCopy
-	s.introspectionClient, err = isolatedIntrospectionClient(s.client)
-	if err != nil {
-		return nil, err
+	s.introspectionClient = s.client
+	if s.controlCookies {
+		s.introspectionClient, err = isolatedIntrospectionClient(s.client)
+		if err != nil {
+			return nil, err
+		}
 	}
 	clientCtx := oidc.ClientContext(ctx, s.client)
 	for _, cfg := range opts.Providers {

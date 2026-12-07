@@ -347,7 +347,7 @@ export class TunnelBrowser {
   await page.getByRole('button',{name:'刷新详情',exact:true}).click();await page.waitForFunction(()=>[...document.querySelectorAll('.tunnel-editor button')].some(b=>b.textContent.trim()==='保存应用'&&!b.disabled));await page.locator('.tunnel-editor').getByRole('button',{name:'取消',exact:true}).click()
   await this.checkpoint('before confirmed tenant transition')
   await appCard.getByRole('button',{name:'编辑应用',exact:true}).click();await page.getByRole('textbox',{name:'应用名称',exact:true}).fill(app.title+' 未保存租户草稿')
-  await page.getByRole('combobox',{name:'当前租户',exact:true}).click();await page.getByRole('option',{name:'beta',exact:true}).click()
+  const tenantSelect=page.getByRole('combobox',{name:'当前租户',exact:true});await tenantSelect.focus();await tenantSelect.press('ArrowDown');await page.getByRole('option',{name:'beta',exact:true}).click()
   await page.getByRole('dialog',{name:'离开页面',exact:true}).getByRole('button',{name:'离开',exact:true}).click()
   await page.waitForURL(u=>new URLSearchParams(u.hash.split('?')[1]).get('tenant')==='beta');assert.equal(await page.locator('.tunnel-editor').count(),0)
   this.steps.push({step:'confirmed tenant change unmounts the old unsaved tunnel editor',passed:true})
