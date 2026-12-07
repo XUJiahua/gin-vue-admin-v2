@@ -721,6 +721,8 @@ jobs:
           path: ${{ runner.temp }}/shared-release
       - run: node scripts/verify-artifact.mjs --restore-modes "$RUNNER_TEMP/shared-release/manifest.json"
       - run: echo "STARTER_RELEASE_DIR=$RUNNER_TEMP/shared-release" >> "$GITHUB_ENV"
+      - name: Default generated product quality (separate from fixed policy denominator)
+        run: node scripts/test-e2e.mjs --suite module-quality --artifact "$STARTER_RELEASE_DIR/manifest.json"
       - name: Real production container, runtime role and backup restore drill
         env:
           STARTER_DELIVERY_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}

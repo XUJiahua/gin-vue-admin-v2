@@ -20,19 +20,17 @@ def run(args, cwd=ROOT, env=None):
     return result.stdout.decode().strip()
 
 def install(repo, candidate):
-    for source in (candidate/'files').rglob('*'):
-        if source.is_file():
-            target=repo/source.relative_to(candidate/'files');target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(source,target)
-    registry=repo/'server/internal/starter/modules/registry.go'
-    source=registry.read_text().replace('"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules/workorders"','"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules/workorders"\n"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules/stocktasks"')
-    source=source.replace('name != "workorders" || seen[name]', '(name != "workorders" && name != "stocktasks") || seen[name]')
-    source=source.replace('case "workorders":','case "stocktasks":\nroutes=append(routes,stocktasks.Routes(stocktasks.New(db))...)\ncase "workorders":')
-    source=source.replace("catalog.Modules = append(catalog.Modules, workorders.Spec)", "catalog.Modules = append(catalog.Modules, workorders.Spec, stocktasks.Spec)")
-    registry.write_text(source)
-    p=repo/'server/config/starter.go';p.write_text(p.read_text().replace('name != "workorders" || seen[name]', '(name != "workorders" && name != "stocktasks") || seen[name]'))
-    p=repo/'server/cmd/starterd/config.go';p.write_text(p.read_text().replace('Modules: []string{"workorders"}', 'Modules: []string{"workorders", "stocktasks"}'))
-    p=repo/'web/src/starter/modules/index.js';p.write_text("import stocktasks from './stocktasks'\n"+p.read_text().replace('collectPages([','collectPages([\n stocktasks,'))
-    p=repo/'deploy/starter/runtime-grants.sql';p.write_text(p.read_text()+'\nGRANT SELECT,INSERT,UPDATE,DELETE ON starter_stocktasks TO :"app_role";\n')
+    # Verify the untouched generated candidate before any domain customization.
+    run(['corepack','pnpm','install','--frozen-lockfile'],cwd=repo/'web')
+    verification=candidate.parent/'independent-verification.json'
+    run(['go','run','./cmd/starterverify','-repo',str(repo),'-candidate',str(candidate),'-report',str(verification)],cwd=ROOT/'server')
+    installation=candidate.parent/'installation-plan'
+    tool=[sys.executable,str(ROOT/'scripts/module-install.py')]
+    run(tool+['plan','--repo',str(repo),'--candidate',str(candidate),'--verification',str(verification),'--out',str(installation)])
+    run(tool+['doctor','--repo',str(repo),'--plan',str(installation/'plan.json'),'--stage','source'])
+    run(['git','apply','--check',str(installation/'installation.patch')],cwd=repo)
+    run(['git','apply',str(installation/'installation.patch')],cwd=repo)
+    run(tool+['doctor','--repo',str(repo),'--plan',str(installation/'plan.json')])
     # The explicitly installed domain command needs read + conditional write.
     p=repo/'server/internal/starter/modules/stocktasks/http.go'
     p.write_text(p.read_text().replace('return group.Routes()', '''resources.POST("/:id/activate",func(c *gin.Context){
