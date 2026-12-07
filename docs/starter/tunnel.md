@@ -36,7 +36,7 @@ Cookie 按 hostname 隔离，换端口不构成隔离；中控与应用不能共
    设备、凭据与站点数据保留。运行命令前需已离线安装本版本迁移。
 4. 再切换 profile 并重启。登录/回调/退出入口清理实际存在的 inactive profile
    session/flow Cookie；旧会话与在途 flow 必须重新登录，不能继续或通过改名恢复。
-5. 恢复任何包含会话的备份后，也先在独立恢复目标执行相同步骤再启动，避免恢复旧授权。
+5. 恢复备份使用下节独立的 `tunnel-restore-reset`，连同设备与注册材料一起失效；不要仅清用户会话后就启用恢复目标。
 
 `-ack-stopped` 是 operator 对停机事实的明确确认，不是进程探测。DB table lock 只能
 保护本事务，不能阻止仍运行的旧授权交换在提交后插入会话。工具不会在 HTTP 或
@@ -96,3 +96,30 @@ Unix/Linux Agent 的显式 `run` 命令接收 operator 对本 Agent 进程发送
 原 worker 预算；register/version 不启动它。非 Unix 平台此信号观测未支持。
 中控沿原 observe-token 保护的 metrics 提供 `starter_go_goroutines`。这些数是
 采样观测，不能代替 worker/连接 Close 验证或冒称连续峰值。
+
+## 恢复目标的显式信任隔离（恢复演练仍待最终门禁）
+
+先将备份恢复到独立、停机的本部署目标，核 schema/checksum 与完整行摘要，
+再操作该目标的 operator DSN。不得启动恢复的中控 HTTP/worker 后才清旧信任。
+
+```sh
+# DSN 由目标部署的私有 secret 环境提供；该命令作用于本部署所有租户。
+starterctl tunnel-restore-reset -driver pgsql -ack-stopped
+```
+
+这与 profile 切换的 `identity-sessions-reset` 是不同命令。恢复命令在同一事务
+失效两个 profile 的 OIDC session/flow、全部 launch/gateway session、未删除
+设备的运行凭据和注册材料，递增设备 generation/version，写三类审计。
+只输出行数与审计 ID；任何子步骤、计数溢出或审计失败均回滚。站点、应用、
+设备 ID、tenant/owner、目标与启停标记保留；不改 schema/default grants，
+不在启动/HTTP 自动执行，不接受 tenant/subject 等容易误解为范围的额外参数。
+
+还须在部署 secret 管理中更换 `STARTER_JWT_KEY`，防止恢复点之后的本地 JWT
+撤销记录丢失导致旧签名重新有效。数据库备份不能推断备份点之后的账号、
+绑定、role/membership 撤权；启用前按独立批准的最新账号/授权计划核对这些状态，
+不按邮箱或 IdP 角色自动补绑定。恢复命令不结束 IdP 的全局 SSO，也不代替该核对。
+
+核对成功后再配置、启用新中控；旧设备文件不能重连。每个设备须经有独立
+credential 权限的用户读取新版本、显式轮换并用新私有路径注册，清理旧材料。
+停用模块保留业务表/拓扑；重新启用仍需显式配置、离线 grants 和正常 CA/SNI。
+`-ack-stopped` 是停机事实声明，不是进程发现或网络与数据库原子性的保证。
