@@ -34,6 +34,9 @@ type ModuleEvent struct {
 	Authorization                    AuthorizationTimings
 	ProviderStatus                   int
 	ProviderProtocolCode             uint32
+	ProviderProtocol                 string
+	ProviderReused, ProviderIdle     bool
+	ProviderConnections              int32
 }
 
 type ModuleOptions struct {
@@ -227,6 +230,7 @@ func (m *Module) gatewayReject(w http.ResponseWriter, e error, stage string) {
 		if failure != nil {
 			event.ContextState, event.Authorization = failure.contextState, failure.timings
 			_, event.ProviderStatus, event.ProviderProtocolCode = providerDetails(e)
+			event.ProviderProtocol, event.ProviderReused, event.ProviderIdle, event.ProviderConnections = providerConnection(e)
 		}
 		m.options.Observe(event)
 	}

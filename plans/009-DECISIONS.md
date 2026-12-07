@@ -719,3 +719,12 @@ explicit browser abort alongside both edges' existing WS/SSE; the independent
 uncanceled progress GET must remain200. Abort on first non200 and retain its
 generated correlation/stage/class; never retry a business write. This is a new
 real regression, not accepted overload or a relaxed503 expectation.
+
+The d2babf99 real progress failure is provider peer EOF before HTTP status with
+active context; no transport fix may be inferred from that alone. Failure-only
+httptrace records last actual connection's reuse/idle booleans, bounded connection
+count, and finite TLS ALPN/non-TLS/unknown category. It never reads/logs remote
+address, URL, ServerName, certificate/key, headers or payload. Callback fields use
+atomics; snapshots retain no connection/raw cause. Existing HTTP calls, transport,
+deadlines, retries and live introspection are unchanged. Unknown wrappers remain
+unknown. This distinguishes reuse/connection ownership before choosing a fix.

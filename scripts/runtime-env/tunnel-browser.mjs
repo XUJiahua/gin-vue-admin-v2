@@ -334,7 +334,8 @@ export class TunnelBrowser {
    await readCDP.send('Fetch.disable');await readCDP.detach()
   }
   try{
-   await bounded((async()=>{for(;;){const ready=await page.evaluate(async()=>{try{return (await fetch('/readyz',{cache:'no-store'})).status===200}catch{return false}});if(ready)return;await page.waitForTimeout(250)}})(),'actual restarted controller readiness')
+   const readyDeadline=Date.now()+10000
+   await bounded((async()=>{while(Date.now()<readyDeadline){const ready=await page.evaluate(async remaining=>{try{return (await fetch('/readyz',{cache:'no-store',signal:AbortSignal.timeout(remaining)})).status===200}catch{return false}},Math.max(1,readyDeadline-Date.now()));if(ready)return;await page.waitForTimeout(Math.min(250,Math.max(1,readyDeadline-Date.now())))}throw new Error('restarted controller did not become ready')})(),'actual restarted controller readiness')
    const healthy=await page.evaluate(async()=>{const [me,caps]=await Promise.all(['/api/starter/me','/api/starter/capabilities'].map(async path=>{const r=await fetch(path);return {status:r.status,body:r.headers.get('content-type')?.includes('application/json')?await r.json():null}}));return {me,caps}})
    assert.equal(healthy.me.status,200);assert.equal(healthy.me.body.data.principal.subject,this.c.subjects.control.alice);assert.equal(healthy.caps.status,200);assert.equal(healthy.caps.body.data.fingerprint,fingerprint)
    assert.equal(await page.getByRole('button',{name:'刷新详情',exact:true}).isDisabled(),false);assert.equal(await page.locator('.tunnel-editor').evaluate(el=>!!el.closest('[inert]')),false)

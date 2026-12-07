@@ -86,3 +86,22 @@ func providerDetails(err error) (string, int, uint32) {
 	}
 	return code, status, protocol
 }
+
+func providerConnection(err error) (string, bool, bool, int32) {
+	var detail interface {
+		GatewayProviderConnection() (string, bool, bool, int32)
+	}
+	if !errors.As(err, &detail) {
+		return "unknown", false, false, 0
+	}
+	protocol, reused, idle, count := detail.GatewayProviderConnection()
+	switch protocol {
+	case "unknown", "cleartext", "alpn_none", "h2", "http/1.1":
+	default:
+		protocol = "unknown"
+	}
+	if count < 0 || count > 16 {
+		count = 0
+	}
+	return protocol, reused, idle, count
+}

@@ -1451,3 +1451,11 @@ context experiment (no network/login/writes) returned false in102ms instead of
 Replace the async waitForFunction with explicit awaited health fetch polling in
 the SAME10s bound, status first before JSON; no store change/business retry or
 deadline relaxation. Role/expiry not reached, no full UI/case pass claimed.
+
+Add the documented failure-only httptrace snapshot to resolve whether the
+independent provider EOF actually used a reused/idle/HTTP2 connection. No fix or
+extra request is made. Real HTTP unit checks require actual cleartext connection
+observation, not inferred cache/reuse. Header/body/token/URL/peer address and TLS
+identity material are never retained by diagnosis; protocol/category are finite.
+Keep explicit health loop itself finite after its10s absolute bound, even if the
+outer Promise race expires. New fixed browser/race evidence is required.

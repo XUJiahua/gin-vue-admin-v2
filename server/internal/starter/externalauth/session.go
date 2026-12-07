@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"strings"
 	"time"
@@ -191,21 +192,23 @@ func (a *audience) UnmarshalJSON(data []byte) error {
 }
 
 func (s *Service) introspect(ctx context.Context, p *provider, accessToken, subject string) (time.Time, error) {
+	trace := &availabilityTrace{}
 	body := url.Values{"token": {accessToken}, "token_type_hint": {"access_token"}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.introspectionURL, strings.NewReader(body.Encode()))
 	if err != nil {
-		return time.Time{}, providerUnavailable(ctx, "request_configuration", 0, nil)
+		return time.Time{}, trace.unavailable(ctx, "request_configuration", 0, nil)
 	}
+	req = req.WithContext(httptrace.WithClientTrace(req.Context(), trace.clientTrace()))
 	req.SetBasicAuth(p.config.ClientID, p.config.ClientSecret)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
 	res, err := s.client.Do(req)
 	if err != nil {
-		return time.Time{}, providerUnavailable(ctx, "network", 0, err)
+		return time.Time{}, trace.unavailable(ctx, "network", 0, err)
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return time.Time{}, providerUnavailable(ctx, "http_status", res.StatusCode, nil)
+		return time.Time{}, trace.unavailable(ctx, "http_status", res.StatusCode, nil)
 	}
 	var result struct {
 		Active   bool     `json:"active"`
@@ -216,7 +219,7 @@ func (s *Service) introspect(ctx context.Context, p *provider, accessToken, subj
 		Expiry   int64    `json:"exp"`
 	}
 	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&result); err != nil {
-		return time.Time{}, providerUnavailable(ctx, "invalid_response", res.StatusCode, err)
+		return time.Time{}, trace.unavailable(ctx, "invalid_response", res.StatusCode, err)
 	}
 	audOK := false
 	for _, a := range result.Audience {

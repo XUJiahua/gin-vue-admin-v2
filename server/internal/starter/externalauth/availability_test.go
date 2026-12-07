@@ -42,6 +42,9 @@ func TestIntrospectionAvailabilityRetainsOnlyFiniteCause(t *testing.T) {
 		if !errors.Is(err, ErrUnavailable) || detail.Class != row.class || detail.HTTPStatus != row.status || strings.Contains(err.Error(), "never-report") {
 			t.Fatal("finite introspection cause or fail-closed identity lost", detail)
 		}
+		if detail.Connections < 1 || detail.HTTPProtocol != "cleartext" {
+			t.Fatal("actual finite connection observation missing")
+		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

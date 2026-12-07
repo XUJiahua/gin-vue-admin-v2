@@ -40,6 +40,9 @@ func (e *gatewayVerificationFailure) GatewayFailureClass() string { return e.cla
 func (e *gatewayVerificationFailure) GatewayProviderDetails() (string, int, uint32) {
 	return e.provider.Class, e.provider.HTTPStatus, e.provider.ProtocolCode
 }
+func (e *gatewayVerificationFailure) GatewayProviderConnection() (string, bool, bool, int32) {
+	return e.provider.HTTPProtocol, e.provider.ConnectionReused, e.provider.ConnectionWasIdle, e.provider.Connections
+}
 
 func newGatewayAuthentication(external *externalauth.Service, local *localauth.Service, key []byte) (*gatewayAuthentication, error) {
 	if len(key) != 32 {

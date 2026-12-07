@@ -2,11 +2,14 @@ package externalauth
 
 import (
 	"context"
+	"crypto/tls"
 	"crypto/x509"
 	"errors"
 	"io"
 	"net"
+	"net/http/httptrace"
 	"reflect"
+	"sync/atomic"
 
 	"golang.org/x/net/http2"
 )
@@ -14,11 +17,61 @@ import (
 // AvailabilityDiagnostic contains no endpoint, token, headers, response body or
 // peer-provided error/debug text. Failure stays ErrUnavailable, never fallback.
 type AvailabilityDiagnostic struct {
-	Class        string
-	HTTPStatus   int
-	ProtocolCode uint32
+	Class                               string
+	HTTPStatus                          int
+	ProtocolCode                        uint32
+	HTTPProtocol                        string
+	ConnectionReused, ConnectionWasIdle bool
+	Connections                         int32
 }
 type availabilityFailure struct{ detail AvailabilityDiagnostic }
+
+type availabilityTrace struct {
+	reused, idle          atomic.Bool
+	protocol, connections atomic.Int32
+}
+
+func (t *availabilityTrace) clientTrace() *httptrace.ClientTrace {
+	return &httptrace.ClientTrace{GotConn: func(info httptrace.GotConnInfo) {
+		t.connections.Add(1)
+		t.reused.Store(info.Reused)
+		t.idle.Store(info.WasIdle)
+		protocol := int32(0)
+		if _, ok := info.Conn.(*net.TCPConn); ok {
+			protocol = 1
+		}
+		if secure, ok := info.Conn.(interface{ ConnectionState() tls.ConnectionState }); ok {
+			protocol = 2 // Actual TLS ALPN absent, not an inferred protocol.
+			switch secure.ConnectionState().NegotiatedProtocol {
+			case "h2":
+				protocol = 3
+			case "http/1.1":
+				protocol = 4
+			}
+		}
+		t.protocol.Store(protocol)
+	}}
+}
+func (t *availabilityTrace) unavailable(ctx context.Context, stage string, status int, cause error) error {
+	err := providerUnavailable(ctx, stage, status, cause).(*availabilityFailure)
+	err.detail.ConnectionReused, err.detail.ConnectionWasIdle = t.reused.Load(), t.idle.Load()
+	err.detail.Connections = t.connections.Load()
+	if err.detail.Connections > 16 {
+		err.detail.Connections = 16
+	}
+	err.detail.HTTPProtocol = "unknown"
+	switch t.protocol.Load() {
+	case 1:
+		err.detail.HTTPProtocol = "cleartext"
+	case 2:
+		err.detail.HTTPProtocol = "alpn_none"
+	case 3:
+		err.detail.HTTPProtocol = "h2"
+	case 4:
+		err.detail.HTTPProtocol = "http/1.1"
+	}
+	return err
+}
 
 func (*availabilityFailure) Error() string { return "identity provider unavailable" }
 func (*availabilityFailure) Unwrap() error { return ErrUnavailable }
