@@ -339,3 +339,12 @@ submit could report context canceled for a completed write. Publish first and
 prefer an available completed result on cleanup signals. No limit/deadline or
 original test assertion changed. Fixed-source regression pending. Ring deadline
 assertion mismatch remains a separate diagnosis; other failures not presumed fixed.
+
+## Writer fix Source6fbcf9a7 exact regression
+
+The identical two-case -race -count=10 command exit0/4.25s, all20 executions
+passed. Private writer-regression-6fbcf9a7fa02-1796659921763768556, rawSHA
+43d899255090a5fdf410ba5a9f00252be764934f1b16311c717c18eb7dd9bba5.
+Separate ring test assertion now checks os.ErrDeadlineExceeded, the existing
+net.Conn-compatible deadline sentinel returned by the production read buffer;
+no production timeout changed. Full nested tests at the next source remain pending.

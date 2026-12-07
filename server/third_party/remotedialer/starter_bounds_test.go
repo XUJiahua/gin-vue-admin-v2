@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"runtime"
 	"strings"
 	"sync"
@@ -74,7 +75,7 @@ func TestStarterFixedRingWindowAndDeadline(t *testing.T) {
 	blocked.SetReadDeadline(time.Now().Add(20 * time.Millisecond))
 	select {
 	case e := <-done:
-		if !errors.Is(e, context.DeadlineExceeded) && !strings.Contains(e.Error(), "deadline") {
+		if !errors.Is(e, os.ErrDeadlineExceeded) {
 			t.Fatal("read ignored deadline")
 		}
 	case <-time.After(time.Second):
