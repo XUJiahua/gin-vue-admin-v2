@@ -22,6 +22,9 @@ func TestLeaseFailsClosedAfterRevocation(t *testing.T) {
 	defer l.Close()
 	select {
 	case <-l.Context().Done():
+		if l.Reason() != "authorization_failed" {
+			t.Fatal("finite lease first cause missing")
+		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("revoked lease survived")
 	}
@@ -47,6 +50,9 @@ func TestLeaseDoesNotReviveAfterLateAuthorization(t *testing.T) {
 	}
 	close(release)
 	l.Close()
+	if l.Reason() != "lease_expired" {
+		t.Fatal("Close/late response replaced first expiry cause")
+	}
 	if l.Context().Err() == nil {
 		t.Fatal("late authorization revived lease")
 	}
@@ -59,6 +65,9 @@ func TestLeaseParentCancellationJoins(t *testing.T) {
 	}
 	cancel()
 	l.Close()
+	if l.Reason() != "parent_cancelled" {
+		t.Fatal("parent termination cause lost")
+	}
 	if l.Context().Err() == nil {
 		t.Fatal("parent cancellation ignored")
 	}

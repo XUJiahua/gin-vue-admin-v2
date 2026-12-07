@@ -643,3 +643,24 @@ or changing global tab keys. Accessible detail name includes visible 查看详�
 site context. Target example has no slash/path, matching real ValidateTarget;
 server path/Host/TLS/SSRF checks are unchanged. Shared EntityId/date/card redesign
 is optional feedback and not included in this bounded correction.
+
+## Bounded diagnosis for the real245 connector503
+
+Preserve failed case; do not retry business writes or replace expected403.
+Existing controller logs establish peer EOF coincident with AgentA reconnect,
+but old Agent fixed status strings lacked timestamps/close causes. Capture only
+finite classifications: protocol/frame/window/stream/control-queue limits,
+context/deadline, peer EOF/WS numeric close code, TLS verification or generic
+unavailable. No raw error/header/body/URL/cookie/credential value. Standalone Agent
+uses the same caller to emit timestamp+attempt+generation+finite reason; no added
+worker, listener, retry policy, protocol, budget or third-party patch change.
+Old Run fixed-status callback stays compatible; command uses typed RunObserved.
+
+Lease exposes its first finite termination reason without changing renewal,
+watchdog/deadline or cancellation; Close/late authorization never replaces it.
+Compiled runtime logging callback records device generation/connection sequence
+and reason after broker ends. `X-Starter-Tunnel-Error` is a reserved proxy-generated
+finite diagnosis header; remove any upstream imitation. Successful upstream503
+has no proxy error tag. Browser evidence records time/correlation/code to separate
+edge503 from control/gateway503. Docker logs retain daemon timestamps for future
+first-cause timelines. Unknown/unrecorded historical causes remain unknown.

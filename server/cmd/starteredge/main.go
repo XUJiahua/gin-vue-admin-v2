@@ -47,7 +47,7 @@ func run(args []string) error {
 		}
 		return json.NewEncoder(os.Stdout).Encode(map[string]string{"status": "registered", "credential": "stored privately"})
 	}
-	return edge.Run(ctx, cfg, func(status string) { _ = json.NewEncoder(os.Stdout).Encode(map[string]string{"status": status}) })
+	return edge.RunObserved(ctx, cfg, func(event edge.StatusEvent) { _ = json.NewEncoder(os.Stdout).Encode(event) })
 }
 func main() {
 	if e := run(os.Args[1:]); e != nil {

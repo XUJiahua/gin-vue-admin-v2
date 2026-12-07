@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/tunnel/transportevent"
 	"io"
 	"log"
 	"net"
@@ -73,6 +74,7 @@ func newApplicationProxy(target Target, dial func(context.Context, string, strin
 				}
 			},
 			ModifyResponse: func(response *http.Response) error {
+				response.Header.Del("X-Starter-Tunnel-Error") // Reserved gateway diagnosis cannot be forged by an upstream.
 				cookies := response.Cookies()
 				response.Header.Del("Set-Cookie")
 				for _, cookie := range cookies {
@@ -86,6 +88,8 @@ func newApplicationProxy(target Target, dial func(context.Context, string, strin
 				return nil
 			},
 			ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
+				code, _ := transportevent.Classify(err)
+				w.Header().Set("X-Starter-Tunnel-Error", "proxy_"+code)
 				var tooLarge *http.MaxBytesError
 				if errors.As(err, &tooLarge) {
 					http.Error(w, "request too large", 413)

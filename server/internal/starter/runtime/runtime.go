@@ -126,7 +126,11 @@ func NewApplication(db *gorm.DB, cfg config.Server, log *zap.Logger) (*Applicati
 		if e != nil {
 			return nil, e
 		}
-		r.Tunnel, e = tunnel.NewModule(context.Background(), db, tunnel.ModuleOptions{ConsoleURL: cfg.Starter.Tunnel.ConsoleURL, ApplicationHosts: cfg.Starter.Tunnel.ApplicationHosts, UpstreamRoots: roots, Capture: boundary.Capture, Verify: boundary.Verify})
+		r.Tunnel, e = tunnel.NewModule(context.Background(), db, tunnel.ModuleOptions{Observe: func(event tunnel.ModuleEvent) {
+			if log != nil {
+				log.Info("tunnel_event", zap.Time("at", event.At), zap.String("kind", event.Kind), zap.String("reason", event.Reason), zap.String("agent_id", event.AgentID), zap.Int64("generation", event.Generation), zap.Uint64("connection", event.Connection))
+			}
+		}, ConsoleURL: cfg.Starter.Tunnel.ConsoleURL, ApplicationHosts: cfg.Starter.Tunnel.ApplicationHosts, UpstreamRoots: roots, Capture: boundary.Capture, Verify: boundary.Verify})
 		if e != nil {
 			return nil, e
 		}

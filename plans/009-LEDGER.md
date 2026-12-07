@@ -1111,3 +1111,20 @@ new Source/browser/forced-colors/keyboard/nav checks pending. Add a real-validat
 regression reading the displayed target example; do not loosen origin rules.
 Parent closed new contexts without saving data or opening material. Old80 evidence
 and parent's readonly helper timeout remain their own classifications.
+
+## Early UI static proof and final-TCP minimum Sourcebe716665
+
+lint0/2.42s raw318c3cba0aa7e9b32a821b197d41efeaca172382f687109e270956210f9417aa.
+Actual displayed example + unchanged origin guards race0/4.37s raw
+e20842417a452266f96ef76f049de9cc419121e400450f04d27e0e6d17fdc3a3.
+New independent minimum TCP fixture exit0/16.04s raw
+c12980e21bc68194b18dafcc722bef67df1d5b487e60294c972206892fe24ac3,
+minimum-final-tcp-be7166657dbb; inspect its own summary for case counts/CID/NID.
+This succeeds only that Source; no new browser/visual pass claimed for UI fixes.
+
+Read-only245 failed-case timeline: edge-a completed local me200 at20:30:11Z;
+controller shared WSS peer EOF at20:30:11Z and a new connection20:30:12Z. Edge log
+contains no500/503 business status before that EOF; definitive per-request origin
+and first close cause were not captured. Old AgentA JSON has no timestamp/code.
+Add finite typed status/lease first reason/proxy error tag/daemon timestamps and
+retain the original failure. No transport fix inferred or budget changed yet.

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/httpinput"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/tunnel/transportevent"
 	"github.com/gorilla/websocket"
 )
 
@@ -194,7 +195,27 @@ func Register(ctx context.Context, cfg Config, materialPath string) error {
 
 // Run opens only outbound WSS and approved local TCP targets. Logs are fixed
 // status strings; request errors and credentials never enter the event callback.
+type StatusEvent struct {
+	At         time.Time `json:"at"`
+	Status     string    `json:"status"`
+	Code       string    `json:"code"`
+	Attempt    uint64    `json:"attempt"`
+	Generation int64     `json:"generation"`
+	CloseCode  int       `json:"closeCode,omitempty"`
+}
+
+// Run retains the fixed-status callback API used by protocol callers.
 func Run(ctx context.Context, cfg Config, event func(string)) error {
+	return RunObserved(ctx, cfg, func(e StatusEvent) {
+		if event != nil && (e.Status == "connected" || e.Status == "disconnected") {
+			event(e.Status)
+		}
+	})
+}
+
+// RunObserved adds a timestamp and finite close class on the same caller, without
+// another worker, socket, raw error log or protocol change.
+func RunObserved(ctx context.Context, cfg Config, event func(StatusEvent)) error {
 	u, policy, e := cfg.validate()
 	if e != nil {
 		return e
@@ -212,19 +233,26 @@ func Run(ctx context.Context, cfg Config, event func(string)) error {
 		return ErrAgentConfig
 	}
 	if event == nil {
-		event = func(string) {}
+		event = func(StatusEvent) {}
 	}
 	u.Scheme = "wss"
 	u.Path = "/api/starter/tunnel/agent/connect"
 	dialer := &websocket.Dialer{Proxy: nil, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: pool}, HandshakeTimeout: 5 * time.Second, ReadBufferSize: 4096, WriteBufferSize: 4096}
 	retry := time.Second
+	var attempt uint64
+	emit := func(status string, err error) {
+		code, closeCode := transportevent.Classify(err)
+		event(StatusEvent{At: time.Now().UTC(), Status: status, Code: code, Attempt: attempt, Generation: credential.Generation, CloseCode: closeCode})
+	}
 	for ctx.Err() == nil {
+		attempt++
 		connected := false
-		e = connectTunnel(ctx, u.String(), http.Header{"Authorization": []string{"Bearer " + credential.Secret}}, dialer, policy.DialContext, func() { connected = true; event("connected") })
+		e = connectTunnel(ctx, u.String(), http.Header{"Authorization": []string{"Bearer " + credential.Secret}}, dialer, policy.DialContext, func() { connected = true; emit("connected", nil) })
 		if ctx.Err() != nil {
+			emit("stopped", ctx.Err())
 			return nil
 		}
-		event("disconnected")
+		emit("disconnected", e)
 		if connected {
 			retry = time.Second
 		} else {

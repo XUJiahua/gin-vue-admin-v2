@@ -101,7 +101,7 @@ export class TunnelResources {
     const before={running:actual.State.Running,exitCode:actual.State.ExitCode,oomKilled:actual.State.OOMKilled,startedAt:actual.State.StartedAt,finishedAt:actual.State.FinishedAt,pid:actual.State.Pid},start=Date.now()
     if(actual.State.Running)await run('docker',['stop','--time','10',ref.id])
     const stopped=await this.inspectContainer(ref);d.tunnel.processRetirements||=[];d.tunnel.processRetirements.push({component:ref.key,containerId:ref.id,before,after:{running:stopped.State.Running,exitCode:stopped.State.ExitCode,oomKilled:stopped.State.OOMKilled,startedAt:stopped.State.StartedAt,finishedAt:stopped.State.FinishedAt,pid:stopped.State.Pid},milliseconds:Date.now()-start,classification:'actual container PID1 state; child exit codes require their own supervisor evidence'});await this.save()
-    const raw=await run('docker',['logs',ref.id],{combined:true}),file=join(d.root,'runtime','tunnel-'+ref.key+'-'+uuid()+'.log')
+    const raw=await run('docker',['logs','--timestamps',ref.id],{combined:true}),file=join(d.root,'runtime','tunnel-'+ref.key+'-'+uuid()+'.log')
     await fs.mkdir(join(d.root,'runtime'),{recursive:true,mode:0o700});await fs.writeFile(file,raw,{mode:0o600,flag:'wx'})
     d.tunnel.logEvidence||=[];d.tunnel.logEvidence.push({key:ref.key,path:file,sha256:hash(raw),bytes:raw.length})
     await removeOwned(ref)

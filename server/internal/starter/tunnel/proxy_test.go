@@ -73,6 +73,7 @@ func TestProxyPreservesPublicAuthorityWhileVerifyingPrivateSNI(t *testing.T) {
 			http.SetCookie(w, &http.Cookie{Name: name, Value: "overwrite", Path: "/"})
 		}
 		w.Header().Set("X-App", "preserved")
+		w.Header().Set("X-Starter-Tunnel-Error", "spoofed_upstream")
 		w.WriteHeader(201)
 		io.Copy(w, r.Body)
 	}))
@@ -104,7 +105,7 @@ func TestProxyPreservesPublicAuthorityWhileVerifyingPrivateSNI(t *testing.T) {
 	request.AddCookie(&http.Cookie{Name: "__Host-starter_oidc_flow", Value: "edge-flow"})
 	recorder := httptest.NewRecorder()
 	proxy.ServeHTTP(recorder, request)
-	if recorder.Code != 201 || recorder.Body.String() != "preserved body" || recorder.Header().Get("X-App") != "preserved" {
+	if recorder.Code != 201 || recorder.Body.String() != "preserved body" || recorder.Header().Get("X-App") != "preserved" || recorder.Header().Get("X-Starter-Tunnel-Error") != "" {
 		t.Fatalf("proxy result status %d", recorder.Code)
 	}
 	cookies := recorder.Result().Cookies()

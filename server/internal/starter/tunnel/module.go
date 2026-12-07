@@ -19,12 +19,21 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identity"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/requestmeta"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/routecontract"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/tunnel/transportevent"
 	"github.com/google/uuid"
 	"github.com/rancher/remotedialer"
 	"gorm.io/gorm"
 )
 
+type ModuleEvent struct {
+	At                    time.Time
+	Kind, Reason, AgentID string
+	Generation            int64
+	Connection            uint64
+}
+
 type ModuleOptions struct {
+	Observe          func(ModuleEvent)
 	ConsoleURL       string
 	ApplicationHosts []string
 	UpstreamRoots    *x509.CertPool
@@ -176,6 +185,17 @@ func noStore(w http.ResponseWriter) {
 }
 func gatewayFailure(w http.ResponseWriter, e error) {
 	noStore(w)
+	code, _ := transportevent.Classify(e)
+	if errors.Is(e, ErrCapacity) {
+		code = "capacity"
+	} else if errors.Is(e, ErrDeviceAuthentication) {
+		code = "agent_unavailable"
+	} else if errors.Is(e, ErrForbidden) {
+		code = "connect_forbidden"
+	} else if errors.Is(e, ErrGatewayAuthentication) {
+		code = "gateway_authentication"
+	}
+	w.Header().Set("X-Starter-Tunnel-Error", "gateway_"+code)
 	status, message := 503, "application unavailable"
 	switch {
 	case errors.Is(e, ErrGatewayAuthentication), errors.Is(e, identity.ErrUnauthenticated):
@@ -353,6 +373,9 @@ func (m *Module) connect(w http.ResponseWriter, r *http.Request) {
 	}
 	defer guard()
 	m.broker.ServeHTTP(w, r.WithContext(lease.Context()))
+	if m.options.Observe != nil {
+		m.options.Observe(ModuleEvent{At: time.Now().UTC(), Kind: "device_transport_ended", Reason: lease.Reason(), AgentID: agent.AgentID, Generation: agent.Generation, Connection: deviceID})
+	}
 }
 func (m *Module) currentAgent(ctx context.Context, app Application) (AgentIdentity, error) {
 	var row Agent
@@ -508,7 +531,11 @@ func (m *Module) gateway(w http.ResponseWriter, r *http.Request) {
 	}
 	proxy.ServeHTTP(w, r.WithContext(lease.Context()))
 }
-func (m *Module) cancelRequest(lease *Lease) { lease.mu.Lock(); lease.endLocked(); lease.mu.Unlock() }
+func (m *Module) cancelRequest(lease *Lease) {
+	lease.mu.Lock()
+	lease.endLocked("resource_changed")
+	lease.mu.Unlock()
+}
 func (m *Module) entry(ctx context.Context, w http.ResponseWriter, r *http.Request) {
 	if r.Method != "GET" {
 		w.Header().Set("Allow", "GET")
