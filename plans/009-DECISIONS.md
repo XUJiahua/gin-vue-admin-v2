@@ -148,3 +148,42 @@ session-reference adapter reusing those same checks, with a gateway cookie
 resolving an audited server-side session reference. No raw console token in
 gateway cookie/URL, and no duplication that bypasses introspection. This adapter
 is not yet implemented in the foundation checkpoint.
+
+## Trusted public configuration source (read-only investigation)
+
+`cmd/starterd/config.go:37-40` reads deployment-controlled STARTER_PUBLIC_URL
+and requires an absolute origin. Lines92-110 read the operator OIDC config and
+override PublicBaseURL with that deployment origin plus `/api`. Runtime
+`starter_oidc.go` supplies only configured issuer/client IDs and secret env refs;
+externalauth/config.go constructs redirect/callback and the Origin check from
+that value. Gin trusted proxies govern client IP handling, not public URL authority.
+
+For the new gateway, the operator host allowlist is the hard public-host ceiling;
+scoped app records select only an allowed host and approved private HTTP(S) URL.
+Validate exact incoming Host against that already selected host before dispatch.
+Construct public scheme/host from the trusted allowlist/application binding,
+never incoming Forwarded/X-Forwarded-* or an arbitrary Host. Overwrite outgoing
+Host with the bound public app host; retain a matching public Origin/Referer
+for edge Starter CSRF. Discard inbound forwarded/identity/console-credential
+headers before setting any finite configured metadata. Callback URL remains
+the edge deployment's own STARTER_PUBLIC_URL + `/api/starter/auth/oidc/...`,
+not the private target URL or control console URL.
+
+DialContext uses the approved private target through the authenticated device
+connection and Agent DNS/ACL. HTTPS authority/SNI must remain the approved
+UPSTREAM hostname, independent of public HTTP Host; use CA verification and
+reject wrong hostname certificates. Forbid ProxyFromEnvironment, arbitrary
+IdP forwarding, TLS skip and user-controlled SNI. Both ends use different
+OIDC client IDs/keys and independent encrypted session stores. Runtime will
+validate these settings before starting workers; these are design requirements,
+not evidence of implemented public-host/SSO behavior.
+
+Cookie isolation is by hostname, never port: disallow console/app reuse of
+the same hostname even on different ports, and duplicate allowed hostnames
+with different ports. URL fragment delimiters (including empty #) are rejected.
+
+Operator supplied the validated Go1.27.2 installation at task state
+operator-toolchain/installed/go, with official archive SHA matching both
+release metadata and checksum endpoint. Use GOTOOLCHAIN=local and that GOROOT
+and PATH; module/build/tmp caches remain task-private. This clears the download
+blocker, not any product acceptance.

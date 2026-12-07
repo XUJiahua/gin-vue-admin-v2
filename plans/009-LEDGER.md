@@ -102,3 +102,16 @@ No CI runs, PR, build artifacts or cleanup actions yet.
 - Source proxy/Starter Origin protocol comparison completed; incompatible source
   rewrite identified and adaptation recorded in DECISIONS.
 - Subsequent documentation-only checkpoint does not relabel these source results.
+
+## Further M0 investigation
+
+- Official Go release JSON retrieval completed exit0: target version/platform
+  size70590635 and SHA256ecbadb99091a3f46e31f5f934b068b1864eafa7995211b39eaddf76996045fe5.
+  Private toolchains/go1.27.2-official-release.json retains metadata source.
+- Independent official dl.google.com `.sha256` retrieval: curl exit0; same
+  expected hash. Partial archive remains incomplete, not verified or installed.
+- Parent now owns archive retrieval. Worker has no archive/modulezip download running.
+- Read-only lookup runtime/oidc.go and startup wildcard were absent; corrected to
+  actual runtime/starter_oidc.go and cmd/starterd/config.go using rg (exit0).
+- Added explicit metadata IPv6/cloud-wire deny cases to the local ACL. Go tests
+  still NOT RUN pending operator toolchain. Source runtime remains unmodified.
