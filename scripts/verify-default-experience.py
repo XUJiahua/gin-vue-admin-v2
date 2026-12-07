@@ -74,8 +74,8 @@ def main():
     fixtures = repo / ('web/tests/modules/' + module)
     fixtures.mkdir(parents=True)
     fixture_source = ROOT / ('scripts/fixtures/' + module + ('-subset-e2e' if args.columns_subset else '-e2e'))
-    for source in fixture_source.iterdir():
-        shutil.copyfile(source, fixtures / source.name)
+    for name in ('suite.json', 'fixture.json', module + ('-subset' if args.columns_subset else '') + '.spec.js'):
+        shutil.copyfile(fixture_source / name, fixtures / name)
     assert all(p.read_bytes() == content for p, content in originals.items())
     run(['git', 'add', '.'], cwd=repo)
     run(['git', '-c', 'user.name=Starter fixture', '-c', 'user.email=starter-fixture@example.invalid', 'commit', '-m', 'Install unmodified generated default product'], cwd=repo)
@@ -84,7 +84,7 @@ def main():
     log = out / 'suite.log'
     with log.open('wb') as output:
         result = subprocess.run(['node', 'scripts/test-e2e.mjs', '--suite', 'module:' + module, '--source', downstream_sha], cwd=repo, stdout=output, stderr=subprocess.STDOUT)
-    (out / 'report.json').write_text(json.dumps({'module': module, 'sourceCommit': sha, 'applicationCommit': downstream_sha, 'generatedListDetailFormAndDescriptorUnmodified': True, 'generatedFilesSHA256': receipt['files'], 'suiteExitCode': result.returncode, 'suiteLog': str(log), 'status': 'passed' if result.returncode == 0 else 'failed'}, indent=2) + '\n')
+    (out / 'report.json').write_text(json.dumps({'module': module, 'columnsSubset': args.columns_subset, 'sourceCommit': sha, 'applicationCommit': downstream_sha, 'generatedListDetailFormAndDescriptorUnmodified': True, 'generatedFilesSHA256': receipt['files'], 'suiteExitCode': result.returncode, 'suiteLog': str(log), 'status': 'passed' if result.returncode == 0 else 'failed'}, indent=2) + '\n')
     raise SystemExit(result.returncode)
 
 

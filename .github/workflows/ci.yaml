@@ -737,6 +737,8 @@ jobs:
         run: python3 scripts/verify-default-experience.py --out "$RUNNER_TEMP/starter-default-product"
       - name: Independent no-enum default product installation acceptance
         run: python3 scripts/verify-default-experience.py --module inventory --out "$RUNNER_TEMP/starter-noenum-product"
+      - name: Legal columns subset preserves desktop read-only detail access
+        run: python3 scripts/verify-default-experience.py --columns-subset --out "$RUNNER_TEMP/starter-columns-subset-product"
       - name: Real production container, runtime role and backup restore drill
         env:
           STARTER_DELIVERY_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}

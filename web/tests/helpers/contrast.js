@@ -25,8 +25,8 @@ export async function dangerStates(page, button, info) {
   try { expect((await computedContrast(button)).active).toBe(true); await sample('active') }
   finally { await page.mouse.move(0, 0); await page.mouse.up() }
   await page.screenshot({ path: info.outputPath('dark-danger.png'), fullPage: true, animations: 'disabled' })
-  await info.attach('computed-danger-contrast', { body: JSON.stringify(records), contentType: 'application/json' })
   await page.emulateMedia({ forcedColors: 'active' })
   expect((await computedContrast(button)).forcedColorAdjust).toBe('auto')
   await sample('forced-colors')
+  await info.attach('computed-danger-contrast', { body: JSON.stringify(records), contentType: 'application/json' })
 }

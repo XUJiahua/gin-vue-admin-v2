@@ -29,11 +29,13 @@ test('R1 SP1 legal columns subset retains a real desktop read-only detail link',
     await expect(table.getByRole('columnheader', { name: '任务的完整业务名称与编号说明（必填）', exact: true })).toHaveCount(0)
     const link = table.getByRole('link', { name: '查看详情', exact: true })
     await expect(link).toBeVisible()
+    await reader.screenshot({ path: test.info().outputPath('subset-readonly-desktop-list.png'), fullPage: true, animations: 'disabled' })
     const actualGet = reader.waitForResponse(response => response.request().method() === 'GET' && new URL(response.url()).pathname.endsWith('/qualitytasks/' + record.id))
     await link.click(); expect((await actualGet).status()).toBe(200)
     await expect(reader.getByRole('heading', { name: '产品质量任务详情', exact: true })).toBeVisible()
     await expect(reader.getByRole('main').getByText(record.title, { exact: true })).toBeVisible()
     await expect(reader.getByRole('main').getByRole('button', { name: '编辑', exact: true })).toHaveCount(0)
+    await reader.screenshot({ path: test.info().outputPath('subset-readonly-desktop-detail.png'), fullPage: true, animations: 'disabled' })
   } finally { await context.close() }
 })
 test('R1 SP2 fault-injected-live generated columns subset page failure has no stale range', async ({ page }) => {
