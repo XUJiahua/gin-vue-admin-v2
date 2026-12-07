@@ -95,3 +95,17 @@ and a dedicated tunnel suite through the existing Environment/Dataset/Process
 runner. Nested remotedialer race/vet must run explicitly. Existing full commands
 remain in the contract. Exact delivery/fresh/evolution parameters will be read
 from --help and recorded before execution. No CI pass claims yet.
+
+## M0 toolchain decision (official module proxy verified)
+
+HTTP GET of the fixed remotedialer .mod at proxy.golang.org returned
+`go 1.27.0`; x/net v0.60.0 and x/sys v0.48.0 returned `go 1.26.0`,
+logrus v1.10.2 returned `go 1.23`. The nested original module is therefore
+incompatible with Go1.26.10 without changing its metadata. Select official
+Go1.27.2; retain the operator 1.26 download attempt and every source patch.
+Current Go declarations/setup checks/docs move together; CI already uses
+server/go.mod for all setup-go jobs. The dependency assessment historical
+measurement in runtime-dependencies.md stays explicitly historical.
+Scope includes current README/deploy/rules toolchain text because otherwise
+they would instruct a toolchain incapable of building the reviewed dependency.
+Download and all subsequent checks use only task-owned cache/tmp.

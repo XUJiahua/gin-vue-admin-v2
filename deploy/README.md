@@ -4,7 +4,7 @@
 镜像定义位于 `deploy/starter/Dockerfile`，以 `starter-release/` 为构建上下文。
 
 ```bash
-# Node24、Corepack/pnpm10.34.8、Go1.26.10+，从仓库根目录执行。
+# Node24、Corepack/pnpm10.34.8、Go1.27.2+，从仓库根目录执行。
 make build
 make image IMAGE_NAME=starter TAGS_OPT=review
 ```

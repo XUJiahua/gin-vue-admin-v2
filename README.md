@@ -10,7 +10,7 @@
 
 ## 本地启动
 
-要求 Go 1.26.10+、Node 24、corepack/pnpm 10.34.8、Python 3。以下命令只操作新建的临时 SQLite 数据库。
+要求 Go 1.27.2+、Node 24、corepack/pnpm 10.34.8、Python 3。以下命令只操作新建的临时 SQLite 数据库。
 克隆本仓库后，从仓库根目录使用 bash 执行：
 
 ```bash
