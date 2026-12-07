@@ -397,4 +397,6 @@ test('default-product fault cases retain explicit serialized classification with
  assert.ok(rows.every(row=>row.project==='module-quality'))
  assert.ok(caseResults({...raw,specs:raw.specs.map(spec=>({...spec,tests:[{projectName:'frontend-integration',results:[]}]}))}).every(row=>row.networkMode==='mocked'))
  assert.ok(caseResults({...raw,specs:raw.specs.map(spec=>({...spec,tests:[{projectName:'presentation',results:[]}]}))}).every(row=>row.networkMode==='mocked'))
+ const internal=caseResults({specs:[{title:'PX09 fault-injected-live committed create with internal 500 locks the draft against replay',tests:[{projectName:'product-experience',results:[]}]}]})
+ assert.equal(internal[0].networkMode,'fault-injected-live')
 })

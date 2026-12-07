@@ -64,7 +64,7 @@ test('PX08 required customer field reports an error and retains contact input', 
   await expect(dialog.getByRole('textbox', { name: '联系方式' })).toHaveValue('kept-contact')
 })
 
-for (const failure of ['lost response', 'gateway 502']) test(`PX09 fault-injected-live committed create with ${failure} locks the draft against replay`, async ({ page }) => {
+for (const failure of ['lost response', 'gateway 502', 'internal 500']) test(`PX09 fault-injected-live committed create with ${failure} locks the draft against replay`, async ({ page }) => {
   await login(page)
   let posts = 0
   await page.route('**/starter/tenants/alpha/customers', async route => {
@@ -73,7 +73,8 @@ for (const failure of ['lost response', 'gateway 502']) test(`PX09 fault-injecte
     const response = await route.fetch()
     expect(response.status()).toBe(200) // Real service, transaction and audit committed.
     if (failure === 'lost response') await route.abort('failed') // Only the response is lost.
-    else await route.fulfill({ status: 502, contentType: 'text/plain', body: 'Bad Gateway' })
+    else if (failure === 'gateway 502') await route.fulfill({ status: 502, contentType: 'text/plain', body: 'Bad Gateway' })
+    else await route.fulfill({ status: 500, json: { code: 500, data: null, msg: 'internal server error', error: { key: 'internal' } } })
   })
   await page.getByRole('button', { name: '新建客户' }).click()
   const dialog = page.getByRole('dialog')
@@ -84,6 +85,8 @@ for (const failure of ['lost response', 'gateway 502']) test(`PX09 fault-injecte
   await expect(dialog.getByRole('textbox', { name: '联系方式' })).toHaveValue('preserved-contact')
   await dialog.getByRole('button', { name: '刷新权限', exact: true }).click()
   await expect(dialog.getByRole('button', { name: '保存', exact: true })).toBeDisabled()
+  const bounds = await dialog.getByRole('button', { name: '保存', exact: true }).boundingBox()
+  await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
   await dialog.locator('form').evaluate(form => form.requestSubmit())
   expect(posts).toBe(1)
   const token = await page.evaluate(() => localStorage.getItem('token'))

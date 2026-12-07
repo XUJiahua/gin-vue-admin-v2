@@ -16,10 +16,11 @@ if(!values.artifact||!values.repo||!values.out)fail('usage: verify-native-defaul
 const repo=resolve(values.repo),out=resolve(values.out)
 if(out===repo||out.startsWith(repo+'/')||out.startsWith(process.cwd()+'/')||await fs.realpath(dirname(out))!==dirname(out))fail('native evidence must be new and outside source under an ordinary parent')
 await fs.mkdir(out,{mode:0o700})
-const runtime=await fs.mkdtemp('/tmp/starter-008-session-');await fs.chmod(runtime,0o700)
-const manager=new Environment();await manager.init()
 const build=await loadArtifact(resolve(values.artifact)),worktree=join(out,'source')
+const manager=new Environment();await manager.init()
 const harness={commit:(await run('git',['rev-parse','HEAD'])).toString().trim(),dirty:!!(await run('git',['status','--porcelain'])).length,files:{}};for(const file of ['scripts/verify-native-default.mjs','scripts/verify-native-default.py','scripts/verify-orca-default.mjs'])harness.files[file]=hash(await fs.readFile(file))
+// Validate inputs before allocating a runtime, including on a bad artifact path.
+const runtime=await fs.mkdtemp('/tmp/starter-008-session-');await fs.chmod(runtime,0o700)
 async function privateAudio() {
  const binary=process.env.STARTER_NATIVE_PULSE_BINARY||'pulseaudio',modules=process.env.STARTER_NATIVE_PULSE_MODULES
  const directory=join(out,'audio');await fs.mkdir(directory,{mode:0o700})
@@ -29,18 +30,36 @@ load-module module-null-sink sink_name=starter008 sink_properties=device.descrip
 set-default-sink starter008
 set-default-source starter008.monitor
 `,{mode:0o600})
- const env={...process.env,XDG_RUNTIME_DIR:runtime,PULSE_RUNTIME_PATH:runtime,PULSE_STATE_PATH:join(runtime,'pulse-state'),XDG_CONFIG_HOME:join(runtime,'config'),XDG_STATE_HOME:join(runtime,'state')}
+ const busSocket=join(runtime,'pulse-bus.sock'),busAddress='unix:path='+busSocket
+ const env={...process.env,DBUS_SESSION_BUS_ADDRESS:busAddress,...(modules?{LD_LIBRARY_PATH:[modules,process.env.LD_LIBRARY_PATH].filter(Boolean).join(':')}:{}),XDG_RUNTIME_DIR:runtime,PULSE_RUNTIME_PATH:runtime,PULSE_STATE_PATH:join(runtime,'pulse-state'),XDG_CONFIG_HOME:join(runtime,'config'),XDG_STATE_HOME:join(runtime,'state')}
  for(const path of [env.PULSE_STATE_PATH,env.XDG_CONFIG_HOME,env.XDG_STATE_HOME])await fs.mkdir(path,{mode:0o700})
  const log=await fs.open(join(directory,'pulse.log'),'wx',0o600)
  const args=['--daemonize=no','--exit-idle-time=-1','--use-pid-file=no','--realtime=no','--high-priority=no','--disable-shm=yes','--log-target=stderr','-n','--file='+config,...(modules?['--dl-search-path='+modules]:[])]
- const child=spawn(binary,args,{env,stdio:['ignore',log.fd,log.fd]});let launchError;child.once('error',error=>{launchError=error})
- const close=async()=>{if(child.exitCode===null&&child.signalCode===null&&!launchError){child.kill('SIGTERM');await Promise.race([new Promise(resolve=>child.once('exit',resolve)),new Promise(resolve=>setTimeout(resolve,3000))]);if(child.exitCode===null&&child.signalCode===null){child.kill('SIGKILL');await new Promise(resolve=>child.once('exit',resolve))}}await log.close()}
+ const children=[],launchErrors=new Map()
+ function launch(command,arguments_) { const child=spawn(command,arguments_,{env,stdio:['ignore',log.fd,log.fd]});children.push(child);child.once('error',error=>launchErrors.set(child,error));return child }
+ let closed=false
+ const close=async()=>{
+  if(closed)return;closed=true
+  // Stop/reap the direct Pulse child before its private bus; no orphaning wrapper.
+  for(const child of [...children].reverse())if(child.exitCode===null&&child.signalCode===null&&!launchErrors.has(child)){
+   const exited=new Promise(resolve=>child.once('exit',resolve));child.kill('SIGTERM')
+   await Promise.race([exited,new Promise(resolve=>setTimeout(resolve,3000))])
+   if(child.exitCode===null&&child.signalCode===null){child.kill('SIGKILL');await exited}
+  }
+  await log.close()
+ }
+ async function readySocket(path,child) {
+  for(let n=0;n<100;n++){
+   if(launchErrors.has(child)||child.exitCode!==null||child.signalCode!==null)throw Error('private audio process failed; see private pulse.log')
+   if(await fs.stat(path).then(s=>s.isSocket(),()=>false)){await fs.chmod(path,0o600);return}
+   await new Promise(resolve=>setTimeout(resolve,100))
+  }
+  throw Error('private audio socket not ready; see private pulse.log')
+ }
  try{
-  let ready=false
-  for(let n=0;n<100;n++){if(launchError||child.exitCode!==null)throw Error('private audio process failed; see private pulse.log');if(await fs.stat(socket).then(s=>s.isSocket(),()=>false)){ready=true;break}await new Promise(resolve=>setTimeout(resolve,100))}
-  if(!ready)throw Error('private audio socket not ready; see private pulse.log')
-  await fs.chmod(socket,0o600)
-  await write(join(directory,'owner.json'),{format:'starter-native-audio/v1',pid:child.pid,binary,args,socket,scope:'dedicated Unix socket under0700 runtime; null sink only; no hardware or global service changes'})
+  const bus=launch('dbus-daemon',['--session','--nofork','--nopidfile','--address='+busAddress]);await readySocket(busSocket,bus)
+  const child=launch(binary,args);await readySocket(socket,child)
+  await write(join(directory,'owner.json'),{format:'starter-native-audio/v1',pid:child.pid,busPid:bus.pid,binary,args,socket,busSocket,scope:'dedicated Unix sockets under0700 runtime; direct supervised Pulse and private bus; null sink only; no hardware or global service changes'})
   return {env:{PULSE_SERVER:'unix:'+socket,PULSE_SOURCE:'starter008.monitor'},close}
  }catch(error){await close();throw error}
 }

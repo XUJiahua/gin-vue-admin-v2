@@ -138,17 +138,18 @@ socket.onmessage=event=>{
   viewport(width)
   browser_window()
   time.sleep(.5)
-  shape=js('const rect=n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height}};const d=[...document.querySelectorAll("[role=dialog]")].find(d=>d.querySelector("label") && d.getBoundingClientRect().height>0);return {requested:arguments[0],viewport:innerWidth,pageScrollWidth:document.documentElement.scrollWidth,font:getComputedStyle(d.querySelector("label")).fontSize,dialog:rect(d),labels:[...d.querySelectorAll("label")].map(l=>({text:l.textContent,box:rect(l),control:l.control?rect(l.control):null})),buttons:[...d.querySelectorAll("button")].map(b=>({text:b.textContent,box:rect(b)}))}',width)
+  shape=js('const rect=n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height}};const d=[...document.querySelectorAll("[role=dialog]")].find(d=>d.querySelector("label") && d.getBoundingClientRect().height>0);return {requested:arguments[0],viewport:innerWidth,pageScrollWidth:document.documentElement.scrollWidth,font:getComputedStyle(d.querySelector("label")).fontSize,dialog:rect(d),labels:[...d.querySelectorAll("label")].map(l=>({text:l.textContent,box:rect(l),control:l.control?rect(l.control):null,wrapsControl:!!l.control&&l.contains(l.control)})),buttons:[...d.querySelectorAll("button")].map(b=>({text:b.textContent,box:rect(b)}))}',width)
   geometry.append(shape)
   assert shape['pageScrollWidth']<=width, ('page overflow',shape)
   assert shape['viewport']==width, ('native viewport clamped',width,shape['viewport'])
   (root/'geometry-progress.json').write_text(json.dumps(geometry,ensure_ascii=False,indent=2))
   (root/f'form-native200-{width}.png').write_bytes(base64.b64decode(call('GET',prefix+'/screenshot')))
   assert shape['dialog']['x']>=0 and shape['dialog']['right']<=shape['viewport']+1
-  for label in shape['labels']:
-   if label['control']:assert label['box']['bottom']<=label['control']['y']+1, label
+  external=[label for label in shape['labels'] if label['control'] and not label['wrapsControl']]
+  assert len(external)==4, ('all four business field labels must be measured',external)
+  for label in external:assert label['box']['bottom']<=label['control']['y']+1, label
   header=js(r"""
-  const d=[...document.querySelectorAll('[role=dialog]')].find(n=>n.querySelector('label')&&n.getClientRects().length),panel=d.querySelector('.el-dialog'),title=d.querySelector('.el-dialog__title'),close=d.querySelector('button[aria-label="关闭此对话框"]');
+  const d=[...document.querySelectorAll('[role=dialog]')].find(n=>n.querySelector('label')&&n.getClientRects().length),panel=d,title=d.querySelector('.starter-generated-dialog-heading h2'),close=d.querySelector('button[aria-label="关闭此对话框"]');
   const box=n=>{const r=n.getBoundingClientRect();return{x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height}};
   const range=document.createRange();range.selectNodeContents(title);const text=[...range.getClientRects()].map(r=>({x:r.x,y:r.y,right:r.right,bottom:r.bottom}));
   return{panel:box(panel),clientWidth:panel.clientWidth,scrollWidth:panel.scrollWidth,close:box(close),icon:box(close.querySelector('svg')),text};

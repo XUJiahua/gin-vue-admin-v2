@@ -60,13 +60,13 @@ test('safe localized errors never expose a server SQL message and preserve reque
   }
 })
 
-test('unknown mutation classification distinguishes gateway ambiguity from stable app rejections', async () => {
+test('5xx write outcomes remain unknown even with application error keys', async () => {
   const { isUnknownMutation } = await import('../../src/starter/errors.js')
   assert.equal(isUnknownMutation({}), true)
   assert.equal(isUnknownMutation({ response: { status: 502, data: 'Bad gateway' } }), true)
   assert.equal(isUnknownMutation({ response: { status: 503, data: {} } }), true)
-  assert.equal(isUnknownMutation({ response: { status: 500, data: { error: { key: 'internal' } } } }), false)
-  assert.equal(isUnknownMutation({ response: { status: 503, data: { error: { key: 'unavailable' } } } }), false)
-  assert.equal(isUnknownMutation({ response: { status: 409 } }), false)
+  assert.equal(isUnknownMutation({ response: { status: 500, data: { error: { key: 'internal' } } } }), true)
+  assert.equal(isUnknownMutation({ response: { status: 503, data: { error: { key: 'unavailable' } } } }), true)
+  for (const status of [400, 401, 403, 404, 409]) assert.equal(isUnknownMutation({ response: { status } }), false)
   assert.equal(isUnknownMutation({ stale: true }), false)
 })

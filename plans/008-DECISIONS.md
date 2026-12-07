@@ -105,3 +105,11 @@ CREATE INDEX starter_customers_tenant_name ON starter_customers (tenant_id, name
 第一条支持own的相同name/id排序，第二条支持tenant；字面子串仍作授权关系内的值过滤，不能承诺任意子串都走索引。没有新表/字段/扩展/权限key，不改旧starter_customers_scope或历史SQL。仅已有offline migrator角色执行DDL；runtime角色已有SELECT无需新grant。追加catalog只读校验与迁移/恢复/生成安装/evolution按新的最大序号动态分配；旧preview数据不自动迁移/丢弃，若升新schema使用明确本任务fixture操作并保留旧生产图来源。
 
 接受标准：重跑同夹具/相同测量与EXPLAIN、每scope先核数据边界、p95预算不放宽；旧69/28+14+query12、完整PG/恢复/evolution同最终HEAD验证。索引不能替代tenant/owner Decision、版本或审计测试。原生/浏览器交互性能另列，不把此service数据宣称浏览器时延。
+
+## D02a 5xx写入结果保守处理（实际重复反例后）
+
+真实服务已提交后再收到application-shaped internal500，原helper会重新开放保存，诊断在一次性Dataset确得两次POST/两条记录。HTTP500携带稳定internal key也不能证明数据库commit已回滚；503同样不作为自动解锁依据。全部5xx写入保持unknown锁，保留草稿，显式读/权限刷新不解除锁，只有既有人工确认路径恢复；400/401/403/404/409仍按明确拒绝/冲突处理，旧epoch stale响应不新建锁。此为原PX09补闭环，不改HTTP error schema、身份/权限/迁移/自动重试策略。product-experience新增独立fault-injected-live internal500一项，原lost-response/502、原69、28+14+query12分母不减。
+
+## D00a 依赖已由父获授权合并
+
+父2026-12-07实际合并PR23为main `867f41b2029b1178b19e9296257160c415921213`，并把仍Draft的PR25 base改main。Worker fetch后实查该main与最初本地依赖merge `87e8517466993610b8827510055b70958ef173b5` 同树 `9b6ac748e6f8ac09d371f130179d211c2dbbfbc4`、字节diff为空。保留原依赖图与契约历史，正常merge main进本分支，不rebase/force push；合入后的新HEAD重新验证，不套旧CI。

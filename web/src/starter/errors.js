@@ -11,12 +11,12 @@ export function errorMessage(err, language) {
   return translate(language, key) + reference
 }
 
-// A gateway failure is not proof that a write rolled back. Only stable application
-// rejection codes identify known failures; stale responses belong to another view.
+// A server/commit failure cannot certify rollback, even with an application error
+// body. Preserve the write lock until explicit human resolution; never replay it.
 export function isUnknownMutation(err) {
   if (err.stale) return false
   if (!err.response) return true
   const { status, data } = err.response
-  if (status >= 500) return !['internal', 'unavailable'].includes(data?.error?.key)
+  if (status >= 500) return true
   return status >= 200 && status < 300 && data?.code !== 0
 }
