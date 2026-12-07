@@ -564,3 +564,16 @@ and retained site passed. Identity is trusted fixture, topology loopback: no
 real Keycloak/TN08/whole-process global capacity claim. Source893 compile failure
 remains separate. New claimed-write cancellation red barrier and bounded worker
 join correction design recorded before any production patch. Red run pending.
+
+## Claimed cancellation red Source9cc4648c
+
+Real WS writer barrier -race exit1/1.62s, rawSHA
+7bed9afdea9d1ae6661c455f0b9e95251856c670307ab79d23217bcb5bc935a0,
+claimed-cancel-red-9cc4648c620f-1796663212385992369. Canceling a claimed job
+before any frame call aborted the shared WS. Implement explicit queued/claimed/
+socket-writing/canceled/finished states; queued/claimed stream cancellation
+skips without Abort. Already-started frames own immutable bytes and the minimum
+parent/explicit/5s actual socket deadline; failed framing aborts the session.
+Terminal windows ignore late ACKs without inventing refunds/reusing IDs. Control
+queue overflow/hard undelivered control timeout remain explicit session failures.
+No wire/version/limits changed. Fixed-source full nested race/vet required.

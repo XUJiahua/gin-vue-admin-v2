@@ -2,6 +2,7 @@ package remotedialer
 
 import (
 	"context"
+	"errors"
 	"io"
 	"sync"
 	"time"
@@ -9,9 +10,19 @@ import (
 	"github.com/gorilla/websocket"
 )
 
+type writeState uint8
+
+const (
+	jobQueued writeState = iota
+	jobClaimed
+	jobSocketWriting
+	jobCanceled
+	jobFinished
+)
+
 type writeJob struct {
 	mu           sync.Mutex
-	state        int // 0 queued, 1 running, 2 canceled, 3 finished
+	state        writeState
 	kind         int
 	data         []byte
 	build        func() ([]byte, error)
@@ -21,6 +32,7 @@ type writeJob struct {
 	callbackDone chan struct{}
 	done         chan error
 	deadline     time.Time
+	asynchronous bool
 }
 type wsWrapper struct {
 	// Preserve the original writer-owned deadline critical section. No reader
@@ -67,38 +79,50 @@ func (w *wsWrapper) newJob(parent context.Context, kind int, deadline time.Time,
 	if deadline.IsZero() || deadline.After(maximum) {
 		deadline = maximum
 	}
+	if parentDeadline, ok := parent.Deadline(); ok && parentDeadline.Before(deadline) {
+		deadline = parentDeadline
+	}
+	// A canceled caller may return before an already-started frame finishes. Own
+	// legal frame bytes independently so caller reuse cannot change that frame.
+	// The retained upstream raw32MiB deadline test is the only oversized caller;
+	// production logical encoding rejects it before this private method.
+	if len(data) > 0 && len(data) <= MaxFramePayload {
+		data = append([]byte(nil), data...)
+	}
 	ctx, cancel := context.WithDeadline(parent, deadline)
-	j := &writeJob{kind: kind, deadline: deadline, data: data, build: build, ctx: ctx, cancel: cancel, callbackDone: make(chan struct{}), done: make(chan error, 1)}
+	j := &writeJob{kind: kind, deadline: deadline, data: data, build: build, asynchronous: build != nil, ctx: ctx, cancel: cancel, callbackDone: make(chan struct{}), done: make(chan error, 1)}
 	j.stop = context.AfterFunc(ctx, func() {
 		defer close(j.callbackDone)
 		j.mu.Lock()
-		if j.state == 0 {
-			j.state = 2
+		beforeSocket := j.state == jobQueued || j.state == jobClaimed
+		failedControl := beforeSocket && j.asynchronous && errors.Is(ctx.Err(), context.DeadlineExceeded)
+		if beforeSocket {
+			j.state = jobCanceled
 			j.data = nil
 			j.build = nil
 		}
-		running := j.state == 1
 		j.mu.Unlock()
-		if running {
-			w.activeMu.Lock()
-			if w.active == j {
-				w.Abort()
-			}
-			w.activeMu.Unlock()
+		// Normal stream cancellation never interrupts a shared frame. A socket
+		// write owns its real deadline and must complete or fail the session.
+		// An undelivered asynchronous control at the hard queue deadline is an
+		// explicit session-level backpressure failure, not a stream cancellation.
+		if failedControl {
+			w.Abort()
 		}
 	})
 	return j
 }
+
 func (j *writeJob) finish(err error) {
 	j.mu.Lock()
-	if j.state == 3 {
+	if j.state == jobFinished {
 		j.mu.Unlock()
 		return
 	}
 	if e := j.ctx.Err(); e != nil {
 		err = e
 	}
-	j.state = 3
+	j.state = jobFinished
 	j.data = nil
 	j.build = nil
 	j.mu.Unlock()
@@ -135,36 +159,47 @@ func (w *wsWrapper) writeLoop() {
 			default:
 			}
 			j.mu.Lock()
-			if j.state != 0 || j.ctx.Err() != nil {
+			if j.state != jobQueued || j.ctx.Err() != nil {
 				j.mu.Unlock()
 				j.finish(j.ctx.Err())
 				continue
 			}
-			j.state = 1
+			j.state = jobClaimed
 			data, build := j.data, j.build
 			j.mu.Unlock()
 			w.activeMu.Lock()
 			w.active = j
 			w.activeMu.Unlock()
 			var err error
+			fatal := false
 			if build != nil {
 				data, err = build()
+				fatal = err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded)
 			}
 			if err == nil {
 				err = j.ctx.Err()
 			}
 			if err == nil && (build == nil || data != nil) {
 				w.Lock()
+				j.mu.Lock()
 				err = j.ctx.Err()
-				if err == nil {
+				if err == nil && j.state != jobCanceled {
 					err = w.conn.SetWriteDeadline(j.deadline)
+					fatal = err != nil
+					if err == nil {
+						j.state = jobSocketWriting
+					}
 				}
-				if err == nil {
+				writing := err == nil && j.state == jobSocketWriting
+				j.mu.Unlock()
+				if writing {
 					if j.kind == websocket.BinaryMessage || j.kind == websocket.TextMessage {
 						err = w.conn.WriteMessage(j.kind, data)
 					} else {
 						err = w.conn.WriteControl(j.kind, data, j.deadline)
 					}
+					// Any error after handing a frame to Gorilla makes reuse unsafe.
+					fatal = err != nil
 				}
 				w.Unlock()
 			}
@@ -174,13 +209,14 @@ func (w *wsWrapper) writeLoop() {
 			}
 			w.activeMu.Unlock()
 			j.finish(err)
-			if err != nil {
+			if fatal {
 				w.Abort()
 				return
 			}
 		}
 	}
 }
+
 func (w *wsWrapper) enqueue(j *writeJob) error {
 	w.enqueueMu.Lock()
 	defer w.enqueueMu.Unlock()

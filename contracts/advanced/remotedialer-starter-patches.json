@@ -79,13 +79,13 @@
     {
       "path": "window.go",
       "beforeSHA256": null,
-      "afterSHA256": "d65611cba78c7eb3f6610a69717d0fbd66acbf2562078bb6a297ddacc35215b5",
+      "afterSHA256": "2aea087ddd3486437ce2055cd1c105b01dcbe141ab030db65d3ee1be11101a78",
       "reason": "Fixed cumulative send credit and coalesced consumed-byte acknowledgement."
     },
     {
       "path": "wsconn.go",
       "beforeSHA256": "e569fbc02dbc30e5bac4322be1538b5e2f5651f4179e0daed2c2e8919f7ab29f",
-      "afterSHA256": "797df886b75b8fb11f429fdf35883d2688f36a83036da86c499d950578779c0b",
+      "afterSHA256": "7f51c22563871a0e320303c58229256fd902f83c386f643786e82d8c9a3bdfe8",
       "reason": "One bounded writer/control queue, writer-owned deadlines, frame bounds/watchdog and explicit abort/join."
     },
     {

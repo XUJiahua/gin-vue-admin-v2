@@ -54,6 +54,11 @@ func (w *sendWindow) reserve(ctx context.Context, n int) error {
 func (w *sendWindow) acknowledge(n uint64) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	// A closed stream is terminal and its ID is never reused. Ignore late ACKs
+	// without moving cumulative counters or reviving its discarded credit.
+	if w.closed {
+		return nil
+	}
 	if n < w.acked || n > w.sent {
 		return ErrCredit
 	}
