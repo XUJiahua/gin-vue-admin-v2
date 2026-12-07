@@ -1653,3 +1653,29 @@ enqueues at most64KiB, never fills whole body in start. No HTTP1 fallback, CORS
 change, redirect exception or retry; same browser1GiB/product budgets remain.
 New comparison not run yet; successful result can only establish this streamed
 load is observable/completes under these budgets, not isolate Chromium cause.
+
+### 935 streaming comparison passed; first capacity remains failed
+
+Source935c1bc6878e8f7cf25a8a2bda620ac21fa6a1ca, Build229e0f6a-e9a8-4d41-822d-ea2d8e341129,
+artifact83de9972f9133397f2b5a7c914da8f67d7313dea71f0f72d4af9dddc5fad336d.
+Cold runab145635-695f-466d-8384-9e38c2d3d4e4 passed/cleanup success, runner0/234.71s
+rawea0ee97119103005c22b707106da3d6c752dac198e89aa23a6bcb460c4191ff6;
+case68f4fc5557adf07627e12350c7acdce148371a5f49a3fba920644f31bf423774.
+Generated/received33554432, original zero digest, actualh2; both independent
+SSO/business UIs and A WS/SSE39518.4ms/B35512.7ms pass. Same1GiB browser cgroup
+peak577249280/max events0/OOM0. Only establishes this streaming workload is
+observable/completes at same budget; no single-cause Chromium/root245 conclusion.
+Provenance0/raw3fb21f4f6005ddb40b029b43678607347c9896e83944f0abc197ea6501a338f5;
+finite mount/subnet units0/raw33b8152ed662a38caa2fd16bcf71d12c280b06ad64010cef1000d3999a48d852.
+
+First capacity run443b1f7b-4fa9-4dda-975b-ab0f63847517 same935 artifact failed,
+cleanup success. Runner1/191.7s raw042a04192b6bd54e711683cb7a6feb2b97e70091edf38dd9de2c6b6e92e26e8d;
+case46310313552705596565e2f4cc391b3523032c36967a080fc26261b1e77f7eec.
+Latency200+20 each: directp95 0.520692ms/gateway91.5ms/added90.979308ms, actual
+status/bytes/protocol/digest recorded. Only17 resource samples (RSS/HWM94261248,
+observedGo70), not a full60s capacity result. Slow CLI exit1 and lifecycle always
+unknown; original CLI error text generic, so no retrospective HTTP status claim.
+Static source shows slowClient validated ProbeID but URL omitted capacityRun;
+echo /large rejects missing ID before recording lifecycle. Correct that wiring
+and add finite mode/phase/status/read-count failure diagnostics, retaining all
+budgets and the complete red result. No capacity threshold tuning or retry.
