@@ -1,0 +1,113 @@
+# 009 bounded transport design — fixed before implementation
+
+Status: PLANNED. No bounded fork or new wire implemented at this commit.
+
+The immutable source is tunnel-mvp 405d6e542a67555f04196eacc0b1cab51480a813,
+remotedialer v0.6.2-0.20261014155149-1e594259f9fc. Original 23-file receipt
+remains contracts/advanced/remotedialer-provenance.json; do not regenerate it
+to hide changes. LICENSE/README/go.mod/go.sum/original PATCHES remain intact.
+
+## Finite patch surface and hashes
+
+| Planned original file | Source before SHA256 | Planned change |
+| --- | --- | --- |
+| readbuffer.go | `f946895a62f3b710d82346800e78ad52c13d6e473bffbc1665fdd6e67bfc2b91` | Fixed 128KiB ring, nonblocking offer, locked deadlines, abort vs graceful EOF |
+| wsconn.go | `e569fbc02dbc30e5bac4322be1538b5e2f5651f4179e0daed2c2e8919f7ab29f` | One bounded writer, read/frame bounds, coalesced Pong, async controls, abort/join |
+| connection.go | `feab2907080f86ea195a5b57ad70790316392663dc3efece0ddb5cf143c9c338` | Per-stream write serialization/credit/close, chunked writes, no per-write goroutine |
+| message.go | `6cca89ba8fd4c31a14dcd065e5bdc18619ff56b556aed82b34e758ecd5b64a84` | Bounded control decode and frame encode, explicit WindowAck type |
+| session.go | `d708be78490e4474e476d6bbd9b12ec2c6622d08bbe5e02f944d7b32cd7a0128` | 8-stream atomic admission, direct context dial, finite queue/close lifecycle |
+| session_serve.go | `ce547ab5bb9e2bf7775d27838546493fe845de72dc7bd8f342f0139e97ee43b4` | Reader only parses/enqueues, rejects peer/unknown controls, window dispatch |
+| session_sync.go | `bafcd48922ba9b35f38e05507497b4ad459aa78980ff40dbc0795b5be3ba18a0` | At most 8 sorted positive IDs / 64 bytes before allocation |
+| server.go | `08dc609730c51bf1b1afd70deefe9695d24d3df2e545a729a59191643588ca05` | Mandatory fixed-version request and upgrade response handshake |
+| wsconn_patch_test.go | `f80c1bf5fd1b9759ad87a59f55e40f55bdb802cf55a41a8e274f51df03c7f518` | Add cleanup for newly owned writer only; preserve loops/assertions/32MiB deadline test |
+
+New private files are starter_limits.go, window.go and starter_bounds_test.go,
+plus PATCHES-starter.md and a separate finite before/after patch receipt.
+After hashes are PENDING actual implementation, never invented here. Root edge
+connect helper/fixture negotiate the fixed version and add old/new rejection
+tests. No dependency/version/license edits and no generic protocol framework.
+
+## Frozen memory and work bounds
+
+Keep the original 1MiB aggregate per stream, 8 streams per edge, 16 globally,
+32MiB body, 2 edges, RSS incremental256MiB steady/512MiB peak and p95 added
+latency100ms budgets. Do not raise after failure. Each direction has a fixed
+128KiB receive ring. Data frames <=16KiB plus <=40 header bytes; connect <=266,
+errors <=256, sync <=64, WindowAck exactly8 bytes; other control <=512.
+
+| Aggregate reservation per bidirectional stream | KiB |
+| --- | --- |
+| Two receive rings | 256 |
+| Frame decoder/staging scratch | 64 |
+| Two bounded pending outbound frames and source staging | 128 |
+| HTTP/TCP/WS copy and TLS adapters | 256 |
+| Shared control queue loan and control metadata | 64 |
+| Subtotal | 768 |
+| Remaining hard-budget headroom | 256 |
+
+A per-stream write mutex admits one pending DATA frame per endpoint. Each WS
+has a fixed 32-job queue; at most 8 data/connect jobs belong to admitted streams,
+coalesced WindowAck/Pong control and bounded error/sync jobs occupy the rest.
+Canceled queued jobs release payload references; overflow aborts the session,
+never grows a queue or spawns a writer per call. Credit bookkeeping is scalar.
+Transport library work is <=64 goroutines per WS endpoint including bounded
+timer callbacks/callers/pipe workers; four endpoints <=256, with <=128 additional
+runtime/request/lease/adapter workers globally (384 owned tunnel workers).
+These are pre-measurement limits. Deadline/control queue tasks do not create
+unbounded goroutines. All workers/frames must drain within10s.
+
+## Explicit wire compatibility
+
+Transport profile is starter-tunnel/1: required X-Starter-Tunnel-Protocol: 1
+in both request and upgrade response. Missing/old/future versions reject before
+a machine tunnel starts; old source agents are not silently accepted. Both
+distributed binaries include the same protocol constants and commit.
+
+Keep the upstream binary varint framing and Data/Connect/Error/Sync meanings.
+Add one private WindowAck type containing a fixed8-byte cumulative consumed-byte
+counter. Each stream begins with128KiB credit; sender DATA reservation cannot
+exceed acknowledged bytes+window. Receiver grants only bytes actually read.
+Validate monotonic ack<=sent, coalesce current ack per stream, and wake only
+that stream. This avoids relying on delayed Pause to prevent ring overflow
+during a large valid upload. Unused peer AddClient/RemoveClient and legacy
+Pause/Resume/unknown controls reject under this fixed profile. No HA support.
+
+## Reader, writer, cancellation and errors
+
+Reader never performs synchronous network writes and never waits for a slow
+application to drain. It reads a bounded complete frame, offers only if space
+exists, or closes the affected stream/session explicitly on violation. No
+LimitReader truncation may become a successful application response. Malformed
+or oversized controls and unsupported capabilities close the session.
+
+One writer owns Gorilla write deadlines and its existing writer mutex. Socket
+writes/queue admission have a5s absolute deadline; an expired queued job never
+writes later. Control enqueue is nonblocking; overflow/timeouts cancel and
+close the affected session. Pong and cumulative credit updates coalesce.
+An incomplete logical frame has a5s watchdog (not an idle timeout); generation
+checks prevent a stale watchdog from closing a newer frame. Frame/queue limits
+apply before whole-body allocation. Canceling an active write aborts its WS;
+canceling a queued write clears it. No new arbitrary anonymous routes/hooks.
+
+Local cancellation discards buffered bytes and wakes readers/window writers.
+A peer graceful EOF drains prior valid DATA before EOF so legitimate uploads
+are not truncated. Close aborts raw WS, wakes queues, closes stream pipes and
+joins its writer; module postcommit cancellation remains generation/version
+scoped. Existing business API30s deadlines stay intact.
+
+## Required actual verification
+
+- Preserve the original1000 heartbeat/data race and32MiB timed socket write
+  test semantics (cleanup additions only), plus race/vet in the nested module.
+- Real WS fragmented/oversized DATA, huge sync/addclient and malformed control,
+  queue overflow, window overgrant/replay, fixed ring/capacity rejection.
+- Real slow consumer then release, independent second-stream progress while
+  first is blocked, cancel/deadline/Close wakes every waiter and joins workers.
+- Real streamed32MiB legal upload with exact bytes/hash (no32MiB transport
+  prebuffer), TLS/WSS version handshake refusal, HTTP/WS/SSE regressions.
+- Original frozen2-edge capacity/RSS/latency and <=10s revocation tests remain
+  final integration requirements; unit/race tests cannot substitute for them.
+
+If this needs replacement framing/multiplexer, generic configuration or wider
+transport rewrites, STOP that expansion, report evidence/alternatives and
+continue independent service/UI work. Do not silently widen this fork.

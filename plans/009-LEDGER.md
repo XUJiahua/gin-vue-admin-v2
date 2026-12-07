@@ -279,3 +279,21 @@ grants-e79349b9-1796656684038808288. Fix only this PG unit fixture to an owned
 bounded ordinary bridge with actual loopback publishing; it remains separate
 from TN08 edge isolation. Explicit port-shape checks replace accidental TypeError.
 No host-network fallback or race DB reuse.
+
+## Source744d0b18627ed3bf4283d55f4e5a4dc88476b5ae real minimum-role proof
+
+Independent grants runner session6273 exit0; Go testExit0, eight real-role
+subcases pass with no skip: exact minimum allowed, missing INSERT/UPDATE on
+resources and DELETE on each ephemeral family rejected, read-only rejected,
+resource physical DELETE absent, preflight did not write data. PG server170012,
+remote58b index/child/config and13RootFS identity verified; exact existing pin
+used without pull. Evidence `grants-744d0b18-1796656896430856253`, rawSHA
+94fe96b543d4405113a2b3f7da165bc1cddfacf48929b182ce983021835948d3. Exact owned container01904be05e1f820397b243d07b847baff8c0b5333df133b4c885e39100469e60
+and network205df68868f8fc13f0f5e3a63206d19ec608f0d8ea1e739886c161647dafbf6d
+removed in finally. This is minimum CheckSchema preflight proof, not full
+production runtime startup/restore or TN08 topology.
+
+Bounded transport design is separately frozen BEFORE any wire/credit edits in
+009-BOUNDED-TRANSPORT.md, including exact original hashes,1MiB allocation, fixed
+queues/workers/version and required real tests. Implementation/hash-after/results
+remain pending. Original23 transport files still unmodified at this checkpoint.
