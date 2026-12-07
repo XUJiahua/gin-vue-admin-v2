@@ -6,7 +6,7 @@ async function signIn(page, username = 'alice') {
   await page.goto('/#/starter/projects')
   await expect(page).toHaveURL(/#\/login/)
   await page.getByPlaceholder('请输入用户名').fill(username)
-  await page.getByPlaceholder('请输入密码', { exact: true }).fill('starter-e2e-password')
+  await page.getByPlaceholder('请输入密码', { exact: true }).fill((process.env.STARTER_E2E_PASSWORD || 'starter-e2e-password'))
   await page.getByRole('button', { name: /登\s*录/ }).click()
   await expect(page.getByRole('heading', { name: '项目管理' })).toBeVisible()
 }
@@ -56,7 +56,7 @@ test('real role matrix, first member, explicit binding and immediate revocation 
   await page.getByRole('dialog').getByRole('checkbox', { name: '我确认本次变更影响该租户所有业务模块' }).check()
   await page.getByRole('dialog').getByRole('button', { name: '保存', exact: true }).click()
   await expect(page.getByRole('dialog')).toBeHidden()
-  const login = await page.request.post('/api/base/login', { data: { username: 'newmember', password: 'starter-e2e-password' } })
+  const login = await page.request.post('/api/base/login', { data: { username: 'newmember', password: (process.env.STARTER_E2E_PASSWORD || 'starter-e2e-password') } })
   const logged = await login.json(); expect(logged.code).toBe(0)
   const headers = { 'x-token': logged.data.token }
   expect((await page.request.get('/api/starter/tenants/alpha/projects', { headers })).status()).toBe(403)

@@ -1,0 +1,385 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import * as fs from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { hash, run, lock, identity, stopProcess, alive, privateRoot } from './runtime-env/core.mjs'
+import { snapshot, fingerprint } from './runtime-env/source.mjs'
+import { selectSuites } from './runtime-env/suites.mjs'
+import { Environment } from './runtime-env/environment.mjs'
+
+async function temp(t){const p=await fs.mkdtemp(join(tmpdir(),'starter-preview-test-'));t.after(()=>fs.rm(p,{recursive:true,force:true}));return p}
+test('explicit suites reject unknown, empty, duplicate selections',()=>{
+ for(const s of ['',',','app,','APP','app,app','unknown'])assert.throws(()=>selectSuites(s))
+ assert.deepEqual(selectSuites('app,roles'),['app','roles'])
+})
+test('real flock excludes concurrent callers and releases after exception',async t=>{
+ const p=await temp(t);let inside
+ const gate=new Promise(r=>{inside=r});let release
+ const wait=new Promise(r=>{release=r})
+ const held=lock(join(p,'lock'),async()=>{inside();await wait})
+ await gate;await assert.rejects(lock(join(p,'lock'),()=>assert.fail('entered held lock')))
+ release();await held
+ await assert.rejects(lock(join(p,'lock'),()=>{throw new Error('fail')}))
+ assert.equal(await lock(join(p,'lock'),()=>7),7)
+})
+test('PID identity never signals foreign start identity; real child stops',async t=>{
+ const child=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore'});await once(child,'spawn')
+ t.after(()=>{if(child.exitCode===null)child.kill()})
+ const id=await identity(child.pid)
+ await assert.rejects(stopProcess({...id,start:'invalid'}));assert.equal(await alive(id),true)
+ await assert.rejects(stopProcess({...id,boot:'foreign-boot-id'}));assert.equal(await alive(id),true)
+ await stopProcess(id);assert.equal(await alive(id),false)
+})
+test('snapshot includes dirty/new files, excludes ignored/secrets, refuses symlinks, does not touch source',async t=>{
+ const p=await temp(t), repo=join(p,'repo');await fs.mkdir(repo)
+ for(const args of [['init','-q'],['config','user.email','preview@example.invalid'],['config','user.name','Preview']])await run('git',args,{cwd:repo})
+ await fs.writeFile(join(repo,'tracked'),'base');await fs.writeFile(join(repo,'.gitignore'),'ignored\n')
+ await run('git',['add','.'],{cwd:repo});await run('git',['commit','-qm','base'],{cwd:repo})
+ await fs.writeFile(join(repo,'tracked'),'dirty');await fs.writeFile(join(repo,'new'),'new');await fs.writeFile(join(repo,'ignored'),'ignored');await fs.writeFile(join(repo,'.env.local'),'secret')
+ const before=await fingerprint(repo), s=await snapshot(repo,join(p,'snapshot'))
+ assert.equal(s.dirty,true);assert.deepEqual(s.files.map(f=>f.path),['.gitignore','new','tracked']);assert.equal((await fingerprint(repo)).sourceHash,before.sourceHash)
+ await assert.rejects(snapshot(repo,join(p,'clean'),{clean:true}))
+ await fs.symlink('/etc/passwd',join(repo,'escape'));await assert.rejects(snapshot(repo,join(p,'escaped')))
+})
+test('private root refuses symlink and world readable directory',async t=>{
+ const p=await temp(t),open=join(p,'open');await fs.mkdir(open,{mode:0o755});await fs.chmod(open,0o755);await assert.rejects(privateRoot(open));await fs.symlink(p,join(p,'link'));await assert.rejects(privateRoot(join(p,'link')))
+})
+test('main checkout and unknown slots are rejected without starting a process',async t=>{
+ const p=await temp(t),repo=join(p,'repo'),root=join(p,'registry');await fs.mkdir(repo)
+ await run('git',['init','-q'],{cwd:repo});await fs.mkdir(root,{mode:0o700});const env=new Environment(root)
+ await assert.rejects(env.up({worktree:repo,fixture:'none'}),/main checkout/)
+ assert.deepEqual(await env.status(),[])
+})
+
+test('oracle browser diagnostics require an exact private owned run; external, reused, unsafe and symlink outputs refuse without repair',async t=>{
+ const {ownedOracleEvidence,validatePrivateEvidence}=await import('./runtime-env/oracle-evidence.mjs'),{write,uuid}=await import('./runtime-env/core.mjs'),root=await temp(t),directory=join(root,'oracles','fresh-runtime-'+uuid()),evidence=join(directory,'browser'),personas=join(directory,'personas.json'),d={runId:uuid()}
+ await fs.mkdir(directory,{recursive:true,mode:0o700});await write(join(directory,'oracle.json'),{format:'starter-oracle/v1',directory,runId:d.runId});await write(personas,{password:'private-fixture'})
+ await assert.rejects(ownedOracleEvidence({root},d,join(root,'external/browser'),personas),/external paths refused/)
+ await assert.rejects(ownedOracleEvidence({root},{runId:uuid()},evidence,personas),/run identity mismatch/)
+ await assert.rejects(ownedOracleEvidence({root},d,evidence,join(root,'foreign-personas.json')),/personas required/)
+ await fs.chmod(directory,0o755);await assert.rejects(ownedOracleEvidence({root},d,evidence,personas),/unsafe oracle parent/);assert.equal((await fs.stat(directory)).mode&0o777,0o755);await fs.chmod(directory,0o700)
+ await fs.symlink(root,evidence);await assert.rejects(ownedOracleEvidence({root},d,evidence,personas));await fs.unlink(evidence)
+ await ownedOracleEvidence({root},d,evidence,personas);await assert.rejects(ownedOracleEvidence({root},d,evidence,personas),/EEXIST/)
+ await write(join(evidence,'raw-result.json'),{actual:'diagnostic'});await validatePrivateEvidence(evidence)
+ await fs.chmod(join(evidence,'raw-result.json'),0o644);await assert.rejects(validatePrivateEvidence(evidence),/unsafe oracle evidence file/);assert.equal((await fs.stat(join(evidence,'raw-result.json'))).mode&0o777,0o644)
+})
+
+test('existing owned command host creates private files without changing parent umask',async t=>{
+ const p=await temp(t),before=process.umask()
+ await run('bash',['-c','mkdir "$1/child"; printf diagnostic > "$1/child/raw.log"','owned',p],{privateFiles:true})
+ assert.equal(process.umask(),before);assert.equal((await fs.stat(join(p,'child'))).mode&0o777,0o700);assert.equal((await fs.stat(join(p,'child/raw.log'))).mode&0o777,0o600)
+ await assert.rejects(run(process.execPath,['-e','process.exit(0)'],{privateFiles:true}),/existing owned command host/)
+})
+
+test('fresh oracle creates owned diagnostics and mirrors only structured summaries under002/022/077; unsafe mirrors remain unchanged',async t=>{
+ const p=await temp(t),script=`import os,sys,json,pathlib,stat
+sys.path.insert(0,str(pathlib.Path.cwd()/'scripts'))
+from starter_environment import Environment
+root=pathlib.Path(sys.argv[1])
+for mask in [0o002,0o022,0o077]:
+ os.umask(mask);home=root/str(mask);home.mkdir(mode=0o700);os.environ['STARTER_PREVIEW_HOME']=str(home)
+ manager=Environment.owned('fresh-runtime');evidence=manager.directory/'browser';evidence.mkdir(mode=0o700)
+ for name in ['result.json','raw-result.json','trace.zip']:
+  with os.fdopen(os.open(evidence/name,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),'w') as f:f.write('{}')
+ with os.fdopen(os.open(manager.directory/'cleanup-result.json',os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),'w') as f:f.write('{}')
+ out=home/'external';out.mkdir(mode=0o700);manager.publish_summaries(out/'runtime-lifecycle')
+ assert sorted(str(p.relative_to(out)) for p in out.rglob('*') if p.is_file())==['runtime-lifecycle/browser/result.json','runtime-lifecycle/cleanup-result.json']
+ assert (manager.directory/'oracle.json').stat().st_mode&0o777==0o600
+ try:manager.publish_summaries(out/'runtime-lifecycle');raise AssertionError('overwrote existing result')
+ except RuntimeError:pass
+ unsafe=home/'unsafe';unsafe.mkdir(mode=0o755);unsafe.chmod(0o755)
+ try:manager.publish_summaries(unsafe/'escape');raise AssertionError('used unsafe parent')
+ except RuntimeError:pass
+ assert unsafe.stat().st_mode&0o777==0o755 and not (unsafe/'escape').exists()
+ link=out/'link';link.symlink_to(home,target_is_directory=True)
+ try:manager.publish_summaries(link);raise AssertionError('used symlink')
+ except RuntimeError:pass
+ assert not (home/'cleanup-result.json').exists()
+`
+ await run('python3',['-c',script,p],{env:{...process.env,PYTHONDONTWRITEBYTECODE:'1'}})
+})
+
+test('linked allocation rejects unknown/full/occupied slots before build and preserves listener',async t=>{
+ const {createServer}=await import('node:net')
+ const p=await temp(t),repo=join(p,'repo'),linked=join(p,'linked'),root=join(p,'registry');await fs.mkdir(repo)
+ for(const args of [['init','-q'],['config','user.email','preview@example.invalid'],['config','user.name','Preview']])await run('git',args,{cwd:repo})
+ await fs.writeFile(join(repo,'source'),'x');await run('git',['add','.'],{cwd:repo});await run('git',['commit','-qm','base'],{cwd:repo});await run('git',['worktree','add','--detach',linked],{cwd:repo})
+ const listener=createServer(s=>s.end());await new Promise(r=>listener.listen(0,'127.0.0.1',r));t.after(()=>new Promise(r=>listener.close(r)))
+ await fs.mkdir(root,{mode:0o700});const port=listener.address().port, env=new Environment(root);await env.init()
+ const file=join(root,'registry.json'),registry=JSON.parse(await fs.readFile(file));registry.slots=[port];await fs.writeFile(file,JSON.stringify(registry))
+ await assert.rejects(env.up({worktree:linked,fixture:'none',slot:port+1}),/unknown or full/)
+ await assert.rejects(env.up({worktree:linked,fixture:'none',slot:port}),/occupied port/)
+ registry.instances.push({instanceId:'11111111-1111-1111-1111-111111111111',allocationId:'22222222-2222-2222-2222-222222222222',worktree:'other',slot:port});await fs.writeFile(file,JSON.stringify(registry))
+ await assert.rejects(env.up({worktree:linked,fixture:'none'}),/unknown or full/)
+ assert.equal(listener.listening,true)
+})
+test('strict probe rejects wrong-slot, stale build, placeholder HTML and missing/altered JS despite HTTP200',async t=>{
+ const {createServer}=await import('node:http'),{probe}=await import('./runtime-env/probe.mjs')
+ const p=await temp(t),buildId='11111111-1111-1111-1111-111111111111',instanceId='22222222-2222-2222-2222-222222222222'
+ const html=`<html><head><meta name="starter-build" content="${buildId}"></head><body><script src="/app.js"></script></body></html>`,js=`/* starter-build:${buildId} */ actualVueEntry()`
+ await fs.mkdir(join(p,'release'));const assetBytes=JSON.stringify({'index.html':hash(html),'app.js':hash(js)});await fs.writeFile(join(p,'release/assets.json'),assetBytes)
+ const build={buildId,directory:p,source:{sourceHash:hash('source'),commit:'a'.repeat(40)},manifest:{files:{'assets.json':hash(assetBytes)}}}
+ let variant='ok'
+ const server=createServer((req,res)=>{
+  if(req.url==='/__starter/preview'){res.setHeader('content-type','application/json');res.end(JSON.stringify({instanceId:variant==='slot'?'foreign':instanceId,buildId:variant==='stale'?'stale':buildId,sourceHash:build.source.sourceHash,revision:build.source.commit,assetManifestHash:build.manifest.files['assets.json']}))}
+  else if(req.url==='/'){res.setHeader('content-type','text/html');res.end(variant==='html'?'placeholder':html)}
+  else if(req.url==='/app.js'){res.setHeader('content-type',variant==='missing'?'text/html':'text/javascript');res.end(variant==='js'?'other':js)}
+  else{res.setHeader('content-type','application/json');res.end('{}')}
+ });await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>new Promise(r=>server.close(r)))
+ const origin=`http://127.0.0.1:${server.address().port}`
+ assert.equal(await probe(origin,{instanceId},build),'ready')
+ for(variant of ['slot','stale','html','missing','js'])await assert.rejects(probe(origin,{instanceId},build))
+})
+
+test('environment identity has no owner/IdP secrets; control material stays in0700/0600 private state',async t=>{
+ const {saveState}=await import('./runtime-env/state.mjs'),p=await temp(t)
+ const d={format:'starter-environment/v1',root:p,state:'preparing',instanceId:'11111111-1111-1111-1111-111111111111',dataset:{datasetId:'22222222-2222-2222-2222-222222222222',passwords:{owner:'private-owner-marker'},ownerDSN:'postgres://owner:private-owner-marker@127.0.0.1/business',appDSN:'postgres://app:private-app-marker@127.0.0.1/business'},idp:{realmId:'realm-id',adminPassword:'private-admin-marker',clientSecret:'private-client-marker',password:'private-user-marker'}}
+ await saveState(d)
+ const publicBytes=await fs.readFile(join(p,'environment.json'),'utf8')
+ for(const secret of ['private-owner-marker','private-app-marker','private-admin-marker','private-client-marker','private-user-marker'])assert.equal(publicBytes.includes(secret),false)
+ assert.equal((await fs.stat(join(p,'private'))).mode&0o777,0o700)
+ assert.equal((await fs.stat(join(p,'private/control.json'))).mode&0o777,0o600)
+ assert.ok((await fs.readFile(join(p,'private/control.json'),'utf8')).includes('private-owner-marker'))
+})
+test('case selection escapes metacharacters and cannot replace a discovered case with another',async()=>{
+ const {escapeCaseTitle,requireCaseIdentity}=await import('./runtime-env/results.mjs')
+ const title='field [zero].create (reader)+ $scope?'
+ const matcher=new RegExp('^'+escapeCaseTitle(title)+'$')
+ assert.equal(matcher.test(title),true);assert.equal(matcher.test('field zeroXcreate reader scope'),false)
+ assert.throws(()=>requireCaseIdentity([{caseId:'wrong'}],['expected']))
+ requireCaseIdentity([{caseId:'expected'}],['expected'])
+})
+test('invalid/conflicting CLI selection creates no registry or resources',async t=>{
+ const {spawnSync}=await import('node:child_process'),p=await temp(t),state=join(p,'never-created')
+ for(const [suite,extra] of [['unknown',{}],['app',{STARTER_E2E_SUITE:'roles'}],['app',{STARTER_E2E_ROLES:'1'}]]){
+  const result=spawnSync(process.execPath,['scripts/test-e2e.mjs','--suite',suite,'--source','a'.repeat(40)],{env:{PATH:process.env.PATH,HOME:process.env.HOME,STARTER_PREVIEW_HOME:state,...extra},encoding:'utf8'})
+  assert.equal(result.status,1);assert.equal(JSON.parse(result.stderr).status,'environment-failed')
+ }
+ assert.equal(await fs.stat(state).then(()=>true,()=>false),false)
+})
+test('service log secret detection treats key names as words, not the public Keycloak issuer/name',async()=>{
+ const {secretValues}=await import('./runtime-env/evidence.mjs')
+ const values=secretValues({STARTER_E2E_KEYCLOAK_ISSUER:'http://127.0.0.1:33333/realms/public-id',STARTER_E2E_KEYCLOAK_ADMIN_USERNAME:'public-test-admin',STARTER_E2E_KEYCLOAK_ADMIN_PASSWORD:'private-password-value',STARTER_E2E_OIDC_KEY:'private-session-key-value'})
+ assert.deepEqual(values,['private-password-value','private-session-key-value'])
+})
+
+test('snapshot preserves recorded source modes under private umask077',async t=>{
+ const p=await temp(t),repo=join(p,'repo');await fs.mkdir(repo)
+ for(const args of [['init','-q'],['config','user.email','preview@example.invalid'],['config','user.name','Preview']])await run('git',args,{cwd:repo})
+ await fs.writeFile(join(repo,'source'),'content');await fs.chmod(join(repo,'source'),0o644);await run('git',['add','.'],{cwd:repo});await run('git',['commit','-qm','base'],{cwd:repo})
+ const old=process.umask(0o077);try{const source=await snapshot(repo,join(p,'snapshot'));assert.equal((await fs.stat(join(p,'snapshot/source'))).mode&0o777,source.files[0].mode)}finally{process.umask(old)}
+})
+
+test('source validation remains active with Python optimization and emits no shell',async t=>{
+ const p=await temp(t),file=join(p,'source.json');await fs.writeFile(file,JSON.stringify({format:'starter-source/v1',commit:'invalid;echo payload',sourceHash:'a'.repeat(64),sourceDateEpoch:1,files:[]}))
+ await assert.rejects(run('python3',['scripts/runtime-env/validate-source.py',file],{env:{...process.env,PYTHONOPTIMIZE:'1'}}),error=>String(error.cause).includes('source identity'))
+})
+
+test('exact Docker absence never swallows daemon, permission, network or different-selector errors',async()=>{
+ const {absentInspect}=await import('./runtime-env/containers.mjs'),selector='starter-browser-allocated-id',error=cause=>({exitCode:1,stdout:Buffer.from('[]\n'),cause})
+ assert.equal(absentInspect(error('error: no such object: '+selector),selector),true)
+ assert.equal(absentInspect(error('Error response from daemon: No such container: '+selector),selector),true)
+ for(const cause of ['ERROR: NO SUCH OBJECT: '+selector.toUpperCase(),'error: no such object: other','permission denied','network failed: no such object: '+selector,'error: no such object: '+selector+'\ndaemon disconnected'])assert.equal(absentInspect(error(cause),selector),false)
+ assert.equal(absentInspect({...error('error: no such object: '+selector),stdout:Buffer.from('network partial response')},selector),false)
+})
+
+test('private case checkout reproduces artifact modes without changing the secret umask',async t=>{
+ const {checkoutSource}=await import('./runtime-env/source.mjs'),p=await temp(t),repo=join(p,'repo');await fs.mkdir(repo)
+ for(const args of [['init','-q'],['config','user.email','preview@example.invalid'],['config','user.name','Preview']])await run('git',args,{cwd:repo})
+ await fs.writeFile(join(repo,'source'),'content');await fs.chmod(join(repo,'source'),0o600);await run('git',['add','.'],{cwd:repo});await run('git',['commit','-qm','base'],{cwd:repo})
+ const commit=(await run('git',['rev-parse','HEAD'],{cwd:repo})).toString().trim(),source={commit,dirty:false,...await fingerprint(repo)},worktree=join(p,'cases'),old=process.umask(0o077)
+ try{await checkoutSource(repo,worktree,commit,source);assert.equal(process.umask(),0o077);assert.equal((await fingerprint(worktree)).sourceHash,source.sourceHash);assert.equal((await fs.stat(worktree)).mode&0o777,0o700)}finally{process.umask(old)}
+})
+test('module suite is discovered only from exact committed ordinary module files',async t=>{
+ const {moduleSuite}=await import('./runtime-env/suites.mjs'),p=await temp(t),repo=join(p,'repo'),directory=join(repo,'web/tests/modules/example');await fs.mkdir(directory,{recursive:true})
+ for(const args of [['init','-q'],['config','user.email','preview@example.invalid'],['config','user.name','Preview']])await run('git',args,{cwd:repo})
+ const suite=join(directory,'suite.json');await fs.writeFile(suite,JSON.stringify({format:'starter-module-suite/v1',module:'example',files:['example.spec.js']}));await fs.writeFile(join(directory,'fixture.json'),'{}');await fs.writeFile(join(directory,'example.spec.js'),'// module-owned case')
+ await run('git',['add','.'],{cwd:repo});await run('git',['commit','-qm','module'],{cwd:repo});const sha=(await run('git',['rev-parse','HEAD'],{cwd:repo})).toString().trim()
+ assert.deepEqual((await moduleSuite(repo,sha,'module:example')).files,['modules/example/example.spec.js'])
+ await assert.rejects(moduleSuite(repo,sha,'module:missing'),/unknown module suite/)
+ await fs.writeFile(suite,JSON.stringify({format:'starter-module-suite/v1',module:'example',files:['../../foreign.spec.js']}));await run('git',['add','.'],{cwd:repo});await run('git',['commit','-qm','invalid fixture'],{cwd:repo})
+ await assert.rejects(moduleSuite(repo,(await run('git',['rev-parse','HEAD'],{cwd:repo})).toString().trim(),'module:example'),/invalid finite module/)
+})
+test('Dataset secrets can be removed without deleting retained diagnostics',async t=>{
+ const {saveDataset,datasetPrivate}=await import('./runtime-env/state.mjs'),p=await temp(t),d={path:p,privatePath:join(p,'private'),passwords:{owner:'owner-private-marker'},ownerDSN:'postgres://owner:owner-private-marker@localhost/business',appDSN:'postgres://app:app-private-marker@localhost/business',idp:{adminPassword:'admin-private-marker',clientSecret:'client-private-marker'}}
+ await saveDataset(d);const publicBytes=await fs.readFile(join(p,'dataset.json'),'utf8');for(const marker of ['owner-private-marker','app-private-marker','admin-private-marker','client-private-marker'])assert.equal(publicBytes.includes(marker),false)
+ assert.equal((await fs.stat(datasetPrivate(d))).mode&0o777,0o600);await fs.mkdir(join(p,'runtime'),{mode:0o700});await fs.writeFile(join(p,'runtime/postgres.log'),'diagnostic bytes',{mode:0o600});await fs.rm(d.privatePath,{recursive:true})
+ assert.equal(await fs.readFile(join(p,'runtime/postgres.log'),'utf8'),'diagnostic bytes');assert.throws(()=>datasetPrivate({...d,privatePath:join(p,'foreign')}),/directory identity/)
+})
+
+test('build retention preserves current/previous/shared references and failed evidence, collects only old payload',async t=>{
+ const {collectBuilds}=await import('./runtime-env/retention.mjs'),{write}=await import('./runtime-env/core.mjs'),root=await temp(t),manager={root},d={root:join(root,'instance'),instanceId:'test-instance',allocationId:'test-allocation',managerId:'test-manager'}
+ const ids=Array.from({length:5},(_,n)=>'00000000-0000-0000-0000-'+String(n+1).padStart(12,'0')),now=Date.now()
+ d.build={buildId:ids[0]};d.previousBuild={buildId:ids[1]}
+ for(const [index,id]of ids.entries()){
+  const path=join(d.root,'builds',id);await fs.mkdir(join(path,'source'),{recursive:true,mode:0o700});await fs.mkdir(join(path,'release'),{mode:0o700});await fs.writeFile(join(path,'source/file'),'source bytes');await fs.writeFile(join(path,'release/starterd'),'artifact bytes');await write(join(path,'state.json'),{buildId:id,state:index===3?'building':'built',source:{sourceHash:hash('source bytes')}})
+  await fs.writeFile(join(path,'original.log'),'original failed diagnostic',{mode:0o600})
+  if(index===3)await write(join(path,'failure-00000000-0000-0000-0000-000000000006.json'),{state:'failed'})
+ }
+ const shared={pendingBuild:{buildId:ids[2]}},plan=await collectBuilds(manager,d,[d,shared],{now});assert.deepEqual(plan.map(x=>x.buildId),[ids[4]])
+ const path=join(d.root,'builds',ids[3]);for(const file of ['state.json','failure-00000000-0000-0000-0000-000000000006.json'])await fs.utimes(join(path,file),(now-8*86400000)/1000,(now-8*86400000)/1000)
+ const collected=await collectBuilds(manager,d,[d,shared],{dryRun:false,now});assert.deepEqual(collected.map(x=>x.buildId).sort(),[ids[3],ids[4]].sort())
+ assert.equal(await fs.readFile(join(path,'original.log'),'utf8'),'original failed diagnostic');assert.equal((await fs.stat(join(path,'state.json'))).isFile(),true);await assert.rejects(fs.stat(join(path,'release')))
+ for(const id of ids.slice(0,3))assert.equal((await fs.stat(join(d.root,'builds',id,'release/starterd'))).isFile(),true)
+ assert.deepEqual(await collectBuilds(manager,d,[d,shared],{dryRun:false,now}),[])
+})
+
+test('runtime rejection retention starts at failure time and every live/reference kind wins over expiry',async t=>{
+ const {collectBuilds}=await import('./runtime-env/retention.mjs'),{recordRuntimeFailure}=await import('./runtime-env/runtime-failure.mjs'),{write,uuid}=await import('./runtime-env/core.mjs')
+ const root=await temp(t),id=uuid(),d={root:join(root,'instance'),managerId:uuid(),instanceId:uuid(),allocationId:uuid()},manager={root,save:async()=>{}},directory=join(d.root,'builds',id)
+ const source={sourceHash:hash('source'),commit:'a'.repeat(40)},b={buildId:id,source,artifactSHA256:hash('artifact')},now=Date.now(),failedAt=new Date(now).toISOString()
+ for(const name of ['source','release'])await fs.mkdir(join(directory,name),{recursive:true,mode:0o700})
+ await write(join(directory,'state.json'),{...b,state:'built'});await fs.utimes(join(directory,'state.json'),(now-30*86400000)/1000,(now-30*86400000)/1000)
+ const event=await recordRuntimeFailure(manager,d,b,{phase:'runtime-exit',failedAt,error:new Error('late failure')})
+ assert.deepEqual(await collectBuilds(manager,d,[d],{now}),[])
+ const future=now+8*86400000
+ for(const ref of [{build:b},{previousBuild:b},{pendingBuild:b},{activeBuildId:id},{artifactContainer:b},{resetJournal:{oldBuild:b}}])assert.deepEqual(await collectBuilds(manager,d,[d,ref],{now:future}),[])
+ const plan=await collectBuilds(manager,d,[d],{now:future});assert.equal(plan[0].latestFailureAt,failedAt)
+ await collectBuilds(manager,d,[d],{dryRun:false,now:future});await assert.rejects(fs.stat(join(directory,'release')))
+ assert.equal(hash(await fs.readFile(event.rawLog)),event.rawSHA256)
+ // Unknown provenance cannot authorize deletion even after the retention interval.
+ const journal=d.runtimeFailures[0].file,invalid=JSON.parse(await fs.readFile(journal));invalid.allocationId=uuid();await write(journal,invalid)
+ await assert.rejects(collectBuilds(manager,d,[d],{now:future}),/identity\/time mismatch/)
+})
+
+test('actual fresh unknown-status title is fault-injected in serialized post-run results; project provenance remains separate',async()=>{
+ const {caseResults,requireCompleteResult}=await import('./runtime-env/results.mjs')
+ const source=await fs.readFile('web/tests/fresh-application.spec.js','utf8'),config=await fs.readFile('web/playwright.application.config.js','utf8')
+ assert.ok(config.includes("testMatch: '**/fresh-application.spec.js'"))
+ const titles=[...source.matchAll(/^test\('([^']+)'/gm)].map(match=>match[1]);assert.equal(titles.length,4)
+ const injected=titles.find(title=>title.includes('identifiable unknown status'));assert.ok(injected)
+ assert.ok(source.includes('route.fetch()'));assert.ok(source.includes('route.fulfill({ response, json: body })'))
+ const raw={specs:titles.map((title,n)=>({title,file:'fresh-application.spec.js',tests:[{testId:'case-'+n,status:'expected',results:[{retry:0,status:'passed',duration:1}]}]})),stats:{unexpected:0,skipped:0}}
+ const rows=caseResults(raw,'downstream'),report=JSON.parse(JSON.stringify({cases:rows}))
+ assert.equal(report.cases.find(row=>row.title===injected).networkMode,'fault-injected-live')
+ assert.equal(report.cases.filter(row=>row.networkMode==='live').length,3)
+ assert.equal(requireCompleteResult(raw,4).find(row=>row.title===injected).networkMode,'fault-injected-live')
+ for(const projectName of ['frontend-integration','app','oidc-embedded']){
+  const actual={specs:[{title:injected,tests:[{projectName,results:[]}]}]}
+  const [row]=caseResults(actual,'wrong-fallback');assert.equal(row.project,projectName)
+  assert.equal(row.networkMode,projectName==='frontend-integration'?'mocked':'fault-injected-live')
+ }
+})
+
+test('manager GC includes completed tombstones and retains incomplete retirement diagnostics',async t=>{
+ const {write,uuid}=await import('./runtime-env/core.mjs'),root=await temp(t),env=new Environment(root);await env.init()
+ const registry=await env.registry(),ids=[uuid(),uuid()],builds=[uuid(),uuid()]
+ for(const [index,instanceId]of ids.entries()){
+  const allocationId=uuid(),directory=join(root,'instances',instanceId),build=join(directory,'builds',builds[index])
+  registry.instances.push({instanceId,allocationId,worktree:root,destroyed:new Date().toISOString()})
+  await write(join(directory,'environment.json'),{root:directory,managerId:registry.managerId,instanceId,allocationId,state:'destroyed',destroyed:new Date().toISOString(),cleanupJournal:{stage:index===0?'resources-removed':'stopping'}})
+  await fs.mkdir(join(build,'release'),{recursive:true,mode:0o700});await fs.writeFile(join(build,'release/starterd'),'payload');await write(join(build,'state.json'),{buildId:builds[index],state:'built'});await fs.writeFile(join(build,'original.log'),'retained raw diagnostic')
+ }
+ await write(join(root,'registry.json'),registry)
+ assert.deepEqual((await env.gc({dryRun:true})).map(row=>row.buildId),[builds[0]])
+ await env.gc({dryRun:false});await assert.rejects(fs.stat(join(root,'instances',ids[0],'builds',builds[0],'release')))
+ assert.equal(await fs.readFile(join(root,'instances',ids[0],'builds',builds[0],'original.log'),'utf8'),'retained raw diagnostic')
+ assert.equal(await fs.readFile(join(root,'instances',ids[1],'builds',builds[1],'release/starterd'),'utf8'),'payload')
+})
+
+test('owned process identity survives shell exec and stops its real listener group',async t=>{
+ const {startProcess,waitReady}=await import('./runtime-env/process.mjs'),{createServer}=await import('node:net'),p=await temp(t),probe=createServer()
+ await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r))
+ const file=join(p,'listener.mjs');await fs.writeFile(file,`import {createServer} from 'node:net';createServer(s=>s.end()).listen(${port},'127.0.0.1')`)
+ const owned=await startProcess('bash',['-c','exec "$1" "$2"','owned',process.execPath,file],{env:process.env,cwd:p,log:join(p,'raw.log')});t.after(async()=>{if(await alive(owned))await stopProcess(owned)})
+ await waitReady(owned,async()=>{const net=await import('node:net');await new Promise((yes,no)=>{const c=net.connect(port,'127.0.0.1');c.once('connect',()=>{c.destroy();yes()});c.once('error',no)})})
+ assert.equal(await alive(owned),true);await stopProcess(owned)
+ await new Promise((yes,no)=>{probe.once('error',no);probe.listen(port,'127.0.0.1',()=>probe.close(yes))});assert.equal(await alive(owned),false)
+})
+
+test('process tree includes a real Go child created by a different OS thread',async t=>{
+ const {startProcess,processChildren}=await import('./runtime-env/process.mjs'),p=await temp(t),source=join(p,'thread-child.go'),marker=join(p,'child.pid')
+ await fs.writeFile(source,`package main\nimport("runtime";"os/exec";"os";"strconv")\nfunc main(){runtime.LockOSThread();go func(){runtime.LockOSThread();c:=exec.Command("sleep","60");if c.Start()!=nil{os.Exit(2)};os.WriteFile(os.Args[1],[]byte(strconv.Itoa(c.Process.Pid)),0600);c.Wait()}();select{}}\n`)
+ const root=await startProcess('go',['run',source,marker],{env:process.env,cwd:join(process.cwd(),'server'),log:join(p,'thread.log')});t.after(async()=>{if(await alive(root))await stopProcess(root)})
+ let child
+ for(let n=0;n<600;n++){if(await fs.stat(marker).then(()=>true,()=>false)){child=Number(await fs.readFile(marker,'utf8'));break}assert.equal(await alive(root),true);await new Promise(r=>setTimeout(r,50))}
+ assert.ok(child,'real Go child PID required');const all=[];const visit=async pid=>{for(const id of await processChildren(pid)){all.push(id);await visit(id)}};await visit(root.pid);assert.ok(all.includes(child));const actual=await identity(child);assert.equal(actual.group,root.group);assert.equal(actual.session,root.session)
+ await stopProcess(root);assert.equal(await alive(actual),false)
+})
+
+test('a real concurrent source edit after copy begins rejects the entire snapshot',async t=>{
+ const p=await temp(t),repo=join(p,'repo'),destination=join(p,'snapshot');await fs.mkdir(repo)
+ for(const args of [['init','-q'],['config','user.email','preview@example.invalid'],['config','user.name','Preview']])await run('git',args,{cwd:repo})
+ await fs.writeFile(join(repo,'a-large'),Buffer.alloc(64*1024**2));await fs.writeFile(join(repo,'z-last'),'original');await run('git',['add','.'],{cwd:repo});await run('git',['commit','-qm','base'],{cwd:repo})
+ const watcher=spawn(process.execPath,['--input-type=module','-e',`import {watch,writeFileSync} from 'node:fs';const w=watch(process.argv[1],(_,name)=>{if(name==='snapshot'){writeFileSync(process.argv[2],'concurrent edit');w.close()}});process.stdout.write('ready\\n')`,p,join(repo,'z-last')],{stdio:['ignore','pipe','pipe']});t.after(()=>{if(watcher.exitCode===null)watcher.kill()});await new Promise((yes,no)=>{watcher.stdout.once('data',yes);watcher.once('error',no)})
+ await assert.rejects(snapshot(repo,destination),/source changed during snapshot/)
+ assert.equal(await fs.readFile(join(repo,'z-last'),'utf8'),'concurrent edit');assert.equal(await fs.stat(join(p,'source.json')).then(()=>true,()=>false),false)
+})
+
+test('artifact mode restoration refuses an extra parent path before touching outside files',async t=>{
+ const {loadArtifact}=await import('./runtime-env/artifact.mjs'),{write}=await import('./runtime-env/core.mjs'),p=await temp(t),release=join(p,'release'),outside=join(p,'outside');await fs.mkdir(release);await fs.writeFile(outside,'outside marker',{mode:0o600});await fs.chmod(outside,0o600)
+ const source={format:'starter-source/v1',commit:'a'.repeat(40),dirty:false,sourceDateEpoch:1,files:[],sourceHash:hash('[]')},manifest={format:'starter-release/v1',revision:source.commit,sourceDateEpoch:1,buildId:'11111111-1111-1111-1111-111111111111',sourceHash:source.sourceHash,files:{},modes:{}}
+ for(const name of ['starterd','starterctl','assets.json','runtime-grants.sql','source.json','e2e-fixture.py','starter_fixture.py']){const bytes=name==='source.json'?JSON.stringify(source):'fixture bytes';await fs.writeFile(join(release,name),bytes);manifest.files[name]=hash(bytes);manifest.modes[name]=['starterd','starterctl'].includes(name)?0o755:0o644}
+ manifest.modes['../outside']=0o777;const path=join(release,'manifest.json');await write(path,manifest)
+ await assert.rejects(loadArtifact(path,{ignoreModes:true}),/mode inventory/)
+ await assert.rejects(run(process.execPath,['scripts/verify-artifact.mjs','--restore-modes',path]));assert.equal((await fs.stat(outside)).mode&0o777,0o600)
+ delete manifest.modes['../outside'];await write(path,manifest);await run(process.execPath,['scripts/verify-artifact.mjs','--restore-modes',path]);assert.equal((await fs.stat(join(release,'starterd'))).mode&0o777,0o755)
+ await fs.symlink(release,join(p,'alias'));await assert.rejects(loadArtifact(join(p,'alias/manifest.json')),/symlink/)
+})
+
+test('all actual CI needs including release/strict TLS reject failure cancelled skipped and missing',async()=>{
+ const {requireAllNeeds}=await import('./require-starter-gates.mjs'),workflow=await fs.readFile('.github/workflows/ci.yaml','utf8'),gate=workflow.split('\n  starter-gate:')[1],jobs=gate.match(/\n    needs: \[([^\]]+)\]/)[1].split(',').map(s=>s.trim())
+ assert.equal(new Set(jobs).size,jobs.length);assert.ok(jobs.includes('release'));assert.ok(jobs.includes('strict-tls'));assert.ok(gate.includes('STARTER_GATE_NEEDS: ${{ toJSON(needs) }}'));assert.ok(gate.includes('run: node scripts/require-starter-gates.mjs'))
+ const declared=[...workflow.split('\njobs:\n')[1].matchAll(/^  ([a-z][a-z0-9-]*):$/gm)].map(match=>match[1]).filter(id=>id!=='starter-gate');assert.deepEqual([...jobs].sort(),declared.sort(),'gate needs must include every declared verification job')
+ const all=Object.fromEntries(jobs.map(id=>[id,{result:'success'}]));assert.deepEqual(requireAllNeeds(all),jobs)
+ for(const id of jobs)for(const result of ['failure','cancelled','skipped',undefined])await assert.rejects(run(process.execPath,['scripts/require-starter-gates.mjs'],{env:{...process.env,STARTER_GATE_NEEDS:JSON.stringify({...all,[id]:{result}})}}))
+ for(const id of ['release','strict-tls']){const missing={...all};delete missing[id];assert.throws(()=>requireAllNeeds(missing))}
+ assert.throws(()=>requireAllNeeds({}));assert.throws(()=>requireAllNeeds(null))
+})
+test('suite evidence paths round-trip without NTFS hazards or case-fold collisions',async()=>{
+ const {suiteDirectory,suiteFromDirectory,suites}=await import('./runtime-env/suites.mjs'),names=[...Object.keys(suites),'module:stocktasks','module:inventory'],paths=names.map(suiteDirectory)
+ assert.equal(new Set(paths.map(path=>path.toLowerCase())).size,names.length)
+ for(const [index,path]of paths.entries()){assert.match(path,/^suite-[a-f0-9]+$/);assert.equal(/[<>:"/\\|?*\x00-\x1f]/.test(path),false);assert.equal(suiteFromDirectory(path),names[index])}
+ for(const name of ['unknown','module:UPPER','module:stocktasks,app','','app,roles'])assert.throws(()=>suiteDirectory(name))
+ for(const path of ['module:stocktasks','suite-ff','suite-6170ZZ','../suite-617070'])assert.throws(()=>suiteFromDirectory(path))
+})
+
+test('every CI composite caller passes the workflow public variable through a declared input',async()=>{
+ const workflow=await fs.readFile('.github/workflows/ci.yaml','utf8')
+ for(const name of ['preview-setup','preview-evidence']){
+  const action=await fs.readFile('.github/actions/'+name+'/action.yml','utf8');assert.match(action,/inputs:\n  evidence-public-key:/);assert.match(action,/required: true/);assert.ok(action.includes('STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY: ${{ inputs.evidence-public-key }}'));assert.equal(/\$\{\{\s*vars\./.test(action),false)
+  let calls=0;for(const block of workflow.split(/\n      - /).slice(1))if(block.startsWith('uses: ./.github/actions/'+name+'\n')){calls++;assert.match(block,/\n        with:\n          evidence-public-key: \$\{\{ vars\.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY \}\}/)}assert.ok(calls>0)
+ }
+ const {generateKeyPairSync}=await import('node:crypto'),{evidenceRecipient}=await import('./runtime-env/private-evidence.mjs'),weak=generateKeyPairSync('rsa',{modulusLength:2048,publicKeyEncoding:{type:'spki',format:'pem'},privateKeyEncoding:{type:'pkcs8',format:'pem'}})
+ assert.throws(()=>evidenceRecipient(weak.publicKey),/3072/);assert.throws(()=>evidenceRecipient(weak.privateKey),/public key/)
+ for(const value of ['', 'not a PEM','-----BEGIN PUBLIC KEY-----\ninvalid\n-----END PUBLIC KEY-----'])await assert.rejects(run(process.execPath,['scripts/check-preview-evidence-key.mjs'],{env:{...process.env,STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY:value}}))
+})
+
+test('private raw diagnostics encrypt after cleanup and decrypt with exact hashes without exporting credentials',async t=>{
+ const {generateKeyPairSync}=await import('node:crypto'),{exportPrivateEvidence,diagnosticFamilies}=await import('./runtime-env/private-evidence.mjs'),p=await temp(t),root=join(p,'state'),evidence=join(root,'runs','run','suite-6d6f64756c653a73746f636b7461736b73','attempt'),key=generateKeyPairSync('rsa',{modulusLength:3072,publicKeyEncoding:{type:'spki',format:'pem'},privateKeyEncoding:{type:'pkcs8',format:'pem'}})
+ await fs.mkdir(evidence,{recursive:true,mode:0o700});const raw=Buffer.from('retained failed result/trace raw private marker');await fs.writeFile(join(evidence,'trace.zip'),raw,{mode:0o600});await fs.writeFile(join(evidence,'error-context.md'),'failed assertion DOM context',{mode:0o600});await fs.writeFile(join(evidence,'raw-result.json'),JSON.stringify({status:'failed',cleanup:'success'}),{mode:0o600});await fs.mkdir(join(root,'instances','owned','private'),{recursive:true,mode:0o700});await fs.writeFile(join(root,'instances','owned','private','control.json'),'private credential marker',{mode:0o600})
+ for(const family of diagnosticFamilies){await fs.mkdir(join(root,family),{recursive:true,mode:0o700});await fs.writeFile(join(root,family,'family.log'),'actual '+family,{mode:0o600})}
+ await fs.writeFile(join(root,'oracles','runtime.jsonl'),'actual combined oracle runtime log\n',{mode:0o600})
+ const bundle=await exportPrivateEvidence(root,key.publicKey,{sourceCommit:'a'.repeat(40),runId:'run',event:'unit',job:'unit'}),keyPath=join(p,'operator-private.pem'),out=join(p,'decrypted');await fs.writeFile(keyPath,key.privateKey,{mode:0o600});await fs.chmod(keyPath,0o600)
+ await run(process.execPath,['scripts/check-preview-evidence-key.mjs'],{env:{...process.env,STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY:key.publicKey}})
+ assert.equal((await fs.readFile(join(bundle.output,'private-evidence.aesgcm'))).includes(raw),false)
+ await run(process.execPath,['scripts/decrypt-preview-evidence.mjs','--bundle',bundle.output,'--key',keyPath,'--out',out])
+ const manifest=JSON.parse(await fs.readFile(join(out,'manifest.json'),'utf8'));assert.ok(manifest.entries.some(entry=>entry.path.endsWith('error-context.md')));assert.equal(manifest.entries.some(entry=>entry.path.includes('/private/')),false);const trace=manifest.entries.find(entry=>entry.path.endsWith('trace.zip'));assert.deepEqual(await fs.readFile(join(out,trace.entry)),raw);assert.equal((await fs.stat(join(out,trace.entry))).mode&0o777,0o600);assert.deepEqual(await fs.readFile(join(evidence,'trace.zip')),raw)
+ for(const family of diagnosticFamilies){const entry=manifest.entries.find(e=>e.path===family+'/family.log');assert.ok(entry);assert.equal(await fs.readFile(join(out,entry.entry),'utf8'),'actual '+family)}
+ assert.equal(await fs.readFile(join(out,manifest.entries.find(e=>e.path==='oracles/runtime.jsonl').entry),'utf8'),'actual combined oracle runtime log\n')
+ const payload=join(bundle.output,'private-evidence.aesgcm'),tampered=await fs.readFile(payload);tampered[0]^=1;await fs.writeFile(payload,tampered)
+ await assert.rejects(run(process.execPath,['scripts/decrypt-preview-evidence.mjs','--bundle',bundle.output,'--key',keyPath,'--out',join(p,'rejected')]))
+ await assert.rejects(exportPrivateEvidence(root,''),/public key/)
+})
+
+test('actual Python delivery producer creates private family and leaf under022/077 without repairing unsafe paths',async t=>{
+ const p=await temp(t),module=join(process.cwd(),'scripts/verify-delivery.py'),python="import importlib.util,sys,json,os;os.umask(int(sys.argv[2],8));s=importlib.util.spec_from_file_location('delivery_producer',sys.argv[1]);m=importlib.util.module_from_spec(s);s.loader.exec_module(m);print(json.dumps({'directory':str(m.manager.directory),'family':str(m.ORACLES)}))"
+ for(const mask of ['002','022','077']){
+  const root=join(p,'state-'+mask);await fs.mkdir(root,{mode:0o700});const env={...process.env,PYTHONPATH:join(process.cwd(),'scripts'),PYTHONDONTWRITEBYTECODE:'1',STARTER_PREVIEW_HOME:root},r=JSON.parse(await run('python3',['-c',python,module,mask],{env}))
+  for(const path of [r.family,r.directory])assert.equal((await fs.stat(path)).mode&0o777,0o700)
+ }
+ const bad=join(p,'unsafe'),family=join(bad,'oracles');await fs.mkdir(family,{recursive:true,mode:0o700});await fs.chmod(family,0o755)
+ await assert.rejects(run('python3',['-c',python,module,'022'],{env:{...process.env,PYTHONPATH:join(process.cwd(),'scripts'),PYTHONDONTWRITEBYTECODE:'1',STARTER_PREVIEW_HOME:bad}}));assert.equal((await fs.stat(family)).mode&0o777,0o755)
+ const outside=join(p,'outside');await fs.mkdir(outside,{mode:0o700});await fs.symlink(outside,join(p,'alias'))
+ await assert.rejects(run('python3',['-c','import sys;from starter_environment import private_directory;private_directory(sys.argv[1])',join(p,'alias','new')],{env:{...process.env,PYTHONPATH:join(process.cwd(),'scripts'),PYTHONDONTWRITEBYTECODE:'1'}}));await assert.rejects(fs.stat(join(outside,'new')))
+})
+
+test('export refuses unsafe family with bounded persistent diagnostics and no permission repair',async t=>{
+ const {generateKeyPairSync}=await import('node:crypto'),{exportPrivateEvidence}=await import('./runtime-env/private-evidence.mjs'),p=await temp(t),root=join(p,'state'),family=join(root,'oracles'),keys=generateKeyPairSync('rsa',{modulusLength:3072,publicKeyEncoding:{type:'spki',format:'pem'}});await fs.mkdir(family,{recursive:true,mode:0o700});await fs.chmod(family,0o755);await fs.writeFile(join(family,'original.log'),'original private raw bytes',{mode:0o600})
+ await assert.rejects(exportPrivateEvidence(root,keys.publicKey,{sourceCommit:'a'.repeat(40),runId:'family-negative'}),/family oracles refused/)
+ const file=(await fs.readdir(root)).find(n=>/^evidence-export-failure-.*\.json$/.test(n)),r=JSON.parse(await fs.readFile(join(root,file),'utf8'));assert.equal(r.family,'oracles');assert.equal(r.mode,'755');assert.equal(r.owned,true);assert.equal(r.sourceCommit,'a'.repeat(40));assert.equal((await fs.stat(family)).mode&0o777,0o755);assert.equal(await fs.readFile(join(family,'original.log'),'utf8'),'original private raw bytes')
+ assert.equal(hash(await fs.readFile(join(root,r.privateRawLog))),r.rawSHA256);assert.equal((await fs.stat(join(root,r.privateRawLog))).mode&0o777,0o600)
+})

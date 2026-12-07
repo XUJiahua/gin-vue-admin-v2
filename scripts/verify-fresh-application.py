@@ -10,6 +10,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+from starter_environment import Environment
 
 ROOT = Path(__file__).resolve().parents[1]
 def run(args, cwd=ROOT, env=None):
@@ -73,11 +74,13 @@ func(s *Service) Activate(ctx context.Context,tenant,id string,version int64)(Re
     command='<el-button link :disabled="!available || (loading || !canAct(\'stocktasks\', \'activate\', row))" @click="mutate(() => api.activate(tenant, row), tenant)">启用库存任务</el-button>\n            '
     p.write_text(p.read_text().replace(button,command+button))
     p=repo/'web/src/starter/modules/stocktasks/index.js';p.write_text(p.read_text().replace("entry: 'dataAccessible'", "entry: 'dataReadable'"))
+    # The module contributes its own tests and finite fixture, discovered without shared runner/auth/Layout edits.
+    shutil.copytree(ROOT/'scripts/fixtures/stocktasks-e2e',repo/'web/tests/modules/stocktasks')
     run(['gofmt','-w','internal/starter/modules','config/starter.go','cmd/starterd/config.go'],cwd=repo/'server')
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--out',required=True);args=parser.parse_args()
-    out=Path(args.out).absolute();out.mkdir(parents=True,exist_ok=False)
+    out=Path(args.out).absolute();out.mkdir(parents=True,exist_ok=False,mode=0o700)
     sha=run(['git','rev-parse','HEAD'])
     repo=out/'application';candidate=out/'candidate'
     run([sys.executable,'scripts/starter-app.py','create','--source',str(ROOT),'--commit',sha,'--name','starter-current-acceptance','--out',str(repo)])
@@ -92,15 +95,15 @@ def main():
     paths=run(['git','diff','--cached','--name-only'],cwd=repo).splitlines()
     allowed={'starter.base.json','server/config/starter.go','server/internal/starter/modules/registry.go','server/cmd/starterd/config.go','web/src/starter/modules/index.js','deploy/starter/runtime-grants.sql'}
     generated={str(p.relative_to(candidate/'files')) for p in (candidate/'files').rglob('*') if p.is_file()}
-    assert set(paths)==allowed|generated, paths
+    contributions={'web/tests/modules/stocktasks/'+name for name in ['suite.json','fixture.json','stocktasks.spec.js']}
+    assert set(paths)==allowed|generated|contributions, paths
     run(['git','-c','user.name=Starter fixture','-c','user.email=starter-fixture@example.invalid','commit','-m','Install explicit stocktasks command module'],cwd=repo)
     install_sha=run(['git','rev-parse','HEAD'],cwd=repo)
-    run(['corepack','pnpm','install','--frozen-lockfile'],cwd=repo/'web')
-    run(['corepack','pnpm','run','lint:starter'],cwd=repo/'web')
     run(['go','test','./internal/starter/runtime','./internal/starter/localauth','./internal/starter/modules/...','./cmd/starterd','./config'],cwd=repo/'server')
-    run(['make','build'],cwd=repo)
+    manager=Environment(out/'lifecycle')
+    built=manager.call('build',worktree=str(repo))
     changed=run(['git','diff','--name-only'],cwd=repo).splitlines()
     assert changed == [], changed
-    (out/'report.json').write_text(json.dumps({'status':'build-passed-runtime-pending','foundationCommit':sha,'applicationCommit':install_sha,'installationPaths':paths,'application':str(repo),'release':str(repo/'starter-release'),'runtimeChecks':'pending PostgreSQL least privilege, embedded browser, command, missing configuration/grant negatives'},indent=2)+'\n')
+    (out/'report.json').write_text(json.dumps({'status':'build-passed-runtime-pending','foundationCommit':sha,'applicationCommit':install_sha,'installationPaths':paths,'application':str(repo),'release':str(Path(built['manifestPath']).parent),'sourceHash':built['source']['sourceHash'],'buildId':built['buildId'],'artifactSHA256':built['artifactSHA256'],'runtimeChecks':'pending PostgreSQL least privilege, embedded browser, command, missing configuration/grant negatives'},indent=2)+'\n')
     print(out/'report.json')
 if __name__=='__main__':main()

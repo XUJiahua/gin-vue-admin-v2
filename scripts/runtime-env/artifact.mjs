@@ -1,0 +1,23 @@
+import * as fs from 'node:fs/promises'
+import { dirname,basename,join,resolve } from 'node:path'
+import { hash,json,fail } from './core.mjs'
+export async function loadArtifact(path,{sourceCommit,allowDirty=false,ignoreModes=false}={}){
+ path=resolve(path)
+ if(await fs.realpath(path)!==path)fail('artifact symlink path refused')
+ const manifest=await json(path),release=dirname(path),source=await json(join(release,'source.json'))
+ if(manifest.modes&&JSON.stringify(Object.keys(manifest.modes).sort())!==JSON.stringify(Object.keys(manifest.files||{}).sort()))fail('artifact mode inventory must exactly match files')
+ if(manifest.format!=='starter-release/v1'||source.format!=='starter-source/v1')fail('unknown artifact/source format')
+ if(!/^[a-f0-9-]{36}$/.test(manifest.buildId)||!/^[a-f0-9]{64}$/.test(manifest.sourceHash))fail('artifact requires immutable build identity')
+ if(hash(JSON.stringify(source.files))!==source.sourceHash||source.sourceDateEpoch!==manifest.sourceDateEpoch)fail('artifact source inventory hash/epoch mismatch')
+ if(source.sourceHash!==manifest.sourceHash||source.commit!==manifest.revision||(sourceCommit&&source.commit!==sourceCommit)||(!allowDirty&&source.dirty))fail('artifact source mismatch or dirty gate source')
+ for(const name of ['starterd','starterctl','assets.json','runtime-grants.sql','source.json','e2e-fixture.py','starter_fixture.py'])if(!manifest.files[name])fail('artifact inventory missing '+name)
+ for(const [name,digest] of Object.entries(manifest.files)){
+  if(name!==basename(name)||!/^[a-f0-9]{64}$/.test(digest))fail('unsafe artifact inventory')
+  const stat=await fs.lstat(join(release,name));if(!stat.isFile()||stat.isSymbolicLink())fail('artifact must contain ordinary files')
+  if(hash(await fs.readFile(join(release,name)))!==digest)fail('artifact hash mismatch')
+  if(manifest.modes){const expected=['starterd','starterctl'].includes(name)?0o755:0o644;if(manifest.modes[name]!==expected||!ignoreModes&&(stat.mode&0o777)!==expected)fail('artifact file mode mismatch')}
+ }
+ return {buildId:manifest.buildId,source,manifest,artifactSHA256:manifest.files.starterd,directory:dirname(release),releaseDirectory:release}
+}
+
+export const releasePath=(build,name='')=>join(build.releaseDirectory||join(build.directory,'release'),name)

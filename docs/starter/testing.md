@@ -1,0 +1,80 @@
+# Explicit verification targets
+
+`corepack pnpm test:e2e` defaults to the **app** project only. It is not the full gate.
+Choose one explicit fixture project using `STARTER_E2E_SUITE=roles corepack pnpm test:e2e`
+and `--project=roles` when calling Playwright directly. Unknown names, multiple
+selections in one fixture, retired priority flags and missing IdP dependencies
+fail. Retries default to zero. Each mutable suite needs its own Dataset.
+
+The common runner accepts full immutable source commit IDs:
+
+```bash
+node scripts/test-e2e.mjs --suite app,roles,members --source FULL_40_HEX_SHA
+node scripts/test-e2e.mjs --suite oidc --source FULL_40_HEX_SHA
+node scripts/test-e2e.mjs --suite embedded --artifact /absolute/release/manifest.json
+node scripts/test-e2e.mjs --suite oidc-embedded --artifact /absolute/release/manifest.json
+node --test scripts/preview.test.mjs
+```
+
+It creates a new linked checkout and per-live-case environment with private credentials; the pure mocked integration group shares only its non-mutating backend fixture, pins its source hash,
+records case inventory, rejects zero tests, runs a real browser and cleans its
+owned environment in finally. Failure/retry uses a new run/attempt directory;
+previous failures and raw result hashes remain available. Private fixtures and
+storage states must not be published as ordinary CI evidence.
+
+`frontend-integration` contains the existing mocked and fault injection UI cases;
+its result is separate from live app/roles/members/attachments/customers/
+provisioning/workorders/admin-boundary and OIDC checks. Dev-fixture results are
+not embedded production acceptance. Human keyboard/assistive-technology review
+is a separate result and cannot be inferred from an API test or screenshot.
+
+The strict embedded suite runs the original five OIDC cases using a real embedded artifact, private PG verify-full,
+real HTTPS Keycloak with S256 Code+PKCE, and dedicated app/browser container CA
+trust. It separately verifies untrusted CA, wrong hostname and a TLS route to another real embedded instance all fail. Host trust, Go TLS validation and production Secure Cookie behavior stay
+unchanged. Public DNS not configured is reported honestly and does not prevent
+local PR verification. An HTTP development OIDC pass does not satisfy strict TLS.
+
+The exact original case/title/source-line migration inventory is in
+[the ledger](../../plans/PREVIEW-LEDGER.md), with the exact69 original case IDs,
+explicit new projects and coverage correction in [the case map](../../plans/PREVIEW-CASE-MAP.json).
+`node scripts/preview-case-map.mjs` regenerates discovery-only inventories without
+starting any service; discovery does not count as execution. Existing unit, Go race, PG barriers,
+independent generated28+14, behavioral mutants, delivery/restore, downstream,
+evolution and dependency gates remain required. The manager tests join
+`starter-gate`; they do not replace any of those gates.
+
+The `oidc` dev-fixture suite and `oidc-embedded` production TLS suite have separate
+results. The latter uses the production `__Host-starter_session` cookie, real
+per-request introspection and an offline owned-PG account-state operator. The app
+has only its minimum DB role and confidential-client/session settings. Realm
+administration credentials go only to the test worker. Browser downloads use a
+private, explicitly shared artifact directory when attaching via CDP; normal CA
+and hostname checks remain enabled ([Playwright CDP API](https://playwright.dev/docs/api/class-browsertype#browser-type-connect-over-cdp)).
+
+Every attempt keeps raw JSON, trace and service logs privately even after failure
+and resource cleanup. Structured results distinguish product failure, environment
+failure and cleanup failure. Ordinary CI artifacts contain aggregate results and
+checked service logs; they exclude secrets, dumps and raw traces. A repaired rerun
+creates a new attempt and never overwrites the failed one. `--case` is an explicit
+local diagnostic narrowing with an uncovered-case list; CI runs full denominators.
+
+A module can contribute `web/tests/modules/NAME/suite.json`, `fixture.json` and
+ordinary spec files. The suite declaration is `{ "format":"starter-module-suite/v1",
+"module":"NAME", "files":["NAME.spec.js"] }`; files must be committed ordinary
+files in that directory. Run `--suite module:NAME --artifact ...`. The finite
+`starter-module-fixture/v1` recipe `crud-role-matrix/v1` creates explicit own,
+read-only, write-only and administrative personas in alpha/beta. An optional
+`delegation` map names only this module's declared keys and reviewed own/tenant
+ceilings; it grants no business role implicitly. The real offline CLI validates
+its Catalog and all plans. No arbitrary SQL, shell hooks, auth or Layout override
+is accepted. The fresh stocktasks fixture demonstrates discovery and a command
+that remains denied until an explicit runtime role preview/apply.
+
+The historical OIDC case title “external realm-admin with matching email is not
+automatically bound” is retained for migration identity. Current sys_users has
+no email column. Both dev and strict profiles now require a real password login
+to the same local username `oidc-unbound`, then reject the unbound external SSO
+identity. This covers a username collision, **not a same-email collision**. The
+independent Go `TestEmailAndRoleClaimsCannotReplaceExplicitBinding` validates
+that signed email/role claims cannot replace an explicit binding. Results are
+reported separately.

@@ -1,8 +1,10 @@
 import { test, expect } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+const fixturePassword = process.env.STARTER_E2E_PERSONAS ? JSON.parse(readFileSync(process.env.STARTER_E2E_PERSONAS, 'utf8')).password : 'shell-fixture-password'
 async function login(page, username = 'alice') {
   await page.goto('/'); await expect(page).toHaveURL(/#\/login/)
   await page.getByPlaceholder('请输入用户名').fill(`shell.${username}`)
-  await page.getByPlaceholder('请输入密码', { exact: true }).fill('shell-fixture-password')
+  await page.getByPlaceholder('请输入密码', { exact: true }).fill(fixturePassword)
   await page.getByRole('button', { name: /登\s*录/ }).click()
   await expect(page.getByRole('heading', { name: '工作台' })).toBeVisible()
 }

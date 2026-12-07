@@ -23,3 +23,7 @@ build-image-starter: build
 
 image: build-image-starter
 images: build-image-starter
+
+.PHONY: preview
+preview:
+	node scripts/preview.mjs $(ARGS)

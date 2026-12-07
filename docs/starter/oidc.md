@@ -114,30 +114,37 @@ go build -o /tmp/starterctl ./cmd/starterctl
 
 ## 复现验证
 
-全量 `scripts/verify.sh` 包含 fake IdP 签名/nonce/state/issuer/多 issuer/撤权测试和原浏览器回归。
-`starter-gate` 还要求独立 keycloak job 成功：真实 Keycloak 26.8.2、页面密码登录、项目 CRUD、
-CSRF、应用退出、匹配邮箱/外部管理员无绑定拒绝，以及 Keycloak 禁用账号。
+全量 `scripts/verify.sh` 包含 fake IdP 签名/nonce/state/issuer/多 issuer/撤权测试。
+独立 `keycloak` job 运行真实 Keycloak 的 development fixture 5 个原用例；
+`strict-tls` job 对同一发布 artifact 独立运行 production cookie/TLS 的 5 个用例及
+真实 IdP 停止后的503与无JWT回退控制。两组结果不能互相替代。
 
-本地可用 Docker 启动相同的**一次性测试环境**：
+历史用例标题中的“matching email”保留作迁移身份，当前本地表没有 email 字段。
+实际浏览器断言是同名本地账号密码登录阳性后，未绑定的外部管理员 SSO 仍被拒绝；
+不是同 email 碰撞证据。Go email/role claim 不参与显式绑定的断言独立报告，见
+[测试覆盖](testing.md)和[69-case映射](../../plans/PREVIEW-CASE-MAP.json)。
+
+先按根 README 由 operator 预置独立0700持久 state 与最多8GiB构建 tmpfs，
+再从干净 linked worktree 执行：
 
 ```bash
-python3 scripts/render-test-keycloak.py /tmp/starter-keycloak-import
-docker run --rm -d --name starter-keycloak-test \
-  -p 127.0.0.1:18090:8080 \
-  -e KC_BOOTSTRAP_ADMIN_USERNAME=starter-ci-admin \
-  -e KC_BOOTSTRAP_ADMIN_PASSWORD=starter-ci-admin-password \
-  -v /tmp/starter-keycloak-import:/opt/keycloak/data/import:ro \
-  quay.io/keycloak/keycloak:26.8.2 start-dev --import-realm --hostname=http://127.0.0.1:18090
-# 等待 discovery 可访问；安装 Playwright Chromium 后：
-cd web
-STARTER_E2E_KEYCLOAK_ISSUER=http://127.0.0.1:18090/realms/starter-test pnpm run test:e2e
-# 完成后清理自己启动的测试容器：
-docker rm -f starter-keycloak-test
+node scripts/preview-setup.mjs --json
+node scripts/test-e2e.mjs --suite oidc --source "$(git rev-parse HEAD)"
+preview_release="$STARTER_PREVIEW_HOME/oidc-release-$(date +%s)"
+node scripts/preview.mjs build --source "$(git rev-parse HEAD)" --out "$preview_release"
+node scripts/test-e2e.mjs --suite oidc-embedded --artifact "$preview_release/manifest.json"
 ```
 
-fixtures 分为 realm/clients/users JSON，由脚本合成为 realm import。这里的公开账号/secret
-只用于 test build tag、loopback 和一次性 CI，不能用于部署。业务 client 禁用 password grant；
-测试中的 admin-cli password grant 仅用于一次性 Keycloak 管理测试，不属于应用登录实现。
+同一 Environment 为每个 live case 分配独立 Dataset/persona/realm/client，随机管理与
+用户凭据只保存在私有文件中；不传入或复用外部 `STARTER_E2E_KEYCLOAK_ISSUER`。
+runner 在 finally 按精确归属清理，失败与 cleanup 结果分别保留，日志和 trace 不随凭据
+目录删除。真 HTTPS 测试默认下载官方 MCR Playwright 镜像，并在专属容器内信任本实例
+CA；不修改宿主信任或关闭 TLS 验证。镜像下载失败是环境失败，明确的本地镜像 override
+必须记录其 image ID、来源限制及实际浏览器版本，不能据此声称默认镜像已通过。
+
+realm/clients/users JSON 是有限的 test fixture 模板。业务 client 禁用 password grant；
+测试中的 admin-cli password grant 只用于本次拥有的 Keycloak 管理控制，不属于应用登录。
+这些模板与测试环境都不能当作生产部署配置。
 
 参考：[Keycloak OIDC endpoints](https://www.keycloak.org/securing-apps/oidc-layers)、
 [go-oidc](https://github.com/coreos/go-oidc)、[OAuth2 PKCE](https://pkg.go.dev/golang.org/x/oauth2#S256ChallengeOption)。

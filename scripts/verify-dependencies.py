@@ -33,7 +33,7 @@ def parse_audit(result):
     return value,counts
 
 def audit(args):
-    result=subprocess.run(['pnpm','audit',*args,'--json'],cwd=ROOT/'web',capture_output=True,timeout=120)
+    result=subprocess.run(['corepack','pnpm','audit',*args,'--json'],cwd=ROOT/'web',capture_output=True,timeout=120)
     return parse_audit(result)
 
 def main():

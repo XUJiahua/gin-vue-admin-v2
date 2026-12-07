@@ -4,7 +4,7 @@ async function signIn(page, username) {
   await page.goto('/#/starter/projects')
   await expect(page).toHaveURL(/#\/login/)
   await page.getByPlaceholder('请输入用户名').fill(username)
-  await page.getByPlaceholder('请输入密码', { exact: true }).fill('starter-e2e-password')
+  await page.getByPlaceholder('请输入密码', { exact: true }).fill((process.env.STARTER_E2E_PASSWORD || 'starter-e2e-password'))
   await page.getByRole('button', { name: /登\s*录/ }).click()
   await expect(page.getByRole('heading', { name: '项目管理' })).toBeVisible()
   await expect(page.getByText('暂无可访问的项目')).toBeVisible()
@@ -33,7 +33,7 @@ test('authenticated owner CRUD and tenant switch', async ({ page }) => {
 })
 
 test('read-only tenant member cannot write', async ({ page, request }) => {
-  const response = await request.post('http://127.0.0.1:18888/base/login', { data: { username: 'reader', password: 'starter-e2e-password' } })
+  const response = await request.post(`http://127.0.0.1:${process.env.STARTER_E2E_BACKEND_PORT || 18888}/base/login`, { data: { username: 'reader', password: (process.env.STARTER_E2E_PASSWORD || 'starter-e2e-password') } })
   const result = await response.json()
   expect(result.code, result.msg).toBe(0)
   await page.addInitScript((token) => localStorage.setItem('token', token), result.data.token)

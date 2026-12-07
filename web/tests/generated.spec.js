@@ -4,7 +4,7 @@ async function signIn(page, username = 'alice') {
   await page.goto('/#/starter/workorders')
   await expect(page).toHaveURL(/#\/login/)
   await page.getByPlaceholder('请输入用户名').fill(username)
-  await page.getByPlaceholder('请输入密码', { exact: true }).fill('starter-e2e-password')
+  await page.getByPlaceholder('请输入密码', { exact: true }).fill((process.env.STARTER_E2E_PASSWORD || 'starter-e2e-password'))
   await page.getByRole('button', { name: /登\s*录/ }).click()
   await expect(page.getByRole('heading', { name: '工单管理' })).toBeVisible()
 }
@@ -58,7 +58,7 @@ test('generated read-only page and denied API writes', async ({ page, request })
     for (const button of await buttons.all()) await expect(button).toBeDisabled()
   }
   const token = await page.evaluate(() => localStorage.getItem('token'))
-  const denied = await request.post('http://127.0.0.1:18888/starter/tenants/alpha/workorders', {
+  const denied = await request.post(`http://127.0.0.1:${process.env.STARTER_E2E_BACKEND_PORT || 18888}/starter/tenants/alpha/workorders`, {
     headers: { 'x-token': token }, data: { title: 'forbidden', status: 'open', priority: 1, urgent: false }
   })
   expect(denied.status()).toBe(403)
@@ -71,7 +71,7 @@ test('anonymous generated route requires login', async ({ page }) => {
 test('workorder captions and unknown fallback preserve actual API enum values', async ({ page, request }) => {
   await signIn(page)
   const token = await page.evaluate(() => localStorage.getItem('token'))
-  const created = await request.post('http://127.0.0.1:18888/starter/tenants/alpha/workorders', {
+  const created = await request.post(`http://127.0.0.1:${process.env.STARTER_E2E_BACKEND_PORT || 18888}/starter/tenants/alpha/workorders`, {
     headers: { 'x-token': token }, data: { title: '中文状态验证工单', status: 'in_progress', priority: 2, urgent: false }
   })
   expect(created.ok()).toBe(true)
@@ -140,7 +140,7 @@ test('two generated instances in one Vue app isolate description IDs through lif
   const errors = []; page.on('pageerror', (error) => errors.push(error.message))
   await signIn(page)
   const token = await page.evaluate(() => localStorage.getItem('token'))
-  const created = await request.post('http://127.0.0.1:18888/starter/tenants/alpha/workorders', {
+  const created = await request.post(`http://127.0.0.1:${process.env.STARTER_E2E_BACKEND_PORT || 18888}/starter/tenants/alpha/workorders`, {
     headers: { 'x-token': token }, data: { title: '双实例上下文工单', status: 'open', priority: 1, urgent: false }
   })
   expect(created.ok()).toBe(true)

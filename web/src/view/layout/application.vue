@@ -8,6 +8,7 @@
       <el-breadcrumb class="application-breadcrumb"><el-breadcrumb-item :to="{ path: '/starter' }">工作台</el-breadcrumb-item><el-breadcrumb-item v-if="route.name !== 'StarterHome'">{{ route.meta.title }}</el-breadcrumb-item></el-breadcrumb>
       <span v-if="application.context" class="application-user">当前账号：{{ application.context.user?.displayName || application.context.principal.subject }}</span>
       <label class="tenant-label">当前租户<el-select :model-value="application.tenant" aria-label="当前租户" @change="selectTenant"><el-option v-for="tenant in tenantRange()" :key="tenant" :label="tenant" :value="tenant" /></el-select></label>
+      <PreviewVersion :paused="drawer || application.dirty || authBusy" />
       <el-button @click="refresh">刷新权限</el-button>
       <el-button aria-label="切换主题" @click="appStore.toggleTheme(!appStore.isDark)">主题</el-button>
       <el-button :disabled="authBusy" @click="logout">退出登录</el-button>
@@ -36,6 +37,7 @@ import { computed, onMounted, onUnmounted, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import LayoutFrame from './frame.vue'
 import HeaderFrame from './header/frame.vue'
+import PreviewVersion from '@/components/starter/PreviewVersion.vue'
 import Logo from '@/components/logo/index.vue'
 import BottomInfo from '@/components/bottomInfo/bottomInfo.vue'
 import ApplicationTabs from './tabs/applicationTabs.vue'

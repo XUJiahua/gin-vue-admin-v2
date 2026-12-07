@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
-const password = 'starter-delivery-ci-password'
+import { readFileSync } from 'node:fs'
+const password = process.env.STARTER_E2E_PERSONAS ? JSON.parse(readFileSync(process.env.STARTER_E2E_PERSONAS, 'utf8')).password : 'starter-delivery-ci-password'
 async function login(page, username = 'delivery.alice') {
   await page.goto('/')
   await expect(page).toHaveURL(/#\/login\?redirect=/)

@@ -432,3 +432,32 @@ func TestAuthDatabaseDoesNotLogPKCEOrTokens(t *testing.T) {
 		t.Fatal("authentication queries were logged")
 	}
 }
+
+// sys_users has no email field. This is an email/role-claim exclusion test, not a same-email DB collision.
+func TestEmailAndRoleClaimsCannotReplaceExplicitBinding(t *testing.T) {
+	s, f, db, user := setupAuth(t)
+	ctx := context.Background()
+	_ = login(t, s, f) // Prove this signed Code+PKCE provider/token path succeeds while explicitly bound.
+	if err := Unbind(ctx, db, f.host.URL, "external-alice"); err != nil {
+		t.Fatal(err)
+	}
+	// The provider still supplies email=alice@example.com and realm admin claims.
+	if err := db.Exec("UPDATE sys_users SET username=? WHERE uuid=?", "alice@example.com", user).Error; err != nil {
+		t.Fatal(err)
+	}
+	state, code, flowCookie := startCode(t, s, f, "keycloak")
+	cookie, err := s.callback(ctx, "keycloak", state, code, flowCookie.Value)
+	if !errors.Is(err, ErrUnauthenticated) || cookie != nil {
+		t.Fatalf("claims created an implicit binding: cookie=%v err=%v", cookie != nil, err)
+	}
+	var bindings, sessions int64
+	if err := db.Model(&Binding{}).Where("enabled = ?", true).Count(&bindings).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&session{}).Count(&sessions).Error; err != nil {
+		t.Fatal(err)
+	}
+	if bindings != 0 || sessions != 0 {
+		t.Fatalf("implicit account link/session persisted: bindings=%d sessions=%d", bindings, sessions)
+	}
+}

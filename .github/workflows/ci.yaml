@@ -14,10 +14,173 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: ./.github/actions/preview-setup
+        with:
+          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
+      - name: Freeze exact source and build one shared embedded artifact
+        run: node scripts/preview.mjs build --source "$(git rev-parse HEAD)" --out "$RUNNER_TEMP/shared-release" > "$RUNNER_TEMP/release-result.json"
+      - name: Replay identical frozen source and build metadata
+        run: node scripts/preview.mjs replay --artifact "$RUNNER_TEMP/shared-release/manifest.json" > "$RUNNER_TEMP/replay-result.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: starter-shared-embedded
+          path: ${{ runner.temp }}/shared-release
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: starter-release-provenance
+          path: |
+            ${{ runner.temp }}/release-result.json
+            ${{ runner.temp }}/replay-result.json
+      - uses: ./.github/actions/preview-cleanup
+        if: always()
+      - uses: ./.github/actions/preview-evidence
+        if: always()
+        with:
+          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
+
+  preview-manager:
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: ./.github/actions/preview-setup
+        with:
+          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: starter-shared-embedded
+          path: ${{ runner.temp }}/shared-release
+      - run: node scripts/verify-artifact.mjs --restore-modes "$RUNNER_TEMP/shared-release/manifest.json"
+      - name: Fetch the exact reviewed original-case baseline
+        run: |
+          preview_case_baseline=b1fe4e6f28c833450c38dcab9b7f9512b0cf4eaa
+          git fetch --no-tags --depth=1 origin "$preview_case_baseline"
+          test "$(git rev-parse "$preview_case_baseline^{commit}")" = "$preview_case_baseline"
+      - name: Install the pinned manager browser runtime
+        run: |
+          corepack pnpm install --frozen-lockfile
+          corepack pnpm exec playwright install --with-deps chromium
+        working-directory: web
+      - run: node --test scripts/preview.test.mjs
+      - run: node scripts/preview-case-map.mjs
+      - run: node scripts/preview.integration.mjs --artifact "$RUNNER_TEMP/shared-release/manifest.json"
+      - run: node scripts/preview-chaos.mjs --artifact "$RUNNER_TEMP/shared-release/manifest.json"
+      - run: node scripts/preview-tls-lifecycle.mjs --artifact "$RUNNER_TEMP/shared-release/manifest.json"
+      - run: node scripts/preview-migrations.mjs --artifact "$RUNNER_TEMP/shared-release/manifest.json"
+      - run: node scripts/verify-preview-retention.mjs
+      - uses: ./.github/actions/preview-cleanup
+        if: always()
+      - uses: ./.github/actions/preview-evidence
+        if: always()
+        with:
+          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preview-manager-controls
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/starter-preview-state/case-maps/**/case-map.json
+            ${{ runner.temp }}/starter-preview-state/case-maps/**/failure.json
+            ${{ runner.temp }}/starter-preview-state/integration/**/result.json
+            ${{ runner.temp }}/starter-preview-state/integration/**/preview-ui/result.json
+            ${{ runner.temp }}/starter-preview-state/chaos/**/result.json
+            ${{ runner.temp }}/starter-preview-state/tls-lifecycle/**/result.json
+            ${{ runner.temp }}/starter-preview-state/migration-controls/**/result.json
+            ${{ runner.temp }}/starter-preview-state/chaos/**/low-space-attempt.json
+            ${{ runner.temp }}/starter-preview-state/chaos/**/cancelled-build-attempt.json
+            ${{ runner.temp }}/starter-preview-state/cleanup-failures/*.log.json
+            ${{ runner.temp }}/starter-preview-state/retention-controls/**/retention-control-result.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/result.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/index.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/suites.json
+            ${{ runner.temp }}/starter-preview-state/ci-cleanup-result.json
+
+  strict-tls:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: ./.github/actions/preview-setup
+        with:
+          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: starter-shared-embedded
+          path: ${{ runner.temp }}/shared-release
+      - run: node scripts/verify-artifact.mjs --restore-modes "$RUNNER_TEMP/shared-release/manifest.json"
+      - name: Original OIDC cases against the same production artifact with normal local TLS
+        run: node scripts/test-e2e.mjs --suite oidc-embedded --artifact "$RUNNER_TEMP/shared-release/manifest.json"
+      - uses: ./.github/actions/preview-cleanup
+        if: always()
+      - uses: ./.github/actions/preview-evidence
+        if: always()
+        with:
+          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: strict-tls-owned-results
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/starter-preview-state/strict-tls/**/index.json
+            ${{ runner.temp }}/starter-preview-state/strict-tls/**/result.json
+            ${{ runner.temp }}/starter-preview-state/strict-tls/**/tls-negative-controls.json
+            ${{ runner.temp }}/starter-preview-state/strict-tls/**/browser-tls-controls.json
+            ${{ runner.temp }}/starter-preview-state/strict-tls/**/idp-outage-control.json
+            ${{ runner.temp }}/starter-preview-state/strict-tls/**/public-service-*.log
+            ${{ runner.temp }}/starter-preview-state/ci-cleanup-result.json
+
   backend:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: server/go.mod
@@ -43,6 +206,8 @@ jobs:
       STARTER_TEST_POSTGRES_DSN: postgres://starter:starter-ci-only@localhost:5432/starter?sslmode=disable
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: server/go.mod
@@ -61,6 +226,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: web/package.json
@@ -73,6 +240,9 @@ jobs:
         with:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
+      - uses: ./.github/actions/preview-setup
+        with:
+          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - run: pnpm install --frozen-lockfile
         working-directory: web
       - run: pnpm run test:state
@@ -90,28 +260,48 @@ jobs:
       - run: pnpm run test:e2e
         working-directory: web
         env:
-          STARTER_E2E_APPLICATION: '1'
+          STARTER_E2E_SUITE: 'frontend-integration'
           STARTER_UI_EVIDENCE_DIR: ${{ runner.temp }}/starter-application-ui
       - name: Real local role administration browser checks
         run: pnpm run test:e2e
         working-directory: web
         env:
-          STARTER_E2E_ROLES: '1'
+          STARTER_E2E_SUITE: 'roles'
           STARTER_UI_EVIDENCE_DIR: ${{ runner.temp }}/starter-application-ui
+      - uses: ./.github/actions/preview-cleanup
+        if: always()
+      - uses: ./.github/actions/preview-evidence
+        if: always()
+        with:
+          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: browser-test-results
           path: |
-            web/test-results
             ${{ runner.temp }}/starter-application-ui
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: frontend-owned-e2e-results
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/starter-preview-state/runs/**/result.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/index.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/suites.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/case-inventory.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/environment-failure.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/public-service-*.log
+            ${{ runner.temp }}/starter-preview-state/ci-cleanup-result.json
 
   keycloak:
     runs-on: ubuntu-latest
     env:
-      STARTER_E2E_KEYCLOAK_ISSUER: http://127.0.0.1:18090/realms/starter-test
+      STARTER_E2E_SUITE: oidc
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: server/go.mod
@@ -124,40 +314,46 @@ jobs:
           node-version: '24'
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
-      - name: Start disposable Keycloak
-        run: |
-          python3 scripts/render-test-keycloak.py "$RUNNER_TEMP/keycloak-import"
-          docker run -d --name starter-keycloak-test \
-            -p 127.0.0.1:18090:8080 \
-            -e KC_BOOTSTRAP_ADMIN_USERNAME=starter-ci-admin \
-            -e KC_BOOTSTRAP_ADMIN_PASSWORD=starter-ci-admin-password \
-            -v "$RUNNER_TEMP/keycloak-import:/opt/keycloak/data/import:ro" \
-            quay.io/keycloak/keycloak:26.8.2 start-dev --import-realm --hostname=http://127.0.0.1:18090
-          for attempt in $(seq 1 90); do
-            if curl --fail --silent "$STARTER_E2E_KEYCLOAK_ISSUER/.well-known/openid-configuration" > /dev/null; then exit 0; fi
-            sleep 2
-          done
-          docker logs starter-keycloak-test
-          exit 1
+      - uses: ./.github/actions/preview-setup
+        with:
+          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - run: pnpm install --frozen-lockfile
         working-directory: web
       - run: pnpm exec playwright install --with-deps chromium
         working-directory: web
       - run: pnpm run test:e2e
         working-directory: web
+      - uses: ./.github/actions/preview-cleanup
+        if: always()
+      - uses: ./.github/actions/preview-evidence
+        if: always()
+        with:
+          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: keycloak-browser-results
-          path: web/test-results
-      - name: Stop disposable Keycloak
+          path: ${{ runner.temp }}/starter-preview-state/runs/**/result.json
+      - uses: actions/upload-artifact@v4
         if: always()
-        run: docker rm -f starter-keycloak-test
+        with:
+          name: keycloak-owned-e2e-results
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/starter-preview-state/runs/**/result.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/index.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/suites.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/case-inventory.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/environment-failure.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/public-service-*.log
+            ${{ runner.temp }}/starter-preview-state/ci-cleanup-result.json
 
   generated:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: server/go.mod
@@ -170,6 +366,9 @@ jobs:
           node-version: '24'
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
+      - uses: ./.github/actions/preview-setup
+        with:
+          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - run: pnpm install --frozen-lockfile
         working-directory: web
       - run: bash scripts/verify-generated.sh
@@ -180,19 +379,39 @@ jobs:
       - run: pnpm run test:e2e
         working-directory: web
         env:
-          STARTER_E2E_MODULE: workorders
+          STARTER_E2E_SUITE: workorders
+      - uses: ./.github/actions/preview-cleanup
+        if: always()
+      - uses: ./.github/actions/preview-evidence
+        if: always()
+        with:
+          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: generated-verification
           path: |
             ${{ runner.temp }}/starter-verification
-            web/test-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: generated-owned-e2e-results
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/starter-preview-state/runs/**/result.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/index.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/suites.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/case-inventory.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/environment-failure.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/public-service-*.log
+            ${{ runner.temp }}/starter-preview-state/ci-cleanup-result.json
 
   admin-boundary:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: server/go.mod
@@ -205,6 +424,9 @@ jobs:
           node-version: '24'
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
+      - uses: ./.github/actions/preview-setup
+        with:
+          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - run: pnpm install --frozen-lockfile
         working-directory: web
       - run: pnpm exec playwright install --with-deps chromium
@@ -212,17 +434,38 @@ jobs:
       - run: pnpm run test:e2e
         working-directory: web
         env:
-          STARTER_E2E_ADMIN_BOUNDARY: '1'
+          STARTER_E2E_SUITE: 'admin-boundary'
+      - uses: ./.github/actions/preview-cleanup
+        if: always()
+      - uses: ./.github/actions/preview-evidence
+        if: always()
+        with:
+          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: admin-boundary-browser-results
-          path: web/test-results
+          path: ${{ runner.temp }}/starter-preview-state/runs/**/result.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: admin-boundary-owned-e2e-results
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/starter-preview-state/runs/**/result.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/index.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/suites.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/case-inventory.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/environment-failure.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/public-service-*.log
+            ${{ runner.temp }}/starter-preview-state/ci-cleanup-result.json
 
   members:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: server/go.mod
@@ -235,6 +478,9 @@ jobs:
           node-version: '24'
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
+      - uses: ./.github/actions/preview-setup
+        with:
+          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - run: pnpm install --frozen-lockfile
         working-directory: web
       - run: pnpm exec playwright install --with-deps chromium
@@ -242,17 +488,38 @@ jobs:
       - run: pnpm run test:e2e
         working-directory: web
         env:
-          STARTER_E2E_MEMBERS: '1'
+          STARTER_E2E_SUITE: 'members'
+      - uses: ./.github/actions/preview-cleanup
+        if: always()
+      - uses: ./.github/actions/preview-evidence
+        if: always()
+        with:
+          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: members-browser-results
-          path: web/test-results
+          path: ${{ runner.temp }}/starter-preview-state/runs/**/result.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: members-owned-e2e-results
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/starter-preview-state/runs/**/result.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/index.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/suites.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/case-inventory.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/environment-failure.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/public-service-*.log
+            ${{ runner.temp }}/starter-preview-state/ci-cleanup-result.json
 
   attachments:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: server/go.mod
@@ -265,6 +532,9 @@ jobs:
           node-version: '24'
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
+      - uses: ./.github/actions/preview-setup
+        with:
+          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - run: pnpm install --frozen-lockfile
         working-directory: web
       - run: pnpm exec playwright install --with-deps chromium
@@ -272,17 +542,38 @@ jobs:
       - run: pnpm run test:e2e
         working-directory: web
         env:
-          STARTER_E2E_ATTACHMENTS: '1'
+          STARTER_E2E_SUITE: 'attachments'
+      - uses: ./.github/actions/preview-cleanup
+        if: always()
+      - uses: ./.github/actions/preview-evidence
+        if: always()
+        with:
+          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: attachments-browser-results
-          path: web/test-results
+          path: ${{ runner.temp }}/starter-preview-state/runs/**/result.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: attachments-owned-e2e-results
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/starter-preview-state/runs/**/result.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/index.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/suites.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/case-inventory.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/environment-failure.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/public-service-*.log
+            ${{ runner.temp }}/starter-preview-state/ci-cleanup-result.json
 
   provisioning:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: server/go.mod
@@ -295,6 +586,9 @@ jobs:
           node-version: '24'
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
+      - uses: ./.github/actions/preview-setup
+        with:
+          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - run: pnpm install --frozen-lockfile
         working-directory: web
       - run: pnpm exec playwright install --with-deps chromium
@@ -302,17 +596,38 @@ jobs:
       - run: pnpm run test:e2e
         working-directory: web
         env:
-          STARTER_E2E_PROVISIONING: '1'
+          STARTER_E2E_SUITE: 'provisioning'
+      - uses: ./.github/actions/preview-cleanup
+        if: always()
+      - uses: ./.github/actions/preview-evidence
+        if: always()
+        with:
+          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: provisioning-browser-results
-          path: web/test-results
+          path: ${{ runner.temp }}/starter-preview-state/runs/**/result.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: provisioning-owned-e2e-results
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/starter-preview-state/runs/**/result.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/index.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/suites.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/case-inventory.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/environment-failure.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/public-service-*.log
+            ${{ runner.temp }}/starter-preview-state/ci-cleanup-result.json
 
   customers:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: server/go.mod
@@ -325,6 +640,9 @@ jobs:
           node-version: '24'
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
+      - uses: ./.github/actions/preview-setup
+        with:
+          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - run: pnpm install --frozen-lockfile
         working-directory: web
       - run: pnpm exec playwright install --with-deps chromium
@@ -332,14 +650,34 @@ jobs:
       - run: pnpm run test:e2e
         working-directory: web
         env:
-          STARTER_E2E_CUSTOMERS: '1'
+          STARTER_E2E_SUITE: 'customers'
+      - uses: ./.github/actions/preview-cleanup
+        if: always()
+      - uses: ./.github/actions/preview-evidence
+        if: always()
+        with:
+          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: customers-browser-results
-          path: web/test-results
+          path: ${{ runner.temp }}/starter-preview-state/runs/**/result.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: customers-owned-e2e-results
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/starter-preview-state/runs/**/result.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/index.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/suites.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/case-inventory.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/environment-failure.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/public-service-*.log
+            ${{ runner.temp }}/starter-preview-state/ci-cleanup-result.json
 
   delivery:
+    needs: release
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -356,6 +694,8 @@ jobs:
       STARTER_DELIVERY_CI: '1'
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: server/go.mod
@@ -368,16 +708,19 @@ jobs:
           node-version: '24'
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
+      - uses: ./.github/actions/preview-setup
+        with:
+          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - run: pnpm install --frozen-lockfile
         working-directory: web
       - run: pnpm exec playwright install --with-deps chromium
         working-directory: web
-      - name: Build and replay release hashes
-        run: |
-          make build
-          cp starter-release/SHA256SUMS "$RUNNER_TEMP/first-release-sha256"
-          bash scripts/build-starter-release.sh
-          cmp "$RUNNER_TEMP/first-release-sha256" starter-release/SHA256SUMS
+      - uses: actions/download-artifact@v4
+        with:
+          name: starter-shared-embedded
+          path: ${{ runner.temp }}/shared-release
+      - run: node scripts/verify-artifact.mjs --restore-modes "$RUNNER_TEMP/shared-release/manifest.json"
+      - run: echo "STARTER_RELEASE_DIR=$RUNNER_TEMP/shared-release" >> "$GITHUB_ENV"
       - name: Real production container, runtime role and backup restore drill
         env:
           STARTER_DELIVERY_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
@@ -387,37 +730,53 @@ jobs:
           STARTER_DELIVERY_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           python3 scripts/verify-fresh-application.py --out "$RUNNER_TEMP/starter-fresh"
-          python3 scripts/verify-fresh-runtime.py --fixture "$RUNNER_TEMP/starter-fresh" --pg-container "$STARTER_DELIVERY_POSTGRES_CONTAINER" --pg-port 5432
+          python3 scripts/verify-fresh-runtime.py --fixture "$RUNNER_TEMP/starter-fresh"
+          (cd "$RUNNER_TEMP/starter-fresh/application" && node scripts/test-e2e.mjs --suite module:stocktasks --artifact "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["release"]+"/manifest.json")' "$RUNNER_TEMP/starter-fresh/report.json")")
           cd "$RUNNER_TEMP/starter-fresh/application"
           PYTHONDONTWRITEBYTECODE=1 python3 scripts/verification-context.py
           STARTER_VERIFICATION_REPORT_DIR="$RUNNER_TEMP/starter-fresh-verification" STARTER_UI_EVIDENCE_DIR="$RUNNER_TEMP/starter-fresh-ui" bash scripts/verify.sh
           (cd server && STARTER_TEST_POSTGRES_DSN='postgres://starter:starter-ci-only@127.0.0.1:5432/starter?sslmode=disable' go test -race -count=1 ./internal/starter/... ./cmd/starterctl ./cmd/starterd ./cmd/starterdev)
           python3 scripts/verify-dependencies.py --report-dir "$RUNNER_TEMP/starter-fresh-dependencies"
-          python3 scripts/render-test-keycloak.py "$RUNNER_TEMP/starter-fresh-keycloak"
-          docker run --rm -d --name starter-fresh-keycloak -p 127.0.0.1:18090:8080 -e KC_BOOTSTRAP_ADMIN_USERNAME=starter-ci-admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=starter-ci-admin-password -v "$RUNNER_TEMP/starter-fresh-keycloak:/opt/keycloak/data/import:ro" quay.io/keycloak/keycloak:26.8.2 start-dev --import-realm --hostname=http://127.0.0.1:18090
-          trap 'docker stop starter-fresh-keycloak' EXIT
-          for attempt in $(seq 1 90); do
-            if curl --fail --silent http://127.0.0.1:18090/realms/starter-test/.well-known/openid-configuration >/dev/null; then break; fi
-            sleep 2
-          done
-          (cd web && STARTER_E2E_KEYCLOAK_ISSUER=http://127.0.0.1:18090/realms/starter-test pnpm run test:e2e)
+          (cd web && STARTER_E2E_SUITE=oidc pnpm run test:e2e)
+      - name: Real fresh browser failure retains private diagnostics after cleanup
+        run: python3 scripts/verify-fresh-browser-retention.py --fixture "$RUNNER_TEMP/starter-fresh"
       - name: Verify reviewed sources are unchanged by delivery verification
         run: |
           git diff --exit-code
+      - uses: ./.github/actions/preview-cleanup
+        if: always()
+      - uses: ./.github/actions/preview-evidence
+        if: always()
+        with:
+          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: starter-linux-amd64-delivery
           retention-days: 7
           path: |
-            starter-release
+            ${{ runner.temp }}/shared-release
             ${{ runner.temp }}/starter-fresh/report.json
-            ${{ runner.temp }}/starter-fresh/runtime.log
             ${{ runner.temp }}/starter-fresh-dependencies
             ${{ runner.temp }}/starter-fresh-verification
             ${{ runner.temp }}/starter-fresh-ui
-            ${{ runner.temp }}/starter-fresh/application/web/test-results
-            web/test-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: delivery-owned-e2e-results
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/starter-preview-state/oracles/**/report.json
+            ${{ runner.temp }}/starter-preview-state/oracles/**/cleanup-result.json
+            ${{ runner.temp }}/starter-fresh/runtime-lifecycle/**/result.json
+            ${{ runner.temp }}/starter-fresh/runtime-lifecycle/cleanup-result.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/result.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/index.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/suites.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/case-inventory.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/environment-failure.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/public-service-*.log
+            ${{ runner.temp }}/starter-preview-state/ci-cleanup-result.json
 
   evolution:
     runs-on: ubuntu-latest
@@ -428,6 +787,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
@@ -441,6 +801,9 @@ jobs:
           node-version: '24'
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
+      - uses: ./.github/actions/preview-setup
+        with:
+          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - run: pnpm install --frozen-lockfile
         working-directory: web
       - run: python3 -m unittest discover -s scripts/tests -v
@@ -449,16 +812,37 @@ jobs:
           STARTER_EVOLUTION_REPORT_DIR: ${{ runner.temp }}/starter-evolution
         run: python3 scripts/verify-evolution.py --target-commit "${{ github.event.pull_request.head.sha || github.sha }}"
       - run: git diff --exit-code
+      - uses: ./.github/actions/preview-cleanup
+        if: always()
+      - uses: ./.github/actions/preview-evidence
+        if: always()
+        with:
+          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: starter-evolution-evidence
           path: ${{ runner.temp }}/starter-evolution
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evolution-owned-e2e-results
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/starter-preview-state/runs/**/result.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/index.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/suites.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/case-inventory.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/environment-failure.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/public-service-*.log
+            ${{ runner.temp }}/starter-preview-state/ci-cleanup-result.json
 
   dependencies:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: web/package.json
@@ -479,22 +863,16 @@ jobs:
 
   starter-gate:
     if: always()
-    needs: [backend, postgres, frontend, keycloak, generated, admin-boundary, members, attachments, provisioning, customers, delivery, evolution, dependencies]
+    needs: [release, preview-manager, strict-tls, backend, postgres, frontend, keycloak, generated, admin-boundary, members, attachments, provisioning, customers, delivery, evolution, dependencies]
     runs-on: ubuntu-latest
     steps:
-      - name: Require all verification jobs
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Require all declared jobs including release and strict TLS
         env:
-          BACKEND: ${{ needs.backend.result }}
-          POSTGRES: ${{ needs.postgres.result }}
-          FRONTEND: ${{ needs.frontend.result }}
-          KEYCLOAK: ${{ needs.keycloak.result }}
-          GENERATED: ${{ needs.generated.result }}
-          ADMIN_BOUNDARY: ${{ needs.admin-boundary.result }}
-          MEMBERS: ${{ needs.members.result }}
-          ATTACHMENTS: ${{ needs.attachments.result }}
-          PROVISIONING: ${{ needs.provisioning.result }}
-          CUSTOMERS: ${{ needs.customers.result }}
-          DELIVERY: ${{ needs.delivery.result }}
-          EVOLUTION: ${{ needs.evolution.result }}
-          DEPENDENCIES: ${{ needs.dependencies.result }}
-        run: test "$BACKEND" = success && test "$POSTGRES" = success && test "$FRONTEND" = success && test "$KEYCLOAK" = success && test "$GENERATED" = success && test "$ADMIN_BOUNDARY" = success && test "$MEMBERS" = success && test "$ATTACHMENTS" = success && test "$PROVISIONING" = success && test "$CUSTOMERS" = success && test "$DELIVERY" = success && test "$EVOLUTION" = success && test "$DEPENDENCIES" = success
+          STARTER_GATE_NEEDS: ${{ toJSON(needs) }}
+        run: node scripts/require-starter-gates.mjs

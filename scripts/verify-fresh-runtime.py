@@ -11,6 +11,8 @@ import socket
 import urllib.error
 import urllib.request
 import uuid
+import secrets
+from starter_environment import Environment
 from starter_fixture import CORE_MODULES, bootstrap_plan, role_id
 
 def run(args, *, env=None, data=None, cwd=None, check=True):
@@ -18,57 +20,47 @@ def run(args, *, env=None, data=None, cwd=None, check=True):
     if check and r.returncode:raise RuntimeError(str(args[:3])+': '+r.stdout.decode()[-4000:])
     return r.stdout.decode().strip()
 def main():
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--fixture',required=True);parser.add_argument('--pg-container',required=True);parser.add_argument('--pg-port',type=int,required=True);parser.add_argument('--web-port',type=int,default=18189);args=parser.parse_args()
-    with socket.socket() as probe:
-        probe.settimeout(1)
-        if probe.connect_ex(('127.0.0.1',args.web_port))==0:raise RuntimeError('fresh runtime port occupied; no existing process was stopped')
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--fixture',required=True);parser.add_argument('--pg-container');parser.add_argument('--pg-port',type=int);parser.add_argument('--web-port',type=int);args=parser.parse_args()
+    if args.pg_container or args.pg_port or args.web_port:raise RuntimeError('external PG/port overrides retired; shared Environment owns Dataset and slot')
     out=Path(args.fixture).absolute();report=json.loads((out/'report.json').read_text());repo=Path(report['application']);release=Path(report['release'])
-    labelled=run(['docker','inspect','-f','{{index .Config.Labels "starter.disposable"}}',args.pg_container])=='frontend-application-v2'
-    ci_fixture=os.environ.get('GITHUB_ACTIONS')=='true' and os.environ.get('STARTER_DELIVERY_CI')=='1' and args.pg_container==os.environ.get('STARTER_DELIVERY_POSTGRES_CONTAINER')
-    assert labelled or ci_fixture, 'refusing non-fixture PostgreSQL'
-    suffix=uuid.uuid4().hex[:8]
-    owner='shell_v2_owner_'+suffix;app='shell_v2_app_'+suffix;db='shell_v2_fresh_'+suffix
-    def sql(query,role='starter',database='starter'):
-        return run(['docker','exec','-i',args.pg_container,'psql','-U',role,'-d',database,'-v','ON_ERROR_STOP=1','-A','-t','-c',query])
-    sql(f"CREATE ROLE {owner} LOGIN PASSWORD 'shell-owner-fixture' NOSUPERUSER NOCREATEDB NOCREATEROLE; CREATE ROLE {app} LOGIN PASSWORD 'shell-app-fixture' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS")
-    run(['docker','exec',args.pg_container,'createdb','-U','starter','-O',owner,db])
-    operator={**os.environ,'STARTER_DATABASE_DSN':f'postgres://{owner}:shell-owner-fixture@127.0.0.1:{args.pg_port}/{db}?sslmode=disable','SHELL_FIXTURE_PASSWORD':'shell-fixture-password'}
-    def ctl(*flags):return run([str(release/'starterctl'),*flags],env=operator)
-    ctl('install')
-    subjects={}
-    accounts=[('alice','own','own'),('reader','tenant','none'),('writer','none','own'),('operator','none','none')]
-    for username,read,write in accounts:
-        uid=str(uuid.uuid4());subjects[username]='gva:'+uid
-        plan=out/f'{username}-account.json';plan.write_text(json.dumps({'format':'starter-account-provision/v1','uuid':uid,'username':'shell.'+username,'nickname':username,'mode':'local-password'}))
-        ctl('account-apply','-plan',str(plan),'-plan-sha256',hashlib.sha256(plan.read_bytes()).hexdigest(),'-password-env','SHELL_FIXTURE_PASSWORD')
-    access_plans={}
-    def apply_plan(name,plan):
-        path=out/(name+'-access.json');path.write_text(json.dumps(plan))
-        ctl('access-check','-plan',str(path))
-        return json.loads(ctl('access-apply','-plan',str(path),'-plan-sha256',hashlib.sha256(path.read_bytes()).hexdigest()))
-    for tenant in ['alpha','beta']:
-        members=[{'subject':subjects[name],'readScope':read,'writeScope':write} for name,read,write in accounts if name!='operator']
-        plan=bootstrap_plan(tenant,subjects['operator'],members,CORE_MODULES+['stocktasks'])
-        access_plans[tenant]=(plan,apply_plan(tenant,plan))
-    run(['docker','exec','-i',args.pg_container,'psql','-U',owner,'-d',db,'-v',f'app_role={app}','-v','ON_ERROR_STOP=1'],data=(repo/'deploy/starter/runtime-grants.sql').read_bytes())
-    base=f'http://127.0.0.1:{args.web_port}'
-    env={**os.environ,'STARTER_DATABASE_DSN':f'postgres://{app}:shell-app-fixture@127.0.0.1:{args.pg_port}/{db}?sslmode=disable','STARTER_LISTEN':f'127.0.0.1:{args.web_port}','STARTER_PUBLIC_URL':base,'STARTER_LOOPBACK_TEST':'1','STARTER_JWT_KEY':'local-shell-v2-jwt-967bf853b23e497a8172dfb0','STARTER_OBSERVE_TOKEN':'local-shell-v2-observe-d2a76bce4e474867bbea06e1'}
-    def http(path,method='GET',body=None,token='',expected=200):
-        headers={'Content-Type':'application/json','x-token':token}
-        request=urllib.request.Request(base+path,data=None if body is None else json.dumps(body).encode(),headers=headers,method=method)
-        try:r=urllib.request.urlopen(request,timeout=10)
-        except urllib.error.HTTPError as error:r=error
-        raw=r.read();assert r.status==expected,(path,r.status,raw[:300])
-        return json.loads(raw) if 'json' in r.headers.get('Content-Type','') else raw
-    log=open(out/'runtime.log','w');process=subprocess.Popen([str(release/'starterd')],env=env,stdout=log,stderr=subprocess.STDOUT)
+    manager=Environment.owned('fresh-runtime');target=None
+    personas=None
     try:
-        for _ in range(60):
-            try:http('/readyz');break
-            except (OSError,AssertionError):
-                if process.poll() is not None:raise RuntimeError('starterd failed; inspect runtime.log')
-                time.sleep(.5)
-        else:raise RuntimeError('readiness timeout')
-        token=http('/api/base/login','POST',{'username':'shell.alice','password':'shell-fixture-password'})['data']['token']
+        artifact=json.loads((release/'manifest.json').read_text())
+        worktree=manager.linked(repo,artifact['revision'],release/'manifest.json')
+        target=manager.call('allocate',artifact=str(release/'manifest.json'),worktree=worktree,fixture='none',runId=manager.run_id)
+        dataset=manager.control(target)['dataset'];owner=dataset['owner'];app=dataset['app'];db=dataset['database']
+        password=secrets.token_hex(24);personas=manager.directory/'personas.json';personas.write_text(json.dumps({'password':password}));personas.chmod(0o600)
+        def sql(query,role=owner,database=db):
+            assert role in [owner,app] and database==db
+            return run(['docker','exec','-i',dataset['containerId'],'psql','-U',role,'-d',database,'-v','ON_ERROR_STOP=1','-A','-t','-c',query])
+        operator={**os.environ,'STARTER_DATABASE_DSN':dataset['ownerDSN'],'SHELL_FIXTURE_PASSWORD':password}
+        def ctl(*flags):return run([str(release/'starterctl'),*flags],env=operator)
+        subjects={}
+        accounts=[('alice','own','own'),('reader','tenant','none'),('writer','none','own'),('operator','none','none')]
+        for username,read,write in accounts:
+            uid=str(uuid.uuid4());subjects[username]='gva:'+uid
+            plan=out/f'{username}-account.json';plan.write_text(json.dumps({'format':'starter-account-provision/v1','uuid':uid,'username':'shell.'+username,'nickname':username,'mode':'local-password'}))
+            ctl('account-apply','-plan',str(plan),'-plan-sha256',hashlib.sha256(plan.read_bytes()).hexdigest(),'-password-env','SHELL_FIXTURE_PASSWORD')
+        access_plans={}
+        def apply_plan(name,plan):
+            path=out/(name+'-access.json');path.write_text(json.dumps(plan))
+            ctl('access-check','-plan',str(path))
+            return json.loads(ctl('access-apply','-plan',str(path),'-plan-sha256',hashlib.sha256(path.read_bytes()).hexdigest()))
+        for tenant in ['alpha','beta']:
+            members=[{'subject':subjects[name],'readScope':read,'writeScope':write} for name,read,write in accounts if name!='operator']
+            plan=bootstrap_plan(tenant,subjects['operator'],members,CORE_MODULES+['stocktasks'])
+            access_plans[tenant]=(plan,apply_plan(tenant,plan))
+        base=target['origins']['local']
+        def http(path,method='GET',body=None,token='',expected=200):
+            headers={'Content-Type':'application/json','x-token':token}
+            request=urllib.request.Request(base+path,data=None if body is None else json.dumps(body).encode(),headers=headers,method=method)
+            try:r=urllib.request.urlopen(request,timeout=10)
+            except urllib.error.HTTPError as error:r=error
+            raw=r.read();assert r.status==expected,(path,r.status,raw[:300])
+            return json.loads(raw) if 'json' in r.headers.get('Content-Type','') else raw
+        target=manager.call('start',target)
+        token=http('/api/base/login','POST',{'username':'shell.alice','password':password})['data']['token']
         capabilities=http('/api/starter/capabilities',token=token)['data'];assert 'stocktasks' in capabilities['enabledModules']
         path='/api/starter/tenants/alpha/stocktasks'
         row=http(path,'POST',{'stock':0,'enabled':False},token)['data']
@@ -95,39 +87,31 @@ def main():
         sql(f'REVOKE SELECT,INSERT,UPDATE,DELETE ON starter_stocktasks FROM {app}',role=owner,database=db)
         http(path,token=token,expected=500)
         sql(f'GRANT SELECT,INSERT,UPDATE,DELETE ON starter_stocktasks TO {app}',role=owner,database=db)
-        browser={**os.environ,'STARTER_FRESH_URL':base}
-        run(['corepack','pnpm','exec','playwright','test','--config=playwright.application.config.js'],env=browser,cwd=Path(__file__).resolve().parents[1]/'web')
-        # Deliberate missing-installation variants are confined to this disposable
-        # downstream. Restore exact sources after each build; never patch the
-        # foundation, runtime policy or independent acceptance assertions.
-        process.terminate();process.wait(timeout=15)
-        config=repo/'server/cmd/starterd/config.go';original=config.read_text()
-        try:
-            disabled=original.replace('"workorders", "stocktasks"','"workorders"')
-            assert disabled!=original
-            config.write_text(disabled)
-            run(['go','build','-buildvcs=false','-o',str(out/'starterd-disabled'),'./cmd/starterd'],cwd=repo/'server')
-        finally:config.write_text(original)
-        process=subprocess.Popen([str(out/'starterd-disabled')],env=env,stdout=log,stderr=subprocess.STDOUT)
-        for _ in range(60):
-            try:http('/readyz');break
-            except OSError:time.sleep(.25)
-        else:raise RuntimeError('disabled-module variant readiness timeout')
+        manager.call('browser',target,worktree=worktree,suite='downstream',personas=str(personas),evidence=str(manager.directory/'browser'),expected=4)
+        # Separate committed variant Sources use the same immutable Build and Process lifecycle.
+        # Compilation must succeed; only an actual launched nonzero exit proves missing-registry rejection.
+        def variant(name,relative,transform):
+            directory=Path(manager.linked(repo,artifact['revision'],release/'manifest.json'));path=directory/relative;original=path.read_text();changed=transform(original)
+            assert changed!=original,'variant insertion point changed'
+            path.write_text(changed);patch=run(['git','diff','--',relative],cwd=directory)
+            (manager.directory/(name+'.patch')).write_text(patch)
+            run(['git','add',relative],cwd=directory);run(['git','-c','user.name=Starter fixture','-c','user.email=starter-fixture@example.invalid','commit','-m','fixture: '+name],cwd=directory)
+            return manager.call('build',worktree=str(directory))
+        disabled=variant('disabled-module','server/cmd/starterd/config.go',lambda text:text.replace('"workorders", "stocktasks"','"workorders"'))
+        target=manager.call('switch',target,artifact=disabled['manifestPath'])
         assert 'stocktasks' not in http('/api/starter/capabilities',token=token)['data']['enabledModules']
         http(path,token=token,expected=404)
-        process.terminate();process.wait(timeout=15)
-        registry=repo/'server/internal/starter/modules/registry.go';original=registry.read_text()
-        try:
-            missing=original.replace('routes = append(routes, stocktasks.Routes(stocktasks.New(db))...)','')
-            # Catalog registration remains; remove only route installation to reach the real startup check.
-            assert missing!=original
-            registry.write_text(missing)
-            run(['go','build','-buildvcs=false','-o',str(out/'starterd-missing-registry'),'./cmd/starterd'],cwd=repo/'server')
-        finally:registry.write_text(original)
-        process=subprocess.Popen([str(out/'starterd-missing-registry')],env=env,stdout=log,stderr=subprocess.STDOUT)
-        assert process.wait(timeout=15)!=0, 'missing registry was not rejected at startup'
+        missing=variant('missing-registry','server/internal/starter/modules/registry.go',lambda text:text.replace('routes = append(routes, stocktasks.Routes(stocktasks.New(db))...)',''))
+        rejected=manager.call('reject-startup',target,artifact=missing['manifestPath'])
+        assert rejected['status']=='passed' and rejected['failure']['exitCode']!=0
         report.pop('runtimeChecks',None)
-        report.update(status='runtime-passed',runtime={'readiness':{'command':str(release/'starterd'),'host':'127.0.0.1','port':args.web_port,'probeURL':base+'/readyz','status':200},'embeddedUI':True,'databaseRole':app,'ownsSchema':False,'commands':['offline install/account-apply/access-check/apply/runtime-grants','starterd embedded release','new key default-deny then reviewed local role grant; read+activate one Decision, stale409, transactional audit and rollback','foreign tenant404; undeclared404; HEAD404','missing runtime grant500; missing config404/not advertised; missing registry startup rejection','embedded browser navigation/CRUD/tenant/read-only/write-only']})
+        report.update(status='runtime-passed',runtime={'readiness':{'command':'shared Environment artifact container','host':'127.0.0.1','origin':base,'probeURL':base+'/readyz','status':200},'embeddedUI':True,'sourceHash':artifact['sourceHash'],'buildId':artifact['buildId'],'artifactSHA256':artifact['files']['starterd'],'datasetId':dataset['datasetId'],'variants':{'disabled':disabled,'missingRegistry':missing,'startupRejection':rejected},'databaseRole':app,'ownsSchema':False,'commands':['offline install/account-apply/access-check/apply/runtime-grants','starterd embedded release','new key default-deny then reviewed local role grant; read+activate one Decision, stale409, transactional audit and rollback','foreign tenant404; undeclared404; HEAD404','missing runtime grant500; missing config404/not advertised; missing registry startup rejection','embedded browser navigation/CRUD/tenant/read-only/write-only']})
         (out/'report.json').write_text(json.dumps(report,indent=2)+'\n');print(out/'report.json')
-    finally:process.terminate();process.wait(timeout=15);log.close()
+    finally:
+        try:
+            try:manager.close()
+            finally:
+                if personas:personas.unlink(missing_ok=True)
+        finally:
+            manager.publish_summaries(out/'runtime-lifecycle')
 if __name__=='__main__':main()

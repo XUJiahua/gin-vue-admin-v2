@@ -1,0 +1,33 @@
+name: Owned preview scratch setup
+# This explicit CI operator step is outside the unprivileged preview manager.
+description: Provision private persistent state and a bounded build-only tmpfs
+inputs:
+  evidence-public-key:
+    description: SPKI RSA3072+ diagnostics operator public key, read by the calling workflow
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY: ${{ inputs.evidence-public-key }}
+      run: |
+        set -euo pipefail
+        if [[ -z "$STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY" ]]; then
+          echo 'Configure Actions variable STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY with the diagnostics operator RSA3072+ public key; keep its private key off CI. See docs/starter/preview.md.' >&2
+          exit 1
+        fi
+        node scripts/check-preview-evidence-key.mjs
+        preview_state="$RUNNER_TEMP/starter-preview-state"
+        preview_build="$RUNNER_TEMP/starter-preview-build"
+        mkdir -m 0700 "$preview_state" "$preview_build"
+        preview_source="starter-preview-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${GITHUB_JOB}"
+        printf 'STARTER_PREVIEW_HOME=%s\nSTARTER_PREVIEW_BUILD_HOME=%s\nSTARTER_PREVIEW_TASK=%s\n' "$preview_state" "$preview_build" "$preview_source" >> "$GITHUB_ENV"
+        sudo mount -t tmpfs -o "size=8G,mode=0700,uid=$(id -u),gid=$(id -g)" "$preview_source" "$preview_build"
+        PREVIEW_STATE="$preview_state" PREVIEW_BUILD="$preview_build" PREVIEW_SOURCE="$preview_source" python3 - <<'PY'
+        import json,os
+        from pathlib import Path
+        p=Path(os.environ['PREVIEW_STATE'])/'mount-ownership.json'
+        p.write_text(json.dumps({'format':'starter-ci-mount/v1','source':os.environ['PREVIEW_SOURCE'],'path':os.environ['PREVIEW_BUILD'],'runId':os.environ['GITHUB_RUN_ID'],'job':os.environ['GITHUB_JOB']}));p.chmod(0o600)
+        PY
+        STARTER_PREVIEW_HOME="$preview_state" STARTER_PREVIEW_BUILD_HOME="$preview_build" node scripts/preview-setup.mjs --json

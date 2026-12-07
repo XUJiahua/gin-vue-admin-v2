@@ -1,0 +1,18 @@
+name: Owned preview cleanup
+description: Retire exact registered test resources and verify mount ownership before unmount
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -euo pipefail
+        if [[ -z "${STARTER_PREVIEW_HOME:-}" ]]; then echo 'preview setup did not allocate state'; exit 0; fi
+        node scripts/preview-cleanup.mjs
+        node --input-type=module - <<'JS'
+        import {readFileSync} from 'node:fs'
+        import {execFileSync} from 'node:child_process'
+        const m=JSON.parse(readFileSync(process.env.STARTER_PREVIEW_HOME+'/mount-ownership.json'))
+        const actual=execFileSync('findmnt',['-n','-o','SOURCE','--target',process.env.STARTER_PREVIEW_BUILD_HOME],{encoding:'utf8'}).trim()
+        if(m.format!=='starter-ci-mount/v1'||m.runId!==process.env.GITHUB_RUN_ID||m.job!==process.env.GITHUB_JOB||m.path!==process.env.STARTER_PREVIEW_BUILD_HOME||actual!==m.source)throw new Error('mount ownership mismatch; no unmount performed')
+        JS
+        sudo umount -- "$STARTER_PREVIEW_BUILD_HOME"

@@ -11,9 +11,11 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/testfixture"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/config"
@@ -50,6 +52,33 @@ func openFixtureDatabase(dsn string) (*gorm.DB, error) {
 	return gorm.Open(starterdb.SQLite(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
 }
 
+func listenAddress() string {
+	port := os.Getenv("STARTER_E2E_BACKEND_PORT")
+	if port == "" {
+		port = "18888"
+	}
+	n, err := strconv.Atoi(port)
+	if err != nil || n < 1025 || n > 65535 {
+		log.Fatal("invalid loopback fixture port")
+	}
+	return net.JoinHostPort("127.0.0.1", port)
+}
+func testIdentity(engine *gin.Engine) {
+	id, source := os.Getenv("STARTER_E2E_INSTANCE"), os.Getenv("STARTER_E2E_SOURCE_HASH")
+	if id == "" || source == "" {
+		return
+	}
+	engine.GET("/__starter/test-instance", func(c *gin.Context) {
+		c.Header("Cache-Control", "no-store")
+		c.JSON(200, gin.H{"instanceId": id, "sourceHash": source})
+	})
+}
+func fixtureEnv(key, fallback string) string {
+	if value := os.Getenv(key); value != "" {
+		return value
+	}
+	return fallback
+}
 func main() {
 	root, err := os.MkdirTemp("", "starter-browser-")
 	must(err)
@@ -57,7 +86,7 @@ func main() {
 	db, err := openFixtureDatabase(filepath.Join(root, "fixture.sqlite"))
 	must(err)
 	cfg := config.Server{}
-	cfg.JWT = config.JWT{SigningKey: "browser-fixture-test-only-key-32-bytes", Issuer: "fixture", ExpiresTime: "1h", BufferTime: "0s"}
+	cfg.JWT = config.JWT{SigningKey: fixtureEnv("STARTER_E2E_JWT_KEY", "browser-fixture-test-only-key-32-bytes"), Issuer: fixtureEnv("STARTER_E2E_INSTANCE", "fixture"), ExpiresTime: "1h", BufferTime: "0s"}
 	cfg.Captcha = config.Captcha{OpenCaptcha: 99999, OpenCaptchaTimeOut: 60, KeyLong: 6, ImgWidth: 240, ImgHeight: 80}
 
 	must(migrate.Install(context.Background(), db))
@@ -75,7 +104,8 @@ func main() {
 		gin.SetMode(gin.TestMode)
 		engine, err := runtime.New(db, cfg, zap.NewNop())
 		must(err)
-		log.Fatal(http.ListenAndServe("127.0.0.1:18888", engine))
+		testIdentity(engine)
+		log.Fatal(http.ListenAndServe(listenAddress(), engine))
 		return
 	}
 
@@ -90,8 +120,12 @@ func main() {
 	service := projects.New(db)
 	orders := workorders.New(db)
 	users := map[string]fixtureAccount{}
-	for _, name := range []string{"alice", "bob", "reader", "operator", "newmember", "manager"} {
-		user := fixtureAccount{UUID: uuid.New(), Username: name, Password: passwordHash("starter-e2e-password"), NickName: name, Enable: 1}
+	names := []string{"alice", "bob", "reader", "operator", "newmember", "manager"}
+	if os.Getenv("STARTER_E2E_KEYCLOAK_ISSUER") != "" {
+		names = append(names, "oidc-unbound")
+	}
+	for _, name := range names {
+		user := fixtureAccount{UUID: uuid.New(), Username: name, Password: passwordHash(fixtureEnv("STARTER_E2E_PASSWORD", "starter-e2e-password")), NickName: name, Enable: 1}
 		if name == "bob" {
 			user.Username = "local.bob"
 		}
@@ -176,8 +210,12 @@ func main() {
 	_, err = customerimport.Run(context.Background(), db, customerPath, checkedCustomers.PlanSHA256, true)
 	must(err)
 	if issuer := os.Getenv("STARTER_E2E_KEYCLOAK_ISSUER"); issuer != "" {
-		must(os.Setenv("STARTER_E2E_OIDC_KEY", base64.StdEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef"))))
-		must(os.Setenv("STARTER_E2E_OIDC_SECRET", "starter-e2e-client-secret"))
+		if os.Getenv("STARTER_E2E_OIDC_KEY") == "" {
+			must(os.Setenv("STARTER_E2E_OIDC_KEY", base64.StdEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef"))))
+		}
+		if os.Getenv("STARTER_E2E_OIDC_SECRET") == "" {
+			must(os.Setenv("STARTER_E2E_OIDC_SECRET", "starter-e2e-client-secret"))
+		}
 		cfg.Starter.OIDC = config.StarterOIDC{PublicBaseURL: "http://127.0.0.1:" + webPort() + "/api", SessionKeyEnv: "STARTER_E2E_OIDC_KEY", Providers: []config.StarterOIDCProvider{{ID: "keycloak", Label: "Keycloak", Issuer: issuer, ClientID: "starter-web", ClientSecretEnv: "STARTER_E2E_OIDC_SECRET"}}}
 		must(externalauth.Bind(context.Background(), db, issuer, "00000000-0000-0000-0000-000000000001", "gva:"+aliceUUID, false))
 		must(externalauth.Bind(context.Background(), db, issuer, "00000000-0000-0000-0000-000000000003", subject("bob"), false))
@@ -186,7 +224,8 @@ func main() {
 	gin.SetMode(gin.TestMode)
 	engine, err := runtime.New(db, cfg, zap.NewNop())
 	must(err)
-	log.Fatal(http.ListenAndServe("127.0.0.1:18888", engine))
+	testIdentity(engine)
+	log.Fatal(http.ListenAndServe(listenAddress(), engine))
 }
 
 func webPort() string {

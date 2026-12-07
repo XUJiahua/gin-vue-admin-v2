@@ -1,0 +1,32 @@
+#!/usr/bin/env node
+// Inventory only: official Playwright discovery executes no fixture, listener or business test.
+import * as fs from 'node:fs/promises'
+import {join} from 'node:path'
+import {parseArgs} from 'node:util'
+import assert from 'node:assert/strict'
+import {Environment} from './runtime-env/environment.mjs'
+import {checkoutSource,fingerprint} from './runtime-env/source.mjs'
+import {prepareBrowserSource,releaseBrowserSource} from './runtime-env/browser.mjs'
+import {caseResults} from './runtime-env/results.mjs'
+import {suites} from './runtime-env/suites.mjs'
+import {run,write,uuid,hash,withCleanup} from './runtime-env/core.mjs'
+const {values}=parseArgs({options:{baseline:{type:'string'},source:{type:'string'}}}),manager=new Environment();await manager.init()
+const baseline=values.baseline||'b1fe4e6f28c833450c38dcab9b7f9512b0cf4eaa',source=values.source||(await run('git',['rev-parse','HEAD'])).toString().trim(),runId=uuid(),root=join(manager.root,'case-maps',runId),refs=[],paths=[];await fs.mkdir(root,{recursive:true,mode:0o700})
+const projects=Object.entries(suites).filter(([name])=>!['oidc-embedded','smoke'].includes(name)).map(([name,spec])=>({name,testMatch:'**/'+spec.file+'.spec.js'})),files=projects.map(p=>p.testMatch)
+async function inventory(commit,name){
+ const path=join(root,name);await checkoutSource(process.cwd(),path,commit);paths.push(path);const ref=await prepareBrowserSource(manager,path,{commit,...await fingerprint(path)},runId);refs.push(ref)
+ const config=join(root,name+'.config.mjs'),settings={testDir:join(ref.directory,'source/web/tests'),fullyParallel:false,workers:1,...(name==='old'?{testMatch:files}:{projects}),use:{baseURL:'http://127.0.0.1:1'}}
+ const bytes='export default '+JSON.stringify(settings)+'\n';await fs.writeFile(config,bytes,{mode:0o600})
+ let raw;try{raw=await run('corepack',['pnpm','exec','playwright','test','--config',config,'--list','--reporter=json'],{cwd:join(ref.directory,'source/web'),env:{...process.env,STARTER_E2E_SUITE:'app',STARTER_E2E_KEYCLOAK_ISSUER:'http://127.0.0.1:1/realms/discovery-only'}})}catch(error){if(error.stdout)await fs.writeFile(join(root,name+'-inventory.json'),error.stdout,{mode:0o600});await fs.writeFile(join(root,name+'-failure.log'),String(error.cause||error.stack),{mode:0o600});throw error}await fs.writeFile(join(root,name+'-inventory.json'),raw,{mode:0o600});const report=JSON.parse(raw);assert.equal(report.errors?.length||0,0);return {source:ref.source,rawSHA256:hash(raw),configSHA256:hash(bytes),cases:caseResults(report)}
+}
+let result
+try{
+ const old=await inventory(baseline,'old'),current=await inventory(source,'current'),rows=[]
+ const key=row=>row.file.split('/').at(-1)+'\0'+row.title
+ assert.equal(new Set(old.cases.map(key)).size,old.cases.length)
+ for(const before of old.cases){const matches=current.cases.filter(after=>key(before)===key(after));assert.equal(matches.length,1,before.title);const after=matches[0];rows.push({file:before.file.split('/').at(-1),title:before.title,oldCaseId:before.caseId,newCaseId:after.caseId,project:after.project,networkMode:after.networkMode,coverageNote:before.title.includes('matching email')?'Historical title. Real same-username local password positive plus unbound SSO refusal. No local email column/collision evidence; separate Go email-claim exclusion assertion.':'Original assertions retained; fixture/lifecycle wiring changed.'})}
+ assert.equal(rows.length,current.cases.length);result={format:'starter-case-migration/v1',status:'passed',scope:'discovery-only; no live test PASS implied',baseline:old.source.commit,source:current.source.commit,oldInventorySHA256:old.rawSHA256,newInventorySHA256:current.rawSHA256,denominator:rows.length,rows}
+ const committed=join(process.cwd(),'plans/PREVIEW-CASE-MAP.json');if(await fs.stat(committed).then(()=>true,()=>false)){const expected=JSON.parse(await fs.readFile(committed,'utf8')),identity=rows=>rows.map(({file,title,oldCaseId,newCaseId,project})=>({file,title,oldCaseId,newCaseId,project}));assert.deepEqual(identity(rows),identity(expected.rows),'original case IDs/projects differ from reviewed map')}
+ await write(join(root,'case-map.json'),result)
+ console.log(JSON.stringify({status:'passed',denominator:rows.length,evidence:root}))
+}catch(error){const raw=String(error.cause||error.stack);await fs.writeFile(join(root,'failure.log'),raw,{mode:0o600});await write(join(root,'failure.json'),{status:'environment-failed',scope:'discovery-only',baseline,source,error:error.message,rawLogSHA256:hash(raw)});throw error}finally{await withCleanup(async()=>{for(const ref of refs)await releaseBrowserSource(manager,ref);for(const path of paths)await run('git',['worktree','remove','--force',path])})}
