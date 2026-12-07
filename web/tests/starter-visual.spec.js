@@ -62,9 +62,9 @@ for (const width of [1440, 390, 320]) test(`real chrome, icons and about preserv
     expect(page.url()).toBe(url); await expect(page.locator('.tenant-label')).toHaveText(tenant)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.getByRole('main').focus(); await page.mouse.move(0, 0)
-    await page.screenshot({ path: info.outputPath(`${width}-${mode}-list.png`), fullPage: true })
+    await page.screenshot({ path: info.outputPath(`${width}-${mode}-list.png`), fullPage: true, animations: 'disabled' })
     const invoker = page.getByRole('button', { name: '关于与许可', exact: true }); await invoker.click()
-    await page.screenshot({ path: info.outputPath(`${width}-${mode}-about.png`), fullPage: true })
+    await page.screenshot({ path: info.outputPath(`${width}-${mode}-about.png`), fullPage: true, animations: 'disabled' })
     await page.keyboard.press('Escape')
   }
 })
@@ -84,7 +84,7 @@ test('all actual consumers retain fields and keyboard-scrollable tables', async 
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: '关于与许可', exact: true })).toBeVisible()
     for (const region of await page.locator('.starter-table-region, .table-region').all()) await expect(region).toHaveAttribute('tabindex', '0')
-    await page.screenshot({ path: info.outputPath(`consumer-${path || 'home'}.png`), fullPage: true })
+    await page.screenshot({ path: info.outputPath(`consumer-${path || 'home'}.png`), fullPage: true, animations: 'disabled' })
   }
   await page.goto('/#/starter/projects')
   await page.getByRole('button', { name: '新建项目' }).click()
