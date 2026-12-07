@@ -26,6 +26,10 @@ def main():
     repo = out / 'application'
     sha = run(['git', 'rev-parse', 'HEAD'])
     run(['python3', 'scripts/starter-app.py', 'create', '--source', str(ROOT), '--commit', sha, '--name', 'default-product-quality', '--out', str(repo)])
+    # starter-app emits explicit untracked foundation metadata; establish the clean
+    # downstream baseline before independent verification and installation planning.
+    run(['git', 'add', 'starter.base.json'], cwd=repo)
+    run(['git', '-c', 'user.name=Starter fixture', '-c', 'user.email=starter-fixture@example.invalid', 'commit', '-m', 'Record downstream foundation metadata'], cwd=repo)
     m = json.loads((ROOT / 'contracts/examples/qualitytasks.json').read_text())
     last = max(int(p.name[:4]) for p in (repo / 'server/internal/starter/migrate/sql').glob('*.sql'))
     m['migration'] = f'{last+1:04d}_qualitytasks'

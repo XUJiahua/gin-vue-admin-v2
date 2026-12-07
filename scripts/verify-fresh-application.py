@@ -82,6 +82,10 @@ def main():
     sha=run(['git','rev-parse','HEAD'])
     repo=out/'application';candidate=out/'candidate'
     run([sys.executable,'scripts/starter-app.py','create','--source',str(ROOT),'--commit',sha,'--name','starter-current-acceptance','--out',str(repo)])
+    # starter-app emits explicit untracked foundation metadata; establish the clean
+    # downstream baseline before independent verification and installation planning.
+    run(['git', 'add', 'starter.base.json'], cwd=repo)
+    run(['git', '-c', 'user.name=Starter fixture', '-c', 'user.email=starter-fixture@example.invalid', 'commit', '-m', 'Record downstream foundation metadata'], cwd=repo)
     manifest=json.loads((ROOT/'contracts/examples/inventory.json').read_text())
     next_seq=max(int(p.name[:4]) for p in (repo/'server/internal/starter/migrate/sql').glob('*.sql'))+1
     manifest.update(name='stocktasks',label='库存任务',migration=f'{next_seq:04d}_stocktasks')
@@ -91,7 +95,7 @@ def main():
     # Reviewable, finite installation diff. No Layout/guard/boundary exceptions.
     run(['git','add','.'],cwd=repo)
     paths=run(['git','diff','--cached','--name-only'],cwd=repo).splitlines()
-    allowed={'starter.base.json','server/config/starter.go','server/internal/starter/modules/registry.go','server/cmd/starterd/config.go','web/src/starter/modules/index.js','deploy/starter/runtime-grants.sql'}
+    allowed={'server/config/starter.go','server/internal/starter/modules/registry.go','server/cmd/starterd/config.go','web/src/starter/modules/index.js','deploy/starter/runtime-grants.sql'}
     generated={str(p.relative_to(candidate/'files')) for p in (candidate/'files').rglob('*') if p.is_file()}
     contributions={'web/tests/modules/stocktasks/'+name for name in ['suite.json','fixture.json','stocktasks.spec.js']}
     assert set(paths)==allowed|generated|contributions, paths

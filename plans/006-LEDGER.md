@@ -26,3 +26,5 @@
 - 新的有限qualitytasks fixture显式长中文标签/特殊普通文本caption/displayField，与无enum numeric/boolean的inventory第二形状分开；验证脚本复用starter-app/独立verify/plan/git apply/doctor/005Environment，generated列表原字节不修改，详情仅模块本地静态贡献。命令`python3 scripts/verify-default-experience.py --out NEW_PRIVATE_DOWNSTREAM`；native200/Orca仍必须另外真实运行。
 - CI delivery已显式接`module-quality`复用共享embedded artifact；新下游stocktasks安装改走工具，保留现有domain command/安全fixture。
 - 细化caption声明：非enum连显式空map也拒绝；工具碰撞测试分别确认source mismatch和真实installed collision（非单一前置失败掩盖）。定向Go两包和工具结构测试exit0（m3-tool-test-attempt3.log）。
+- db70ca6f首轮真实module-quality失败：新测试错误地对ElementPlus combobox input断言textContent；实际input空textContent，选中caption在可见文本span。修正本轮新测试为可见caption定位，未改旧测试/产品预期。run de8d5c78-6f90-4af4-8f33-f433bf11b4aa原case结果/trace与cleanup成功保留。
+- 首轮qualitytasks新下游独立28+14通过，但安装plan正确拒绝starter-app产出的untracked starter.base.json（真实source未clean）。两个下游流程现在先单独commit foundation metadata建立可核baseline，再独立verify/plan；不放宽clean guard。原downstream/日志保留。
