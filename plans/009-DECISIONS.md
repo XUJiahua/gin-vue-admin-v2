@@ -905,3 +905,32 @@ The fixture public TLS frontend already negotiates H2; record actual upload
 protocol and feature support rather than add an HTTP1 fallback or buffer.
 Use source-authored pull producer, not imported sample code. Record owned browser
 cgroup after successful upload too so the measured pressure comparison is reviewable.
+
+## Restore trust quarantine is explicit, offline and atomic
+
+TN30 needs a runnable safe restore procedure, not only row-digest equality. A
+stale backup necessarily includes old device credential hashes/registration and
+user references. Existing identity-sessions-reset intentionally retains devices;
+do not silently change that established profile-switch command or add startup
+writes. Add a separate finite starterctl tunnel-restore-reset -ack-stopped,
+operator DSN only, before ANY restored control HTTP/worker is enabled.
+
+One outer transaction runs existing both-profile OIDC/flow/gateway resets and
+invalidates every nondeleted device credential/enrollment: preserve site/app/agent
+IDs, tenant/owner, targets and enabled/deleted flags; clear hashes, increment
+device generation/version, delete bounded registration material and write audit.
+Reject counter overflow and missing stopped acknowledgement. Report only counts
+and audit IDs, no credentials/hashes/URLs. Audit/any substep failure rolls back
+all trust changes. No schema/grant/HTTP permissions change, no new routes/hook,
+no automatic account/external binding/role mapping, no Agent binary change.
+Normal per-device credential actions remain independently scoped/versioned.
+
+First unit regression explicitly restores an old device ROW (not falsely called
+a whole backup) after revoke, observes old trust before quarantine, then verifies
+reset invalidates it and pending enrollment while preserving topology. Actual
+whole PostgreSQL pg_dump/restore, row digests before quarantine, post-reset
+startup/default-off/data retention and approved fresh re-enrollment remain a
+separate dedicated restore fixture/gate, never the race/minimum database.
+The application must be stopped throughout; -ack-stopped is an operator statement,
+not a claim table locks can fence a running server. Loss of a reset report is
+resolved through audited offline inspection; do not restart midway.
