@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -85,6 +86,8 @@ func TestModuleRealGatewayWSSSSESurviveBusinessTimeoutAndLiveRoleRevocation(t *t
 	control.Config.WriteTimeout = 30 * time.Second
 	control.TLS = &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{certificate}}
 	control.StartTLS()
+	heldArrivals := make(chan struct{}, 8)
+	var forbiddenAfterWait atomic.Int64
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != appHost || r.Header.Get("X-Token") != "" || r.Header.Get("Forwarded") != "" {
 			t.Error("public authority/header boundary failed")
@@ -99,6 +102,14 @@ func TestModuleRealGatewayWSSSSESurviveBusinessTimeoutAndLiveRoleRevocation(t *t
 			}
 		}
 		switch r.URL.Path {
+		case "/held":
+			w.WriteHeader(200)
+			w.(http.Flusher).Flush()
+			heldArrivals <- struct{}{}
+			<-r.Context().Done()
+		case "/forbidden-after-wait":
+			forbiddenAfterWait.Add(1)
+			w.WriteHeader(200)
 		case "/ws":
 			upgrader := websocket.Upgrader{CheckOrigin: func(r *http.Request) bool { return r.Header.Get("Origin") == appOrigin }}
 			ws, e := upgrader.Upgrade(w, r, nil)
@@ -235,6 +246,81 @@ func TestModuleRealGatewayWSSSSESurviveBusinessTimeoutAndLiveRoleRevocation(t *t
 	if replay.StatusCode != 401 {
 		t.Fatal("real gateway replay accepted")
 	}
+
+	// The ninth request authorizes version1, then waits behind eight real streams.
+	// Commit version2 while it waits: the old postcommit event precedes its watcher
+	// registration. The existing post-watch DB fence must reject before a dial.
+	heldResponses := []*http.Response{}
+	for i := 0; i < 8; i++ {
+		heldResponses = append(heldResponses, get("/held"))
+		select {
+		case <-heldArrivals:
+		case <-time.After(time.Second):
+			t.Fatal("held target did not start")
+		}
+	}
+	type pendingReply struct {
+		response *http.Response
+		err      error
+	}
+	queued := make(chan pendingReply, 1)
+	go func() {
+		r, _ := http.NewRequest("GET", appOrigin+"/forbidden-after-wait", nil)
+		r.AddCookie(cookie)
+		response, e := client.Do(r)
+		queued <- pendingReply{response, e}
+	}()
+	until := time.Now().Add(time.Second)
+	for {
+		module.mu.Lock()
+		waiting := module.capacityChanged != nil
+		module.mu.Unlock()
+		if waiting {
+			break
+		}
+		if time.Now().After(until) {
+			t.Fatal("real request did not wait at edge admission")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	updated, e := f.s.UpdateApplication(f.alice, "alpha", app.ID, ApplicationInput{Title: "Version changed while queued", Enabled: true, PublicHost: appHost, TargetURL: target.URL}, app.Version)
+	if e != nil {
+		t.Fatal(e)
+	}
+	select {
+	case reply := <-queued:
+		if reply.response != nil {
+			reply.response.Body.Close()
+			if reply.response.StatusCode == 200 {
+				t.Fatal("old version forwarded after wait")
+			}
+		} else if reply.err == nil {
+			t.Fatal("missing queued response")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("queued request survived admission deadline")
+	}
+	for _, r := range heldResponses {
+		r.Body.Close()
+	}
+	if forbiddenAfterWait.Load() != 0 {
+		t.Fatal("waiting request dialed/wrote using stale version")
+	}
+	app = updated
+	fresh, e := f.s.Launch(f.alice, "alpha", app.ID, app.Version, fixtureReference())
+	if e != nil {
+		t.Fatal(e)
+	}
+	freshEntry, e := client.Get(fresh.EntryURL)
+	if e != nil {
+		t.Fatal(e)
+	}
+	freshEntry.Body.Close()
+	if freshEntry.StatusCode != 303 || len(freshEntry.Cookies()) != 1 {
+		t.Fatal("fresh gateway after version change unavailable")
+	}
+	cookie = freshEntry.Cookies()[0]
+
 	sse := get("/sse")
 	defer sse.Body.Close()
 	if sse.StatusCode != 200 {

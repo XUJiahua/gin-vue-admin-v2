@@ -948,3 +948,16 @@ both exit0/zero survivors. All15 PID1 after states captured: Keycloak143, others
 noOOM. Child exit codes remain separate from PID1. Private worker-343-exact-
 postcleanup.json and descriptor preserve identities/results. Main readonly fetch
 exit0 still867f41b2029b1178b19e9296257160c415921213; no drift/integration.
+
+## Finite pre-admission focused race Sourceff652146
+
+Admission+advanced focused command exit0/9.96s, raw
+28b090286a836d5a1e11176e0cc73969ec158dab68a30d02c537992bc81ccf23,
+source clean/unchanged, no skips. Includes16 pending saturation/17th rejection,
+unique release/cancel, shared global+edge absolute deadline, real raw TCP slow
+bodies on timeout/Drain and actual connection closure/module Close join. Compiled
+declaration rejects missing/17 pending and4000ms stacked wait. These are focused
+protocol tests, not new cold browser/capacity acceptance. Add real WSS/PG regression:
+eight held target streams, ninth authenticated old-version request waiting,
+postcommit app change before watcher registration, fence denies before target
+write, then a fresh ticket/version resumes normal long-stream testing.
