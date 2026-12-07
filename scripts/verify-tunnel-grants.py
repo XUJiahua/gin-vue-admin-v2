@@ -176,7 +176,17 @@ def main():
         deadline = time.monotonic() + 60
         while True:
             try:
-                run(['docker', 'exec', resources['container'], 'pg_isready', '-U', 'postgres'], timeout=5)
+                # The image's temporary init postmaster accepts Unix sockets,
+                # while Docker's published listener can already accept TCP. Only
+                # authenticated SQL against the final TCP postmaster is readiness.
+                ready = run(['docker', 'exec', '-e', 'PGPASSWORD', resources['container'],
+                             'psql', '-X', '-h', '127.0.0.1', '-U', 'postgres', '-d', 'postgres',
+                             '-Atc', "SELECT current_user||':'||current_database()||':'||current_setting('server_version_num')"],
+                            env={**os.environ, 'PGPASSWORD': env['POSTGRES_PASSWORD']}, timeout=5)
+                identity = ready.decode().strip().split(':')
+                if len(identity) != 3 or identity[:2] != ['postgres', 'postgres'] or not identity[2].isdigit():
+                    raise RuntimeError('postgres-final-TCP-identity-mismatch')
+                version = identity[2]
                 with socket.create_connection(('127.0.0.1', port), timeout=1):
                     pass
                 break
@@ -184,7 +194,6 @@ def main():
                 if time.monotonic() >= deadline:
                     raise RuntimeError('postgres-not-ready')
                 time.sleep(0.5)
-        version = run(['docker', 'exec', resources['container'], 'psql', '-U', 'postgres', '-d', 'postgres', '-Atc', 'SHOW server_version_num']).decode().strip()
         if not version.isdigit() or int(version)//10000 != 17:
             raise RuntimeError('unexpected-postgres-version')
         summary['postgresVersionNum'] = int(version)

@@ -1056,3 +1056,46 @@ Actual320 image viewed, final buttons above preserved copyright. Prior wrong
 probe DTO400 and early child UI-count assertion failures retained, not product
 failures. Add this role matrix and positive control-connect/edge-business403 as a
 SECOND independent fresh-Dataset suite case, preserving first identity/denominator.
+
+## Source245b7545 formal2-case result and minimum startup race
+
+Runner+subnet+mount units0/9.68s raw
+d9bf703b11b15a63ec91d1c712dc18624f5e79ce930475e318a8e7929342586e;
+lint0/2.43s raw318c3cba0aa7e9b32a821b197d41efeaca172382f687109e270956210f9417aa.
+Formal2-case whole exit1/416.36s raw
+ba935a4e83ee9c922b394f6eaf118a806ca68426eb7b6fb14aa67eef56157405,
+run9abbc9fc-c4fe-4f6f-9c68-36a3a5793e34, Build1e436afd-1645-4fda-89a1-6d573da15455.
+First existing case5a8fe03a3184b72f755e-8c19f9baa67c7b662aa5 PASSED, cleanup success,
+rawd912e87c532d1f19ae0b5f6032135a022a5c02bb1fddb209c3113597fd9dc961:
+A39.506s/299WS/158SSE, B35.512s/258WS/142SSE, no close/error; both independent
+Keycloak/public callbacks/business UI, legal32MiB exact upload and all-NIC isolation.
+Only cookie-absent optional metadata401 and pre-edge-login me/capabilities401 are
+explicit expected observations. No anonymous metadata bypass. This case is not32AC.
+
+Second fresh case5a8fe03a3184b72f755e-3f5ec210b63199db4378 FAILED, cleanup success,
+rawdbf7dbf308636d83fc60af911dbe8c01a835d53811f7b4ee7b2219709f118f86.
+Reader/manager/foreignowner/nomember/operator role boundaries passed. Connector
+control launch and edge local me200 succeeded, but edge projects expected403
+was503 and several assets503. AgentA reports connected/disconnected/connected,
+B stayed connected. Existing control WSS log shows peer EOF at20:30:11Z, close
+time overlapping those requests; it does not expose Agent's first cause. Do not
+retry/relabel403 or infer proven root cause. Need finite close-code/lease/watchdog/
+transport observations and a triggering regression before the smallest fix.
+Parent independently read both results; early80 UI remains a separate review.
+
+Independent minimum fixture Source245 exit1/13.65s raw
+79fba5e577b4d0704123f6d222400f35bf9f690fa68ff3228723ca69447b8eaa;
+minimum-current-245b75456347 summary testExit=null/failedPhase postgres. The image's
+temporary init Unix server satisfied pg_isready, Docker's listener accepted TCP,
+then Unix psql lost the socket during final postmaster handover. No Go case ran.
+Exact CIDb73042d61b4562fc1ee734fdc7a147c06445948a6018dd183f997daeffa41145
+and NID2817c2e4d638d7539560d2cb27f904bbf2003717770a93c58fcef721d0c154c1
+both removed. Replace readiness with authenticated final TCP SQL verifying
+current_user/current_database/version before Go. Fresh source/result still needed.
+
+Source245 provenance gate0/.04s raw
+3fb21f4f6005ddb40b029b43678607347c9896e83944f0abc197ea6501a338f5.
+Modern guidance focus search0/1.51s raw5c7fc81af730eac03376d6d3f7bca298549fc12698f44658d12c4b8ff3aee079;
+forms/accessibility retrieve0/1.27s raw37c7ddf440e327264acff9d834893fb9b5e14568de108786c34f533fd726bff4.
+They guide upcoming local editor focus/label/navigation corrections requested by
+parent's early Source80 review; no final review or UI acceptance claim yet.
