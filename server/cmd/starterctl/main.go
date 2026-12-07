@@ -204,7 +204,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	if len(os.Args) > 1 && (os.Args[1] == "access-check" || os.Args[1] == "access-apply" || os.Args[1] == "audit-read" || os.Args[1] == "attachment-import-check" || os.Args[1] == "attachment-import-apply" || os.Args[1] == "account-check" || os.Args[1] == "account-apply" || os.Args[1] == "customer-import-scan" || os.Args[1] == "customer-import-check" || os.Args[1] == "customer-import-apply") {
+	if len(os.Args) > 1 && (os.Args[1] == "advanced-check" || os.Args[1] == "identity-sessions-reset" || os.Args[1] == "access-check" || os.Args[1] == "access-apply" || os.Args[1] == "audit-read" || os.Args[1] == "attachment-import-check" || os.Args[1] == "attachment-import-apply" || os.Args[1] == "account-check" || os.Args[1] == "account-apply" || os.Args[1] == "customer-import-scan" || os.Args[1] == "customer-import-check" || os.Args[1] == "customer-import-apply") {
 		return
 	}
 	fmt.Println("starter operation completed")

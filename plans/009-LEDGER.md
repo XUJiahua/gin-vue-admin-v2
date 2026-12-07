@@ -1459,3 +1459,10 @@ observation, not inferred cache/reuse. Header/body/token/URL/peer address and TL
 identity material are never retained by diagnosis; protocol/category are finite.
 Keep explicit health loop itself finite after its10s absolute bound, even if the
 outer Promise race expires. New fixed browser/race evidence is required.
+
+Fix the earlier actual935 release CLI finding: advanced-check and the new offline
+identity-sessions-reset should follow existing structured commands and omit the
+legacy `starter operation completed` trailer. Only those two new commands change;
+offline checks remain DB/secret-free. Verify actual next release stdout with one
+strict JSON decoder, not the prior explicit legacy-tail workaround. No stopped
+acknowledgement is bypassed or faked to test identity reset on a live deployment.
