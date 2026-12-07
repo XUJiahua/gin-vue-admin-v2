@@ -34,3 +34,14 @@ test('tunnel bounded canceled requests preserve independent live authorization a
  try{await harness.login();await harness.seedEdges();await harness.cancellation();status='passed'}
  finally{await harness.report(status);await harness.close()}
 })
+
+// New cases keep the original four identities and their separate denominator.
+for(const mode of ['role','membership','account','logout','expiry','database','provider']){
+ test('tunnel live '+mode+' revocation ends both edge WS SSE within10s',async({playwright})=>{
+  const harness=await TunnelBrowser.connect(target,playwright.chromium,dirname(process.env.STARTER_E2E_TARGET))
+  const {liveRevocation}=await import('../../scripts/runtime-env/tunnel-revocation.mjs')
+  let status='failed'
+  try{await harness.login();await harness.seedEdges();await liveRevocation(harness,mode);status='passed'}
+  finally{await harness.report(status);await harness.close()}
+ })
+}
