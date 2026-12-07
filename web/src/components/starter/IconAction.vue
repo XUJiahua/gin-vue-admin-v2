@@ -1,9 +1,8 @@
 <template>
-  <el-tooltip :content="label" :visible="hint" placement="bottom" :show-arrow="false">
-    <button v-bind="$attrs" type="button" class="starter-icon-action" :aria-label="label" :aria-pressed="pressed" :aria-disabled="disabled || loading || undefined" :aria-busy="loading || undefined" @click="activate" @focus="hint = true" @blur="hint = false" @mouseenter="hint = true" @mouseleave="hint = false" @keydown.esc="hint = false">
+  <el-tooltip :content="label" :visible="hint" :virtual-ref="actionButton" virtual-triggering placement="bottom" :show-arrow="false" />
+    <button ref="actionButton" v-bind="$attrs" type="button" class="starter-icon-action" :aria-label="label" :aria-pressed="pressed" :aria-disabled="disabled || loading || undefined" :aria-busy="loading || undefined" @click="activate" @focus="hint = true" @blur="hint = false" @mouseenter="hint = true" @mouseleave="hint = false" @keydown.esc="hint = false">
       <component :is="loading ? Loading : icon" aria-hidden="true" focusable="false" :class="{ 'starter-icon-loading': loading }" />
     </button>
-  </el-tooltip>
 </template>
 <script setup>
 import { ref } from 'vue'
@@ -18,6 +17,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['click'])
 const hint = ref(false)
+const actionButton = ref(null)
 function activate(event) {
   if (!props.disabled && !props.loading) { hint.value = false; emit('click', event) }
 }

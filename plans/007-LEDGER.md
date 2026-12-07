@@ -95,3 +95,5 @@ EntityId补全007明确要求的可见紧凑ID摘要：按Unicode code point取�
 868995cc实际质量suite9/9、新下游8/8及独立28+14、native4与Orca4均passed且cleanup success。下游application6e5bfeeeb2eb986c9bb3e71a2584b64b75e74355，Build170c8184-ed62-49db-8fc8-eed48712ce62，artifact242a2f14d916bc100da21d6613e394298c175e6e7d21d2c5c31731b73fbca458；harness868995cc clean。已查看320原生200%普通/未知表单，按钮清楚位于原版权浮条上方。累计verify首次exit1：preview、安装负例、backend、state/lint/build通过，app三例全部在系统Chrome启动时FATAL Socket path too long，尚未执行产品断言，原run0d20052d-0cc6-4f08-bfe6-662ae2cdb1ff保留。接下来使用已安装的Playwright默认Chromium/headless shell，不修改005生命周期或降低断言。
 
 最后接口核对补齐移动导航label随drawer开合、退出loading随既有authBusy；只变展示属性，原退出/dirty/auth控制不变。真实视觉suite现加入窄屏drawer名称/expanded/Esc返回断言，仍为原9case分母。该提交后所有最终source与Build重新归属，不将上述旧head通过标成最终HEAD。
+
+7cafdb11质量suite7/9，新增390/320 drawer expanded断言真实失败：label已改变，但Tooltip默认trigger接管native button后移除了调用者的aria-expanded。原run4fa79c8e-8c15-4aae-8917-bcf784bd65ee/trace保留，非环境失败。选ElementPlus公开virtual-triggering/virtual-ref接口分离提示与button，沿已有focus/hover/Esc受控visible，不读私有DOM/实现、不降低断言。官方文档https://element-plus.org/en-US/component/tooltip.html#virtual-triggering 已实际读取。此修正也保护折叠导航的调用者ARIA属性。
