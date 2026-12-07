@@ -72,6 +72,7 @@ export class TunnelMounts {
   this.secrets.set(id,{id,owner,value,sha256:hash(value)})
  }
  environment(component,values,resourceIds={}){
+  for(const [key,value]of Object.entries(values))if(/(?:PASSWORD|SECRET|KEY|TOKEN|DSN)$/.test(key)&&value.length>=16&&!resourceIds[key])fail('private environment value lacks explicit resource source')
   for(const [key,id]of Object.entries(resourceIds)){const secret=this.secrets.get(id);if(!secret||secret.owner!==component||values[key]!==secret.value)fail('foreign environment resource source')}
   for(const value of Object.values(values))for(const secret of this.secrets.values())if(value===secret.value&&secret.owner!==component)fail('cross-component environment secret')
   return {values:{...values},resourceIds:{...resourceIds}}

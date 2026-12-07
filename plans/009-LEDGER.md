@@ -825,3 +825,18 @@ graceful exits. Future hook must record before/after State and process shutdown
 results before removal. Parent's minimum-mount and actual-preflight/negative
 requirements are now the blocking condition for next SSO/isolation attempt; keep
 implementing the correction autonomously and generate entirely fresh material.
+
+## Material validator Source6c736441
+
+Pure finite provenance tests exit0/0.51s; rawSHA
+03d73f8cc1869c000ce583c517da7eb58687d78742cf1a63cbf06753927433e0,
+component-mount-provenance-6c736441cfc8-1796669958420931691; source clean/unchanged.
+These are unit-only, not actual Docker Mounts/SSO/isolation evidence.
+Follow-up wiring replaces shared binds with per-component directories and minimal
+binary mounts, independent7 CA/leaf groups (signers operator-only), typed secret
+sources, create-before-start actual Mounts guard, private fingerprint negatives
+using never-started Docker containers, and host-only owned-NIC TLS IdP operator.
+Source stdin probe mode avoids adding arbitrary diagnostic files to component
+directories. Cleanup now records actual PID1 before/after state and keeps private
+command/provenance originals. Fresh fixed-source verification is pending; no new
+allocation or old credential reuse has occurred since the62 retirement.

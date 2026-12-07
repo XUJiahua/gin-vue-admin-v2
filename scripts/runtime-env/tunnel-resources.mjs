@@ -3,7 +3,7 @@
 import * as fs from 'node:fs/promises'
 import {join} from 'node:path'
 import {run,write,hash,fail,uuid,withCleanup,lock} from './core.mjs'
-import {startOwned,inspectOwned,removeOwned} from './containers.mjs'
+import {inspectOwned,removeOwned} from './containers.mjs'
 export const tunnelPurpose='tunnel-acceptance'
 const idPattern=/^[a-f0-9]{64}$/
 export function networkAbsent(error,selector){
@@ -41,15 +41,23 @@ export class TunnelResources {
   const value=parts.reduce((sum,part)=>sum*256+part,0)+offset
   return [24,16,8,0].map(bits=>Math.floor(value/2**bits)%256).join('.')
  }
- async container(key,{image,args=[],command=[],environment={},network,offset=2,aliases=[]}){
+ async container(key,{image,args=[],command=[],environment={},environmentResources={},network,offset=2,aliases=[]}){
   if(!/^[a-z][a-z0-9-]{0,40}$/.test(key)||this.d.tunnel.containers.some(item=>item.key===key)||aliases.some(name=>!/^[a-z0-9.-]+$/.test(name)))fail('invalid finite container identity')
   await this.inspectNetwork(network)
   const d=this.d,name='starter-tn-'+d.allocationId.slice(0,8)+'-'+key
   // Docker client proxy defaults must not redirect a supposedly isolated edge or
   // OIDC request through an unrelated host service. Host tool downloads are separate.
   environment={HTTP_PROXY:'',HTTPS_PROXY:'',ALL_PROXY:'',http_proxy:'',https_proxy:'',all_proxy:'',NO_PROXY:'*',no_proxy:'*',...environment}
-  const ref=await startOwned({name,allocationId:d.allocationId,managerId:d.managerId,task:d.task,args:['--label','purpose='+tunnelPurpose,'--label','starter.instance='+d.instanceId,'--network',network.name,'--ip',this.ip(network,offset),...aliases.flatMap(alias=>['--network-alias',alias]),...Object.keys(environment).flatMap(key=>['-e',key]),...args,image,...command],env:{...process.env,...environment},record:async resource=>{const previous=d.tunnel.containers.find(item=>item.key===key);if(previous)Object.assign(previous,resource);else d.tunnel.containers.push({key,...resource});await this.save()}})
-  const recorded=d.tunnel.containers.find(item=>item.key===key);recorded.imageReference=image;recorded.expectedNetworks=[network.id];await this.save();await this.inspectContainer(recorded);return recorded
+  if(!this.materials||args.some(arg=>['-v','--volume','--mount','--volumes-from'].includes(arg)))fail('finite trusted material plan required; no caller binds')
+  const trusted=this.materials.environment(key,environment,environmentResources),mounts=await this.materials.plan(key,trusted)
+  await this.materials.receipt()
+  const ref={key,name,allocationId:d.allocationId,managerId:d.managerId,task:d.task,imageReference:image,expectedNetworks:[network.id],creationAttempted:true,phase:'create-intent'}
+  d.tunnel.containers.push(ref);await this.save()
+  ref.id=(await run('docker',['create','--name',name,'--label','task='+d.task,'--label','purpose='+tunnelPurpose,'--label','starter.manager='+d.managerId,'--label','starter.allocation='+d.allocationId,'--label','starter.instance='+d.instanceId,'--network',network.name,'--ip',this.ip(network,offset),...aliases.flatMap(alias=>['--network-alias',alias]),...Object.keys(environment).flatMap(key=>['-e',key]),...args,...mounts.args,image,...command],{env:{...process.env,...environment}})).toString().trim()
+  if(!idPattern.test(ref.id))fail('invalid created container ID');ref.phase='created-not-started';await this.save()
+  const actual=await this.inspectContainer(ref),proof=await this.materials.boundary.assert(key,actual)
+  proof.environmentSHA256=hash(JSON.stringify(actual.Config.Env));d.tunnel.preflights||=[];d.tunnel.preflights.push(proof);ref.phase='preflight-passed';await this.save()
+  await run('docker',['start',ref.id]);ref.phase='started';await this.save();return ref
  }
  async inspectContainer(ref,{allowAbsent=false}={}){
   const actual=await inspectOwned(ref,{allowAbsent});if(!actual)return null
@@ -85,11 +93,13 @@ export class TunnelResources {
  }
  async cleanup(){return withCleanup(async()=>{
   const d=this.d;d.tunnel.cleanup||=[]
-  for(const ref of d.tunnel.containers.toReversed()){
+  for(const ref of [...d.tunnel.containers,...(d.tunnel.negativeContainers||[])].toReversed()){
    if(d.tunnel.cleanup.some(item=>item.kind==='container'&&item.id===ref.id&&item.status==='removed'))continue
    const actual=await this.inspectContainer(ref,{allowAbsent:true})
    if(actual){
+    const before={running:actual.State.Running,exitCode:actual.State.ExitCode,oomKilled:actual.State.OOMKilled,startedAt:actual.State.StartedAt,finishedAt:actual.State.FinishedAt,pid:actual.State.Pid},start=Date.now()
     if(actual.State.Running)await run('docker',['stop','--time','10',ref.id])
+    const stopped=await this.inspectContainer(ref);d.tunnel.processRetirements||=[];d.tunnel.processRetirements.push({component:ref.key,containerId:ref.id,before,after:{running:stopped.State.Running,exitCode:stopped.State.ExitCode,oomKilled:stopped.State.OOMKilled,startedAt:stopped.State.StartedAt,finishedAt:stopped.State.FinishedAt,pid:stopped.State.Pid},milliseconds:Date.now()-start,classification:'actual container PID1 state; child exit codes require their own supervisor evidence'});await this.save()
     const raw=await run('docker',['logs',ref.id],{combined:true}),file=join(d.root,'runtime','tunnel-'+ref.key+'-'+uuid()+'.log')
     await fs.mkdir(join(d.root,'runtime'),{recursive:true,mode:0o700});await fs.writeFile(file,raw,{mode:0o600,flag:'wx'})
     d.tunnel.logEvidence||=[];d.tunnel.logEvidence.push({key:ref.key,path:file,sha256:hash(raw),bytes:raw.length})

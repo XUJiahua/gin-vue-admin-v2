@@ -341,16 +341,25 @@ func run() error {
 	if len(os.Args) != 2 {
 		return errors.New("explicit fixture configuration required")
 	}
-	f, e := os.Open(os.Args[1])
-	if e != nil {
-		return errors.New("fixture config unavailable")
+	var input io.Reader
+	if os.Args[1] == "-probe-stdin" {
+		input = os.Stdin
+	} else {
+		f, e := os.Open(os.Args[1])
+		if e != nil {
+			return errors.New("fixture config unavailable")
+		}
+		defer f.Close()
+		input = f
 	}
-	defer f.Close()
 	var c configuration
-	decoder := json.NewDecoder(io.LimitReader(f, 32769))
+	decoder := json.NewDecoder(io.LimitReader(input, 32769))
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&c) != nil || decoder.Decode(new(any)) != io.EOF {
 		return errors.New("invalid fixture config")
+	}
+	if os.Args[1] == "-probe-stdin" && c.Mode != "probe" {
+		return errors.New("stdin only permits bounded probe")
 	}
 	if c.Mode == "certificates" {
 		return certificates(c)
@@ -359,6 +368,7 @@ func run() error {
 		return probe(c)
 	}
 	var handler http.Handler
+	var e error
 	switch c.Mode {
 	case "frontend":
 		handler, e = frontend(c)
