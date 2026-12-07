@@ -49,3 +49,13 @@ capabilities format=starter-capabilities/v3，namespaces包含permissions、动�
 客户端按最终E与fingerprint投影，不从membership/旧authority推断role；静态导航不授权。
 role/binding使用版本、Namespace revision、预览hash/集合hash；unchanged项保持，旧代次启用须显式reauthorize。
 管理本地凭据只header，OIDC外Cookie遵循Origin/逐次introspection/live-account，不回退。
+
+## 008 customers 查询与详情（实施中）
+
+GET `/starter/tenants/:tenantID/customers` 保持data数组，顶层追加meta={limit,offset,hasMore}，无total。
+limit默认20/1–100，offset默认0/0–100000；q默认空、1–100Unicode码点、UTF8、无控制符/边缘空白，字面子串仅搜索name。
+sort允许id（默认）/name/createdAt/updatedAt；direction只asc（默认）/desc；非id排序追加同向id。
+未知/重复query与非法值HTTP400；不接受tenant/owner提示。授权Decision及tenant/owner过滤先于查询/limit+1，hasMore不能包含不可见记录。
+HTTP路径、read/create/update/delete权限与身份边界不变；GET单条仍read、范围外或删除404，无授权403。
+新增错误error={key,field?}，key为invalid_request/invalid_field/unauthenticated/forbidden/not_found/conflict/unavailable/internal；field仅name/phone。
+表单400可定位字段；409草稿保留，显式读取对照并确认采用版本后才允许保存，不自动重放写入。不新增schema或授权。

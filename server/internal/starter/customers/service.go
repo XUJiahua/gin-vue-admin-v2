@@ -61,6 +61,20 @@ func validText(s string, min, max int) bool {
 	return true
 }
 func ValidData(name, phone string) bool { return validText(name, 1, 200) && validText(phone, 0, 64) }
+
+type FieldError struct{ Field string }
+
+func (e *FieldError) Error() string { return "invalid customer field" }
+func (e *FieldError) Unwrap() error { return ErrInvalid }
+func validateData(name, phone string) error {
+	if !validText(name, 1, 200) {
+		return &FieldError{Field: "name"}
+	}
+	if !validText(phone, 0, 64) {
+		return &FieldError{Field: "phone"}
+	}
+	return nil
+}
 func membership(ctx context.Context, db *gorm.DB, tenant, subject string) (projects.Membership, error) {
 	var m projects.Membership
 	if !projects.ValidTenant(tenant) {
@@ -111,17 +125,56 @@ func scoped(db *gorm.DB, tenant string, p identity.Principal, decision authz.Dec
 func Audit(tx *gorm.DB, tenant, actor, action, id string) error {
 	return tx.Create(&starteraudit.Event{ID: uuid.NewString(), TenantID: tenant, Actor: actor, Action: action, ResourceID: id, CreatedAt: time.Now().UTC()}).Error
 }
+
+// Query selects only within the single authorized read Decision.
+type Query struct {
+	Limit, Offset      int
+	Q, Sort, Direction string
+}
+type PageMeta struct {
+	Limit   int  `json:"limit"`
+	Offset  int  `json:"offset"`
+	HasMore bool `json:"hasMore"`
+}
+
 func (s *Service) List(ctx context.Context, tenant string, limit, offset int) ([]Record, error) {
-	p, scope, e := access(ctx, s.db, tenant, "read")
-	if e != nil {
-		return nil, e
+	rows, _, err := s.Query(ctx, tenant, Query{Limit: limit, Offset: offset})
+	return rows, err
+}
+func (s *Service) Query(ctx context.Context, tenant string, q Query) ([]Record, PageMeta, error) {
+	p, scope, err := access(ctx, s.db, tenant, "read")
+	meta := PageMeta{Limit: q.Limit, Offset: q.Offset}
+	if err != nil {
+		return nil, meta, err
 	}
-	if limit < 1 || limit > 100 || offset < 0 || offset > 100000 {
-		return nil, ErrInvalid
+	columns := map[string]string{"id": "id", "name": "name", "createdAt": "created_at", "updatedAt": "updated_at"}
+	if q.Sort == "" {
+		q.Sort = "id"
+	}
+	if q.Direction == "" {
+		q.Direction = "asc"
+	}
+	column, ok := columns[q.Sort]
+	if !ok || (q.Direction != "asc" && q.Direction != "desc") || q.Limit < 1 || q.Limit > 100 || q.Offset < 0 || q.Offset > 100000 || !validText(q.Q, 0, 100) {
+		return nil, meta, ErrInvalid
+	}
+	query := scoped(s.db.WithContext(ctx), tenant, p, scope)
+	if q.Q != "" {
+		// Escape SQL LIKE metacharacters so q is a literal substring.
+		escaped := strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(q.Q)
+		query = query.Where("name LIKE ? ESCAPE '!'", "%"+escaped+"%")
+	}
+	query = query.Order(clause.OrderByColumn{Column: clause.Column{Name: column}, Desc: q.Direction == "desc"})
+	if column != "id" {
+		query = query.Order(clause.OrderByColumn{Column: clause.Column{Name: "id"}, Desc: q.Direction == "desc"})
 	}
 	rows := []Record{}
-	e = scoped(s.db.WithContext(ctx), tenant, p, scope).Order("id").Limit(limit).Offset(offset).Find(&rows).Error
-	return rows, e
+	err = query.Limit(q.Limit + 1).Offset(q.Offset).Find(&rows).Error
+	if len(rows) > q.Limit {
+		meta.HasMore = true
+		rows = rows[:q.Limit]
+	}
+	return rows, meta, err
 }
 func (s *Service) Get(ctx context.Context, tenant, id string) (Record, error) {
 	p, scope, e := access(ctx, s.db, tenant, "read")
@@ -145,8 +198,8 @@ func (s *Service) Create(ctx context.Context, tenant, name, phone string) (Recor
 		if e != nil {
 			return e
 		}
-		if !ValidData(name, phone) {
-			return ErrInvalid
+		if e = validateData(name, phone); e != nil {
+			return e
 		}
 		now := time.Now().UTC()
 		row = Record{ID: uuid.NewString(), TenantID: tenant, OwnerID: p.Subject, Name: name, Phone: phone, Version: 1, CreatedAt: now, UpdatedAt: now}
@@ -174,8 +227,13 @@ func (s *Service) change(ctx context.Context, tenant, id, name, phone string, ve
 		if e != nil {
 			return e
 		}
-		if !validID(id) || version < 1 || (!remove && !ValidData(name, phone)) {
+		if !validID(id) || version < 1 {
 			return ErrInvalid
+		}
+		if !remove {
+			if e = validateData(name, phone); e != nil {
+				return e
+			}
 		}
 		e = scoped(tx, tenant, p, scope).Clauses(clause.Locking{Strength: "UPDATE"}).Where("id=?", id).Take(&row).Error
 		if errors.Is(e, gorm.ErrRecordNotFound) {

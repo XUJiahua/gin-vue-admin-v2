@@ -75,3 +75,18 @@ python3 scripts/verify-delivery.py
 ## 里程碑
 
 M0：合同/DECISIONS/LEDGER提交后开始源码。M1/M2代表Source+Build预览交父早审后继续M3–M6，不等待反馈停止独立任务。最终候选固定HEAD后全门禁，最多两轮自动返修，不自审APPROVE。
+
+## M1/M2 工作记录（dirty源码，尚非最终验收）
+
+- repo root shell工具版本不代表模块工具链：server/go version实际1.26.10，web/corepack pnpm实际10.34.8；Node24.22.0。
+- 父operator资源：独立8GiB capped build tmpfs与独立race PG17。operator证明不标为Environment运行结果。
+- preview-setup首次漏设环境变量exit1（未触服务），显式专属HOME/BUILD_HOME后exit0。
+- `cd server && go test ./internal/starter/runtime -run 'TestCustomer(ProductQuery|PolicyMatrix)' -count=1` exit0（3.790s）：原20子例+新增query覆盖。首次新测试编译失败（ResponseRecorder不是bytes）保留本记录，修正Body.Bytes后通过。
+- 新product-experience suite独立normal-live用例3项，未运行；不减少原69，不能算embedded/原生/人工通过。
+- web依赖使用本任务tmpfs store，无共享私有cache；下载慢/ECONNRESET有重试，未更换lock或registry。
+- 31940–31979初查空闲，专属registry登记31940–31943（dev backend为slot+100，待启动前确认），不触31920/31850。
+
+- 同目标customers测试加`-race` exit0（22.048s），仅SQLite/runtime，不称PG通过；list-query URL状态单测2项exit0。
+- 依赖未安装完成时尝试targeted eslint exit254（eslint not found），需安装后重跑，非产品lint pass。
+- dev backend 32040–32043实查空闲；Environment专属registry slots31940–31943，保持用户预览原端口。
+- 本次代表实现先提交Source供clean snapshot；Build/浏览器/人工验收仍pending。字段错误与真实GET对照冲突路径新增，均需live验证。

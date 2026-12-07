@@ -68,7 +68,7 @@ html.dark:has(.starter-application) { color-scheme: dark; }
 .starter-application {
   :where(h1, h2, h3) { text-wrap: balance; }
   :where(a, code) { overflow-wrap: anywhere; }
-  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--starter-focus); outline-offset: 2px; }
+  :where(a, button, summary, [tabindex], .starter-native-field):focus-visible { outline: 2px solid var(--starter-focus); outline-offset: 2px; }
   :where(button, input, select, textarea) { font: inherit; }
   :where(.el-button, .starter-button, .starter-icon-action, button:not([class])) { min-block-size: max(44px, 2.75rem); max-inline-size: 100%; }
   :where(input, select, textarea) { max-inline-size: 100%; }

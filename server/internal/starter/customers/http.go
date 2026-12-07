@@ -9,13 +9,27 @@ import (
 	"github.com/gin-gonic/gin"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
+
 	"unicode/utf8"
 )
 
 func Register(group *gin.RouterGroup, s *Service) {
 	routes := group.Group("/tenants/:tenantID/customers")
 	routes.GET("", func(c *gin.Context) {
+		allowed := map[string]bool{"limit": true, "offset": true, "q": true, "sort": true, "direction": true}
+		parameters, err := url.ParseQuery(c.Request.URL.RawQuery)
+		if err != nil {
+			send(c, nil, ErrInvalid)
+			return
+		}
+		for key, values := range parameters {
+			if !allowed[key] || len(values) != 1 {
+				send(c, nil, ErrInvalid)
+				return
+			}
+		}
 		limit, e := strconv.Atoi(c.DefaultQuery("limit", "20"))
 		if e != nil {
 			send(c, nil, ErrInvalid)
@@ -26,8 +40,12 @@ func Register(group *gin.RouterGroup, s *Service) {
 			send(c, nil, ErrInvalid)
 			return
 		}
-		rows, e := s.List(c.Request.Context(), c.Param("tenantID"), limit, offset)
-		send(c, rows, e)
+		rows, meta, e := s.Query(c.Request.Context(), c.Param("tenantID"), Query{Limit: limit, Offset: offset, Q: c.Query("q"), Sort: c.Query("sort"), Direction: c.Query("direction")})
+		if e != nil {
+			send(c, nil, e)
+			return
+		}
+		c.JSON(200, gin.H{"code": 0, "data": rows, "msg": "success", "meta": meta})
 	})
 	routes.GET("/:id", func(c *gin.Context) {
 		row, e := s.Get(c.Request.Context(), c.Param("tenantID"), c.Param("id"))
@@ -128,5 +146,12 @@ func send(c *gin.Context, data any, e error) {
 	default:
 		_ = c.Error(e)
 	}
-	c.JSON(status, gin.H{"code": status, "data": nil, "msg": message})
+	keys := map[int]string{400: "invalid_request", 401: "unauthenticated", 403: "forbidden", 404: "not_found", 409: "conflict", 500: "internal", 503: "unavailable"}
+	detail := gin.H{"key": keys[status]}
+	var field *FieldError
+	if errors.As(e, &field) {
+		detail["key"] = "invalid_field"
+		detail["field"] = field.Field
+	}
+	c.JSON(status, gin.H{"code": status, "data": nil, "msg": message, "error": detail})
 }
