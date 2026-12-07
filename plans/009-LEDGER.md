@@ -726,3 +726,12 @@ M3 adapter foundation adds only a source-built acceptance fixture (TLS front,
 transport-only target, finite owned-IP probe and disposable CA) and finite image
 identity verifier. No topology allocation or login success yet; verify on the next
 fixed source before runtime wiring. All production business auth remains in Starter.
+
+M3 fixture Sourcead471be3 Go build exit0/6.14s (empty compiler log SHAe3b0c442...).
+Finite image verifier exit1/7.77s, rawSHA
+6aa34456be99df6099940276deaa35a3bf1d974c16a58669cde60b62a099d337:
+Docker reports official library/postgres in familiar-name form postgres@digest.
+Independent read-only diagnosis matched all13 RootFS/8config/platform fields.
+Accept only that exact official alias for postgres, keep remote digest chain and
+local full RootFS/config validation; no arbitrary repository alias. Object config
+comparison is semantic (key order irrelevant), ordered arrays remain exact.

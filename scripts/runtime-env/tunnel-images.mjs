@@ -2,6 +2,7 @@
 // mutable tag execution, local-ID-as-registry-digest or private image fallback.
 import * as fs from 'node:fs/promises'
 import {join} from 'node:path'
+import {isDeepStrictEqual} from 'node:util'
 import {run,hash,fail} from './core.mjs'
 import {absentInspect} from './containers.mjs'
 
@@ -33,9 +34,11 @@ export async function verifyTunnelImage(source,name){
   await run('docker',['pull','--platform','linux/amd64',reference])
   local=JSON.parse(await run('docker',['image','inspect',reference]))[0]
  }
- const rootfsMatched=JSON.stringify(local.RootFS?.Layers)===JSON.stringify(config.rootfs.diff_ids)
+ const rootfsMatched=isDeepStrictEqual(local.RootFS?.Layers,config.rootfs.diff_ids)
  const fields=['Env','Entrypoint','Cmd','WorkingDir','User','ExposedPorts','Labels','StopSignal']
- const configMatched=fields.every(key=>JSON.stringify(local.Config[key]??null)===JSON.stringify(config.config[key]??null))
- if(!local.RepoDigests?.some(value=>value===reference||name==='postgres'&&value===reference.replace('docker.io/',''))||!rootfsMatched||!configMatched||local.Os!=='linux'||local.Architecture!=='amd64')fail('exact public image local identity mismatch')
+ const configMatched=fields.every(key=>isDeepStrictEqual(local.Config[key]??null,config.config[key]??null))
+ // Docker's familiar-name form for this single official library repository.
+ const aliases=name==='postgres'?[reference,reference.replace('docker.io/library/','')]:[reference]
+ if(!local.RepoDigests?.some(value=>aliases.includes(value))||!rootfsMatched||!configMatched||local.Os!=='linux'||local.Architecture!=='amd64')fail('exact public image local identity mismatch')
  return {reference,imageId:local.Id,indexSHA256:d.index,childSHA256:d.child,configSHA256:d.config,rootfsMatched,configFieldsMatched:fields,verifiedAt:new Date().toISOString(),source:'remote immutable public registry manifests plus raw content-addressed config'}
 }
