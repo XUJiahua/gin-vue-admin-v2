@@ -52,7 +52,7 @@ func TestIntrospectionAvailabilityRetainsOnlyFiniteCause(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := s.introspect(ctx, p, "never-report-access-token", "bound-subject")
+	_, err = s.introspect(ctx, p, "never-report-access-token", "bound-subject")
 	if !errors.Is(err, ErrUnavailable) || AvailabilityDetails(err).Class != "context_cancelled" {
 		t.Fatal("caller cancellation category lost")
 	}

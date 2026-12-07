@@ -1520,3 +1520,31 @@ Before any validation, correct it to trusted control profile only as parent's
 explicit scope clarification; record this intermediate source, do not call it a
 passed product change. The red346 test predates profile selection and exercises
 the same TLS connection ownership seam; subsequent fixed test opts into control.
+
+### e456 bounded connection experiment and full UI case
+
+Sourcee456693fd6b88ee30117f5b6daea165d7cddaf46, Build94741885-da51-4e18-8133-51a763ffa00e.
+Fresh case4 runb921e027-e841-4787-b344-e9f55ab2c73f passed/cleanup success,
+runner exit0/238.23s raw4899d02d66c032cf2718754ed682642d04b1f536ce5cc101682a9afb3154a650,
+case raw5206ceb2a69aa926521401cfd2f75701b69c03d20a72d36c2a0a3804574b0df9.
+Controlled pre-abort rejection plus20waves/six explicit aborts each and all
+independent progress200; both WS/SSE stayed active39485.7ms/35511.8ms. This
+supports independent-connection mitigation; H1 versus reuse effects unseparated,
+not proof of H2 protocol bug or historical245 WSS first cause. No repeated runs
+until green: this is the first fixed-profile fresh attempt. Budgets unchanged.
+
+Independent fresh UI run18843ca9-fd56-4248-8be6-1f03ba3b3da1 same artifact passed,
+cleanup success, runner exit0/198.68s raw2a384dcdeed866abe76a9119e5624f84006f2dc7aec61883c3b857c7f13320fc,
+case raw9471548d457235cfb446a44382c36080d1a16432fdd47b0a7f9fcc0f3902d897.
+All focus/8width-color screens/caps zero-write/local freshness/503global/502local
+checks plus confirmed tenant transition, actual audited role-fingerprint change
+and original write403, restoration without draft revival, own BFF session expiry
+exactly1/API401 passed. Whole4case suite remains to run at later fixed Source.
+
+Same e456 PG combined race exit1/67.63s: externalauth TEST build failed
+availability_test.go55 no new variables on := after helper introduced outer err.
+Rawfbd5a40b5686c40f6d018d82dd77a5ea0dbb4e45e615ce0bbf96a0c6f5b9d461.
+Other packages pass does not make this command green. Correct only assignment;
+add requested actual derived-client wrong-CA introspection rejection/no handler
+arrival, preserving original H2 compatibility/count/cancel proof. Lint exit0.
+Readonly fetch origin/main still867f41b2029b1178b19e9296257160c415921213, no drift.

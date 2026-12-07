@@ -127,8 +127,15 @@ func TestIntrospectionOwnsVerifiedSingleUseHTTP1Connection(t *testing.T) {
 		t.Fatal("ordinary H2 client was changed")
 	}
 	// No relaxation of the ordinary CA verification path.
-	untrusted := *http.DefaultClient
-	untrusted.Timeout = time.Second
+	untrusted, err := isolatedIntrospectionClient(&http.Client{Timeout: time.Second})
+	if err != nil {
+		t.Fatal("standard untrusted transport could not be derived")
+	}
+	before := checks.Load()
+	_, err = (&Service{introspectionClient: untrusted}).introspect(context.Background(), p, "live", "bound")
+	if !errors.Is(err, ErrUnavailable) || AvailabilityDetails(err).Class != "tls_verification" || checks.Load() != before {
+		t.Fatal("derived introspection did not reject wrong CA before business handler")
+	}
 	res, err = untrusted.Get(issuer + "/ordinary")
 	if err == nil {
 		io.Copy(io.Discard, res.Body)
