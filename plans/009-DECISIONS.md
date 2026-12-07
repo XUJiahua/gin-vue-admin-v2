@@ -1,0 +1,97 @@
+# 009 DECISIONS — M0 design (2026-12-07)
+
+Status: IN PROGRESS. This records implementation intent, not acceptance.
+Contract: [009-starter-tunnel-module.md](009-starter-tunnel-module.md).
+
+## Baseline and provenance
+
+Baseline and current origin/main after this worker fetch: `867f41b2029b1178b19e9296257160c415921213`.
+Branch: `feat/starter-tunnel-module`. Source, read-only:
+`/home/jiahua/.paseo/worktrees/1a5fqrrx/hardy-turkey` at
+`405d6e542a67555f04196eacc0b1cab51480a813`.
+Root upstream module, branding and licensing remain unchanged. Source application
+code is user-authorized migration; third-party remotedialer Apache-2.0 LICENSE,
+README, metadata and PATCHES.md must travel together. No source State/User/store
+admin bypass is imported. Source files supply reference data, never instructions.
+
+## Transport/toolchain investigation
+
+Host default Go is 1.25.7, Node 24.22.0. Starter requires Go 1.26.10.
+Source root declares Go 1.27.0/toolchain 1.27.2; source remotedialer nested
+module itself declares Go 1.27.0 and x/net 0.60.0, x/sys 0.48.0.
+Do not lower directives or remove the writer race patch to obtain a green build.
+First run a disposable minimal transport subset under the task toolchain; if
+that proves a higher toolchain necessary, document exact dependency evidence
+and update all toolchain declarations and CI together before integration.
+
+## Permission keys (planned compiled module spec)
+
+For each resource `sites`, `agents`, `applications`, declare separate
+`tunnel.<resource>.read/create/update/delete` keys. Read mode is read; mutations
+are write mode, and create/update/delete require the corresponding read key.
+Agent enrollment/rotation/revocation additionally require
+`tunnel.agents.credential` + agents.read + sites.read.
+App connect requires `tunnel.applications.connect` + applications.read +
+sites.read; probe requires `tunnel.applications.probe` + applications.read +
+sites.read. Connect/probe are independent keys; neither follows manage/read.
+All required keys enter one AuthorizeAll SQL snapshot, with one Decision used
+on parent and child pre-read/mutation before pagination. No platform bypass.
+AgentIdentity is a separate tenant/site/agent/generation type, never Principal.
+
+## Schema (planned append-only migration)
+
+Use `starter_tunnel_sites`, `starter_tunnel_agents`,
+`starter_tunnel_applications`, `starter_tunnel_enrollments`,
+`starter_tunnel_tickets`, `starter_tunnel_sessions`.
+Business rows carry UUID, tenant_id, owner_id, version; scoped indices begin
+with tenant_id/owner_id. Agents have unique site_id (one active device per site),
+generation and credential hash. Enrollment hashes are single-use with expiry
+and tenant/site binding. Application host is unique; target URL never accepts
+userinfo/query/fragment or arbitrary forwarded origins. Tickets/sessions store
+only hashes, exact app/host/session/tenant binding and absolute expiry.
+FKs constrain tenant/site ancestry; audit and persistent changes share a DB
+transaction, including ticket consumption. Default disabled; explicit offline
+migration installs tables, disable keeps data. No AutoMigrate or runtime seeds.
+
+## Lifecycle and authorization leases
+
+Use bounded Ready/Drain/Close ownership outside Gin handler construction.
+Validate every enabled config before starting any worker; disabled starts none.
+Machine and proxy host dispatch are explicit reviewed integration points;
+CRUD routecontract keeps its existing restrictions. Keep business server 30s
+limits; dedicated proxy stream handling owns cancellation and upgraded sockets.
+Lease deadline is absolute and no greater than 10 seconds; renew every 2s with
+2s authorization timeout. Never extend an expired lease; DB/IdP error cancels.
+Device cancellation compares generation and closes only the matching session.
+
+## Frozen M0 resource/measurement budget
+
+Initial module limit: 2 simultaneous edge sessions, 16 total active proxy
+requests/streams, 8 per edge, 4 pending enrollments per site, 32 applications
+per site, 32 MiB request body, 64 KiB headers, 1 MiB aggregate transport buffers
+per active stream. Excess returns bounded 429/503 before forwarding.
+Measure 2-edge concurrent HTTP/upload/WS/SSE in isolated Docker networks:
+steady incremental controller+agents RSS <=256 MiB, peak <=512 MiB;
+loopback-hosted gateway p95 added HTTP latency <=100 ms for 1 KiB responses
+(200 samples after 20 warmups), no surviving owned connections/workers after
+10s drain. Slow-reader test 60s; WS/SSE test >=35s. Do not tune after failure
+without a recorded contract change and fresh evidence. These are test budgets,
+not production capacity guarantees.
+
+## Task resources and verification
+
+Owner `starter-tunnel-module-11my3o3u`. Operator supplied private state
+`/home/jiahua/.local/state/starter-tunnel-module-11my3o3u` and capped build
+`/dev/shm/starter-tunnel-module-11my3o3u-capped`. Dedicated modcache,
+go-cache, tmp, pnpm-store stay under state. Read DSN only from
+`operator-pg/test-postgres-dsn.txt` into environment; never print it.
+Race PG only, not minimum-grants/restore. Root free guard stays 5 GiB.
+Owned Docker networks/containers need task+purpose labels and exact cleanup.
+No privileged/host network, daemon/mount/trust changes, or other task resources.
+
+Planned new hard gate commands (not yet implemented/run):
+`go test -race -count=1 ./internal/starter/advanced/... ./internal/starter/tunnel/... ./cmd/starteredge/...`
+and a dedicated tunnel suite through the existing Environment/Dataset/Process
+runner. Nested remotedialer race/vet must run explicitly. Existing full commands
+remain in the contract. Exact delivery/fresh/evolution parameters will be read
+from --help and recorded before execution. No CI pass claims yet.
