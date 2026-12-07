@@ -811,3 +811,35 @@ network/DOM/credentials stay private, exported evidence only finite results.
 Capacity and backup/restore remain separate required stages; these cases do not
 claim them. The4490 full4case runner uses its own immutable checkout/artifact,
 so subsequent implementation HEADs cannot alter its source/build evidence.
+
+## Capacity measurement instrumentation and immutable budgets
+
+Keep M0 RSS256MiB steady/512MiB peak,384 owned workers,16/8 active streams,
+16 pending/2s absolute admission,1MiB/stream,32MiB body and added p95<=100ms.
+Measure controller+two independent agents. Read actual owned PID1 /proc status
+VmRSS and VmHWM with Docker ID/task/labels/PID+StartedAt fences; the sum of each
+process lifetime HWM is a conservative upper bound, not a simultaneous peak.
+Use absolute whole-process RSS as a stricter comparison than incremental RSS.
+
+For actual Go worker observation, add only a finite goroutine gauge to the
+existing token-protected controller metrics and one joined bounded SIGUSR1 status
+reporter per Linux Agent run command. No listener/request-selected profiler,
+stack dump, arbitrary command or secret fields. Signal queue capacity1; finite
+JSON includes status/time/goroutine count only. Default-disabled controller and
+register/version commands start no reporter. Declare status worker explicitly
+in finite advanced manifest/CLI; its two goroutines count within existing384,
+not additional allowance. Measure total process Go counts (stricter than only
+tunnel-owned counts), record sampling cadence/limitations, and compare pre/post
+load counts plus existing true worker/Close join regressions. RSS HWM is actual
+high water; Go count is an observed sample, not falsely claimed continuous peak.
+
+The capacity case uses both edges with WS/SSE, legal32MiB streamed upload,
+60s slow reader, simultaneous bounded concurrency/saturation, cancel and Drain.
+Measure200 gateway1KiB GETs after20 warmups against200 direct own-edge1KiB GETs
+after20 warmups, retaining per-sample monotonic durations/status/size, actual
+protocol and workload. Public browser cannot reach private target; direct
+baseline operator runs only inside its owned Agent namespace. Record method
+and percentile computation. Do not substitute admission2s for100ms p95 or
+raise thresholds after failure. New requests/rejected slow bodies must not leave
+workers/sockets after cancellation/drain; exact component exit/resource cleanup
+remains separate from capacity assertion. Final complete suite remains required.
