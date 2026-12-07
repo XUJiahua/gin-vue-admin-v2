@@ -692,3 +692,17 @@ Vue rawSHA1883bc1723052ce47ed6ee6063fd0faa5008bea14a05f437be8050247e60c50b,
 worker-node-evidence/vue-build-f3d3fe926877-1796666754151036731. This is not
 browser/visual/Keycloak/TN08 evidence. Release/advanced-check/installer finite
 compatibility updates need their own fixed-source execution next.
+
+## Advanced/release Sourcea750ebc5
+
+CLI/advanced/modulecontract/generator PG race exit0/8.37s (rawSHA
+7f8d028eb0ef703a00b826dfc0e7292898e7cbd1b16863b3ff295fab550f5624).
+Preview runner first invoked from web by Worker wrapper: exit1/5.48s due wrong
+relative cwd, rawSHA0942249f03232a89def2bd89f922d63d5983668738b827d3d231d2f5ccbffbd0.
+Correct root invocation exit0/9.93s, rawSHA
+a14f9fea32ff98ae95e433a5861818653e050c532621dc27cc9a7e67241f3ae1.
+Installer structural test exit1/1.30s, rawSHA
+78403ed3b052b2b4a041cca241400ac30c6423e6caddaa51067028a3254993bd:
+refreshed fixture exposed old catalog anchor no longer matches reviewed tunnel
+Spec addition. Update only that finite anchor in installer and evolution adapter;
+retain exact hashes/file scope/refusal checks. New-source rerun needed.

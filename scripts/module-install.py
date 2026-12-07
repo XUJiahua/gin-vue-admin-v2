@@ -103,7 +103,7 @@ def wiring(repo, name, base=None):
     text = replace_once(text, '"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules/workorders"', '"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules/workorders"\n"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules/' + name + '"')
     text = replace_once(text, 'name != "workorders" || seen[name]', f'(name != "workorders" && name != "{name}") || seen[name]')
     text = replace_once(text, 'case "workorders":', f'case "{name}":\nroutes = append(routes, {name}.Routes({name}.New(db))...)\ncase "workorders":')
-    text = replace_once(text, 'catalog.Modules = append(catalog.Modules, workorders.Spec)', f'catalog.Modules = append(catalog.Modules, workorders.Spec, {name}.Spec)')
+    text = replace_once(text, 'catalog.Modules = append(catalog.Modules, workorders.Spec, tunnel.Spec)', f'catalog.Modules = append(catalog.Modules, workorders.Spec, tunnel.Spec, {name}.Spec)')
     edits[path] = subprocess.check_output(['gofmt'], input=text.encode())
     path = 'server/config/starter.go'
     text = replace_once(read(path).decode(), 'name != "workorders" || seen[name]', f'(name != "workorders" && name != "{name}") || seen[name]')

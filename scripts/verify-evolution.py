@@ -48,7 +48,7 @@ def integrate(repo, name):
     source=registry.read_text().replace('"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules/workorders"','"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules/workorders"\n"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules/'+name+'"')
     source=source.replace('name != "workorders" || seen[name]','(name != "workorders" && name != "'+name+'") || seen[name]')
     source=source.replace('case "workorders":','case "'+name+'":\nroutes=append(routes,'+name+'.Routes('+name+'.New(db))...)\ncase "workorders":')
-    source=source.replace('catalog.Modules = append(catalog.Modules, workorders.Spec)','catalog.Modules = append(catalog.Modules, workorders.Spec, '+name+'.Spec)')
+    source=source.replace('catalog.Modules = append(catalog.Modules, workorders.Spec, tunnel.Spec)','catalog.Modules = append(catalog.Modules, workorders.Spec, tunnel.Spec, '+name+'.Spec)')
     registry.write_text(source)
     for path in ['server/config/starter.go','server/cmd/starterd/config.go']:
         p=repo/path;s=p.read_text().replace('name != "workorders" || seen[name]','(name != "workorders" && name != "'+name+'") || seen[name]').replace('Modules: []string{"workorders"}','Modules: []string{"workorders", "'+name+'"}');p.write_text(s)
