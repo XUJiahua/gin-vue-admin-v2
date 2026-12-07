@@ -204,6 +204,7 @@ async function load() {
   const current = ++requestId
   if (!available.value || !tenant.value || !canRead.value) return
   loading.value = true; failure.value = null; detail.value = null
+  rows.value = []; hasMore.value = false
   try {
     const state = readListQuery(route.query, sortFields, filterOptions)
     offset.value = state.offset; searchText.value = state.query.q; sortField.value = state.query.sort; direction.value = state.query.direction

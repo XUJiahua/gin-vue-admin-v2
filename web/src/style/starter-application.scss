@@ -13,6 +13,10 @@
   --starter-success: #18734f;
   --starter-warning: #895916;
   --starter-danger: #a32c35;
+  --starter-danger-solid: #a32c35;
+  --starter-danger-solid-hover: #84232b;
+  --starter-danger-solid-active: #6c1d24;
+  --starter-danger-solid-text: #fff;
   --starter-radius: .75rem;
   --starter-space: .5rem;
   --el-bg-color: var(--starter-surface);
@@ -78,6 +82,19 @@ html.dark:has(.starter-application) { color-scheme: dark; }
   .starter-page button:disabled { cursor: not-allowed; }
   .el-button { margin-inline-start: 0; }
   .el-button--primary { --el-button-bg-color: #175dc5; --el-button-border-color: #175dc5; --el-button-text-color: white; --el-button-hover-bg-color: #124da4; --el-button-hover-border-color: #124da4; --el-button-hover-text-color: white; }
+  /* Semantic danger text stays theme-specific; solid buttons use an opaque
+     text/background pair in every enabled state through public EP variables. */
+  .el-button--danger:not(.is-link):not(.is-text):not(.is-plain) {
+    --el-button-bg-color: var(--starter-danger-solid);
+    --el-button-border-color: var(--starter-danger-solid);
+    --el-button-text-color: var(--starter-danger-solid-text);
+    --el-button-hover-bg-color: var(--starter-danger-solid-hover);
+    --el-button-hover-border-color: var(--starter-danger-solid-hover);
+    --el-button-hover-text-color: var(--starter-danger-solid-text);
+    --el-button-active-bg-color: var(--starter-danger-solid-active);
+    --el-button-active-border-color: var(--starter-danger-solid-active);
+    --el-button-active-text-color: var(--starter-danger-solid-text);
+  }
   .starter-page { min-inline-size: 0; }
   .starter-page-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-block-end: 1.5rem; }
   .starter-page-intro { min-inline-size: 0; }
@@ -99,6 +116,7 @@ html.dark:has(.starter-application) { color-scheme: dark; }
 @media (forced-colors: active) {
   .starter-application, .dark .starter-application { --starter-page: Canvas; --starter-surface: Canvas; --starter-raised: Canvas; --starter-text: CanvasText; --starter-muted: CanvasText; --starter-border: CanvasText; --starter-input-border: ButtonText; --starter-accent: LinkText; --starter-focus: Highlight; --starter-tint: Canvas; --starter-success: CanvasText; --starter-warning: CanvasText; --starter-danger: CanvasText; }
   .starter-application .el-button { border: 1px solid ButtonText; }
+  .starter-application, .dark .starter-application { --starter-danger-solid: ButtonFace; --starter-danger-solid-hover: ButtonFace; --starter-danger-solid-active: ButtonFace; --starter-danger-solid-text: ButtonText; }
 }
 
 .starter-application .starter-native-field { font: inherit; min-block-size: max(44px, 2.75rem); border: 1px solid var(--starter-input-border); border-radius: .5rem; padding: .5rem; }

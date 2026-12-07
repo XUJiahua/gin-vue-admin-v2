@@ -186,7 +186,7 @@ import StarterViewport from '@/components/starter/StarterViewport.vue'
     picPath.value = ele.data?.picPath
     loginFormData.captchaId = ele.data?.captchaId
     loginFormData.openCaptcha = ele.data?.openCaptcha
-    } catch (err) { if (!err.stale && current === captchaSeq) ElMessage.error(err.message || t('login.captchaUnavailable')) }
+    } catch (err) { if (!err.stale && current === captchaSeq) ElMessage.error(errorText(err)) }
   }
   loginVerify()
 
