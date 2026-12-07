@@ -163,3 +163,7 @@ M0：合同/DECISIONS/LEDGER提交后开始源码。M1/M2代表Source+Build预�
 - 当前dirty新增verifier完整raw日志私有保留，普通报告不再附Go输出尾段；CLI创建report.json.private（700/600），生成下游也保留每条完整命令日志。定向Go verifier/generator/modulecontract及web lint/24state通过；原生脚本仅语法检查通过，真实native/Orca仍pending。
 
 - D06性能红例：10000 own name query/排序p95 SQLite11.703ms（baseline1.113ms）、PG10.389ms（baseline0.987ms）；ratio均约10.5，原始exit1保留。EXPLAIN实际证据见私有query-performance-before-index-*。D05a先冻结追加0011两条partial name/id索引，未变更2倍预算或授权范围，待DDL后同夹具复验。
+
+- e11 rich全套12/12pass、cleanup全部success，独立28+14+query12与receipt9一致、plan/source/apply/doctor也通过；controller e11aade36626bb658b73dcc841f55d967c66b582，派生应用Source b4c3893f0048ea1ac887686382fba8ddbed8b6ca，run2713bb13-e3b4-41bc-867a-51357d0f43d0。此为当前该形状正常/故障套件，不替代noenum/native/最终HEAD。
+- 新追加0011后相同D06夹具SQLite/PG首次+20都满足2倍且<500ms；10000 own p95从11.703/10.389降至0.654/1.189ms，ratio0.945/0.963；tenant1.225/0.813ms。实际EXPLAIN与原红例完整保留query-performance-{before,after}-index-*。当前dirty测试证据，最终固定头还要复验；不称任意子串都可索引或浏览器性能通过。
+- e11专属PG -race 的listquery+BuiltinProductQueries+CustomerProductQuery/PolicyMatrix+AttachmentPolicyMatrix exit0，日志m5-query-pg-race-e11aade3.log；尚非最终完整PG/barrier。

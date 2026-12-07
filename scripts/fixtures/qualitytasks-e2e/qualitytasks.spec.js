@@ -252,7 +252,7 @@ test('unmodified rich product bilingual 65-row query, read-only deep link and re
   await page.getByRole('searchbox', { name: 'Search Product quality tasks', exact: true }).fill('Product')
   await page.getByRole('combobox', { name: 'Sort by', exact: true }).selectOption('title')
   await page.getByRole('combobox', { name: 'Current task status and exception notes', exact: true }).selectOption('open')
-  await page.getByRole('button', { name: 'Search', exact: true }).click()
+  await page.getByRole('searchbox', { name: 'Search Product quality tasks', exact: true }).press('Enter')
   await expect(page.getByRole('link', { name: 'Product 01', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Next', exact: true }).click()
   await expect(page).toHaveURL(/offset=20/)

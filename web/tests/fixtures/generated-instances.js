@@ -3,6 +3,7 @@ import workorders from '../../src/starter/modules/workorders'
 import { createApp } from 'vue'
 import ElementPlus from 'element-plus'
 import 'element-plus/dist/index.css'
+import '../../src/style/starter-application.scss'
 import { refreshContext, chooseTenant, commitNavigation } from '../../src/starter/context'
 import GeneratedInstances from './GeneratedInstances.vue'
 

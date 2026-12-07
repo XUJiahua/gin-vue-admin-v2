@@ -10,6 +10,8 @@ async function signIn(page, username = 'alice') {
 }
 test('generated typed form CRUD, ownership and tenant switch', async ({ page }) => {
   await signIn(page)
+  let writes = 0
+  page.on('request', request => { if (request.url().includes('/workorders') && ['POST', 'PATCH'].includes(request.method())) writes++ })
   await expect(page.getByText('暂无记录')).toBeVisible()
   await expect(page.getByText('Bob private order')).toHaveCount(0)
   await page.getByRole('button', { name: '新建工单' }).click()
@@ -18,11 +20,13 @@ test('generated typed form CRUD, ownership and tenant switch', async ({ page }) 
   await dialog.getByRole('spinbutton', { name: '优先级' }).fill('3')
   await dialog.getByRole('switch', { name: '紧急' }).press('Enter')
   await expect(dialog.getByRole('switch', { name: '紧急' })).toBeChecked()
+  expect(writes).toBe(0)
   await expect(dialog).toBeVisible()
   await expect(dialog.getByRole('button', { name: '保存' })).toBeEnabled()
   const createdResponse = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/starter/tenants/alpha/workorders'))
   await dialog.getByRole('button', { name: '保存' }).click()
   expect((await (await createdResponse).json()).data).toMatchObject({ title: 'Browser workorder', status: 'open', priority: 3, urgent: true })
+  expect(writes).toBe(1)
   await expect(dialog).not.toBeVisible()
   await expect(page.getByRole('cell', { name: 'Browser workorder', exact: true })).toBeVisible()
   await expect(page.getByRole('cell', { name: '待处理', exact: true })).toBeVisible()
