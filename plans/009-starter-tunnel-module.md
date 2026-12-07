@@ -129,6 +129,8 @@ python3 scripts/verify-snapshot-mutant.py --out /absolute/new-task-report
 
 任务owner `starter-tunnel-module-11my3o3u`；独立持久state/DSN/fixtures和最多8GiB build tmpfs，生产库禁止。根盘约9.6GiB余量，保留现有5GiB guard，不以降低guard换绿。Worker不可借其他任务PG/Pulse/store/CA/端口，不自行修改daemon/挂载/宿主信任。缺资源给父精确最小需求，其余工作继续。公开镜像必须远端验证真实digest，不能把本地image ID当registry digest。
 
+2026-12-07父修订网络约束：派发消息中全面禁止host network过宽，现仅为既有005 Environment/Dataset/Process代码路径的基础app/strict/delivery/fresh/evolution等原门禁保留其原有host-network运行方式，精确本任务manager/allocation/instance归属与有界资源要求仍成立；不为此重写005整体网络层，也不新增任意host-network开关。此类结果标记为baseline，不能充当TN08或任何真实边缘隔离的证据。新增tunnel suite及隔离/故障拓扑必须使用有界独立bridge/internal网络，边缘无公网入站；不得用host network或原有loopback fixture代替。仍不允许privileged、修改daemon/宿主信任/全局DNS、借用其他任务服务；原case身份/分母保持。此修订源于父核对artifact-process、trusted-browser、idp、tls的现存loopback/DSN/issuer依赖，不是降低隧道隔离验收。
+
 明文凭据仅私有600/700路径；不cat personas、ENV、raw trace/error-context到工具输出。诊断只提安全结构化字段；原始证据私有/加密保留，父私钥不交Worker或CI。截图/报告标Source/Build/run/类别/hash，dirty/旧源结果独立，保存所有真实失败与cleanup结果。
 
 Worker先commit本合同、DECISIONS/LEDGER再实现，按逻辑提交，允许推隔离分支并建立以main为目标的Draft PR，正文包含范围/排除/32AC/权限/schema/命令/风险。CI push与PR event如同时为required不可取消留下fail；最终独立核required与完整rollup，不以单run绿替代。不得自行APPROVE、Ready、merge/deploy或清理他人资源。008仍由原Worker实施，本任务不创建额外coding subagent。

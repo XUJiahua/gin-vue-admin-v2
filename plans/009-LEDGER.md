@@ -215,3 +215,11 @@ or full verify claimed. Private evidence:
 - No 005 bridge implementation was written. Parent's narrowly scoped exception
   for existing 005 host-network baseline paths is recorded in DECISIONS. New
   tunnel isolation remains bridge/internal and is still NOT VERIFIED.
+
+## Contract exception checkpoint
+
+Parent's only concurrent edit was plans/009-starter-tunnel-module.md, adding the
+limited existing-005 host-network exception; reviewed and included. Contract
+SHA256 `8c7281e2c9e211d4d1f1835981c4ea065acaf487913c35579683e459e829b450`; old source/contract evidence retained.
+M1 schema/permission refinement recorded before business implementation.
+No 005 network code or new tunnel host-network switch was added.

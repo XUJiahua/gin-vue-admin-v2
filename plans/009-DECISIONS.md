@@ -245,3 +245,28 @@ ownership; no borrowed services, privileged/daemon/trust/global DNS changes.
 Only minimal task/purpose label wiring may be added. This supersedes the
 initial local no-host-network rule ONLY for those original baseline paths;
 parent maintains the corresponding full contract update.
+
+## M1 schema and permission implementation refinement
+
+Parent updated the full contract's network exception; current contract SHA256
+`8c7281e2c9e211d4d1f1835981c4ea065acaf487913c35579683e459e829b450`. Original contract remains available at commit02bd3790.
+
+Implement the six reviewed tables with tenant/site composite foreign keys,
+active-device-per-site partial uniqueness, global credential hash uniqueness
+for nonempty credentials, and public hostname uniqueness independent of port.
+Soft deletes retain ancestry/audit history. Site/agent/app DTOs explicitly list
+allowed fields; child creation requires parent version, and parent+child reads
+use the same AuthorizeAll Decision. Lock parent before child on mutations.
+Create ranges are own; mutable actions require read+independent write keys.
+Connect/probe are independently granted read-mode actions; neither follows
+manage/read alone. Device identities remain a separate struct with no GVA subject.
+
+The append-only offline migration installs tables but never enables workers or
+routes. Optional table shape checks and minimum grants are explicit when enabled;
+disabled base startup must not require app privileges on these tables. Base
+checksums remain untouched. A separate fixed tunnel grants script will follow
+base runtime-grants, so disabling need not expose new table privileges by default.
+Persistent registration/rotation/revocation, CRUD and token consumption audit
+in one transaction; postcommit callbacks carry resource/generation and cannot
+claim network+DB atomicity. Enrollment/launch/gateway credentials are separate
+random opaque values, stored as hashes, never exposed by read DTOs.
