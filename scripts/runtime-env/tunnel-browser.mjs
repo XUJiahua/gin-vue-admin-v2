@@ -21,7 +21,7 @@ export class TunnelBrowser {
   const resources=new TunnelResources(manager,d)
   for(const ref of d.tunnel.containers){assert.equal((await resources.inspectContainer(ref)).State.Running,true);await resources.endpoints(ref)}
   const browser=await chromium.connectOverCDP(d.tunnel.browserEndpoint,{artifactsDir:d.tunnel.browserArtifacts,isLocal:true})
-  const h=new TunnelBrowser();Object.assign(h,{manager,d,c,resources,browser,evidence,context:browser.contexts()[0],sites:{},owned:[],streams:[],events:[],steps:[]})
+  const h=new TunnelBrowser();Object.assign(h,{manager,d,c,resources,browser,evidence,context:browser.contexts()[0],sites:{},owned:[],streams:[],events:[],responseObservers:[],steps:[]})
   h.page=h.context.pages()[0]||await h.context.newPage()
   return h
  }
@@ -70,15 +70,19 @@ export class TunnelBrowser {
   }
   await write(join(this.evidence,'tunnel-resource-ids.json'),this.sites)
  }
- async launch(key,transport){
+ async launch(key,transport,{probe=true}={}){
   const f=this.sites[key],app=f.applications.find(a=>a.transport===transport),origin=this.c.origins[transport?(key==='a'?'streamA':'streamB'):key]
   await this.page.goto(this.c.origins.control+'/#/starter/tunnel/sites/'+f.site.id+'?tenant=alpha')
   const card=this.page.locator('.tunnel-card').filter({has:this.page.getByRole('heading',{name:app.title,exact:true})})
-  await card.getByRole('button',{name:'探测目标',exact:true}).click();await card.getByText('目标可达',{exact:true}).waitFor()
+  if(probe){await card.getByRole('button',{name:'探测目标',exact:true}).click();await card.getByText('目标可达',{exact:true}).waitFor()}
   const pending=this.context.waitForEvent('page');await card.getByRole('button',{name:'打开应用',exact:true}).click();const page=await pending;this.owned.push(page)
   page.on('pageerror',()=>this.events.push({key,kind:'pageerror'}))
   let authenticated=false
-  page.on('response',r=>{const path=new URL(r.url()).pathname;if(r.status()>=400)this.events.push({key,kind:'http',path,status:r.status(),expectedPreAuthentication:!authenticated&&r.status()===401&&['/api/starter/me','/api/starter/capabilities'].includes(path)})})
+  page.on('response',r=>{
+   if(r.status()<400)return
+   const preAuthentication=!authenticated,path=new URL(r.url()).pathname
+   this.responseObservers.push((async()=>{const cookieAbsent=!await r.request().headerValue('cookie');this.events.push({key,kind:'http',path,status:r.status(),expectedPreAuthentication:preAuthentication&&r.status()===401&&['/api/starter/me','/api/starter/capabilities'].includes(path),expectedCredentialOmittingMetadataProbe:path==='/__starter/preview'&&r.status()===401&&cookieAbsent,cookieAbsent})})().catch(()=>this.events.push({key,kind:'observer-error'})))
+  })
   page.markAuthenticated=()=>{authenticated=true}
   await page.waitForURL(u=>u.origin===origin&&!u.pathname.includes('/_starter/entry'))
   return page
@@ -102,7 +106,7 @@ export class TunnelBrowser {
    assert.ok(redirects.some(v=>v.clientId===this.c.clients[key].clientId&&v.redirectURI===this.c.origins[key]+'/api/starter/auth/oidc/keycloak/callback'))
    this.steps.push({step:'concurrent cold edge independent OIDC/client/public callback '+key,passed:true,redirects})
   }))
-  const uploaded=await upload;assert.equal(uploaded.failed,undefined);assert.equal(uploaded.value.status,200);assert.equal(uploaded.value.body.bytes,32*1024*1024);assert.equal(uploaded.value.body.method,'POST');assert.equal(uploaded.value.body.query,'file=bounded')
+  const uploaded=await upload;assert.equal(uploaded.failed,undefined);assert.equal(uploaded.value.status,200);assert.equal(uploaded.value.body.bytes,32*1024*1024);assert.equal(uploaded.value.body.method,'POST');assert.equal(uploaded.value.body.query,'file=bounded');assert.equal(uploaded.value.body.identityHeaderAbsent,true);assert.ok(!uploaded.value.body.cookieNames.some(name=>['__Host-starter_gateway','__Host-starter_control_session','__Host-starter_control_oidc_flow'].includes(name)))
   const digest=createHash('sha256'),chunk=Buffer.alloc(65536);for(let i=0;i<512;i++)digest.update(chunk);assert.equal(uploaded.value.body.sha256,digest.digest('hex'))
   this.steps.push({step:'legal32MiB upload while both cold bootstraps and existing WS/SSE progress',passed:true,bytes:uploaded.value.body.bytes})
   for(const {key,page}of pages){
@@ -111,9 +115,46 @@ export class TunnelBrowser {
    const cookies=(await this.context.cookies(this.c.origins[key])).map(({name,domain,secure,httpOnly,sameSite})=>({name,domain,secure,httpOnly,sameSite}));assert.ok(cookies.some(c=>c.name==='__Host-starter_session'&&c.domain===new URL(this.c.origins[key]).hostname&&c.secure&&c.httpOnly));assert.ok(!cookies.some(c=>c.name==='__Host-starter_control_session'))
    this.steps.push({step:'independent edge business UI mutation/standard cookie isolated '+key,passed:true,cookies})
   }
-  const elapsed=await this.streams[0].page.evaluate(()=>performance.now()-window.tunnelStreams.start);if(elapsed<35500)await this.page.waitForTimeout(35500-elapsed)
-  for(const {key,page}of this.streams){const metrics=await page.evaluate(()=>{const s=window.tunnelStreams;return {milliseconds:performance.now()-s.start,wsCount:s.wsCount,sseCount:s.sseCount,wsClosed:s.wsClosed,sseErrors:s.sseErrors}});assert.equal(metrics.wsClosed,false);assert.equal(metrics.sseErrors,0);assert.ok(metrics.wsCount>50&&metrics.sseCount>50&&metrics.milliseconds>=35000);this.steps.push({step:'real WS/SSE35s across bootstrap/upload '+key,passed:true,metrics})}
-  assert.deepEqual(this.events.filter(e=>!e.expectedPreAuthentication),[])
+  const elapsed=Math.min(...await Promise.all(this.streams.map(({page})=>page.evaluate(()=>performance.now()-window.tunnelStreams.start))));if(elapsed<35500)await this.page.waitForTimeout(35500-elapsed)
+  for(const {key,page}of this.streams){const metrics=await page.evaluate(()=>{const s=window.tunnelStreams;return {milliseconds:performance.now()-s.start,wsCount:s.wsCount,sseCount:s.sseCount,wsClosed:s.wsClosed,sseErrors:s.sseErrors}});const passed=!metrics.wsClosed&&metrics.sseErrors===0&&metrics.wsCount>50&&metrics.sseCount>50&&metrics.milliseconds>=35000;this.steps.push({step:'real WS/SSE35s across bootstrap/upload '+key,passed,metrics});assert.equal(passed,true)}
+  await Promise.all(this.responseObservers)
+  assert.deepEqual(this.events.filter(e=>!e.expectedPreAuthentication&&!e.expectedCredentialOmittingMetadataProbe),[])
+ }
+ async permissions(){
+  const site=this.sites.a,app=site.applications.find(a=>!a.transport)
+  const request=async(path,method='GET',body)=>this.page.evaluate(async({path,method,body})=>{const r=await fetch('/api/starter/tenants/'+path,{method,...(body===undefined?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});return {status:r.status,body:await r.json()}},{path,method,body})
+  for(const name of ['reader','manager','foreignowner','nomember','operator']){
+   await this.login(name)
+   const list=await request('alpha/tunnel/sites?limit=1&offset=0')
+   if(['nomember','operator'].includes(name)){assert.equal(list.status,403);this.steps.push({step:'bound '+name+' no membership/data-range bypass',passed:true});continue}
+   assert.equal(list.status,200)
+   if(name==='foreignowner'){
+    assert.deepEqual(list.body.data,[]);assert.equal((await request('alpha/tunnel/sites/'+site.site.id)).status,404)
+    assert.equal((await request('beta/tunnel/sites')).status,403)
+    assert.equal((await request('alpha/tunnel/sites','POST',{title:'forged owner/tenant',enabled:true,ownerId:this.c.subjects.control.alice,tenantId:'beta'})).status,400)
+    assert.equal((await request('alpha/tunnel/applications/'+app.id+'/launch','POST',{version:app.version})).status,404)
+    this.steps.push({step:'foreign owner scoped before pagination/foreign tenant/forged owner DTO/launch',passed:true});continue
+   }
+   await this.page.goto(this.c.origins.control+'/#/starter/tunnel?tenant=alpha');await this.page.locator('.tunnel-card').first().waitFor()
+   if(name==='reader'){assert.equal(await this.page.getByRole('button',{name:'新建站点',exact:true}).count(),0);assert.equal(await this.page.getByRole('button',{name:'编辑站点',exact:true}).count(),0)}
+   await this.page.locator('.tunnel-card').filter({has:this.page.getByRole('heading',{name:site.site.title,exact:true})}).getByRole('link',{name:/查看站点/}).click()
+   await this.page.getByRole('heading',{name:app.title,exact:true}).waitFor();await this.page.getByRole('heading',{name:'出站 Agent A',exact:true}).waitFor()
+   assert.equal(await this.page.getByRole('button',{name:'打开应用',exact:true}).count(),0)
+   assert.equal((await request('alpha/tunnel/applications/'+app.id+'/launch','POST',{version:app.version})).status,403)
+   if(name==='reader'){
+    for(const action of ['探测目标','注册 / 轮换','撤销凭据','新建设备','新建应用','编辑应用','编辑设备'])assert.equal(await this.page.getByRole('button',{name:action,exact:true}).count(),0)
+    assert.equal((await request('alpha/tunnel/applications/'+app.id+'/probe','POST',{})).status,403)
+    assert.equal((await request('alpha/tunnel/sites','POST',{title:'denied readonly',enabled:true})).status,403)
+    assert.equal((await request('alpha/tunnel/agents/'+site.agent.id+'/rotate','POST',{version:3})).status,403)
+   }else{assert.equal(await this.page.getByRole('button',{name:'探测目标',exact:true}).count(),2);assert.equal(await this.page.getByRole('button',{name:'注册 / 轮换',exact:true}).count(),1)}
+   this.steps.push({step:name+' detail without editing; independent write/connect/probe/credential controls and API',passed:true})
+  }
+  await this.login('connector')
+  const edge=await this.launch('a',false,{probe:false})
+  await edge.getByRole('button',{name:'使用 本任务 Keycloak 登录',exact:true}).click();await edge.waitForURL(u=>u.origin===this.c.origins.a&&!u.pathname.includes('/callback')&&!u.hash.startsWith('#/login'))
+  const denied=await edge.evaluate(async()=>{const me=await fetch('/api/starter/me'),read=await fetch('/api/starter/tenants/alpha/projects'),write=await fetch('/api/starter/tenants/alpha/projects',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:'control connect does not grant edge write'})});return {meStatus:me.status,me:await me.json(),read:read.status,write:write.status}})
+  assert.equal(denied.meStatus,200);assert.equal(denied.me.data.principal.subject,this.c.subjects.a.connector);assert.equal(denied.read,403);assert.equal(denied.write,403)
+  this.steps.push({step:'positive control connect with independent edge local binding but zero business permissions',passed:true})
  }
  async isolation(){
   const ref=key=>this.d.tunnel.containers.find(v=>v.key===key),ips={},inventory={networks:[],components:[],checks:[]}

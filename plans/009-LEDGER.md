@@ -1020,3 +1020,39 @@ incorrectly rejected Docker's `br-...` names. This is a fixture parser failure,
 not product traffic. Remove unnecessary interface-name restriction (names are
 not used as paths or commands); add hyphenated-interface regression and include
 subnet units in required tunnel CI. New-source actual parser/suite rerun pending.
+
+## Second formal suite Source8e4fda34: genuine dual business progress, case failed
+
+Actual host route parser0/.06s raw39e182e1ac159ed9a8f8708e1b6deaefd0d13a8ede0bb617b0ca0cff12cfaca5;
+subnet units0/.15s raw419087980da2d82f8c0d086eb703ff57c2ed0f2cfdf9d1c619a7db0bb9b5af00.
+Formal suite exit1/232.22s rawadf937d925c9b44407d9ee80013f0355dcbcd8d187243e6a00c97802f2151518;
+run a4621578-570a-445c-8950-dd28e2ec4629, case5a8fe03a3184b72f755e-8c19f9baa67c7b662aa5,
+raw49583eb2a8133c348e4b8082d1c1d7325e18e57040d0a8a5781c94a2722d5441.
+Buildf47f2fe8-da59-4e77-98bd-2063114d95b1/artifact
+b2d5cc7bdbd95b0e5916f3a3dfea6f88dc4561e5b884a8703d4a28dd08c2d40c,
+SourceHash6891ed1ae7156420af48fcc3ec7f090871f799d3e474ee26c7a40d6fb75ba049.
+Full15 component minimum mounts+5negatives/7explicit subnets,2registered realWSS,
+all-interface isolation, simultaneous independent dual OIDC clients/callbacks/
+subjects, both edge UI project writes+standard cookies, and32MiB uploaded exact
+SHA/length succeeded. No moduleJS/CSS429. A WS/SSE35.508s/263echoes/142events
+no close/error passed. Case failed on B's duration: test waited35.5s from A only,
+so later-started B had not reached35s. Record every stream's metrics before its
+assertion and wait from the shortest elapsed duration. No duration threshold cut.
+
+Optional preview-version component explicitly fetches /__starter/preview with
+credentials:omit; actual gateway correctly401 rejects that anonymous probe. Do
+not open a bypass. New observer records this exact401 only when actual request
+cookie absence is observed, separate from expected pre-edge-login me/capabilities
+401 and from business/asset failures. No arbitrary401 ignored. Case remains failed
+until fresh source reruns. Finally cleanup succeeded; old80 preview untouched.
+
+Private extra readonly/UI observation used artifact Source80/Build9fd while driver
+HEAD8e (not relabelled): corrected schema+loaded-child tests exit0/14.42s raw
+e7e0be54d7e4d9565d1234bff7d875865bfe4e9f2a868fdc4e32e9662dfc0a6d.
+Reader detail/forbidden writes/connect/probe; manager independent forbiddenconnect;
+nomember/operator403 all passed. 4ordinary readonly-bottom screenshots/hash index
+worker-browser-evidence/role-readonly-80b3cff14e00-1796674809437/summary.json.
+Actual320 image viewed, final buttons above preserved copyright. Prior wrong
+probe DTO400 and early child UI-count assertion failures retained, not product
+failures. Add this role matrix and positive control-connect/edge-business403 as a
+SECOND independent fresh-Dataset suite case, preserving first identity/denominator.

@@ -11,3 +11,11 @@ test('tunnel isolated dual Keycloak cold bootstrap with existing WS SSE and32MiB
  finally{await harness.report(status);await harness.close()}
  testInfo.annotations.push({type:'classification',description:'real isolated bridge/independent Keycloak/embedded UI; remaining tunnel acceptance cases separate'})
 })
+
+
+test('tunnel readonly independent connect and no membership or platform bypass',async({playwright})=>{
+ const harness=await TunnelBrowser.connect(target,playwright.chromium,dirname(process.env.STARTER_E2E_TARGET))
+ let status='failed'
+ try{await harness.login();await harness.seedEdges();await harness.permissions();status='passed'}
+ finally{await harness.report(status);await harness.close()}
+})
