@@ -625,3 +625,21 @@ The connector test persona explicitly has tenant read/connect in the control
 fixture, own membership and zero projects permission on each edge. Previously
 control own-only plus no created resources could not demonstrate TN19's positive
 control connect premise. This is an explicit fixture grant, not a product bypass.
+
+## Early UI review correction, scoped to tunnel
+
+Parent's fixed80/Build9fd early REVISE is not a final review round. Keep the shared
+chrome/tab framework and protected branding unchanged. Explicit editor mounting
+focuses its first field once; background loader updates never run that effect.
+Cancel removes editor, waits DOM update, and restores a connected enabled invoker
+(or local refresh control), guarded against unmount/session/tenant changes. Input
+focus ring belongs to the Element Plus wrapper, with a focus-visible native-input
+fallback where :has is absent and an outline color for forced-colors. No second
+inner ring, manual modal trap or continuous focus watcher.
+
+Both detail links and return keep the current canonical tenant/query. Module-only
+history state carries validated tenant+page offset without inventing another URL
+or changing global tab keys. Accessible detail name includes visible 查看详情 plus
+site context. Target example has no slash/path, matching real ValidateTarget;
+server path/Host/TLS/SSRF checks are unchanged. Shared EntityId/date/card redesign
+is optional feedback and not included in this bounded correction.

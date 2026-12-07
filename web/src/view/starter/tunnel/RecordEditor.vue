@@ -1,5 +1,5 @@
 <template>
-  <form class="tunnel-editor" :inert="!available" @submit.prevent="submit">
+  <form ref="form" class="tunnel-editor" :inert="!available" @submit.prevent="submit">
     <h2>{{ heading }}</h2>
     <p v-if="error" role="alert">{{ error }}</p>
     <div class="tunnel-field">
@@ -14,8 +14,8 @@
       </div>
       <div class="tunnel-field">
         <label :for="`${id}-target`">边缘内网目标</label>
-        <el-input :id="`${id}-target`" v-model="fields.targetURL" type="url" required maxlength="2048" autocomplete="off" :aria-describedby="`${id}-target-help`" placeholder="https://app.internal:8443/" />
-        <small :id="`${id}-target-help`">仅 HTTP/HTTPS origin；由 Agent 本地 host、CIDR、端口上限再次校验。HTTPS 验证目标证书。</small>
+        <el-input :id="`${id}-target`" v-model="fields.targetURL" type="url" required maxlength="2048" autocomplete="off" :aria-describedby="`${id}-target-help`" placeholder="https://app.internal:8443" />
+        <small :id="`${id}-target-help`">仅 HTTP/HTTPS origin，不含尾部斜杠、路径、查询或片段；由 Agent 本地 host、CIDR、端口上限再次校验。HTTPS 验证目标证书。</small>
       </div>
     </template>
     <label class="tunnel-checkbox" :for="`${id}-enabled`"><input :id="`${id}-enabled`" v-model="fields.enabled" type="checkbox">启用{{ label }}</label>
@@ -27,11 +27,13 @@
   </form>
 </template>
 <script setup>
-import { computed, reactive, useId, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, useId, watch } from 'vue'
 import { useDirty } from '@/starter/page'
 const props = defineProps({ kind: { type: String, required: true }, row: { type: Object, default: null }, available: Boolean, busy: Boolean, error: { type: String, default: '' } })
 const emit = defineEmits(['save', 'cancel'])
-const id = useId()
+const id = useId(), form = ref(null)
+// Mount occurs only after an explicit editor-open action, not background reload.
+onMounted(async () => { await nextTick(); if (props.available && !props.busy) form.value?.querySelector('input')?.focus() })
 const fields = reactive({ title: '', enabled: true, publicHost: '', targetURL: '' })
 const initial = () => ({ title: props.row?.title || '', enabled: props.row?.enabled ?? true, publicHost: props.row?.publicHost || '', targetURL: props.row?.targetURL || '' })
 watch(() => props.row, () => Object.assign(fields, initial()), { immediate: true })

@@ -137,7 +137,7 @@ export class TunnelBrowser {
    }
    await this.page.goto(this.c.origins.control+'/#/starter/tunnel?tenant=alpha');await this.page.locator('.tunnel-card').first().waitFor()
    if(name==='reader'){assert.equal(await this.page.getByRole('button',{name:'新建站点',exact:true}).count(),0);assert.equal(await this.page.getByRole('button',{name:'编辑站点',exact:true}).count(),0)}
-   await this.page.locator('.tunnel-card').filter({has:this.page.getByRole('heading',{name:site.site.title,exact:true})}).getByRole('link',{name:/查看站点/}).click()
+   await this.page.locator('.tunnel-card').filter({has:this.page.getByRole('heading',{name:site.site.title,exact:true})}).getByRole('link',{name:/查看详情/}).click()
    await this.page.getByRole('heading',{name:app.title,exact:true}).waitFor();await this.page.getByRole('heading',{name:'出站 Agent A',exact:true}).waitFor()
    assert.equal(await this.page.getByRole('button',{name:'打开应用',exact:true}).count(),0)
    assert.equal((await request('alpha/tunnel/applications/'+app.id+'/launch','POST',{version:app.version})).status,403)

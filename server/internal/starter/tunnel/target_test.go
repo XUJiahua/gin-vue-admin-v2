@@ -1,6 +1,10 @@
 package tunnel
 
-import "testing"
+import (
+	"os"
+	"regexp"
+	"testing"
+)
 
 func TestPublicHostAndUpstreamSNIHaveIndependentTrustedSources(t *testing.T) {
 	target, e := ValidateTarget("https://edge.example:8443", "https://internal.example:9443", "https://console.example", []string{"edge.example:8443"})
@@ -37,5 +41,24 @@ func TestTargetRejectsUnapprovedAndAmbiguousOrigins(t *testing.T) {
 func TestCookiesRequireDistinctHostnamesNotJustPorts(t *testing.T) {
 	if _, e := ValidateTarget("https://console.example:8443", "http://internal.example", "https://console.example", []string{"console.example:8443"}); e == nil {
 		t.Fatal("same cookie host on another port accepted")
+	}
+}
+
+// The visible example must satisfy the real server validator without weakening
+// its origin-only or SSRF rules. A trailing slash is deliberately not accepted.
+func TestRenderedTargetExampleConformsToOriginContract(t *testing.T) {
+	source, e := os.ReadFile("../../../../web/src/view/starter/tunnel/RecordEditor.vue")
+	if e != nil {
+		t.Fatal(e)
+	}
+	example := regexp.MustCompile(`placeholder="(https?://[^" ]+)"`).FindSubmatch(source)
+	if len(example) != 2 {
+		t.Fatal("one visible upstream origin example required")
+	}
+	if _, e = ValidateTarget("https://edge.example", string(example[1]), "https://console.example", []string{"edge.example"}); e != nil {
+		t.Fatal("visible example contradicts origin contract")
+	}
+	if _, e = ValidateTarget("https://edge.example", string(example[1])+"/", "https://console.example", []string{"edge.example"}); e == nil {
+		t.Fatal("trailing path guard weakened")
 	}
 }

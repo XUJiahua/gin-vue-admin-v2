@@ -4,7 +4,7 @@
 .tunnel-page h2 { font-size: 1.2rem; }
 .tunnel-page h3 { font-size: 1.05rem; }
 .tunnel-page :where(button, .el-button, input, select, .el-input__wrapper) { min-block-size: 44px; }
-.tunnel-page :where(button, a, input, select):focus-visible { outline: 3px solid var(--el-color-primary); outline-offset: 3px; }
+.tunnel-page :where(button, a, input:not(.el-input__inner), select):focus-visible { outline: 3px solid var(--el-color-primary); outline-offset: 3px; }
 .tunnel-page .el-button + .el-button { margin-inline-start: 0; }
 .tunnel-actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
 .tunnel-list { list-style: none; padding: 0; margin-block: 1rem; display: grid; gap: 1rem; }
@@ -26,4 +26,14 @@
 @media (max-width: 400px) {
   .tunnel-card dl, .tunnel-summary { grid-template-columns: minmax(0, 1fr); gap: .35rem; }
   .tunnel-card dd, .tunnel-summary dd { margin-block-end: .6rem; }
+}
+
+/* One input-component ring; its inner control must not add a second ring. */
+.tunnel-page .el-input__wrapper:has(.el-input__inner:focus-visible) { box-shadow: none; outline: 3px solid var(--el-color-primary); outline-offset: 2px; }
+@supports not selector(:has(*)) {
+  .tunnel-page .el-input__wrapper:focus-within { box-shadow: none; }
+  .tunnel-page .el-input__inner:focus-visible { outline: 3px solid var(--el-color-primary); outline-offset: 2px; }
+}
+@media (forced-colors: active) {
+  .tunnel-page .el-input__wrapper:has(.el-input__inner:focus-visible), .tunnel-page :where(button, a, input, select):focus-visible { outline-color: Highlight; }
 }

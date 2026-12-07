@@ -1099,3 +1099,15 @@ Modern guidance focus search0/1.51s raw5c7fc81af730eac03376d6d3f7bca298549fc1269
 forms/accessibility retrieve0/1.27s raw37c7ddf440e327264acff9d834893fb9b5e14568de108786c34f533fd726bff4.
 They guide upcoming local editor focus/label/navigation corrections requested by
 parent's early Source80 review; no final review or UI acceptance claim yet.
+
+## Parent early UI REVISE (artifact80, not final review)
+
+Parent review state/parent-ui-80b3cff1/EARLY-REVIEW.json SHA
+cf2eb3345570fff495627b10b95f572468f0b559c5a208e64ea7781bc9ca316e:
+double input focus ring, editor BODY focus, missing canonical tenant causing duplicate
+list tab, invalid trailing-slash target placeholder, and detail accessible name
+missing visible label. Local fixes documented in DECISIONS and implemented; actual
+new Source/browser/forced-colors/keyboard/nav checks pending. Add a real-validator
+regression reading the displayed target example; do not loosen origin rules.
+Parent closed new contexts without saving data or opening material. Old80 evidence
+and parent's readonly helper timeout remain their own classifications.

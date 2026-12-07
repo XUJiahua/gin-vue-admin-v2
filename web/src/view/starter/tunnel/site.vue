@@ -1,14 +1,14 @@
 <template>
   <PageContainer class="tunnel-page" :title="site?.title || '站点详情'" description="设备连接与应用可达性分别诊断。所有操作使用当前版本，写入失败后不会自动重试。" :notice="notice">
-    <template #actions><el-button :disabled="!available || loading || busy" @click="load">刷新详情</el-button></template>
-    <RouterLink class="tunnel-back" :to="{ name: 'StarterTunnel' }">返回边缘隧道</RouterLink>
+    <template #actions><el-button ref="refreshButton" :disabled="!available || loading || busy" @click="load">刷新详情</el-button></template>
+    <RouterLink class="tunnel-back" :to="listLocation()">返回边缘隧道</RouterLink>
     <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
     <p v-if="loading && !site" role="status">正在加载站点…</p>
     <template v-if="site">
       <dl class="tunnel-summary"><dt>站点状态</dt><dd>{{ site.enabled ? '已启用' : '已停用' }}</dd><dt>完整标识</dt><dd><EntityId :value="site.id" /></dd><dt>所有者</dt><dd><EntityId :value="site.ownerId" /></dd><dt>版本</dt><dd>{{ site.version }}</dd></dl>
-      <RecordEditor v-if="editor" :key="`${editor.kind}-${editor.row?.id || 'new'}`" :kind="editor.kind" :row="editor.row" :available="available && can(editor.kind, editor.row ? 'update' : 'create', editor.row || site)" :busy="busy" :error="editError" @save="save" @cancel="editor = null" />
+      <RecordEditor v-if="editor" :key="`${editor.kind}-${editor.row?.id || 'new'}`" :kind="editor.kind" :row="editor.row" :available="available && can(editor.kind, editor.row ? 'update' : 'create', editor.row || site)" :busy="busy" :error="editError" @save="save" @cancel="cancelEdit" />
       <section v-for="kind in kinds" :key="kind.key" class="tunnel-section" :aria-labelledby="`${sectionId}-${kind.key}`">
-        <header class="tunnel-section-heading"><div><h2 :id="`${sectionId}-${kind.key}`">{{ kind.title }}</h2><p class="tunnel-help">{{ kind.help }}</p></div><el-button v-if="can(kind.key, 'create', site)" type="primary" :disabled="!available || busy || !!editor || !site.enabled || (kind.key === 'agents' && records.agents.length > 0)" @click="edit(kind.key)">新建{{ kind.label }}</el-button></header>
+        <header class="tunnel-section-heading"><div><h2 :id="`${sectionId}-${kind.key}`">{{ kind.title }}</h2><p class="tunnel-help">{{ kind.help }}</p></div><el-button v-if="can(kind.key, 'create', site)" type="primary" :disabled="!available || busy || !!editor || !site.enabled || (kind.key === 'agents' && records.agents.length > 0)" @click="edit(kind.key, null, $event)">新建{{ kind.label }}</el-button></header>
         <p v-if="!can(kind.key, 'read')">当前授权不允许读取{{ kind.title }}。</p>
         <p v-else-if="sectionErrors[kind.key]" role="alert">{{ sectionErrors[kind.key] }}</p>
         <p v-else-if="!loading && !records[kind.key].length">暂无可访问的{{ kind.label }}。</p>
@@ -30,7 +30,7 @@
                 <el-button v-if="can('applications', 'connect', row)" type="primary" :disabled="!available || busy || !!editor || !site.enabled || !row.enabled" @click="launch(row)">打开应用</el-button>
                 <el-button v-if="can('applications', 'probe', row)" :disabled="!available || busy || !site.enabled || !row.enabled" @click="probe(row)">探测目标</el-button>
               </template>
-              <el-button v-if="can(kind.key, 'update', row)" :disabled="!available || busy || !!editor" @click="edit(kind.key, row)">编辑{{ kind.label }}</el-button>
+              <el-button v-if="can(kind.key, 'update', row)" :disabled="!available || busy || !!editor" @click="edit(kind.key, row, $event)">编辑{{ kind.label }}</el-button>
               <el-button v-if="can(kind.key, 'delete', row)" type="danger" plain :disabled="!available || busy || !!editor" @click="remove(kind, row)">删除{{ kind.label }}</el-button>
             </div>
           </li>
@@ -43,7 +43,7 @@
 </template>
 <script setup>
 import { nextTick, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import PageContainer from '@/components/starter/PageContainer.vue'
 import EntityId from '@/components/starter/EntityId.vue'
 import { canAct } from '@/starter/permissions'
@@ -54,7 +54,8 @@ import RecordEditor from './RecordEditor.vue'
 import EnrollmentDialog from './EnrollmentDialog.vue'
 import './tunnel.css'
 const { available, tenant } = usePageContext()
-const route = useRoute(), sectionId = useId()
+const route = useRoute(), router = useRouter(), sectionId = useId(), refreshButton = ref(null)
+let editorInvoker
 const site = ref(null), loading = ref(false), busy = ref(false), error = ref(''), notice = ref(''), editor = ref(null), editError = ref(''), materialDialog = ref(null)
 const records = reactive({ agents: [], applications: [] }), offsets = reactive({ agents: 0, applications: 0 }), sectionErrors = reactive({ agents: '', applications: '' }), statuses = reactive({}), probes = reactive({})
 const kinds = [ { key: 'agents', title: '边缘设备', label: '设备', help: '每个站点一个 Agent。注册材料一次显示，设备运行凭据不会返回给管理界面。' }, { key: 'applications', title: '应用目标', label: '应用', help: '设备在线不等于目标可达。打开应用需要独立连接权限，边缘应用仍单独认证。' } ]
@@ -79,7 +80,21 @@ async function load() {
   } catch (err) { if (mounted && seq === sequence) { error.value = errorText(err); site.value = null } } finally { if (mounted && seq === sequence) loading.value = false }
 }
 function page(kind, delta) { offsets[kind] += delta; load() }
-function edit(kind, row = null) { editError.value = ''; editor.value = { kind, row: row ? { ...row } : null } }
+function edit(kind, row, event) { editorInvoker = event.currentTarget; editError.value = ''; editor.value = { kind, row: row ? { ...row } : null } }
+function listLocation() {
+  const state = router.options.history.state?.starterTunnelList
+  const valid = state?.tenant === tenant.value && Number.isInteger(state.offset) && state.offset >= 0 && state.offset <= 100000 && state.offset % 20 === 0
+  return { name: 'StarterTunnel', query: { ...route.query, tenant: tenant.value }, state: { starterTunnelList: valid ? { ...state } : { tenant: tenant.value, offset: 0 } } }
+}
+async function cancelEdit() {
+  const invoker = editorInvoker, stamp = session.capture(), target = tenant.value
+  editor.value = null; editorInvoker = null
+  await nextTick()
+  if (mounted && session.current(stamp) && tenant.value === target) {
+    const element = invoker?.isConnected && !invoker.disabled ? invoker : refreshButton.value?.$el
+    element?.focus()
+  }
+}
 async function operation(work, success, targetError = error) {
   const stamp = session.capture()
   if (!available.value || busy.value) return
