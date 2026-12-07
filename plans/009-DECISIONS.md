@@ -781,3 +781,33 @@ Element Plus combobox's visible selected-label overlays its input. No product
 security/state issue inferred. Use normal keyboard focus + ArrowDown to open
 its list, then the real visible beta option; no forced click/store mutation.
 Preserve the actual10s timeout failure and remaining role/expiry as unverified.
+
+## Remaining live revocation/failure acceptance, independent fresh cases
+
+Preserve the original three case identities and the fourth cancellation case.
+Add separately named fresh cases for control connect-role withdrawal, membership
+disable, actual Keycloak account disable, control logout, gateway-session expiry,
+DB permission fault and paused IdP/deadline failure. Each uses the same finite
+15-component/7-network owned topology, fresh realm/DB/credentials and180s test
+bound; original case denominators are not replaced. Before each intervention,
+both edges' WS/SSE must actually progress for at least35s. From immediately before
+the intervention, record wall time of original WS close and first SSE error/close
+for all four streams; each must stop within10000ms. Prevent EventSource automatic
+reconnect only after observing its first failure, so restore cannot disguise a
+revived original stream. New requests assert exact401/403/503 as appropriate,
+never overload success. Timings include mutation/request overhead.
+
+Role/member changes use a separate real Keycloak operator context and audited
+HTTP API, scoped only to this Dataset's Alice. Keycloak disable uses the existing
+CA/SNI-verified operator client and exact fresh realm/user. Logout is a real
+same-origin POST. Gateway expiry SQL is explicitly fault-injected test data,
+restricted to fresh fixture owner; session secrets/hashes never returned. DB
+fault revokes only app SELECT on tunnel sessions, restored in finally. IdP fault
+pauses only exact inspected owned IdP container (no network/daemon/host changes),
+then unpauses in finally. A later valid response/new request must not revive the
+original terminated stream; deadlines/window remain8/2/2s and<=10s. All raw
+network/DOM/credentials stay private, exported evidence only finite results.
+
+Capacity and backup/restore remain separate required stages; these cases do not
+claim them. The4490 full4case runner uses its own immutable checkout/artifact,
+so subsequent implementation HEADs cannot alter its source/build evidence.

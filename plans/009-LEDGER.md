@@ -1548,3 +1548,14 @@ Other packages pass does not make this command green. Correct only assignment;
 add requested actual derived-client wrong-CA introspection rejection/no handler
 arrival, preserving original H2 compatibility/count/cancel proof. Lint exit0.
 Readonly fetch origin/main still867f41b2029b1178b19e9296257160c415921213, no drift.
+
+4490a79a1592ce1d5dccddc3997d9d7a1f823e8c targeted introspection race exit0/3.52s,
+raw87e5f7840f559a657ccef1542ed136f60f81fcfd84f729b2a413831e3a0a3b1a.
+Combined PG externalauth/tunnel/runtime/starterctl race exit0/67.68s, raw
+629ba574c027b4728e8be7ff0d07a042e757df895b9bfb4bd6a75645acdcbe7f; clean/unchanged.
+Independent minimum-grant test explicitly skipped, not claimed PG minimum proof.
+Full4case started from exact4490 immutable source checkout; results pending and
+will remain solely assigned to4490 even if implementation HEAD advances.
+A test-e2e --help attempt returned structured Unknown option (--help unsupported)
+before allocation; no product/test success inferred. ParseArgs source gives
+finite suite/source/artifact/target/case options; no guessed extra flags used.
