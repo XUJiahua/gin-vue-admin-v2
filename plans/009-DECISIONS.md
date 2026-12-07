@@ -728,3 +728,39 @@ address, URL, ServerName, certificate/key, headers or payload. Callback fields u
 atomics; snapshots retain no connection/raw cause. Existing HTTP calls, transport,
 deadlines, retries and live introspection are unchanged. Unknown wrappers remain
 unknown. This distinguishes reuse/connection ownership before choosing a fix.
+
+## Isolate introspection connection ownership after real cancellation failure
+
+Fixed Source6fbfb3802cddcdc597d07e861e9e19bfc960cc6e, formal independent
+case run51167fcb-2a45-4ad7-83c2-450516e9f792/Build69aec18e-e88f-477f-8eb8-82b6b8387dc5
+reproduces an uncanceled progress503 at wave3. Finite observation: active context,
+provider peer EOF before HTTP status, actual TLS ALPN h2, reused idle connection,
+one observed connection, verify35.655ms. Both Agent WSS connections stay online.
+The controlled pre-abort TypeError was correctly rejected; all24 canceled fetch
+records were explicitly aborted AbortErrors. This is independent of245's unknown
+WSS disconnect. Neither online state nor finite diagnosis counts as a fix.
+
+Ranked falsifiable hypotheses: (1) cancellation and another live introspection
+share a reused H2 connection whose closure affects the independent request; an
+isolated per-introspection H1 connection should remove this reproducer. (2) IdP
+process/front closes connections independently of reuse; the isolated experiment
+will still fail and its finite class must remain red. (3) admission/deadline load
+causes unrelated failure; the unchanged original deadlines and strict200 progress
+oracle will expose timeout/overload, which are not accepted outcomes.
+
+Use a private derived HTTP client only for introspection. Clone the trusted
+standard *http.Transport (nil means net/http default), preserving CA verification,
+TLS SNI and dial/proxy settings, timeout and no-redirect policy. Explicitly select
+HTTP/1.1 and DisableKeepAlives: every POST owns a fresh connection; no retry,
+active cache, skipped live check, deadline or concurrency budget increase.
+Discovery/JWKS/code exchange retain the original client/transport. Fail closed
+for an unsupported custom RoundTripper or custom TLS dialer that prevents the
+profile enforcing ALPN; no request-controlled option/profile. No new workers or
+third-party/protocol patch. Additional handshake cost must pass the ORIGINAL
+p95/RSS/worker budgets later, not be hidden by relaxed thresholds.
+
+Test with real TLS server offering H2: ordinary client still negotiates H2;
+introspection uses fresh verified H1 connections; concurrent cancellation leaves
+an independent live check working; wrong CA/redirect/expired result still fail
+closed and no request is replayed. Then rerun the original fresh Keycloak20-wave
+case and full suite. A local TLS test alone cannot establish real IdP correction.

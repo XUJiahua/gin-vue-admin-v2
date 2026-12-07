@@ -1476,3 +1476,29 @@ permission ambiguity on the business origin. Own probe proves loopback9224 is
 unbound; credential-omitting actual fetch must reject BEFORE explicit abort.
 Unexpected resolution/cleanup-time abort fails the oracle, not passes silently.
 Original three case identities remain unchanged. New fixed evidence pending.
+
+### Source6fbfb380 fixed cancellation observation and release checks
+
+PG externalauth/tunnel/runtime/starterctl race exit0/69.84s, raw SHA256
+e851863cf61844eaaec784599f4fd6f5875b0675f948d08450973d133ab19605;
+lint exit0. Clean source and unchanged HEAD recorded. Formal cancellation case
+run51167fcb-2a45-4ad7-83c2-450516e9f792 failed, cleanup success; runner exit1/198.84s,
+raw6b68d7bc631152cf93fd41e18aef591561998cd9bcbe2b1a8dfcbec7fb6f6b31.
+Build69aec18e-e88f-477f-8eb8-82b6b8387dc5; case raw
+ce4a69a92dcc6df8d49a2eb5b1e5f4f2be67d66eea98eff5315a52b49ae79fc3.
+Failure request480c79f1-ae49-4e9d-8210-e4500cdf5b13 is non-canceled provider
+peer EOF on reused idle H2 connection; controller private raw SHA256
+54b05f2e0dc92f35b39fdf654c54f5d14b4f65d22dce83df8f3f6d081a31b6cd.
+No product fix claimed;245 disconnect remains unknown/separate.
+
+Same artifact UI run15aee1c5-1f42-47e3-a7b2-5d49f45cf8ca failed, cleanup success,
+runner exit1/193.15s, raw5d218edab9b9f5e2df13427dc96eb16f7568fdf216106a9bfd523eea6b598f68.
+Passed prior focus8screens, held caps zero-write, lost response/fresh row, real503
+global lock and real front502 local snapshot lock; stopped at confirmed tenant
+transition. Role/expiry and whole UI not passed. Keep original failure privately.
+
+Actual release starteredge version/hash and strict JSON advanced-check exit0;
+identity-sessions-reset without stopped acknowledgement exit1 as required, no
+live reset invoked. Proof state/worker-release-evidence/6fb-strict-1796681532698748104/summary.json;
+Agent SHA256fbd41daf1cbc84eab7f8b8e6475bb18d2a6675337d34ea264648371593901ce5,
+ctl SHA256f5eebdf3cf7e8075c36b0e5099d47791b3bc99b7de198133368c15dd8a0b0aa8.
