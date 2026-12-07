@@ -110,3 +110,7 @@ M0：合同/DECISIONS/LEDGER提交后开始源码。M1/M2代表Source+Build预�
 
 - 固定345238de定向PX05 run17ad7756-7ace-4789-8419-61899fd4a69d/2acc0a88-9752-4732-9064-08be1b0cda35：normal-live1pass，search landmark/搜索/原生排序和方向/65条跨页→详情→返回offset及改查询归0通过；cleanup success。仅归属此定向case，其他case列uncovered。
 - dirty公共翻译扩展：EntityId/About控制/PreviewVersion与安全error key+请求ID；保护原文保留并标lang。state20pass，曾因scanner误将动态error.前缀当完整key fail，改为有限安全错误键映射和独立SQL消息不泄露测试后通过，不放宽缺key校验。
+
+- 固定33354efe：product-experience完整6/6pass（5normal-live+1fault-injected-live）run60493ea6，全部cleanup success；preview Build0d4cfc72.../artifact51392bf9...已显式切换，稳定4宽列表/详情/焦点图已供父早审。其canonical GitSource7ba70156ad5cb01a5543ba2d7cbfc3463c3162af4a319c36a19a082a21b582bf，physical9f715cab...；682文件内容与Git逐一相符，mode差异682。首次误用git archive tar.umask mode的证明保留为invalid-attempt1，正确证明读取git ls-tree。
+- 后续dirty shell i18n：context错误仅改展示键，不改验证/epoch/授权；query更新复用同path+tenant标签保留最新URL，避免截图中重复列表标签。
+- 原frontend-integration三个原始断言改为安全本地化消息（bad password / Network Error / Request failed503原文不再作为产品文案），原case标题/身份/后续凭据与调用顺序断言全部保留；旧69冻结映射文件不改。尚待此源码suite运行，不能套333绿。

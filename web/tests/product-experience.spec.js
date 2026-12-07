@@ -45,6 +45,7 @@ test('PX05 real 65-row authorized query restores sorting and page after detail',
   await expect(page.getByRole('heading', { name: '客户详情', exact: true })).toBeVisible()
   await page.getByRole('link', { name: '返回客户列表' }).click()
   await expect(page).toHaveURL(/offset=20/)
+  await expect(page.getByRole('navigation', { name: '已打开页面' }).getByRole('link', { name: '客户管理', exact: true })).toHaveCount(1)
   await expect(page.getByRole('link', { name, exact: true })).toBeVisible()
   await page.getByRole('searchbox', { name: '查找客户名称' }).fill('no-match')
   await page.getByRole('button', { name: '查找', exact: true }).click()

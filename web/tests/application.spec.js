@@ -300,7 +300,7 @@ test('known logout stays committed when a replacement password is rejected', asy
   await page.getByPlaceholder('请输入用户名').fill('alice')
   await page.getByPlaceholder('请输入密码', { exact: true }).fill('password')
   await page.getByRole('button', { name: /^登\s*录$/ }).click()
-  await expect(page.getByText('bad password', { exact: true })).toBeVisible()
+  await expect(page.getByText('用户名、密码或验证码不正确，请检查后重试。', { exact: true })).toBeVisible()
   expect(await page.evaluate(() => localStorage.getItem('token') || '')).toBe('')
   await page.getByRole('button', { name: /^登\s*录$/ }).click()
   await expect(page).toHaveURL(/#\/starter/)
@@ -375,7 +375,7 @@ for (const failure of ['logout', 'password']) test(`login UI recovers unknown ${
 
   // Recovery failure stays locked for both a lost response and a known HTTP refusal.
   await retry.click()
-  await expect(page.getByText(failure === 'logout' ? 'Network Error' : 'Request failed with status code 503', { exact: true }).last()).toBeVisible()
+  await expect(page.getByText(failure === 'logout' ? '请求结果未知，请刷新确认；系统不会自动重试写入。' : '服务暂不可用，请稍后重试读取。输入已保留。', { exact: true }).last()).toBeVisible()
   await expect(retry).toBeEnabled()
   await expect(login).toBeDisabled(); await expect(sso).toBeDisabled()
   expect(calls).toEqual([...initial, 'logout-2'])

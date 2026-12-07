@@ -83,7 +83,8 @@
   </div></StarterViewport>
 </template>
 <script setup>
-import { t } from '@/starter/locale'
+import { locale, t } from '@/starter/locale'
+import { errorText } from '@/starter/page'
 import LanguagePicker from '@/components/starter/LanguagePicker.vue'
 import StarterViewport from '@/components/starter/StarterViewport.vue'
   import request from '@/api/starter/client'
@@ -95,7 +96,7 @@ import StarterViewport from '@/components/starter/StarterViewport.vue'
   import { Sunny, Moon } from '@element-plus/icons-vue'
   import { useAppStore } from '@/pinia'
   const appStore = useAppStore()
-  import { computed, reactive, ref, onMounted } from 'vue'
+  import { computed, reactive, ref, onMounted, watch } from 'vue'
   import { getStarterProviders, passwordLogin, endStarterSession } from '@/api/starter/auth'
   import { ElMessage } from 'element-plus'
   import { useRouter } from 'vue-router'
@@ -118,7 +119,7 @@ import StarterViewport from '@/components/starter/StarterViewport.vue'
       await session.recoverLogout(endStarterSession)
       clearContext()
       recoveryMessage.value = t('login.recovered')
-    } catch (err) { ElMessage.error(err.message) }
+    } catch (err) { ElMessage.error(err.response?.status === 401 ? t('login.invalidCredentials') : errorText(err)) }
     finally { recoveryBusy.value = false }
   }
   onMounted(async () => {
@@ -133,7 +134,7 @@ import StarterViewport from '@/components/starter/StarterViewport.vue'
       clearContext()
       window.location.assign(provider.loginUrl)
     }
-    catch (err) { ElMessage.error(err.message) }
+    catch (err) { ElMessage.error(err.response?.status === 401 ? t('login.invalidCredentials') : errorText(err)) }
   }
   const captchaRequiredLength = ref(6)
   // 验证函数
@@ -204,6 +205,10 @@ import StarterViewport from '@/components/starter/StarterViewport.vue'
     captcha: [{ validator: checkCaptcha, trigger: 'blur' }]
   })
 
+  watch(locale, () => {
+    const invalid = loginForm.value?.fields?.filter(field => field.validateState === 'error').map(field => field.prop) || []
+    if (invalid.length) loginForm.value.validateField(invalid).catch(() => {})
+  })
   const login = async () => {
     try {
       await passwordLogin(loginFormData)
@@ -211,7 +216,7 @@ import StarterViewport from '@/components/starter/StarterViewport.vue'
       const redirect = router.currentRoute.value.query.redirect
       await router.replace(typeof redirect === 'string' && (redirect === '/starter' || redirect.startsWith('/starter/')) && router.resolve(redirect).name !== 'StarterNotFound' ? redirect : '/starter')
       return true
-    } catch (err) { ElMessage.error(err.message); return false }
+    } catch (err) { ElMessage.error(err.response?.status === 401 || (err.response?.status === 200 && err.response.data?.code === 7) ? t('login.invalidCredentials') : errorText(err)); return false }
   }
   const submitForm = () => {
     if (loginLocked.value) return

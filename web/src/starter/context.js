@@ -46,7 +46,7 @@ export function refreshContext() {
     application.context = context; application.status = 'ready'; application.error = ''; session.confirm()
     return context
   }).catch((err) => {
-    if (session.sameSession(stamp) && seq === sequence) { application.status = 'unavailable'; application.error = err.message || '上下文暂不可用' }
+    if (session.sameSession(stamp) && seq === sequence) { application.status = 'unavailable'; application.error = err.message === '应用上下文版本不兼容' ? { key: 'shell.incompatible' } : err.message === '账号已变化，请重新确认登录' ? { key: 'shell.accountChanged' } : { key: 'shell.contextUnavailable' } }
     throw err
   }).finally(() => { if (pending === promise) pending = null })
   pending = promise
@@ -63,8 +63,11 @@ export function commitNavigation(route, tenant) {
     session.changeView(); application.dirty = false
   }
   application.location = route.fullPath; application.tenant = tenant
-  if (route.name !== 'StarterHome' && !application.tabs.some((item) => item.fullPath === route.fullPath)) {
-    application.tabs.push({ fullPath: route.fullPath, title: route.meta.title })
+  if (route.name !== 'StarterHome') {
+    const key = `${route.path}:${tenant}`
+    const tab = application.tabs.find(item => item.key === key)
+    if (tab) { tab.fullPath = route.fullPath; tab.title = route.meta.title }
+    else application.tabs.push({ key, fullPath: route.fullPath, title: route.meta.title })
   }
   if (application.context) sessionStorage.setItem(`starter.tenant.${application.context.principal.subject}`, tenant)
 }
@@ -72,5 +75,5 @@ export function commitNavigation(route, tenant) {
 clientEvents.addEventListener('forbidden', () => { refreshContext().catch(() => {}) })
 clientEvents.addEventListener('unavailable', () => {
   application.status = 'unavailable'
-  application.error = '服务暂不可用，数据可能已过期。输入已保留，请刷新权限后再提交。'
+  application.error = { key: 'shell.permissionUnavailable' }
 })

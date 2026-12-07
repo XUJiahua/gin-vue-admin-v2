@@ -1,6 +1,18 @@
 // Plain text only. Stored values, permission keys and identity never use translations.
 export const messages = {
   'zh-CN': {
+    "nav.notFound": "404：页面不存在",
+    "nav.disabled": "此模块尚未启用",
+    "nav.forbidden": "403：没有此租户的页面访问权限",
+    "nav.unsaved": "尚有未保存修改，离开将丢失输入。",
+    "nav.leaveTitle": "离开页面",
+    "nav.leave": "离开",
+    "nav.continue": "继续编辑",
+    "shell.incompatible": "应用上下文版本不兼容",
+    "shell.accountChanged": "账号已变化，请重新确认登录",
+    "shell.contextUnavailable": "上下文暂不可用",
+    "shell.permissionUnavailable": "服务暂不可用，数据可能已过期。输入已保留，请刷新权限后再提交。",
+    "login.invalidCredentials": "用户名、密码或验证码不正确，请检查后重试。",
     "entity.none": "暂无标识",
     "entity.copy": "复制标识 {id}",
     "entity.copied": "已复制完整标识",
@@ -101,6 +113,18 @@ export const messages = {
     'nav.projects': '项目管理', 'nav.workorders': '工单管理', 'nav.customers': '客户管理', 'nav.attachments': '业务附件', 'nav.members': '成员管理', 'nav.access': '角色与授权'
   },
   'en-US': {
+    "nav.notFound": "404: Page not found",
+    "nav.disabled": "This module is not enabled",
+    "nav.forbidden": "403: You do not have page access in this tenant",
+    "nav.unsaved": "You have unsaved changes. Leaving will discard your input.",
+    "nav.leaveTitle": "Leave this page",
+    "nav.leave": "Leave",
+    "nav.continue": "Continue editing",
+    "shell.incompatible": "The application context version is incompatible.",
+    "shell.accountChanged": "The account changed. Confirm your sign-in again.",
+    "shell.contextUnavailable": "The application context is unavailable.",
+    "shell.permissionUnavailable": "The service is unavailable and data may be stale. Your input is preserved. Refresh permissions before submitting.",
+    "login.invalidCredentials": "The username, password or verification code is incorrect. Check them and try again.",
     "entity.none": "No identifier",
     "entity.copy": "Copy identifier {id}",
     "entity.copied": "Full identifier copied",

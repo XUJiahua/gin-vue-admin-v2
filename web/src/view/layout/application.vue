@@ -31,7 +31,7 @@
     <template #tabs><ApplicationTabs :inert="drawer" :items="application.tabs" @close="(tab) => closeApplicationTab(router, tab)" /></template>
     <el-drawer id="application-drawer" v-model="drawer" :title="t('nav.business')" direction="ltr" size="85%" class="starter-application application-drawer" @closed="restoreNavigationFocus"><ApplicationNav :active-name="location.activeName" :pages="visiblePages" :tenant="application.tenant" @navigate="drawer = false" /></el-drawer>
     <main :inert="drawer" id="starter-main" ref="main" tabindex="-1" class="application-main">
-      <el-alert v-if="application.error || error" :title="error || application.error" type="error" :closable="false" />
+      <el-alert v-if="application.error || error" :title="error ? t(error) : application.error?.key ? t(application.error.key) : ''" type="error" :closable="false" />
       <template v-if="!application.context">
         <h1>{{ t('nav.home') }}</h1><p>{{ application.status === 'loading' ? t('shell.loading') : t('shell.unavailable') }}</p>
         <el-button @click="refresh">{{ t('common.retry') }}</el-button><router-link to="/login">{{ t('common.signIn') }}</router-link>
@@ -90,7 +90,7 @@ async function logout() {
     session.retryAuthentication()
     await session.authenticate(() => endStarterSession())
     clearContext(); await router.replace('/login')
-  } catch { error.value = t('shell.logoutUnknown') }
+  } catch { error.value = 'shell.logoutUnknown' }
   finally { authBusy.value = false }
 }
 watch(() => epochs.status, (status) => { if (status === 'expired') { cancelNavigationConfirmation(); clearContext(); router.replace('/login') } })
