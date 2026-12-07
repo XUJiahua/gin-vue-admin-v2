@@ -106,8 +106,10 @@ func (j *writeJob) finish(err error) {
 		close(j.callbackDone)
 	}
 	<-j.callbackDone
-	j.cancel()
+	// Publish completion before releasing the internal deadline context.
+	// Cancellation used solely for cleanup must not win the caller result.
 	j.done <- err
+	j.cancel()
 }
 func (w *wsWrapper) writeLoop() {
 	defer close(w.done)
@@ -207,9 +209,22 @@ func (w *wsWrapper) submit(parent context.Context, kind int, deadline time.Time,
 	case e := <-j.done:
 		return e
 	case <-j.ctx.Done():
-		return j.ctx.Err()
+		select {
+		case e := <-j.done:
+			return e
+		default:
+			return j.ctx.Err()
+		}
 	case <-w.closed:
-		return ErrClosed
+		select {
+		case e := <-j.done:
+			return e
+		default:
+			if e := j.ctx.Err(); e != nil {
+				return e
+			}
+			return ErrClosed
+		}
 	}
 }
 func (w *wsWrapper) WriteMessage(kind int, deadline time.Time, data []byte) error {

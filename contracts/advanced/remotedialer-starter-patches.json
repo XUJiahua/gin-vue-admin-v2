@@ -85,7 +85,7 @@
     {
       "path": "wsconn.go",
       "beforeSHA256": "e569fbc02dbc30e5bac4322be1538b5e2f5651f4179e0daed2c2e8919f7ab29f",
-      "afterSHA256": "c47e1e3b7c4bec2ab21d57c0bdeb0ab9b9d88615d6c90f4e8636a925c3fd3124",
+      "afterSHA256": "797df886b75b8fb11f429fdf35883d2688f36a83036da86c499d950578779c0b",
       "reason": "One bounded writer/control queue, writer-owned deadlines, frame bounds/watchdog and explicit abort/join."
     },
     {

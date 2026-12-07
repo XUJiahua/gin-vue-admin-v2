@@ -325,3 +325,17 @@ Private bounded-nested-72d948f9ec50-1796659525419348655, rawSHA
 Restore that import and update only session.go overlay after hash; source
 baseline/metadata and all original race assertions unchanged. New fixed run
 required, no protocol/latency/capacity result claimed.
+
+## Bounded nested attempt2 Source939b8865 and minimized writer repro
+
+Nested race exit1/13.17s: six failed cases, fifteen passed test/subcases; no
+reported race warning. Private bounded-nested-939b886510ae-1796659593244891560,
+rawSHA d546375a02712ced0ba3b2d2eea38fcd04b9b37c04a70dbd5cdfa00801bd9c6b.
+The two-case writer regression command, -race -count=10 -timeout=60s, failed
+all20 executions at the same source (writer-repro-939b886510ae-1796659745638778639,
+rawSHA263751ae0aac07d8335abf6344e13bc011c46a00db3181386dda23c96c46b8c8).
+Success completion canceled its internal context before publishing the result;
+submit could report context canceled for a completed write. Publish first and
+prefer an available completed result on cleanup signals. No limit/deadline or
+original test assertion changed. Fixed-source regression pending. Ring deadline
+assertion mismatch remains a separate diagnosis; other failures not presumed fixed.
