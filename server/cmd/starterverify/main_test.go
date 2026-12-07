@@ -46,3 +46,24 @@ func TestEnvironmentLogsFreshAndUnsafeParents(t *testing.T) {
 		t.Fatal("symlink accepted")
 	}
 }
+
+func TestEnvironmentLogsRejectsSymlinkAncestor(t *testing.T) {
+	parent := t.TempDir()
+	if err := os.Chmod(parent, 0700); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(parent, "target")
+	if err := os.Mkdir(target, 0700); err != nil {
+		t.Fatal(err)
+	}
+	home := filepath.Join(target, "home")
+	if err := os.Mkdir(home, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(parent, "alias")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := environmentLogs(filepath.Join(parent, "alias", "home")); err == nil {
+		t.Fatal("symlink ancestor accepted")
+	}
+}

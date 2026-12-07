@@ -4,6 +4,23 @@ import { readFileSync } from 'node:fs'
 const personas = JSON.parse(readFileSync(process.env.STARTER_E2E_PERSONAS, 'utf8'))
 const license = readFileSync(new URL('../../LICENSE', import.meta.url), 'utf8')
 const notice = readFileSync(new URL('../src/components/bottomInfo/bottomInfo.vue', import.meta.url), 'utf8').split('<!--')[1].split('-->')[0].trim()
+async function openTools(page) {
+  const disclosure = page.locator('details.starter-tools-disclosure')
+  const trigger = disclosure.locator('summary')
+  if (await trigger.isVisible() && !await disclosure.evaluate(node => node.open)) {
+    await trigger.focus(); await page.keyboard.press('Enter')
+    await expect(disclosure).toHaveJSProperty('open', true)
+  }
+}
+async function closeTools(page) {
+  const disclosure = page.locator('details.starter-tools-disclosure')
+  const trigger = disclosure.locator('summary')
+  if (await trigger.isVisible() && await disclosure.evaluate(node => node.open)) {
+    await trigger.focus(); await page.keyboard.press('Escape')
+    await expect(disclosure).toHaveJSProperty('open', false)
+    await expect(trigger).toBeFocused()
+  }
+}
 async function login(page) {
   await page.goto('/#/starter/projects')
   await page.getByPlaceholder('请输入用户名').fill(personas.usernames.alice)
@@ -12,6 +29,7 @@ async function login(page) {
   await expect(page.getByRole('heading', { name: '项目管理' })).toBeVisible()
 }
 async function about(page, close = 'escape') {
+  await openTools(page)
   const button = page.getByRole('button', { name: '关于与许可', exact: true })
   await button.focus(); await page.keyboard.press('Enter')
   const dialog = page.getByRole('dialog', { name: '关于与许可', exact: true })
@@ -40,6 +58,7 @@ for (const width of [1440, 390, 320]) test(`real chrome, icons and about preserv
     await expect(trigger).toHaveAttribute('aria-label', '打开业务导航')
   }
   const url = page.url(), tenant = await page.locator('.tenant-label').textContent()
+  await openTools(page)
   for (const label of ['关于与许可', '刷新权限', '退出登录']) {
     const button = page.getByRole('button', { name: label, exact: true })
     const box = await button.boundingBox(); expect(box.width).toBeGreaterThanOrEqual(44); expect(box.height).toBeGreaterThanOrEqual(44)
@@ -56,13 +75,16 @@ for (const width of [1440, 390, 320]) test(`real chrome, icons and about preserv
     expect(page.url()).toBe(url)
   }
   for (const [mode, close] of [['light', 'escape'], ['dark', 'top'], ['forced', 'bottom']]) {
+    await openTools(page)
     if (mode === 'dark') await page.getByRole('button', { name: '切换主题：使用深色' }).click()
     if (mode === 'forced') await page.emulateMedia({ forcedColors: 'active' })
     await about(page, close)
     expect(page.url()).toBe(url); await expect(page.locator('.tenant-label')).toHaveText(tenant)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await closeTools(page)
     await page.getByRole('main').focus(); await page.mouse.move(0, 0)
     await page.screenshot({ path: info.outputPath(`${width}-${mode}-list.png`), fullPage: true, animations: 'disabled' })
+    await openTools(page)
     const invoker = page.getByRole('button', { name: '关于与许可', exact: true }); await invoker.click()
     await page.screenshot({ path: info.outputPath(`${width}-${mode}-about.png`), fullPage: true, animations: 'disabled' })
     await page.keyboard.press('Escape')

@@ -93,6 +93,10 @@ func main() {
 // A fresh environment has no runs yet. Create only the owned private child;
 // never repair permissions or follow an existing symlink supplied as state.
 func environmentLogs(home string) (string, error) {
+	resolved, err := filepath.EvalSymlinks(home)
+	if err != nil || !filepath.IsAbs(home) || resolved != filepath.Clean(home) {
+		return "", fmt.Errorf("private evidence path must be absolute without symlinks")
+	}
 	privateDirectory := func(path string) error {
 		info, err := os.Lstat(path)
 		if err != nil {
