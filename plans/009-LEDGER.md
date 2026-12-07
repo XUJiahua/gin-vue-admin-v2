@@ -446,3 +446,23 @@ It does not accept a subject hint as authentication. Tests cover storage replay,
 wrong owner/host, version change, independent connect/probe, expiry and audit
 rollback, plus fake-IdP live checks. Real runtime integration/Keycloak/network
 long-stream withdrawal remain pending; no anonymous gateway route registered yet.
+
+## Gateway storage/reference Source8664fcf5 PG race
+
+TunneI+externalauth race exit0/20.47s, rawSHA
+9420fc2afa2d0f86d929473b8a3e31b8d46f3364ef6c05c5d418009a0c9741f6,
+gateway-store-pg-8664fcf5b3a5-1796660780945375794; source clean/unchanged.
+Independent minimum role still skipped. Fake IdP handle tests passed, no real
+Keycloak/network revocation acceptance inferred.
+
+## Standalone edge command checkpoint — pending tests
+
+Added starteredge register/run/version and a bounded strict JSON configuration.
+It uses normal CA/SNI (optional private CA file), outbound-only HTTPS/WSS,
+local CIDR/port/host DNS pinning and a private0600 no-overwrite credential file.
+Registration never retries a lost response; human rotation is required. No
+control DB/server/UI dependency is installed at the edge. Reconnect emits only
+fixed status codes; raw HTTP/WS error strings/credentials are not logged.
+Added real HTTPS service registration + real WSS/approved TCP request/denied
+port test and signal-context shutdown. This is loopback protocol evidence only,
+not TN08 isolation or two-endpoint Keycloak; execution pending at fixed source.
