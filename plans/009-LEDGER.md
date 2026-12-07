@@ -659,3 +659,12 @@ prevented later selected cases from running. rawSHA
 0521d10e984bf14f6fa93c0f4064fe6c89f3bb6968c1666671d3436b5a191ec6.
 Use the existing :id name in GET child paths and handlers; POST creation keeps
 its consistent :siteID method tree. URL shape/scopes unchanged; rerun required.
+
+Detail API Source02744ee6 selected PG race exit0/5.20s, all3 selected cases pass;
+rawSHA ada4f2382108b850fe8ea6edbec0a1df75d34c800d0eb88f18414612ccb73611,
+detail-api-pg-02744ee689bd-1796666139651940885; source clean/unchanged. Prior75e
+registration failure retained. Added atomic offline gateway reference reset to
+the existing acknowledged identity reset command, with audit rollback and retained
+device tests; no runtime startup deletion. New fixed-source verification pending.
+Keycloak exact public pin identity proof is download/metadata only, not a product
+SSO result; no new Docker containers/networks have yet been created for M3.

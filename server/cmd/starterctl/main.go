@@ -93,7 +93,7 @@ func run() error {
 		if err := migrate.Check(ctx, db); err != nil {
 			return err
 		}
-		report, err := externalauth.ResetSessions(ctx, db, *ackStopped)
+		report, err := resetDeploymentSessions(ctx, db, *ackStopped)
 		if err != nil {
 			return fmt.Errorf("identity session reset failed")
 		}

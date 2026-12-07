@@ -380,3 +380,31 @@ are joined before handler ownership ends. Normal cleanup stops frontend closers
 before cancel, allowing buffered HTTP responses to flush. Gateway normal CA/SNI
 uses a fixed private target name, while Host/Origin remain the configured public
 app authority. All cross-host paths reject arbitrary Forwarded identity/origin.
+
+## Offline profile invalidation covers gateway references
+
+The same explicit starterctl identity-sessions-reset -ack-stopped operation now
+atomically clears both OIDC profiles' session+flow rows AND all entry/gateway
+references (including encrypted local-JWT references). This prevents old gateway
+cookies from reviving after a profile toggle/restore with unchanged gateway key.
+Each finite subsystem reset is audited in that outer transaction; failure rolls
+back all. Site/app/device rows and machine credentials are retained. No startup
+mutation, automatic backfill or new general hook. HTTP processes must really be
+stopped: DB locks cannot fence an already-validated OAuth exchange after commit.
+
+## Keycloak public image proof
+
+Use exact official index b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43,
+linux/amd64 child410dba713cf9941eb26caf66ab3e382d7a5600b478906f476345503432cfaa51,
+config606f606a94c0183c056f491c1c29c14295d5d852fc83160d5f86df39c8594971.
+Raw index/child/config bytes and descriptor hashes are frozen under
+contracts/advanced/keycloak26. Authenticated public registry GET of raw config
+returned200/9683bytes/exact SHA; local exact index matched all4 RootFS diffIDs
+and8 public config fields. Reuse that verified public pin only, never old
+26.8.2 tag/f79 metadata or old realm/container/data. The earlier f79 remote404
+and templated (non-raw) config attempts remain failed/private evidence.
+New topology uses ordinary bounded bridge/internal networks, no hostnetwork,
+NET_ADMIN, IdP proxy or host trust changes; browser/controller probe every edge
+interface/port. Edge HTTP binds only its private NIC; its separate egress NIC
+can reach the actual controller frontend and IdP directly. IPv6 is disabled in
+these fixtures and no IPv6 isolation claim is made.
