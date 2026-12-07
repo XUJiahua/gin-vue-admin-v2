@@ -229,6 +229,14 @@ socket.onmessage=event=>{
   assert js('return location.href')==original_url
  (root/'about-native200.json').write_text(json.dumps(about_geometry,ensure_ascii=False,indent=2)+'\n')
  # Real access controls at the original viewport, still native full1/text2.
+ # The module fixture deliberately keeps Alice a business user. Use its
+ # independently provisioned zero-data Manager through the existing login UI.
+ click_text('退出登录')
+ wait('return !!document.querySelector(' + json.dumps('input[placeholder="请输入用户名"]') + ')')
+ fill('input[placeholder="请输入用户名"]',personas['usernames']['manager'])
+ fill('input[placeholder="请输入密码"]',personas['password'])
+ js('[...document.querySelectorAll("button")].find(b=>b.textContent.includes("登") && b.textContent.includes("录")).click()')
+ wait('return !!document.querySelector("#starter-main h1")')
  viewport(1280,720)
  call('POST',prefix+'/url',{'url':target['origins']['local']+'/#/starter/access'})
  wait('return document.querySelector("#starter-main h1")?.textContent==="角色与授权" && !!document.querySelector("[aria-label=角色列表] tbody tr")')
