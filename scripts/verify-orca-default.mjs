@@ -25,7 +25,7 @@ try{
  await fs.mkdir(join(out,'speech'),{mode:0o700})
  await launch('parec',['--server='+env.PULSE_SERVER,'--device='+env.PULSE_SOURCE,'--file-format=wav',join(out,'orca-speech.wav')])
  await launch('speech-dispatcher',['--run-single','--communication-method','unix_socket','--socket-path',join(runtime,'speech.sock'),'--pid-file',join(runtime,'speech.pid'),'--log-dir',join(out,'speech'),'--timeout','0'])
- browser=await chromium.launchPersistentContext(join(out,'profile'),{headless:false,executablePath:'/usr/bin/google-chrome',chromiumSandbox:true,env,viewport:{width:1280,height:900},args:['--force-renderer-accessibility','--ozone-platform=x11']})
+ browser=await chromium.launchPersistentContext(join(out,'profile'),{headless:false,locale:'zh-CN',executablePath:'/usr/bin/google-chrome',chromiumSandbox:true,env,viewport:{width:1280,height:900},args:['--force-renderer-accessibility','--ozone-platform=x11']})
  await browser.grantPermissions(['clipboard-read','clipboard-write'],{origin:target.origins.local})
  const page=browser.pages()[0]
  await page.goto(target.origins.local+'/#/starter/qualitytasks')

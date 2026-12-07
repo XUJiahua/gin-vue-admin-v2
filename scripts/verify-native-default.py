@@ -30,7 +30,7 @@ try:
  for n in range(100):
   try:call('GET','/status');break
   except Exception:time.sleep(.1)
- value=call('POST','/session',{'capabilities':{'alwaysMatch':{'browserName':'firefox','webSocketUrl':True,'moz:firefoxOptions':{'binary':'/snap/firefox/current/usr/lib/firefox/firefox','prefs':{'browser.zoom.full':False,'accessibility.force_disabled':0,'browser.shell.checkDefaultBrowser':False}}}}})
+ value=call('POST','/session',{'capabilities':{'alwaysMatch':{'browserName':'firefox','webSocketUrl':True,'moz:firefoxOptions':{'binary':'/snap/firefox/current/usr/lib/firefox/firefox','prefs':{'intl.accept_languages':'zh-CN,zh','browser.zoom.full':False,'accessibility.force_disabled':0,'browser.shell.checkDefaultBrowser':False}}}}})
  sid=value['sessionId'];prefix='/session/'+sid
  print('session created',value['capabilities']['browserVersion'])
  def js(script,*args):return call('POST',prefix+'/execute/sync',{'script':script,'args':list(args)})
