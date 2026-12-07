@@ -482,3 +482,15 @@ uses AES-GCM domain binding and independently verifies live account/blacklist;
 invalid external cookie never falls back. These new adapters remain untested.
 Parent found owner quota race across sites; decision recorded before fix; no
 claim of enforced16/64 until actual PG double-site barrier passes.
+
+## Management/JWT adapters Source628aa758
+
+TunneI/...+runtime PG race exit0/55.46s, rawSHA
+d830a0dac993878aea0b5143861773f478281e496c8f3a6209c69fa0c0b161aa,
+management-adapters-pg-628aa758a216-1796661324966975519; source clean/unchanged.
+Strict DTO/anonymous/machine-hint negatives and JWT encrypted-reference/live
+logout/no-invalid-cookie-fallback passed, alongside existing runtime cases.
+No enabled-module runtime wiring/Keycloak/isolation claim. Dedicated grants skip.
+Added separate PG two-site quota barrier before fix: independent worker pools
+and base monitor, joined workers, exact owner count; require actual advisory-lock
+wait and exactly one success/one capacity rejection at16/64. Red run pending.
