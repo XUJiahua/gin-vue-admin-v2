@@ -75,3 +75,7 @@
 - 同一Build的007-orca-attempt1 exit0/cleanup success：Orca46.1先native HTML label校准，再真实中文form label、owner导航、精确copy/live status、native关于close/focus返回；实际输出cmn Mandarin（latin as English）voice=true。逐项SPEECH OUTPUT、speech-proof、assertions最终状态与audio-proof一致passed；WAV4420320bytes/非静音PCM，SHA256069cddb11998281bcb8d2ff95d2e4c6a0163232257c5c9495d5b27e8aa57e68d。harness为e0d190c7+修改，三文件hash在result中独立记录，未冒充最终HEAD产品验收。
 - Orca断言文件现仅在reader优雅关闭/日志flush及音频检查后写最终passed；显式Mandarin配置与真实语音输出核对，保留此前英文/尾部缓冲失败。未读/改宿主Pulse/Orca设置。
 - 最新lint/build exit0（007-lint-attempt11、007-build-attempt7）；后续须新Build重测style修正。最终完整verify/PG/Keycloak/strict/delivery/CI与父review仍未完成。
+
+## 最终证据归档接口
+
+最终源码冻结后，逐命令exit、Source/Build/artifact、DX01–DX12与VIS01–VIS14当前状态、截图/音频hash、首次失败/cleanup、CI与父独立review结果写入本任务私有 `~/.local/state/starter-default-experience-11my3o3u/007-final-acceptance.json`，并同步累计Draft PR描述。该路径是证据归档接口，不代表文件已填完或验收通过；后续实际结果不通过改旧日志/重标旧Source取得。如此结果写入不会反复改变受测源码HEAD；如有源码修复会重新记录head及必要新验证。
