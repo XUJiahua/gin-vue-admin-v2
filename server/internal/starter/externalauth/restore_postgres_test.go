@@ -29,17 +29,18 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/access"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/audit"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identity"
-	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/localauth"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/migrate"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/testfixture"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/tunnel"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/tunnel/edge"
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -47,8 +48,8 @@ import (
 )
 
 type restoreDataset struct {
-	ContainerID, DatasetID, AllocationID, ManagerID, Task, OwnerDSN string
-	Passwords                                                       struct{ Owner string }
+	ContainerID, DatasetID, AllocationID, ManagerID, Task, OwnerDSN, AppDSN string
+	Passwords                                                               struct{ Owner string }
 }
 type restoreContext struct {
 	Source, Target        restoreDataset
@@ -142,6 +143,72 @@ func restoreCertificate(t *testing.T) (tls.Certificate, []byte, *x509.CertPool) 
 	roots := x509.NewCertPool()
 	roots.AddCert(parsed)
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), roots
+}
+
+// Use the actual release binary for local JWT/default-off checks, avoiding a
+// test-only copy of production authentication. Every owned child is stopped and
+// joined before dump/reset; its database is never a production target.
+func restoreDefaultOff(t *testing.T, c restoreContext, d restoreDataset, origin, key string, tokens map[string]int) {
+	t.Helper()
+	address := strings.TrimPrefix(origin, "http://")
+	log, e := os.OpenFile(filepath.Join(c.Directory, "default-off-"+uuid.NewString()+".log"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	restoreRequire(t, e, "private default-off log")
+	defer log.Close()
+	cmd := exec.Command(filepath.Join(filepath.Dir(c.Starterctl), "starterd"))
+	env := []string{}
+	for _, value := range os.Environ() {
+		if !strings.HasPrefix(value, "STARTER_") {
+			env = append(env, value)
+		}
+	}
+	cmd.Env = append(env, "STARTER_LISTEN="+address, "STARTER_PUBLIC_URL="+origin, "STARTER_DATABASE_DSN="+d.AppDSN, "STARTER_JWT_KEY="+key, "STARTER_OBSERVE_TOKEN="+random(), "STARTER_LOOPBACK_TEST=1")
+	cmd.Stdout = log
+	cmd.Stderr = log
+	restoreRequire(t, cmd.Start(), "default-off starterd start")
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	defer func() {
+		restoreRequire(t, cmd.Process.Signal(syscall.SIGTERM), "default-off SIGTERM")
+		select {
+		case e := <-done:
+			restoreRequire(t, e, "default-off joined exit")
+		case <-time.After(10 * time.Second):
+			t.Error("default-off owned process did not stop")
+		}
+	}()
+	client := &http.Client{Timeout: time.Second}
+	ready := false
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); {
+		response, e := client.Get(origin + "/readyz")
+		if e == nil {
+			response.Body.Close()
+			if response.StatusCode == 200 {
+				ready = true
+				break
+			}
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if !ready {
+		t.Fatal("default-off starterd readiness failed")
+	}
+	for token, want := range tokens {
+		request, e := http.NewRequest("GET", origin+"/api/starter/me", nil)
+		restoreRequire(t, e, "default-off request")
+		request.Header.Set("x-token", token)
+		response, e := client.Do(request)
+		restoreRequire(t, e, "default-off real JWT request")
+		response.Body.Close()
+		if response.StatusCode != want {
+			t.Fatal("default-off JWT status differs from expected")
+		}
+	}
+	response, e := client.Get(origin + "/api/starter/tunnel/agent/connect")
+	restoreRequire(t, e, "default-off machine route")
+	response.Body.Close()
+	if response.StatusCode != 404 {
+		t.Fatal("disabled tunnel entry registered")
+	}
 }
 
 func TestDedicatedPostgresWholeRestoreQuarantinesTrust(t *testing.T) {
@@ -278,11 +345,17 @@ func TestDedicatedPostgresWholeRestoreQuarantinesTrust(t *testing.T) {
 	var account struct{ ID uint }
 	restoreRequire(t, source.Table("sys_users").Select("id").Where("uuid=?", uid).Take(&account).Error, "account ID")
 	oldKey, newKey := random(), random()
-	jwtService := localauth.New(source, oldKey, "recovery-fixture")
-	oldJWT, e := jwtService.Issue(account.ID, uuid.MustParse(uid), "fixture", "fixture")
-	restoreRequire(t, e, "old JWT issuance")
-	_, e = jwtService.Authenticate(ctx, oldJWT)
-	restoreRequire(t, e, "old JWT valid before backup")
+	jwtListener, e := net.Listen("tcp", "127.0.0.1:0")
+	restoreRequire(t, e, "owned JWT loopback port")
+	jwtOrigin := "http://" + jwtListener.Addr().String()
+	restoreRequire(t, jwtListener.Close(), "JWT port reservation close")
+	issue := func(key string) string {
+		token, e := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"UUID": uid, "ID": account.ID, "iss": jwtOrigin, "aud": []string{"GVA"}, "exp": time.Now().Add(time.Hour).Unix(), "jti": uuid.NewString()}).SignedString([]byte(key))
+		restoreRequire(t, e, "JWT issuance")
+		return token
+	}
+	oldJWT := issue(oldKey)
+	restoreDefaultOff(t, c, c.Source, jwtOrigin, oldKey, map[string]int{oldJWT: 200})
 	before := restoreRows(t, source)
 	dump := restoreCommand(t, c, c.Source, "pg_dump", nil, "-Fc")
 	restoreRequire(t, os.WriteFile(filepath.Join(c.Directory, "whole-backup.dump"), dump, 0600), "private backup")
@@ -307,8 +380,7 @@ func TestDedicatedPostgresWholeRestoreQuarantinesTrust(t *testing.T) {
 	}
 	_, e = restored.AuthenticateAgent(ctx, credential.Secret)
 	restoreRequire(t, e, "stale backup reproduces machine trust")
-	_, e = localauth.New(target, oldKey, "recovery-fixture").Authenticate(ctx, oldJWT)
-	restoreRequire(t, e, "stale backup reproduces pre-logout JWT trust")
+	restoreDefaultOff(t, c, c.Target, jwtOrigin, oldKey, map[string]int{oldJWT: 200})
 	cmd := exec.Command(c.Starterctl, "tunnel-restore-reset", "-driver", "pgsql", "-ack-stopped")
 	cmd.Env = append(os.Environ(), "STARTER_DATABASE_DSN="+c.Target.OwnerDSN)
 	resetRaw, e := cmd.Output()
@@ -343,9 +415,7 @@ func TestDedicatedPostgresWholeRestoreQuarantinesTrust(t *testing.T) {
 	if _, e = restored.RegisterAgent(ctx, "alpha", second.ID, pendingAgent.ID, oldEnrollment.Token); e == nil {
 		t.Fatal("old pending enrollment accepted")
 	}
-	if _, e = localauth.New(target, newKey, "recovery-fixture").Authenticate(ctx, oldJWT); !errors.Is(e, identity.ErrUnauthenticated) {
-		t.Fatal("old JWT accepted under new deployment key")
-	}
+	restoreDefaultOff(t, c, c.Target, jwtOrigin, newKey, map[string]int{oldJWT: 401, issue(newKey): 200})
 	// Quarantine deliberately leaves authorization untouched. Only this independent
 	// approved policy may reapply post-backup withdrawals, before starting HTTP.
 	for _, w := range policy {
