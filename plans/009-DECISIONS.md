@@ -568,3 +568,40 @@ returns429 before any forwarding, and the registered watcher still precedes
 resource/session revalidation. Saturated edge must not block the other edge.
 Regression first records the current immediate-rejection failure, then exercises
 cancellation, timeout, release, and real embedded browser asset imports.
+
+## Parent-approved finite pre-admission revision (2026-12-08)
+
+Actual Source80 two-edge cold bootstrap with four existing WS/SSE streams still
+failed JS/CSS with429 (private cold-dual-80b3cff14e00-1796673380085). Parent chose
+finite alternative A and appended the contract. Before implementation:
+
+- Retain16 global admitted requests and8 forwarding streams/edge. Add exactly16
+  pre-admission waiting requests, not a listener/TCP total connection guarantee.
+  Full waiting room rejects immediately. The existing HTTP handler waits itself;
+  no queue goroutine, body read/copy or transport dial occurs in this room.
+- A single absolute admission deadline = gateway handler arrival+2s covers global
+  waiting, initial authentication, per-edge waiting, and final live fence. Never
+  give the per-edge phase another2s. Recheck expiry after winning a token/wakeup.
+  All release functions own exactly one slot; cancellation/Drain joins handlers.
+- Bind queued owned frontend socket buffers before waiting, keep ordinary server
+  header/read/write timeouts, and close/expire unread request bodies on rejected
+  requests without synchronously draining an attacker's slow body. Real raw TCP
+  tests must show no implicit net/http body-drain leaves an uncounted handler.
+- After waiting, authenticate live human session/account/IdP and scope, register
+  the immutable app/version/agent/generation watcher, then execute the existing
+  revalidation fence before first dial. Root cancellation exits any phase. A late
+  authorization result cannot revive expired admission/lease or start forwarding.
+- Finite advanced declaration adds `pendingRequests:16` and
+  `admissionMilliseconds:2000`; compiled validation/CLI rejects missing, duplicate,
+  unknown and changed fields. They are not runtime tunables or plugin callbacks.
+- Queued headers, sockets, handler stacks/cancellation callbacks count inside the
+  unchanged controller+agents256MiB steady/512MiB peak and384 owned tunnel worker
+  budget (256 transport +128 runtime/adapter). Measure those workers and actual
+  Linux socket reservations. No additional transport buffer for queued requests.
+  Active-stream1MiB, frame-write5s, drain10s and addedHTTPp95<=100ms stay frozen.
+
+Mandatory real proof: both edges cold bootstrap concurrently while WS/SSE and a
+legal streaming upload progress; queue16 saturation/17th rejection, shared2s
+expiry, cancellation/Drain, no dial/write before admission, and generation/version
+changes committed while waiting. Preserve all old failure reports unchanged.
+No bundling/preload modification is selected to mask resource admission failure.

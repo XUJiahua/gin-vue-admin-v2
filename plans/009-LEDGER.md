@@ -902,3 +902,49 @@ by busy. Show only after operation finally clears busy plus Vue nextTick, keepin
 native focus restoration (no custom trap/close-focus handler). Apply the retrieved
 dialog guide's backdrop overscroll containment; actual keyboard regression is
 pending new Build, not inferred from source.
+
+## Fixed-source Source80b3cff1 results and design correction
+
+Go tunnel/edge/runtime PG race exit0/63.51s, raw
+b8b411cf6ef19910d6db34ec7474b4e0cc3e45cc6abd163ec5a271ca1ca2d738.
+Minimum-role DML-specific case was skipped in this ordinary race command; it
+requires its independent fixture and is not claimed here. lint:starter exit0/2.36s
+raw318c3cba0aa7e9b32a821b197d41efeaca172382f687109e270956210f9417aa.
+An initial nonexistent `pnpm lint` attempt exit254 is retained; no test failure
+was hidden by correcting the command to the actual package script.
+Release exit0/16.45s raw95e2b00bbdbd1fdbb53a15fe88c89a8499dc3d3480bc605a906965b81aba6473;
+Build9fd3f083-a280-4a7a-afc0-beac95068c25, SourceHash
+8456e62076749fdcebf8a832ba921ec41b99cbbf5995cb716c027a61cc03af42,
+artifact27b1266c1c1514efa4977b561d23eb83be3d140edb84e6f202d8bca015239d23.
+Fresh up0/141.99s raw61149854c272664841e47207c8c295d07f3a2e17e14873b81dd6a98b93bc5a23;
+instance7c6f4363-88eb-4f8d-8ebf-6adcd690c9f9/allocationea7ff203-a39d-4194-81f5-0acfdf645aef.
+Actual UI two-edge creation/registration/WSS and closed dialog cleared+native
+focus restored both pass, exit0/5.9s raw
+10a35d9700b713ef0fe2e97ab35204246d1d6c6303d724b860c3fdca6d4f18b9.
+Two-edge cold bootstrap with WS/SSE still FAILED exit1/46.64s raw
+303739fdc622db4be9b95410cc257f83850e1e271d27871b36263cdb1c1dd826:
+aggregate global16 immediate rejection returns429 for module JS/CSS; no business
+success. Initial401 me/capabilities before edge login are expected independent
+edge authentication, not the asset regression. Existing live counters observed
+245/100 and204/82 WS/SSE with no close/error before test teardown; this does not
+replace full35s/revocation acceptance. Parent explicitly chose bounded admission
+revision above and appended contract before implementation. No budget lifted.
+
+Fresh actual all-interface isolation exit0/4.49s raw
+92cae12eabc5482263e78a443c75a379c34c4f56f389f16fc852d9d791ad8666.
+Corrected visual selector run exit0/4.63s raw
+7d90aff1e8889438c08c0009315b6ad866327b6baa914b0932856df4bd5c9103;
+8 ordinary list/detail screenshots at1440/1280/390/320, no horizontal overflow,
+module visible controls>=44px, material closed/cleared. Private index
+worker-browser-evidence/visual-80b3cff14e00-1796673559743/summary.json. Actual images
+viewed at1440list/1280detail/390list/320detail. These are app-scroll top viewports,
+not full-content/readonly/keyboard acceptance; parent independently reviewing.
+Wrong refresh label automation failure retained separately (no product write).
+
+Previous343 preview precise destroy0/12.1s raw
+c7d224c93e2e8de61b3b8aabf33af87fd19f97369ab50c4dd7e1e49148ad1cb6:
+15normalCID+5negativeCID+7NID removed/exactly-absent; exact label postqueries
+both exit0/zero survivors. All15 PID1 after states captured: Keycloak143, others0,
+noOOM. Child exit codes remain separate from PID1. Private worker-343-exact-
+postcleanup.json and descriptor preserve identities/results. Main readonly fetch
+exit0 still867f41b2029b1178b19e9296257160c415921213; no drift/integration.

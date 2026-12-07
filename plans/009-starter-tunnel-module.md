@@ -136,3 +136,7 @@ python3 scripts/verify-snapshot-mutant.py --out /absolute/new-task-report
 Worker先commit本合同、DECISIONS/LEDGER再实现，按逻辑提交，允许推隔离分支并建立以main为目标的Draft PR，正文包含范围/排除/32AC/权限/schema/命令/风险。CI push与PR event如同时为required不可取消留下fail；最终独立核required与完整rollup，不以单run绿替代。不得自行APPROVE、Ready、merge/deploy或清理他人资源。008仍由原Worker实施，本任务不创建额外coding subagent。
 
 遇scope扩大、独立许可冲突、生产资源需要或设计假设不成立，报告具体证据/影响，继续不依赖该条件的工作，不绕过安全边界；普通可逆实现决定自行解决。每阶段给父固定commit、实际命令exit、未通过项、可复查证据，不将阶段里程碑当整体完成。
+
+## 2026-12-08 admission有界等待设计修订
+
+Source80b3cff1真实双edge冷启动+各WS/SSE场景仍因global16立即拒绝静态资源而空白，旧仅在global已admit内等待不足。父批准备选A：global16/edge8活跃传输不变，新增最多16个pre-admission等待请求（不是监听层TCP总连接上限），与per-edge等待共用单个最多2秒admission绝对截止；不新增queue goroutine、不预读body，新增header/socket/handler内存及workers须纳入原RSS/owned worker预算，不抬1MiB active-stream、RSS256steady/512peak、p95 added100ms、5秒写截止。Drain/取消必须释放并join等待者，拒绝慢body不能遗留未计数drain，等待后重新验证live身份/对象版本/代次及watcher fence。新增字段/限制同步有限advanced声明/CLI/文档与反例，实际双edge冷启动、既有长流、上传、饱和/取消/timeout均重验。B修改Starter preload不是通用代理兼容保证，本次不靠改变前端打包绕过验收。Source80旧失败保留，此修订不是通过结论。
