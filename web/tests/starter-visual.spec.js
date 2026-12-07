@@ -95,6 +95,35 @@ test('all actual consumers retain fields and keyboard-scrollable tables', async 
   await about(page)
 })
 
+test('access actions remain above the untouched fixed build notice during focus and scrolling', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1280, height: 720 }); await login(page)
+  await page.goto('/#/starter/access')
+  await expect(page.getByRole('region', { name: '角色列表', exact: true })).toBeVisible()
+  const viewport = page.locator('.starter-viewport')
+  const notice = page.locator('body > div').filter({ hasText: /^本框架版权归属 北京翻转极光科技有限责任公司$/ })
+  await expect(notice).toBeVisible()
+  const bounds = await viewport.boundingBox(), brand = await notice.boundingBox()
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(brand.y - 7)
+  await page.screenshot({ path: info.outputPath('access-initial-safe-scrollport.png'), fullPage: true, animations: 'disabled' })
+  const measurements = []
+  for (const button of await page.getByRole('main').getByRole('button').all()) {
+    if (await button.isDisabled()) continue
+    await button.focus(); await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab')
+    await expect(button).toBeFocused()
+    const result = await button.evaluate((node) => {
+      const r = node.getBoundingClientRect(), port = node.closest('.starter-viewport').getBoundingClientRect()
+      const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+      return { name: node.getAttribute('aria-label') || node.textContent.trim(), top: r.top, bottom: r.bottom, portTop: port.top, portBottom: port.bottom, centreHitsButton: !!hit && node.contains(hit) }
+    })
+    measurements.push(result)
+    expect(result.top).toBeGreaterThanOrEqual(result.portTop)
+    expect(result.bottom).toBeLessThanOrEqual(result.portBottom)
+    expect(result.centreHitsButton).toBe(true)
+  }
+  await info.attach('access-focus-geometry', { body: JSON.stringify(measurements), contentType: 'application/json' })
+  await page.screenshot({ path: info.outputPath('access-last-action-safe.png'), fullPage: true, animations: 'disabled' })
+})
+
 test('fault-injected-live clipboard denial and malformed display values retain exact identifiers', async ({ page, context }, info) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.setViewportSize({ width: 320, height: 900 }); await login(page)

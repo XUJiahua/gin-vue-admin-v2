@@ -1,5 +1,5 @@
 <template>
-  <div id="userLayout" class="starter-application starter-login">
+  <StarterViewport><div id="userLayout" class="starter-application starter-login">
     <header class="starter-login-header">
       <div class="starter-login-brand"><Logo /><span>{{ $GIN_VUE_ADMIN.appName }}</span></div>
       <div class="starter-login-tools"><IconAction :icon="appStore.isDark ? Sunny : Moon" :label="appStore.isDark ? '切换主题：使用浅色' : '切换主题：使用深色'" @click="appStore.toggleTheme(!appStore.isDark)" /><AboutLicense /></div>
@@ -80,9 +80,10 @@
               </el-button>
             </div>
     </section></main>
-  </div>
+  </div></StarterViewport>
 </template>
 <script setup>
+import StarterViewport from '@/components/starter/StarterViewport.vue'
   import request from '@/api/starter/client'
   import { epochs, session } from '@/starter/session'
   import { clearContext } from '@/starter/context'
@@ -240,7 +241,7 @@
 
 </script>
 <style scoped>
-.starter-login { min-block-size: 100dvh; }
+.starter-login { min-block-size: 100%; }
 .starter-login-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; padding: 1rem 1.5rem; border-block-end: 1px solid var(--starter-border); background: var(--starter-surface); }
 .starter-login-brand, .starter-login-tools { display: flex; align-items: center; gap: .5rem; }
 .starter-login-brand { font-weight: 700; font-size: 1.125rem; min-inline-size: 0; }

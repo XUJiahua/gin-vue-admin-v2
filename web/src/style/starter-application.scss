@@ -70,11 +70,11 @@ html.dark:has(.starter-application) { color-scheme: dark; }
   :where(a, code) { overflow-wrap: anywhere; }
   :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--starter-focus); outline-offset: 2px; }
   :where(button, input, select, textarea) { font: inherit; }
-  :where(button) { min-block-size: max(44px, 2.75rem); max-inline-size: 100%; }
+  :where(.el-button, .starter-button, .starter-icon-action, button:not([class])) { min-block-size: max(44px, 2.75rem); max-inline-size: 100%; }
   :where(input, select, textarea) { max-inline-size: 100%; }
-  :where(button) { white-space: normal; line-height: 1.5; height: auto; }
+  :where(.el-button, .starter-button, .starter-icon-action, button:not([class])) { white-space: normal; line-height: 1.5; height: auto; }
   :where(select, textarea, input:not([type='checkbox'], [type='radio'])) { background: var(--starter-surface); color: var(--starter-text); }
-  .starter-button, .starter-page button:not(.el-button, .starter-icon-action, [role]) { border: 1px solid var(--starter-input-border); border-radius: .5rem; background: var(--starter-surface); color: var(--starter-text); padding: .5rem .875rem; cursor: pointer; }
+  .starter-button, .starter-page button:not([class]) { border: 1px solid var(--starter-input-border); border-radius: .5rem; background: var(--starter-surface); color: var(--starter-text); padding: .5rem .875rem; cursor: pointer; }
   .starter-page button:disabled { cursor: not-allowed; }
   .el-button { margin-inline-start: 0; }
   .el-button--primary { --el-button-bg-color: #175dc5; --el-button-border-color: #175dc5; --el-button-text-color: white; --el-button-hover-bg-color: #124da4; --el-button-hover-border-color: #124da4; --el-button-hover-text-color: white; }

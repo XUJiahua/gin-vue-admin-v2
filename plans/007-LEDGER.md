@@ -119,3 +119,12 @@ b3778314：原69/69发现映射、presentation1 mocked、新stocktasks构建及�
 241050d2稳定截图精确case通过且实际查看无dialog残影；完整质量9/9、新下游8/8、native9/Orca9、完整verify-attempt7、双应用evolution84/84、strict-tls-attempt2全部5case+cleanup、依赖audit通过。官方浏览器资源READY.json实际SHA d60f6444c40972b0c421c87179fa7dec3ec459113c6a0f3ad7f213353500a4c3，Worker实查默认tag imageId/RepoDigest为cf0daee9b994042e011bc29f20cdff1a9f682a039b43fcd738f7d8a9d3bcd9d6；是父校验官方OCI原件后docker load，不称docker pull成功。PG最终verify后仍22%/余826092KiB，5GiB guard未降。
 
 离线实际生成反例007-constructor-tone-probe-attempt1：合法enum key constructor、完整caption、缺省tone通过startergen，但执行生成Vue中的实际enumFields/enumTone函数返回typeof=function而非neutral。此为离线JS反例，未当live证明。补Object.hasOwn，避免继承属性；示例qualitytasks加入合法constructor及caption“构造阶段（默认色调）”、不配置tone，增加独立真实PATCH/list/edit/detail与neutral断言。原8case保持，后续9case（7normal+2fault）须重新生成/独立28+14/安装/Build验证，不把早期8/8重标9/9。普通详情caption/tone也使用自有key判断。生成格式不变，仅修正静态展示回退；历史SQL与生产API值不改，当前生成参考页随模板精确重放。
+
+
+## R1/2（父视觉 REVISE）
+
+原498c78f0的PR CI47769489036实际17/17 success，但取消的同head push47769481085聚合gate146462834775因15项needs cancelled实际failure，required rollup并非全绿。原日志保存私有007-ci498-cancelled-push-gate.log，不修改gate或删除run。父Standards7d3ac7bf/Speca5165d9f原head均APPROVE，无P1/P2；父合并2项P2视觉发现，原结论不套后续源码。
+
+只读native title诊断原始SHA6302fab5b2fccc397117b2a8d4996b6f7f748bd6a54f2f07cc849286524aaa8c；标题无交叠，panel264/267与closeSVG超2.5px。access原1280×720第三行编辑/删除中心命中未改版权DIV；末行查看聚焦后仍重叠。全部原图/raw与attempt10保留。按DECISIONS落因果/选择，再收窄按钮样式、新公共StarterViewport应用/登录实际消费。现代guidance本轮重新search并完整读取css-layout/dialog/accessibility（私有007-r1-web-guides.txt1154行），使用自然滚动/实际区域测量，不裁SVG或overflow-x隐藏问题。
+
+增强原生harness对旧child2420/Buildb702实际重放：node scripts/verify-native-default.mjs --artifact 私有旧manifest --repo 007-default-downstream-attempt10/application --out 007-r1-native-red-attempt1，exit1/cleanupsuccess，首次1280原生full1/text2便被新panel无横溢断言拒绝（1120/1123、SVG1202.5>panel1200）。这明确是旧产品红，不是运行新源码的绿；新harness原三文件hash/dirty状态与旧制品来源分别记录。旧320独立原件仍在。源码定向state13/13、lint/build首次exit0（尚为dirty工作树结果），后续新固定head/Build需真实重验。新增root module-quality第10项为真实access焦点/版权安全视口，其原9项和全部fixed69/28+14不改；child qualitytasks仍9项。

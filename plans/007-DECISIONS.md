@@ -1,5 +1,15 @@
 # 007 实施前接口与累计范围
 
+## R1/2：父视觉两项 P2（原始 source 498c78f0）
+
+2026-12-07：父 Standards/Spec 对原 head APPROVE 无 P1/P2，父视觉 REVISE。保留两个独立原始测量：`007-title-diagnostic-attempt1`（child2420/Buildb702、Firefox 原生 full1/text2、14→28）和 `007-access-geometry-attempt1`（root498/Buildd826、1280×720）。标题 Range 与 close 相隔8px，排除标题遮挡；panel264/267 与 SVG 超右沿2.5px确有非必要横溢。access 第三行编辑/删除中心实际命中版权浮条，末行查看在聚焦后仍遮挡。
+
+先验证的因果排序：① Starter 广泛 button height/line-height/padding 改变 EP 内置 close 的固有布局；收窄到公开 el-button、自有控件与无 class 原生业务按钮应消除横溢。② 如果只是截图边界，实际 scrollWidth 不会超过 clientWidth；原始测量已否定。③ 如果是根页面100vw溢出，document 会溢出；原始320/320已否定。版权问题来自正文与固定标识共用同一视口，尾部 padding 无法保护中间行，因此不采用该方案。
+
+选择：不修改 EP 私有 DOM 样式或版权元素。公共 `StarterViewport` 只读匹配现有 body 直属固定版权文字，ResizeObserver/窗口 resize 测量其实际顶部，给自有应用滚动视口预留该底部区域与8px间距；MutationObserver 只观察 body 直属追加以支持构建标识晚到。应用及登录为两个实际消费者，头部仍自然高度，正文从初始、滚动到焦点始终处于版权上方。原生字体变大时按真实标识几何重测，不猜固定 footer 高度；没有标识时不预留。版权 DOM/文字/链接/指针行为不变，所有保护文件保持字节。普通 modal 沿原 EP 行为与 bounded 自有容器，About 仍 native modal；不改路由、dirty、tenant、权限或005生命周期。
+
+新增回归：原生长表单每档检查 panel 无内部横溢、标题 Range/close SVG 边界、底部取消/保存/关闭中心 hit-test 与键盘；新增真实 access 1280×720 初始/滚动/逐按钮聚焦命中与版权不相交，原生200另验同场景。原9case不删不弱化，新增分母单列。原 required push cancel→gatefail 保留；最终新head push+PR两event完整运行，不取消重复event，不改gate。
+
 最终发现接线微调（产品/授权/schema范围不变）：原始69项PREVIEW-CASE-MAP字节/身份断言保持冻结，discovery项目仅来自该已审阅清单；新增tabs mocked回归搬入显式presentation suite并在verify/CI单独执行，module-quality仍独立9项。安装工具的结构测试使用五份SHA锁定的受支持源码fixture，避免已接入其他模块的下游宿主源码污染测试基线；工具本身仍拒绝未知公共结构，不添加兼容reader或放宽安装allowlist。
 
 合法enum稳定key可以是constructor；未声明tone必须严格neutral，不读取Object.prototype继承属性。生成器用Object.hasOwn判断静态tone映射，有限详情fixture也只读自有caption/tone。只在临时qualitytasks示例加入此合法key及完整中文caption、刻意不声明tone；新增独立真实CRUD/详情回归，原8项保持，新分母9（7normal-live+2fault）。生产workorders的API/SQL枚举不改，无生产schema/授权变化，不增加格式版本或兼容reader。

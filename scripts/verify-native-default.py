@@ -51,10 +51,11 @@ try:
   wait('return [...document.querySelectorAll("button")].some(b=>(b.textContent.trim()==='+json.dumps(text)+' || b.getAttribute("aria-label")==='+json.dumps(text)+') && !b.disabled && b.getAttribute("aria-disabled")!=="true" && b.getClientRects().length)')
   js('[...document.querySelectorAll("button")].find(b=>(b.textContent.trim()===arguments[0] || b.getAttribute("aria-label")===arguments[0]) && b.getClientRects().length).focus()',text)
   native_key('Shift+Tab');time.sleep(.1);native_key('Tab');time.sleep(.1)
-  shape=js('const b=document.activeElement,r=b.getBoundingClientRect();const overlaps=[...document.querySelectorAll("body *")].filter(e=>{if(e.contains(b)||b.contains(e))return false;const c=getComputedStyle(e),q=e.getBoundingClientRect();return c.position==="fixed" && c.visibility==="visible" && Number(c.opacity)>0 && q.width>0 && q.height>0 && q.left<r.right && q.right>r.left && q.top<r.bottom && q.bottom>r.top}).map(e=>{const q=e.getBoundingClientRect();return {x:q.x,y:q.y,width:q.width,height:q.height}});return {activeName:b.getAttribute("aria-label")||b.textContent.trim(),button:{x:r.x,y:r.y,right:r.right,bottom:r.bottom},viewport:innerWidth,viewportHeight:innerHeight,overlaps}')
+  shape=js('const b=document.activeElement,r=b.getBoundingClientRect();const overlaps=[...document.querySelectorAll("body *")].filter(e=>{if(e.contains(b)||b.contains(e))return false;const c=getComputedStyle(e),q=e.getBoundingClientRect();return c.position==="fixed" && c.visibility==="visible" && Number(c.opacity)>0 && q.width>0 && q.height>0 && q.left<r.right && q.right>r.left && q.top<r.bottom && q.bottom>r.top}).map(e=>{const q=e.getBoundingClientRect();return {x:q.x,y:q.y,width:q.width,height:q.height}});const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {centreHitsButton:!!hit&&b.contains(hit),activeName:b.getAttribute("aria-label")||b.textContent.trim(),button:{x:r.x,y:r.y,right:r.right,bottom:r.bottom},viewport:innerWidth,viewportHeight:innerHeight,overlaps}')
   actions.append({'target':text,**shape})
   (root/'action-geometry-progress.json').write_text(json.dumps(actions,ensure_ascii=False,indent=2)+'\n')
   assert shape['activeName']==text,shape
+  assert shape['centreHitsButton'], ('active action pointer obstruction',text,shape)
   assert not shape['overlaps'], ('fixed content covers active action',text,shape)
   assert shape['button']['x']>=0 and shape['button']['right']<=shape['viewport']+1,shape
   assert shape['button']['y']>=0 and shape['button']['bottom']<=shape['viewportHeight']+1,shape
@@ -100,7 +101,7 @@ try:
   code=x.XKeysymToKeycode(display,x.XStringToKeysym(name.encode()))
   xt.XTestFakeKeyEvent(display,code,1,0);xt.XTestFakeKeyEvent(display,code,0,0);x.XFlush(display)
  # Standard BiDi changes only the layout viewport; no devicePixelRatio override.
- def viewport(width):
+ def viewport(width,height=1000):
   program = r"""
 const socket=new WebSocket(process.argv[1]);
 const timer=setTimeout(()=>{socket.close();process.exit(1)},10000);
@@ -108,11 +109,11 @@ socket.onopen=()=>socket.send(JSON.stringify({id:1,method:'browsingContext.getTr
 socket.onmessage=event=>{
  const message=JSON.parse(event.data);
  if(message.type==='error'){console.error(JSON.stringify(message));process.exit(1)}
- if(message.id===1){const current=message.result.contexts.find(c=>c.url.startsWith(process.argv[2]));if(!current)process.exit(1);socket.send(JSON.stringify({id:2,method:'browsingContext.setViewport',params:{context:current.context,viewport:{width:Number(process.argv[3]),height:1000}}}))}
+ if(message.id===1){const current=message.result.contexts.find(c=>c.url.startsWith(process.argv[2]));if(!current)process.exit(1);socket.send(JSON.stringify({id:2,method:'browsingContext.setViewport',params:{context:current.context,viewport:{width:Number(process.argv[3]),height:Number(process.argv[4])}}}))}
  if(message.id===2){clearTimeout(timer);console.log(JSON.stringify(message));socket.close()}
 };
 """
-  subprocess.run(['node','--input-type=module','-e',program,value['capabilities']['webSocketUrl'],target['origins']['local'],str(width)],check=True,stdout=subprocess.PIPE,stderr=logs[0])
+  subprocess.run(['node','--input-type=module','-e',program,value['capabilities']['webSocketUrl'],target['origins']['local'],str(width),str(height)],check=True,stdout=subprocess.PIPE,stderr=logs[0])
  call('POST',prefix+'/url',{'url':target['origins']['local']+'/#/starter/qualitytasks'})
  wait('return !!document.querySelector("input[placeholder]")')
  fill('input[placeholder="请输入用户名"]',personas['usernames']['alice'])
@@ -143,6 +144,22 @@ socket.onmessage=event=>{
   assert shape['dialog']['x']>=0 and shape['dialog']['right']<=shape['viewport']+1
   for label in shape['labels']:
    if label['control']:assert label['box']['bottom']<=label['control']['y']+1, label
+  header=js(r"""
+  const d=[...document.querySelectorAll('[role=dialog]')].find(n=>n.querySelector('label')&&n.getClientRects().length),panel=d.querySelector('.el-dialog'),title=d.querySelector('.el-dialog__title'),close=d.querySelector('button[aria-label="关闭此对话框"]');
+  const box=n=>{const r=n.getBoundingClientRect();return{x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height}};
+  const range=document.createRange();range.selectNodeContents(title);const text=[...range.getClientRects()].map(r=>({x:r.x,y:r.y,right:r.right,bottom:r.bottom}));
+  return{panel:box(panel),clientWidth:panel.clientWidth,scrollWidth:panel.scrollWidth,close:box(close),icon:box(close.querySelector('svg')),text};
+  """)
+  (root/f'header-native200-{width}.json').write_text(json.dumps(header,ensure_ascii=False,indent=2)+'\n')
+  assert header['scrollWidth']<=header['clientWidth'],('dialog horizontal overflow',header)
+  assert header['icon']['x']>=header['panel']['x'] and header['icon']['right']<=header['panel']['right'],('close icon exceeds panel',header)
+  assert header['close']['width']>=44 and header['close']['height']>=44,header
+  for text in header['text']:
+   assert not (text['x']<header['close']['right'] and text['right']>header['close']['x'] and text['y']<header['close']['bottom'] and text['bottom']>header['close']['y']),('title close overlap',header)
+ # Native close activation is distinct from the existing Cancel and Save tasks.
+ click_text('关闭此对话框')
+ wait('return ![...document.querySelectorAll("[role=dialog]")].some(d=>d.getBoundingClientRect().height)')
+ click_text('新建产品质量任务')
  # The ordinary page itself must reflow after the modal closes.
  click_text('取消')
  wait('return ![...document.querySelectorAll("[role=dialog]")].some(d=>d.getBoundingClientRect().height)')
@@ -211,6 +228,20 @@ socket.onmessage=event=>{
   wait('return !document.querySelector("dialog[open]") && document.activeElement.getAttribute("aria-label")==="关于与许可"')
   assert js('return location.href')==original_url
  (root/'about-native200.json').write_text(json.dumps(about_geometry,ensure_ascii=False,indent=2)+'\n')
+ # Real access controls at the original viewport, still native full1/text2.
+ viewport(1280,720)
+ call('POST',prefix+'/url',{'url':target['origins']['local']+'/#/starter/access'})
+ wait('return document.querySelector("#starter-main h1")?.textContent==="角色与授权" && !!document.querySelector("[aria-label=角色列表] tbody tr")')
+ indices=js('return [...document.querySelectorAll("main button")].map((b,i)=>!b.disabled&&b.getAttribute("aria-disabled")!=="true"?i:null).filter(i=>i!==null)')
+ access=[]
+ for index in indices:
+  js('document.querySelectorAll("main button")[arguments[0]].focus()',index)
+  native_key('Shift+Tab');time.sleep(.1);native_key('Tab');time.sleep(.15)
+  item=js('const b=document.querySelectorAll("main button")[arguments[0]],r=b.getBoundingClientRect(),p=b.closest(".starter-viewport").getBoundingClientRect(),h=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2),brand=[...document.body.children].find(n=>n.textContent.trim()==="本框架版权归属 北京翻转极光科技有限责任公司"),f=brand.getBoundingClientRect();return {name:b.getAttribute("aria-label")||b.textContent.trim(),focus:b===document.activeElement,top:r.top,bottom:r.bottom,portTop:p.top,portBottom:p.bottom,brandTop:f.top,centreHitsButton:!!h&&b.contains(h)}',index)
+  access.append(item)
+  (root/'access-native200-progress.json').write_text(json.dumps(access,ensure_ascii=False,indent=2)+'\n')
+  assert item['focus'] and item['centreHitsButton'] and item['top']>=item['portTop'] and item['bottom']<=item['portBottom'] and item['portBottom']<=item['brandTop']-7,item
+ (root/'access-native200.png').write_bytes(base64.b64decode(call('GET',prefix+'/screenshot')))
  result={'status':'passed','browser':value['capabilities']['browserVersion'],'nativeZoom':native,'beforeFont':before,'afterFont':after,'geometry':geometry,'actions':actions,'source':target['source'],'build':target['build'],'screenReader':'separate real Chrome/Orca verification required'}
  (root/'result.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
  print('native text zoom and real CRUD completed; screen reader is a separate check')

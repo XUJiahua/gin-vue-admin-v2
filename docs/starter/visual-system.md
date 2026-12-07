@@ -2,6 +2,8 @@
 
 Starter沿Vue3/ElementPlus实现已批准V2的层级。参考固定提交e9c589ccc452e66b56ed42a8072ba67917058085；原型只作视觉来源，内存数据、研究切换与假搜索不进入生产。当前账号、tenant、面包屑、标签、权限刷新、退出、认证未知恢复及PreviewVersion仍由原controller提供。
 
+应用与登录共用StarterViewport：现有构建版权标识保持原DOM、文字、链接和指针行为，组件只读测量其实际固定区域，并让应用在剩余高度中自然滚动。ResizeObserver随字体放大后的真实标识高度更新留白；正文末尾padding不能保护中间行，因此不以它修复遮挡。普通焦点滚动会把整个动作带回安全视口；屏幕外内容由标准滚动区域裁定可见部分，不修改版权或拦截指针。按钮的高度/留白只作用于公开el-button和自有控件，避免改变EP内部关闭按钮的尺寸。
+
 `style/starter-application.scss`只在`.starter-application`内提供语义tokens和Element公开变量；header自然高度，不以固定顶栏或隐藏页面横溢修复布局。PageContainer有标题、说明、actions和实际filters slot。辅助动作使用IconAction（必需label/静态icon，至少44px，hover和focus提示）；关键业务动作保留文字。StatusBadge只接label和五种有限tone，状态含义来自业务声明，不从颜色推断。EntityId默认显示首8/尾6的紧凑摘要，键盘展开完整值并复制原字节；浏览器拒绝复制时提供已聚焦、全选的只读原值文本框。
 
 列表保持单份语义table与所有字段；必要二维数据放在具名、tabindex=0的滚动区域，窄屏能键盘横向查看完整内容。这与原型手机卡片有意不同，以保留生产表头关系和字段。详情按实际字段使用普通Vue分组，不建立通用CRUD/工作流解释器。当前只有有限下游详情fixture需要分组，未建立无实际复用的InfoSection。
@@ -22,4 +24,4 @@ node scripts/verify-native-default.mjs --artifact PRIVATE_MANIFEST --repo DOWNST
 node scripts/verify-native-default.mjs --artifact PRIVATE_MANIFEST --repo DOWNSTREAM --out ANOTHER_PRIVATE_REPORT --orca
 ```
 
-module-quality包含原3档真实CRUD/ID及新增6项视觉任务（包含单列的剪贴板拒绝/异常展示负例），独立于固定28+14安全套件；新下游qualitytasks9case为7normal-live+2fault-injected-live，新增合法constructor key缺省tone的真实CRUD/详情回归，原8项保持。静态caption/tone映射只读取自有key，缺省tone统一neutral。原生Firefox实际textZoom=2、fullZoom=1与14→28等几何另记；CSS字体放大与DSF不能替代。Orca先原生HTML校准，再核实际SPEECH OUTPUT和非静音monitor录音，正常结束后读取已刷新的完整日志。读屏使用本任务私有Orca配置，显式选择实际可用的Mandarin（latin as English）语音并核实际输出中的cmn，不能把默认英文音频或非静音本身当作中文朗读通过。mock/fault/live/strict/native/人工review分开，不以截图存在或ARIA树代替任务。
+module-quality包含原3档真实CRUD/ID及原6项视觉任务，加R1新增access安全视口/焦点命中1项，共10项（原9项保持）（包含单列的剪贴板拒绝/异常展示负例），独立于固定28+14安全套件；新下游qualitytasks9case为7normal-live+2fault-injected-live，新增合法constructor key缺省tone的真实CRUD/详情回归，原8项保持。静态caption/tone映射只读取自有key，缺省tone统一neutral。原生Firefox实际textZoom=2、fullZoom=1与14→28等几何另记；CSS字体放大与DSF不能替代。Orca先原生HTML校准，再核实际SPEECH OUTPUT和非静音monitor录音，正常结束后读取已刷新的完整日志。读屏使用本任务私有Orca配置，显式选择实际可用的Mandarin（latin as English）语音并核实际输出中的cmn，不能把默认英文音频或非静音本身当作中文朗读通过。mock/fault/live/strict/native/人工review分开，不以截图存在或ARIA树代替任务。
