@@ -792,6 +792,13 @@ func TestStarterCancelClaimedFrameKeepsSiblingStreamAndCreditIndependent(t *test
 		t.Fatal(e)
 	}
 	canceledWindow.close()
+	beforeSent, beforeAcked := canceledWindow.sent, canceledWindow.acked
+	if e := canceledWindow.acknowledge(beforeSent); e != nil || canceledWindow.sent != beforeSent || canceledWindow.acked != beforeAcked {
+		t.Fatal("late ACK changed a terminal stream counter")
+	}
+	if e := canceledWindow.reserve(context.Background(), 1); !errors.Is(e, ErrClosed) {
+		t.Fatal("closed stream credit revived")
+	}
 	sibling := newSendWindow()
 	if e := sibling.reserve(context.Background(), MaxDataPayload); e != nil {
 		t.Fatal("closed stream retained sibling credit")
@@ -1003,5 +1010,109 @@ func TestStarterSessionCloseJoinsActualTargetCallbacksAndPipes(t *testing.T) {
 	case <-uploadDone:
 	case <-time.After(time.Second):
 		t.Fatal("Session.Close left upload worker")
+	}
+}
+
+func TestStarterPendingDialCancellationJoinsSession(t *testing.T) {
+	broker, server, dialer := testBroker(t)
+	ws, response, e := dialer.Dial("wss"+strings.TrimPrefix(server.URL, "https"), http.Header{ProtocolHeader: []string{ProtocolVersion}})
+	if e != nil {
+		t.Fatal(e)
+	}
+	response.Body.Close()
+	entered, returned := make(chan struct{}), make(chan struct{})
+	agent := NewClientSessionWithDialer(func(string, string) bool { return true }, ws, func(ctx context.Context, network, address string) (net.Conn, error) {
+		close(entered)
+		<-ctx.Done()
+		close(returned)
+		return nil, ctx.Err()
+	})
+	root, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	served := make(chan struct{})
+	go func() { defer close(served); agent.Serve(root) }()
+	defer agent.Close()
+	waitUntil(t, func() bool { return broker.HasSession("bounded-test") })
+	local, e := broker.Dialer("bounded-test")(context.Background(), "tcp", "127.0.0.1:1234")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer local.Close()
+	select {
+	case <-entered:
+	case <-time.After(time.Second):
+		t.Fatal("pending dial was not reached")
+	}
+	closed := make(chan struct{})
+	go func() { agent.Close(); close(closed) }()
+	select {
+	case <-closed:
+	case <-time.After(time.Second):
+		t.Fatal("Session.Close did not cancel/join pending dial")
+	}
+	select {
+	case <-returned:
+	default:
+		t.Fatal("dial callback still running after Close")
+	}
+	select {
+	case <-served:
+	case <-time.After(time.Second):
+		t.Fatal("Serve/Close self-joined")
+	}
+}
+func TestStarterActualTargetEOFAndConcurrentClosesJoin(t *testing.T) {
+	target, e := net.Listen("tcp", "127.0.0.1:0")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer target.Close()
+	accepted := make(chan net.Conn, 1)
+	go func() {
+		c, e := target.Accept()
+		if e == nil {
+			accepted <- c
+		}
+	}()
+	h := startBoundedHarness(t, target.Addr().String())
+	local, e := h.broker.Dialer("bounded-test")(context.Background(), "tcp", target.Addr().String())
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer local.Close()
+	var peer net.Conn
+	select {
+	case peer = <-accepted:
+	case <-time.After(time.Second):
+		t.Fatal("target not reached")
+	}
+	defer peer.Close()
+	id := local.(*connection).connID
+	waitUntil(t, func() bool { return h.agent.getConnection(id) != nil })
+	remote := h.agent.getConnection(id)
+	socket := <-h.sockets
+	var closes sync.WaitGroup
+	start := make(chan struct{})
+	for range 8 {
+		closes.Add(1)
+		go func() { defer closes.Done(); <-start; h.agent.Close(); local.Close() }()
+	}
+	closes.Add(1)
+	go func() { defer closes.Done(); <-start; peer.Close() }()
+	close(start)
+	joined := make(chan struct{})
+	go func() { closes.Wait(); close(joined) }()
+	select {
+	case <-joined:
+	case <-time.After(2 * time.Second):
+		t.Fatal("EOF/concurrent Close deadlocked")
+	}
+	select {
+	case <-remote.pipeDone:
+	default:
+		t.Fatal("EOF/concurrent Close did not join admitted pipes")
+	}
+	if socket.closes.Load() == 0 {
+		t.Fatal("owned target was not closed")
 	}
 }

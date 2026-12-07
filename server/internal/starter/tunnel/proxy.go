@@ -36,7 +36,7 @@ func newApplicationProxy(target Target, dial func(context.Context, string, strin
 		// and prevents a write on a reused connection from being automatically retried.
 		transport := &http.Transport{Proxy: nil, DisableKeepAlives: true, ForceAttemptHTTP2: false,
 			TLSClientConfig:     &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, ServerName: target.TLSServerName()},
-			TLSHandshakeTimeout: 5 * time.Second, ResponseHeaderTimeout: 30 * time.Second,
+			TLSHandshakeTimeout: 5 * time.Second, ResponseHeaderTimeout: 30 * time.Second, MaxResponseHeaderBytes: 64 << 10, DisableCompression: true,
 			DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
 				conn, e := dial(ctx, network, address)
 				if e != nil {

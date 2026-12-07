@@ -601,3 +601,16 @@ and conn.ctx dial cancellation. Join root abort callback stop=false with shared
 once owner, never from itself. Frame watchdog admission is closed-gated; WS Close
 joins all started watchdogs while Abort remains nonjoining for callback use.
 No wire/dependency/budget changes. Full nested tests/vet fresh-source pending.
+
+## Joined session fix Source6d59653b
+
+Full nested race exit0/15.85s, rawSHA
+86ae0ffe0bca7cc5afdd02daa97f789a71f231bc6c442ddcb67bb1f03b9cf4ad,
+joined-session-nested-6d59653b3629-1796663891487128057; source clean/unchanged.
+Real held target callback now keeps Session.Close waiting; actual emitted-prefix
+frame/caller-byte reuse/sibling test passes; old heartbeat/deadline/32MiB/ACL/
+slow-reader regressions remain passed. Add explicit pending-dial context join and
+real target EOF racing eight Closes, plus terminal ACK/no-credit-revival checks.
+Proxy explicitly caps response headers64KiB and disables automatic gzip changes;
+no unbounded Go default response-header allowance or changed source encodings.
+Fresh nested race/vet and root module regression pending at next source.

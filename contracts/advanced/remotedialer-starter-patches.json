@@ -61,7 +61,7 @@
     {
       "path": "starter_bounds_test.go",
       "beforeSHA256": null,
-      "afterSHA256": "db8a26609d6333cc9597c46a135255b66fa5feb662b38a6a5f9e991b8209e58e",
+      "afterSHA256": "0eb3c004aec9d1d65d4a12f7da7ade71521e803e6fc1baf91dfc4e1ea52d6248",
       "reason": "Real WSS malformed/partial/slow-stream/32MiB/cancel/capacity and deadline/queue regressions."
     },
     {
