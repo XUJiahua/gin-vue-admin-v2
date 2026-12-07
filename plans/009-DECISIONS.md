@@ -422,3 +422,47 @@ any DB, secret or network access; it cannot execute/install a declaration.
 The ordinary generator reserves tunnel. Installer scope remains nine generated
 files/five wiring files; existing exact wiring hashes and their structural fixture
 are refreshed for reviewed config/catalog/navigation changes, not generalized.
+
+## M3 finite topology and browser ownership
+
+The new tunnel suite uses the existing005 Environment registry/instance locks,
+immutable Source/Build, explicit aggregate Dataset and Process journals; its adapter
+adds one finite tunnel-topology kind, never a generic network/hook switch. Each live
+case owns a fresh realm, separate control/edgeA/edgeB PostgreSQL clusters, three
+independent OIDC clients and local bindings/roles. Existing suites retain their
+identities, lifecycle and denominators. No host network in this adapter.
+
+Fixed six internal bridges: public browser/IdP/frontend; control private
+Starter/PG/frontend; edgeA private Agent/Starter/PG/transport-fixture; edgeB private
+likewise; and independent edgeA/edgeB egress networks joining only that edge,
+frontend and IdP. Starter apps bind only their private interface IPv4, not egress.
+IPv6 is disabled and actual network/container interface inventories are checked;
+public browser and controller probe every edge IPv4 on app/fixture/PG ports.
+Positive same-edge probes establish target readiness; all negative/direct probes
+remain independent from tunneled HTTP/WS/SSE successes. No NET_ADMIN/privileged,
+routing/DNS/host trust changes, external IdP relay or borrowed service.
+
+A source-built finite Go fixture terminates TLS at fixed allowed public Hosts and
+forwards only to the fixed control-private address, preserving public Host/Origin
+and discarding forwarded hints. It also supplies explicitly classified diagnostic
+HTTP/upload/WS/SSE targets; those are not edge Starter business-auth evidence.
+Real edge Starter uses independent OIDC client and projects business API via its
+separate application host. Cookie trust uses a private CA only inside task clients.
+
+Browser official MCR v1.61.1-noble index rawSHA
+5b8f294aff9041b7191c34a4bab3ac270157a28774d4b0660e9743297b697e48;
+amd64 immutable child cf0daee9b994042e011bc29f20cdff1a9f682a039b43fcd738f7d8a9d3bcd9d6;
+raw config89924b46ec81c1c0eb0055a7d72790b8067a16a5d0d0512e8117a01aa4a5d7ee.
+HTTP200/4488bytes,4RootFS and8public config fields match exact local child pin;
+not a browser or login result. The official registry delivery redirected to a
+time-limited public blob URL; full URL is private metadata, public proof omits query.
+
+Browser setup may use one bounded task-owned outbound bridge only to install signed
+distro NSS tools in its fresh container. It then disconnects that bridge before
+joining the public internal network and drops all caps/user1000 for Chrome. No edge
+joins this setup network, no host NSS/trust change, no derived private image reuse.
+Browser CDP and preview front publish only exact loopback ports reserved by the
+registry, with strict Docker Ports array/HostIP/container-label checks. All creation
+intents/full IDs are journaled before/after requests and finally cleaned precisely;
+cleanup outcome is independent from test exit. Human preview is an explicit owned
+allocation retained only while requested for parent review, never reused for tests.

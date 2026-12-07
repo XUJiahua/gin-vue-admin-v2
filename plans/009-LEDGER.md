@@ -706,3 +706,18 @@ Installer structural test exit1/1.30s, rawSHA
 refreshed fixture exposed old catalog anchor no longer matches reviewed tunnel
 Spec addition. Update only that finite anchor in installer and evolution adapter;
 retain exact hashes/file scope/refusal checks. New-source rerun needed.
+
+## Release Source4ff21c78
+
+Installer structural exit0/0.72s, rawSHA
+37917ea86b574c3305dc242726b00aa98dc45de4d3ef1b3bdd0bf3bbab6a69e6.
+Production frozen release build exit0/46.23s, clean/unchanged, rawSHA
+3ae3c7a7f41930bd02d79d743d98f064c0ef284c3a1cec6d667255991433665b.
+Build6d6ffedc-c869-498d-b12c-870d4989b791, SourceHash
+8b87c589611e0c266eef0617b3ef700689b6cf69a452a3c35a0fdcc2d4165d92,
+starterd SHA71bcc075337899c6ebb3fad82f6b39699f476c4c4aa2e29a7073da1a917314e3.
+Real starteredge version/advanced-check and release SHA256SUMS ran inside build.
+Not yet a running preview/SSO/TN08 result. Task registry was empty; changed only
+its default owner/slots under existing registry.lock, before/after private proof
+worker-registry-owner.json, no prior instance or resource borrowed. M3 topology
+design and official browser metadata frozen before adapter implementation.
