@@ -270,3 +270,20 @@ Persistent registration/rotation/revocation, CRUD and token consumption audit
 in one transaction; postcommit callbacks carry resource/generation and cannot
 claim network+DB atomicity. Enrollment/launch/gateway credentials are separate
 random opaque values, stored as hashes, never exposed by read DTOs.
+
+## M1 schema implementation detail
+
+Append 0011_tunnel.sql only; historical SQL is byte-compared with baseline.
+Use explicit SessionReference kind/hash/expiry with optional AEAD ciphertext
+for local-JWT validation; OIDC refers to the existing encrypted auth session.
+Business code must not decrypt/parse HTTP tokens or mint Principals from owner
+strings; trusted runtime adapters independently verify every reference. No raw
+console JWT/SSO credential in read DTOs or ordinary storage.
+`CheckSchema` is a read-only optional-module table/grant/index shape check,
+called by enabled wiring only; base catalog stays independent of optional app
+privileges. Fixed deploy/starter/tunnel-grants.sql grants soft-delete business
+tables SELECT/INSERT/UPDATE, ephemeral auth tables additionally DELETE. Running
+base runtime-grants again revokes optional privileges while retaining data.
+New schema tests exercise real FK/unique constraints and live index drift.
+Module Spec declares parent+read dependencies and independent connect/probe keys;
+compiled registry/runtime assembly remain a subsequent step, not yet installed.

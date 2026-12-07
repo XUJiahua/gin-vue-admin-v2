@@ -1,0 +1,91 @@
+package tunnel
+
+import "time"
+
+type Record struct {
+	ID        string    `json:"id" gorm:"primaryKey"`
+	TenantID  string    `json:"tenantId"`
+	OwnerID   string    `json:"ownerId"`
+	Title     string    `json:"title"`
+	Enabled   bool      `json:"enabled"`
+	Deleted   bool      `json:"-"`
+	Version   int64     `json:"version"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+type Site struct{ Record }
+
+func (Site) TableName() string { return "starter_tunnel_sites" }
+
+type Agent struct {
+	Record
+	SiteID         string `json:"siteId"`
+	Generation     int64  `json:"generation"`
+	CredentialHash string `json:"-"`
+}
+
+func (Agent) TableName() string { return "starter_tunnel_agents" }
+
+type Application struct {
+	Record
+	SiteID         string `json:"siteId"`
+	PublicHost     string `json:"publicHost"`
+	PublicHostname string `json:"-"`
+	TargetURL      string `json:"targetURL"`
+}
+
+func (Application) TableName() string { return "starter_tunnel_applications" }
+
+type enrollment struct {
+	TokenHash                          string `gorm:"primaryKey"`
+	TenantID, OwnerID, SiteID, AgentID string
+	Generation                         int64
+	Consumed                           bool
+	ExpiresAt, CreatedAt               time.Time
+}
+
+func (enrollment) TableName() string { return "starter_tunnel_enrollments" }
+
+// AgentIdentity is a machine binding loaded from the credential DB. It has no
+// GVA subject and cannot be used as a human management Principal.
+type AgentIdentity struct {
+	TenantID   string
+	SiteID     string
+	AgentID    string
+	Generation int64
+}
+
+// SessionReference is provided only by trusted runtime authentication adapters.
+// OIDC references a live encrypted auth session; JWT uses AEAD ciphertext, never
+// a raw browser credential. The gateway verifier independently reconstructs and
+// validates identity; the owner string alone is never authentication evidence.
+type SessionReference struct {
+	Kind      string    `json:"-"`
+	Reference string    `json:"-"`
+	Cipher    string    `json:"-"`
+	ExpiresAt time.Time `json:"-"`
+}
+type ticket struct {
+	TokenHash                                    string `gorm:"primaryKey"`
+	TenantID, OwnerID, ApplicationID             string
+	ApplicationVersion                           int64
+	PublicHost                                   string
+	SessionKind, SessionReference, SessionCipher string
+	SessionExpiresAt                             time.Time
+	Consumed                                     bool
+	ExpiresAt, CreatedAt                         time.Time
+}
+
+func (ticket) TableName() string { return "starter_tunnel_tickets" }
+
+type gatewaySession struct {
+	TokenHash                                    string `gorm:"primaryKey"`
+	TenantID, OwnerID, ApplicationID             string
+	ApplicationVersion                           int64
+	PublicHost                                   string
+	SessionKind, SessionReference, SessionCipher string
+	SessionExpiresAt                             time.Time
+	ExpiresAt, CreatedAt                         time.Time
+}
+
+func (gatewaySession) TableName() string { return "starter_tunnel_sessions" }

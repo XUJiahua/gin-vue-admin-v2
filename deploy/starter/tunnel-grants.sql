@@ -1,0 +1,9 @@
+-- Optional tunnel module only. Run as schema owner AFTER runtime-grants.sql.
+-- No schema creation/default privileges; app_role remains the bounded HTTP role.
+\set ON_ERROR_STOP on
+BEGIN;
+GRANT SELECT,INSERT,UPDATE ON starter_tunnel_sites,starter_tunnel_agents,starter_tunnel_applications TO :"app_role";
+GRANT SELECT,INSERT,UPDATE,DELETE ON starter_tunnel_enrollments,starter_tunnel_tickets,starter_tunnel_sessions TO :"app_role";
+COMMIT;
+-- Disabling the module retains data; reapplying runtime-grants.sql removes
+-- these optional grants. Keep HTTP processes stopped during grant/profile changes.

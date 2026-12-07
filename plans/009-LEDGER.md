@@ -223,3 +223,12 @@ limited existing-005 host-network exception; reviewed and included. Contract
 SHA256 `8c7281e2c9e211d4d1f1835981c4ea065acaf487913c35579683e459e829b450`; old source/contract evidence retained.
 M1 schema/permission refinement recorded before business implementation.
 No 005 network code or new tunnel host-network switch was added.
+
+## M1 schema checkpoint (tests pending at commit)
+
+Added append-only six-table schema, models, finite permissions, optional read-only
+schema/grant/index checks, explicit optional PG grants and real constraint tests.
+All pre-existing migration SQL compared byte-for-byte with baseline867f41b: unchanged.
+No runtime enablement, migration execution in HTTP/startup, automatic seeds or
+production resource action. Next fixed-head commands run tunnel+migrate with
+both dedicated PostgreSQL and disposable SQLite. Full M1 CRUD is still pending.
