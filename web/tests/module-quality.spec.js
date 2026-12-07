@@ -19,7 +19,7 @@ for (const module of ['customers', 'workorders']) test(`R1 VIS1 ${module} dark s
   await page.getByRole('button', { name: '切换主题：使用深色', exact: true }).click()
   await expect(page.locator('html')).toHaveClass(/dark/)
   await page.setViewportSize({ width: 320, height: 900 })
-  const card = page.locator(module === 'customers' ? '.starter-customer-cards li' : '.starter-generated-cards li').filter({ hasText: module === 'customers' ? values.name : values.title })
+  const card = page.locator(module === 'customers' ? '.customer-mobile-records li' : '.starter-generated-cards li').filter({ hasText: module === 'customers' ? values.name : values.title })
   await dangerStates(page, card.getByRole('button', { name: '删除', exact: true }), info)
 })
 for (const width of [320, 390, 1280]) test(`default generated captions, keyboard CRUD and ID at ${width}`, async ({ page, context }, info) => {

@@ -30,7 +30,7 @@ for (const module of ['customers', 'projects', 'attachments', 'workorders']) tes
   await expect(page.getByRole('button', { name: '下一页', exact: true })).toBeDisabled()
   await page.screenshot({ path: info.outputPath('failed-next-page.png'), fullPage: true, animations: 'disabled' })
   await page.unroute(`**/starter/tenants/alpha/${module}?*`)
-  await page.getByRole('button', { name: '重试读取', exact: true }).click()
+  await page.getByRole('button', { name: '重试', exact: true }).click()
   await expect(page.getByRole('status').filter({ hasText: '21–40' })).toBeVisible()
   await expect(page.getByRole('link', { name: secondPage[0], exact: true }).filter({ visible: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '下一页', exact: true })).toBeEnabled()

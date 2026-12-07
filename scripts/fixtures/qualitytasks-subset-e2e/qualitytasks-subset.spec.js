@@ -51,7 +51,7 @@ test('R1 SP2 fault-injected-live generated columns subset page failure has no st
   await expect(page.getByRole('table')).toHaveCount(0)
   await expect(page.getByRole('button', { name: '下一页', exact: true })).toBeDisabled()
   await page.unroute('**/starter/tenants/alpha/qualitytasks?*')
-  await page.getByRole('button', { name: '重试读取', exact: true }).click()
+  await page.getByRole('button', { name: '重试', exact: true }).click()
   await expect(page.getByRole('status').filter({ hasText: '21–40' })).toBeVisible()
   await expect(page.getByRole('table').getByRole('link', { name: '查看详情', exact: true })).toHaveCount(20)
 })
