@@ -768,3 +768,18 @@ registry destroyed; original logs/private realm retained under the instance.
 Apply explicit empty container proxy environment, baseline signed apt direct flags,
 supported Keycloak bind option, and ordinary public publication bridge; new Source
 requires full fresh allocation. No previous realm/service/cache reused.
+
+## Second actual topology Sourceeb3f97ab
+
+Release exit0/15.88s rawSHAdcc29983616947ec2a1b553abe9380691bb846ec5e3fa2a5461a4858b36007e2;
+runner regression exit0/9.89s rawSHAdb34368756e65606eb62957f8e803a2a5439b7819dbfc93b0e94505a8aa001e2.
+Real fresh up exit1/61.35s rawSHA3e8fede1db1335b95fc267aa7758367fef50799eb9070ffbf2122c38c0654b7a,
+worker-task-evidence/topology-second-up-eb3f97ab9ab0-1796668570939281833.
+Instancea976474c-c4cc-4471-b3af-6b18d8305cce reached browser setup; signed apt/NSS
+preparation advanced past prior proxy error, then setpriv bounding-set drop failed
+EPERM because its setup-only SETPCAP capability was absent. Add SETPCAP only for
+the preparatory root process so it can drop the complete bounding set before
+Chrome user1000/no-new-privileges; actual caps still need runtime verification.
+All5containers+7networks exact finally removed, original logs retained. No actual
+OIDC login/TN08 success. Add per-command private exit/hash journal and mount a
+private artifact directory at identical browser/host paths for real downloads.

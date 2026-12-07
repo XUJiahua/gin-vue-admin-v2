@@ -78,7 +78,11 @@ export class TunnelResources {
  }
  async exec(ref,args,{environment={},input}={}){
   await this.inspectContainer(ref)
-  return run('docker',['exec',...(input===undefined?[]:['-i']),...Object.keys(environment).flatMap(key=>['-e',key]),ref.id,...args],{env:{...process.env,...environment},input})
+  const started=Date.now(),entry={component:ref.key,containerId:ref.id,command:args,environmentKeys:Object.keys(environment),inputSHA256:input===undefined?null:hash(input),exit:null}
+  const path=join(this.d.root,'private/tunnel/commands.json')
+  let entries=[];try{entries=JSON.parse(await fs.readFile(path,'utf8'))}catch(e){if(e.code!=='ENOENT')throw e}
+  entries.push(entry)
+  try{const result=await run('docker',['exec',...(input===undefined?[]:['-i']),...Object.keys(environment).flatMap(key=>['-e',key]),ref.id,...args],{env:{...process.env,...environment},input});entry.exit=0;entry.outputSHA256=hash(result);return result}catch(error){entry.exit=error.exitCode??null;throw error}finally{entry.milliseconds=Date.now()-started;await write(path,entries)}
  }
  async cleanup(){return withCleanup(async()=>{
   const d=this.d;d.tunnel.cleanup||=[]

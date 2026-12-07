@@ -112,6 +112,7 @@ export async function startTunnel(manager,d,request){
  for(const key of ['a','b'])await resources.connect(idp,networks['egress-'+key],7,['idp.tunnel.test'])
  d.tunnel.phase='browser-setup';await manager.save(d)
  const cdp=d.slot+200;await portFree(cdp)
+ const browserArtifacts=join(d.root,'browser-artifacts');await fs.mkdir(browserArtifacts,{mode:0o700});d.tunnel.browserArtifacts=browserArtifacts
  const setup=`set -eu
 unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
 apt-get -o APT::Sandbox::User=root -o APT::Update::Error-Mode=any -o Acquire::http::Proxy=false -o Acquire::https::Proxy=false -o Acquire::Retries=0 -o Acquire::http::Timeout=10 -o Acquire::https::Timeout=10 update -qq
@@ -127,7 +128,7 @@ unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
 chrome=$(find /ms-playwright -maxdepth 4 -name chrome -type f -print -quit)
 test -n "$chrome"
 exec setpriv --reuid=1000 --regid=1000 --clear-groups --bounding-set=-all "$chrome" --headless --enable-automation --no-sandbox --no-proxy-server --disable-dev-shm-usage --remote-debugging-port=9222 --remote-debugging-address=0.0.0.0 --user-data-dir="$HOME/profile" about:blank`
- const browser=await resources.container('browser',{image:images.browser.reference,network:networks['browser-setup'],offset:8,args:['--user','0:0','--cap-drop=ALL','--cap-add=CHOWN','--cap-add=FOWNER','--cap-add=DAC_OVERRIDE','--cap-add=SETUID','--cap-add=SETGID','--security-opt=no-new-privileges','--memory=1g','--cpus=1','--pids-limit=512','--shm-size=256m','--tmpfs','/tmp:rw,size=256m,mode=1777','-p',`127.0.0.1:${cdp}:9222`,...mount,'--entrypoint','sh'],command:['-c',setup]})
+ const browser=await resources.container('browser',{image:images.browser.reference,network:networks['browser-setup'],offset:8,args:['--user','0:0','--cap-drop=ALL','--cap-add=CHOWN','--cap-add=FOWNER','--cap-add=DAC_OVERRIDE','--cap-add=SETUID','--cap-add=SETGID','--cap-add=SETPCAP','--security-opt=no-new-privileges','--memory=1g','--cpus=1','--pids-limit=512','--shm-size=256m','--tmpfs','/tmp:rw,size=256m,mode=1777','-p',`127.0.0.1:${cdp}:9222`,'-v',browserArtifacts+':'+browserArtifacts,...mount,'--entrypoint','sh'],command:['-c',setup]})
  await resources.published(browser,'9222/tcp',cdp)
  await readiness(resources,browser,async()=>{await resources.exec(browser,['test','-e','/tmp/nss-ready']);return true},240)
  await resources.disconnect(browser,networks['browser-setup']);await resources.connect(browser,networks.public,8)
