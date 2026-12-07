@@ -1337,3 +1337,11 @@ credit or target proxy had started. This stage still contains gateway DB referen
 trusted Verify (local DB+IdP), and Decision DB checks; do not assume Keycloak.
 Split finite substages/error classes/context state/elapsed next, no live-check cache.
 Original245 WSS disconnect remains a separate unresolved red.
+
+After UI recovery fix8ed4b2d9, add the documented finite failure-only substage
+diagnosis. Real DB regression exercises reference rejection before Verify,
+Verify failure, and valid different principal rejected by the grant Decision.
+Hostile error SQLState/category text is rejected rather than echoed. Runtime
+preserves original error identity, labels only known provider/identity/storage
+classes. Original live checks/timing/statuses and source remotedialer unchanged.
+New real UI/diagnostic runs are required; no root cause fix is claimed yet.

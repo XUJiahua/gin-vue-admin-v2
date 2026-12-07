@@ -30,6 +30,8 @@ type ModuleEvent struct {
 	Kind, Reason, AgentID, RequestID string
 	Generation                       int64
 	Connection                       uint64
+	ContextState                     string
+	Authorization                    AuthorizationTimings
 }
 
 type ModuleOptions struct {
@@ -186,6 +188,7 @@ func noStore(w http.ResponseWriter) {
 func gatewayFailure(w http.ResponseWriter, e error) {
 	noStore(w)
 	code, _ := transportevent.Classify(e)
+	code = authorizationClass(e, code)
 	if errors.Is(e, ErrCapacity) {
 		code = "capacity"
 	} else if errors.Is(e, ErrDeviceAuthentication) {
@@ -211,10 +214,18 @@ func gatewayFailure(w http.ResponseWriter, e error) {
 // The stage and correlation come only from this compiled gateway, never input.
 // A finite failure marker must not expose the underlying error or target.
 func (m *Module) gatewayReject(w http.ResponseWriter, e error, stage string) {
+	var failure *authorizationFailure
+	if errors.As(e, &failure) {
+		stage += "." + failure.phase
+	}
 	w.Header().Set("X-Starter-Tunnel-Stage", stage)
 	gatewayFailure(w, e)
 	if m.options.Observe != nil {
-		m.options.Observe(ModuleEvent{At: time.Now().UTC(), Kind: "gateway_rejected", Reason: stage + ":" + w.Header().Get("X-Starter-Tunnel-Error"), RequestID: w.Header().Get("X-Starter-Tunnel-Request-ID")})
+		event := ModuleEvent{At: time.Now().UTC(), Kind: "gateway_rejected", Reason: stage + ":" + w.Header().Get("X-Starter-Tunnel-Error"), RequestID: w.Header().Get("X-Starter-Tunnel-Request-ID")}
+		if failure != nil {
+			event.ContextState, event.Authorization = failure.contextState, failure.timings
+		}
+		m.options.Observe(event)
 	}
 }
 func headersWithinBudget(r *http.Request) bool {
@@ -410,16 +421,26 @@ func gatewayCookie(r *http.Request) (string, error) {
 	return token, nil
 }
 func (m *Module) authenticateGateway(ctx context.Context, token, host string) (context.Context, GatewayGrant, error) {
+	var timings AuthorizationTimings
+	start := time.Now()
 	ref, e := m.service.GatewayReference(ctx, token, host)
+	timings.ReferenceMS = milliseconds(start)
 	if e != nil {
-		return nil, GatewayGrant{}, e
+		return nil, GatewayGrant{}, authorizationError(ctx, "reference", timings, e)
 	}
+	start = time.Now()
 	principal, e := m.options.Verify(ctx, ref)
+	timings.VerificationMS = milliseconds(start)
 	if e != nil {
-		return nil, GatewayGrant{}, e
+		return nil, GatewayGrant{}, authorizationError(ctx, "control_session", timings, e)
 	}
 	authenticated := identity.WithPrincipal(ctx, principal)
+	start = time.Now()
 	grant, e := m.service.AuthorizeGateway(authenticated, token, host)
+	timings.DecisionMS = milliseconds(start)
+	if e != nil {
+		e = authorizationError(ctx, "decision", timings, e)
+	}
 	return authenticated, grant, e
 }
 func (m *Module) gateway(w http.ResponseWriter, r *http.Request) {

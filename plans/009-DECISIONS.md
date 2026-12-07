@@ -690,3 +690,13 @@ AgentA/B remained attempt1/generation2, original streams progressed. Keep this
 new red independent from the245 WSS disconnect. Do not infer same first cause or
 fix from online status. Additional finite rejection-stage/authority cause evidence
 may be necessary before a product correction; budgets and no-write-replay stay.
+
+Initial authorization diagnosis now separates actual gateway reference DB,
+trusted control-session verification, and application Decision DB. Failure only
+records three elapsed measurements, context active/cancelled/deadline and a
+bounded error class. Runtime translates known OIDC unavailable/invalid/other
+store errors into a fixed category while preserving errors.Is; module accepts
+only its finite categories and valid five-character SQLSTATE. Error wrappers
+never stringify a cause into logs/body. No DB parameters, token/hash, subject or
+IdP response is emitted. No extra check/cache/retry/deadline/worker change.
+The external service itself and its introspection remain unchanged in this step.

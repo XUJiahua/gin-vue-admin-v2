@@ -9,6 +9,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"net/http"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/externalauth"
@@ -24,6 +25,17 @@ type gatewayAuthentication struct {
 	local    *localauth.Service
 	cipher   cipher.AEAD
 }
+
+type gatewayVerificationFailure struct {
+	cause error
+	class string
+}
+
+func (e *gatewayVerificationFailure) Error() string {
+	return "gateway control identity validation failed"
+}
+func (e *gatewayVerificationFailure) Unwrap() error               { return e.cause }
+func (e *gatewayVerificationFailure) GatewayFailureClass() string { return e.class }
 
 func newGatewayAuthentication(external *externalauth.Service, local *localauth.Service, key []byte) (*gatewayAuthentication, error) {
 	if len(key) != 32 {
@@ -87,7 +99,17 @@ func (a *gatewayAuthentication) Verify(ctx context.Context, ref tunnel.SessionRe
 		if ref.Cipher != "" {
 			return identity.Principal{}, identity.ErrUnauthenticated
 		}
-		return a.external.AuthenticateControlHandle(ctx, ref.Reference)
+		principal, err := a.external.AuthenticateControlHandle(ctx, ref.Reference)
+		if err != nil {
+			class := "control_identity_storage"
+			if errors.Is(err, externalauth.ErrUnavailable) {
+				class = "control_identity_provider"
+			} else if errors.Is(err, identity.ErrUnauthenticated) {
+				class = "control_identity_invalid"
+			}
+			return principal, &gatewayVerificationFailure{cause: err, class: class}
+		}
+		return principal, nil
 	case "jwt":
 		if len(ref.Cipher) > 16384 {
 			return identity.Principal{}, identity.ErrUnauthenticated
