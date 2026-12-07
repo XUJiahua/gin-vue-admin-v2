@@ -45,3 +45,11 @@ for(const mode of ['role','membership','account','logout','expiry','database','p
   finally{await harness.report(status);await harness.close()}
  })
 }
+
+test('tunnel bounded two-edge capacity latency slow TCP reader and Drain',async({playwright})=>{
+ const harness=await TunnelBrowser.connect(target,playwright.chromium,dirname(process.env.STARTER_E2E_TARGET))
+ const {capacity}=await import('../../scripts/runtime-env/tunnel-capacity.mjs')
+ let status='failed'
+ try{await harness.login();await harness.seedEdges();await capacity(harness);status='passed'}
+ finally{await harness.report(status);await harness.close()}
+})
