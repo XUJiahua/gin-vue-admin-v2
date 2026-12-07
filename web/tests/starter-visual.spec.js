@@ -58,12 +58,16 @@ for (const width of [1440, 390, 320]) test(`real chrome, icons and about preserv
     await expect(trigger).toHaveAttribute('aria-label', '打开业务导航')
   }
   const url = page.url(), tenant = await page.locator('.tenant-label').textContent()
-  await openTools(page)
   for (const label of ['关于与许可', '刷新权限', '退出登录']) {
+    await openTools(page)
     const button = page.getByRole('button', { name: label, exact: true })
     const box = await button.boundingBox(); expect(box.width).toBeGreaterThanOrEqual(44); expect(box.height).toBeGreaterThanOrEqual(44)
-    await button.focus(); await expect(page.getByRole('tooltip', { name: label, exact: true })).toBeVisible()
+    const hint = page.getByRole('tooltip', { name: label, exact: true })
+    await button.focus(); await expect(hint).toBeVisible()
+    await button.hover(); await hint.hover(); await expect(hint).toBeVisible()
+    await page.keyboard.press('Escape'); await expect(hint).toBeHidden()
   }
+  await openTools(page)
   if (width === 1440) {
     await expect(page.getByRole('status').filter({ hasText: '预览版本' })).toBeVisible()
     await page.clock.install()

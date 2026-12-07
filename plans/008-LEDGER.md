@@ -212,3 +212,9 @@ M0：合同/DECISIONS/LEDGER提交后开始源码。M1/M2代表Source+Build预�
 - internal500诊断v3 Source a68/Build817... 在真实提交后返回internal500，第二次普通Save实际POST，后台GET确2条；`runs/diagnose-internal500-082d5290-737d-4e9e-953d-1b43f1416c43/result.json` 为defect-reproduced/cleanup success，不是产品pass。前两诊断也确发生两次提交，但最后GET误用无baseURL相对URL，归诊断失败保留，不抹为绿。公开helper契约红例另留 `internal500-public-contract-red-a68bddc0.log`。新修正见D02a，product从8增9（原旧8结果保留），新增1 fault独立分类。
 - a68 CI `47832357709` delivery失败于production restore drill的browser，前质量9/rich12/noenum3均已过。Worker本地同头delivery三browser病例全unexpected，安全提取为中文用户名locator.fill；独立delivery/application Playwright config尚未显式locale，因此实际en-US与中文oracle不符。保持业务断言，加locale zh-CN；原local delivery/fresh-runtime失败、raw/trace/cleanup均留oracles family，后续新头完整重跑。
 - 父合并PR23与PR25 base main的新事实见D00a。Worker已fetch并独立同树/空diff核对，`main-integration-baseline-proof.json`；当前代码修正提交后正常merge，不强推、不自动Ready/merge25。
+
+### M6 main 图谱整合与真实原生验收增量
+
+- `59e2836a` 提交D02a全5xx保守unknown、显式locale和原生harness/audio修正后，正常merge main `867f41b2029b1178b19e9296257160c415921213`，形成 `4fae03ca0767bcab48ec9bb4a023fa98b1664b42`。merge前后树相同；`main-integration-completed-proof.json`。新头仍需真实复验，旧CI不迁移。
+- 4fae controller + a68派生rich产品原生诊断：真实Orca五项中文校准/业务/复制/关于朗读全部通过，非静音PCM4523044bytes，cleanup success；`native-orca-4fae03ca-on-a68-rich`。仅归该旧产品Source，不是最终新头产品验收。Firefox真实200%到320视口失败：旧主题tooltip退场仍拦截关于按钮中心，`native-firefox-4fae03ca-on-a68-rich` 保留失败/截图/几何/cleanup；人工已看截图，不放宽命中断言。
+- IconAction沿公开Tooltip `popper-style` 和content slot让隐藏退场层立即不接收指针；活动提示可移入、保留focus/hover，Escape关闭且不吞外层Tools的Escape，同一时刻只保留一个提示。扩充现有视觉case内的真实hover/Escape断言，不改case身份/分母。modern-web-guidance `interest-triggered-tooltips` 已完整读取，保留动作自有ARIA、不重复描述。lint通过，真实浏览器/原生新候选pending。
