@@ -218,3 +218,13 @@ No runtime/startup deletion. Reset before either direction of profile switch
 and after backup restore before start. Bindings/accounts/roles remain intact.
 Tests cover actual CLI acknowledgement, both profiles, stale flow/session
 rejection/new login and audit-failure rollback. Tests are pending until deps ready.
+
+## Resolved transport module graph
+
+Go (not manual checksum editing) resolved root MVS with the preserved nested
+metadata: x/net0.60.0, x/sys0.48.0, x/crypto0.57.0, x/sync0.23.0, x/text0.42.0,
+plus remotedialer metrics dependencies. `go mod tidy` completed exit0 using
+task-owned official file proxy then goproxy.cn download channel then official
+fallback, with default signed sumdb/checksum validation unchanged. Mirror is
+only a download channel, not claimed as an official direct-download result.
+The earlier default-channel attempts and superseded exit130 remain recorded.

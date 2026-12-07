@@ -170,3 +170,18 @@ before profile switching is operationally supported; no startup deletes.
 - WSS edge/root MVS and full Starter gates remain pending.
 - Offline profile reset command/service/actual CLI and transactional tests authored,
   not yet run. Deployment switching instructions added in tunnel.md as draft.
+
+## First real WSS result and finalized graph
+
+- Original slow official fallback edge attempt session94733 superseded by exact
+  pidfd identity PID1551029, exit130; private worker-edge-attempt1.json retained.
+- Source05bafd14 + Go-generated dirty dependency files: `go test -mod=mod -race
+  -count=1 ./internal/starter/tunnel/edge` session36624 exit0, edge1.199s.
+  Real TLS/WSS broker/Agent/HTTP POST-body-query-status-header/cancellation and
+  wrong-CA test; not real isolated LAN, business identity, Keycloak or long WS/SSE.
+- Nested `go vet ./...` session22863 exit0. Preserved source SHA unchanged.
+- Root `go mod tidy` session93564 exit0, generated dependency graph/checksums.
+  Used task file proxy plus goproxy.cn plus official fallback; default Go signed
+  sumdb remained enabled. No metadata/directive/checksum edits to bypass failure.
+- This next dependency commit becomes the fixed source for repeat edge+baseline
+  Go/race/auth/reset tests. Previous dirty experiment does not certify that HEAD.
