@@ -29,24 +29,37 @@ func random() string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 func digest(raw string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(raw))) }
-func (s *Service) sessionName() string {
-	if s.secure {
-		return "__Host-starter_session"
+func (s *Service) profileName(suffix string) string {
+	name := "starter_" + suffix
+	if s.controlCookies {
+		name = "starter_control_" + suffix
 	}
-	return "starter_session"
+	if s.secure {
+		name = "__Host-" + name
+	}
+	return name
 }
-func (s *Service) flowName() string {
-	if s.secure {
-		return "__Host-starter_oidc_flow"
+func (s *Service) sessionName() string { return s.profileName("session") }
+func (s *Service) flowName() string    { return s.profileName("oidc_flow") }
+
+// Prefixing the stored hash prevents renaming a standard cookie/flow into a
+// control credential. Default hashes stay byte-for-byte compatible.
+func (s *Service) profileDigest(raw string) string {
+	if s.controlCookies {
+		return digest("starter-control\x00" + raw)
 	}
-	return "starter_oidc_flow"
+	return digest(raw)
 }
 func (s *Service) cookie(name, value string, maxAge int) *http.Cookie {
 	return &http.Cookie{Name: name, Value: value, Path: "/", HttpOnly: true, Secure: s.secure, SameSite: http.SameSiteLaxMode, MaxAge: maxAge}
 }
 func (s *Service) HasSession(r *http.Request) bool {
-	_, err := r.Cookie(s.sessionName())
-	return err == nil
+	for _, name := range []string{"starter_session", "__Host-starter_session", "starter_control_session", "__Host-starter_control_session"} {
+		if _, err := r.Cookie(name); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Service) start(ctx context.Context, id string) (string, *http.Cookie, error) {
@@ -60,7 +73,7 @@ func (s *Service) start(ctx context.Context, id string) (string, *http.Cookie, e
 		if err := tx.Where("expires_at <= ?", now).Delete(&flow{}).Error; err != nil {
 			return err
 		}
-		return tx.Create(&flow{StateHash: digest(state), ProviderID: id, Nonce: nonce, Verifier: verifier, ExpiresAt: now.Add(5 * time.Minute)}).Error
+		return tx.Create(&flow{StateHash: s.profileDigest(state), ProviderID: id, Nonce: nonce, Verifier: verifier, ExpiresAt: now.Add(5 * time.Minute)}).Error
 	})
 	if err != nil {
 		return "", nil, err
@@ -75,7 +88,7 @@ func (s *Service) callback(ctx context.Context, id, state, code, browserState st
 	}
 	var f flow
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		err := tx.Where("state_hash = ? AND provider_id = ? AND expires_at > ?", digest(state), id, time.Now().UTC()).Take(&f).Error
+		err := tx.Where("state_hash = ? AND provider_id = ? AND expires_at > ?", s.profileDigest(state), id, time.Now().UTC()).Take(&f).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return ErrUnauthenticated
 		}
@@ -142,7 +155,7 @@ func (s *Service) callback(ctx context.Context, id, state, code, browserState st
 		return nil, ErrUnauthenticated
 	}
 	opaque := random()
-	hash := digest(opaque)
+	hash := s.profileDigest(opaque)
 	nonce := make([]byte, s.cipher.NonceSize())
 	if _, err := rand.Read(nonce); err != nil {
 		return nil, err
@@ -224,7 +237,7 @@ func (s *Service) Authenticate(ctx context.Context, r *http.Request) (identity.P
 		return identity.Principal{}, ErrUnauthenticated
 	}
 	var row session
-	err = s.db.WithContext(ctx).Where("token_hash = ? AND expires_at > ?", digest(raw.Value), time.Now().UTC()).Take(&row).Error
+	err = s.db.WithContext(ctx).Where("token_hash = ? AND expires_at > ?", s.profileDigest(raw.Value), time.Now().UTC()).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return identity.Principal{}, ErrUnauthenticated
 	}
@@ -269,5 +282,5 @@ func (s *Service) Logout(ctx context.Context, r *http.Request) error {
 	if err != nil || s.db == nil {
 		return nil
 	}
-	return s.db.WithContext(ctx).Where("token_hash = ?", digest(cookie.Value)).Delete(&session{}).Error
+	return s.db.WithContext(ctx).Where("token_hash = ?", s.profileDigest(cookie.Value)).Delete(&session{}).Error
 }

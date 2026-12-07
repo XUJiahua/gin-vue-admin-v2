@@ -29,13 +29,16 @@ type ProviderConfig struct {
 }
 
 type Options struct {
-	DB            *gorm.DB
-	Providers     []ProviderConfig
-	PublicBaseURL string
-	SecureCookies bool
-	SessionTTL    time.Duration
-	EncryptionKey []byte
-	HTTPClient    *http.Client
+	// ControlCookies selects the compiled control profile in trusted runtime wiring.
+	// It is never chosen by HTTP input; the zero value preserves standard cookies.
+	ControlCookies bool
+	DB             *gorm.DB
+	Providers      []ProviderConfig
+	PublicBaseURL  string
+	SecureCookies  bool
+	SessionTTL     time.Duration
+	EncryptionKey  []byte
+	HTTPClient     *http.Client
 }
 
 type provider struct {
@@ -46,15 +49,16 @@ type provider struct {
 }
 
 type Service struct {
-	db        *gorm.DB
-	providers map[string]*provider
-	ordered   []ProviderInfo
-	client    *http.Client
-	origin    string
-	uiURL     string
-	secure    bool
-	ttl       time.Duration
-	cipher    cipher.AEAD
+	controlCookies bool
+	db             *gorm.DB
+	providers      map[string]*provider
+	ordered        []ProviderInfo
+	client         *http.Client
+	origin         string
+	uiURL          string
+	secure         bool
+	ttl            time.Duration
+	cipher         cipher.AEAD
 }
 
 type ProviderInfo struct {
@@ -80,7 +84,7 @@ func SafeURL(raw string, secure bool) bool {
 }
 
 func New(ctx context.Context, opts Options) (*Service, error) {
-	s := &Service{db: opts.DB, providers: map[string]*provider{}, ordered: []ProviderInfo{}, secure: opts.SecureCookies}
+	s := &Service{controlCookies: opts.ControlCookies, db: opts.DB, providers: map[string]*provider{}, ordered: []ProviderInfo{}, secure: opts.SecureCookies}
 	if opts.DB != nil {
 		// GORM SQL tracing must not print short-lived PKCE verifiers or encrypted-token parameters.
 		s.db = opts.DB.Session(&gorm.Session{Logger: logger.Default.LogMode(logger.Silent)})

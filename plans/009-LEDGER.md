@@ -143,3 +143,19 @@ and strips response Cookie Domain/blocks reserved Set-Cookie. Transports are
 per request with keepalive disabled, request-context socket closure and no
 environment proxy. This is not a running gateway or trusted session adapter.
 The new test commit must be tested before any protocol pass claim.
+
+## Source439ec8bf protocol race result
+
+`go test -race -count=1 ./internal/starter/advanced ./internal/starter/tunnel`
+session97802 exit0, advanced1.051s/tunnel11.455s. Real private-CA TLS HTTP
+upstream confirms public Host/Origin and private SNI, wrong certificate rejection,
+reserved session/flow filtering and edge cookie preservation. No WSS/SSO/isolation
+or runtime assembly coverage is inferred.
+
+Control profile checkpoint adds trusted finite Options.ControlCookies, fixed
+session+flow names and profile-domain hashes, inactive-cookie cleanup and
+recognized inactive external credentials that deny local fallback. Existing
+standard names/hashes stay compatible; newly reserved inactive names deliberately
+reject authentication instead of acting as ignored hints. Fake-IdP profile tests
+are authored but NOT RUN. Offline reset command/test is the next required step
+before profile switching is operationally supported; no startup deletes.

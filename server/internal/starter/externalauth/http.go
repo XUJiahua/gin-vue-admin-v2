@@ -10,6 +10,15 @@ import (
 // Register exposes no binding/provisioning API. Provisioning is an offline operation.
 func (s *Service) Register(group *gin.RouterGroup, localLogout ...func(*gin.Context) error) {
 	group.Use(func(c *gin.Context) {
+		// Remove only present inactive-profile cookies. Normal standard-profile
+		// responses and cookies retain their existing behavior.
+		for _, name := range []string{"starter_session", "__Host-starter_session", "starter_control_session", "__Host-starter_control_session", "starter_oidc_flow", "__Host-starter_oidc_flow", "starter_control_oidc_flow", "__Host-starter_control_oidc_flow"} {
+			if name != s.sessionName() && name != s.flowName() {
+				if _, err := c.Request.Cookie(name); err == nil {
+					http.SetCookie(c.Writer, s.cookie(name, "", -1))
+				}
+			}
+		}
 		c.Header("Cache-Control", "no-store")
 		c.Header("Pragma", "no-cache")
 		c.Header("Referrer-Policy", "no-referrer")
