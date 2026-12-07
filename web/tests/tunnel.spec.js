@@ -27,3 +27,10 @@ test('fault-injected-live tunnel keyboard focus canonical navigation and lost re
  try{await harness.login();await harness.seedEdges();await harness.ui();status='passed'}
  finally{await harness.report(status);await harness.close()}
 })
+
+test('tunnel bounded canceled requests preserve independent live authorization and both edge streams',async({playwright})=>{
+ const harness=await TunnelBrowser.connect(target,playwright.chromium,dirname(process.env.STARTER_E2E_TARGET))
+ let status='failed'
+ try{await harness.login();await harness.seedEdges();await harness.cancellation();status='passed'}
+ finally{await harness.report(status);await harness.close()}
+})

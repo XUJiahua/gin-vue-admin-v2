@@ -1401,3 +1401,17 @@ full fake-IdP login/live-binding outage regression also checks its real status.
 These are protocol/privacy unit proofs, not Keycloak acceptance. The next fresh
 formal cancellation case must capture a real underlying class before any fix.
 Parent now has a read context on8322c4ef; retain it until explicitly closed.
+
+Parent subsequently reports both8322c4ef contexts finally closed, no readers.
+Independent UI attempt2 at state/parent-ui-2dd20aac/attempt2/result.json:9checks,
+0business writes/material openings; initial focus/single wrapper, Cancel,
+tenant/detail/back/single list tab,390/320 bottom44px hit/no overflow, real reader
+local binding/detail and no write/connect/probe/credential controls. Parent's
+attempt1 readiness-harness failure remains separate. These subchecks do not close
+formal UI case/forced APIs/503/245/capacity/full acceptance.
+
+Append fourth independent live cancellation case, preserving original3 titles/
+identities. Six GETs/wave,20maximum, explicit browser abort; stop at first error
+BEFORE abort or on the separate uncanceled progress request, retain correlation/
+stage/class. Require200, then both existing WS/SSE each35s. No business write,
+retry, overload relaxation or complete criterion inferred from socket online.

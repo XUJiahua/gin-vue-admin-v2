@@ -172,6 +172,26 @@ export class TunnelBrowser {
   assert.equal(denied.meStatus,200);assert.equal(denied.me.data.principal.subject,this.c.subjects.a.connector);assert.equal(denied.read,403);assert.equal(denied.write,403)
   this.steps.push({step:'positive control connect with independent edge local binding but zero business permissions',passed:true})
  }
+ async cancellation(){
+  await this.startStreams()
+  const waves=await this.streams.find(s=>s.key==='a').page.evaluate(async()=>{
+   const rows=[]
+   for(let wave=0;wave<20;wave++){
+    const cancellation=new AbortController(),failures=[],pending=Array.from({length:6},(_,index)=>fetch('/slow?wave='+wave+'-'+index,{signal:cancellation.signal}).then(r=>{if(r.status>=400)failures.push({phase:'before explicit abort',status:r.status,at:Date.now(),gatewayCode:r.headers.get('x-starter-tunnel-error'),gatewayStage:r.headers.get('x-starter-tunnel-stage'),requestID:r.headers.get('x-starter-tunnel-request-id')});return {status:r.status}},()=>({cancelled:true})))
+    await new Promise(resolve=>setTimeout(resolve,40));cancellation.abort();await Promise.all(pending)
+    if(failures.length){rows.push({wave,failures});break}
+    const response=await fetch('/?independent-progress='+wave),row={wave,status:response.status,at:Date.now(),gatewayCode:response.headers.get('x-starter-tunnel-error'),gatewayStage:response.headers.get('x-starter-tunnel-stage'),requestID:response.headers.get('x-starter-tunnel-request-id')};await response.body.cancel();rows.push(row)
+    if(response.status!==200)break
+   }
+   return rows
+  })
+  await Promise.all(this.responseObservers)
+  const passed=waves.length===20&&waves.every(row=>row.status===200&&!row.failures)
+  this.steps.push({step:'bounded six canceled GETs per wave preserve independent uncanceled live-authorized progress',passed,waves})
+  assert.equal(passed,true)
+  const elapsed=Math.min(...await Promise.all(this.streams.map(({page})=>page.evaluate(()=>performance.now()-window.tunnelStreams.start))));if(elapsed<35500)await this.page.waitForTimeout(35500-elapsed)
+  for(const {key,page}of this.streams){const metrics=await page.evaluate(()=>{const s=window.tunnelStreams;return {milliseconds:performance.now()-s.start,wsCount:s.wsCount,sseCount:s.sseCount,wsClosed:s.wsClosed,sseErrors:s.sseErrors}});this.steps.push({step:'each edge WS/SSE survives bounded cancellation waves35s '+key,passed:!metrics.wsClosed&&!metrics.sseErrors&&metrics.milliseconds>=35000,metrics});assert.equal(!metrics.wsClosed&&!metrics.sseErrors&&metrics.milliseconds>=35000,true)}
+ }
  async ui(){
   const page=this.page,base=this.c.origins.control,listHash='#/starter/tunnel?tenant=alpha',site=this.sites.a
   await page.goto(base+'/'+listHash)
