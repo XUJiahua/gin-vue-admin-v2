@@ -13,8 +13,10 @@
         <el-button type="primary" :disabled="!available || (loading || !canUpload || !file)" @click="upload">上传附件</el-button>
       </div>
       <el-alert v-if="!canRead" title="当前授权不允许读取附件列表。" type="info" :closable="false" />
-      <div v-else class="starter-table-region" role="region" aria-label="附件列表，可横向滚动" tabindex="0">
-      <el-table v-loading="loading" :data="rows" empty-text="暂无可访问的附件" :cell-style="{ padding: '1rem 0' }">
+      <p v-else-if="loading && !rows.length">正在加载附件…</p>
+      <el-empty v-else-if="!rows.length && !error" description="暂无可访问的附件" />
+      <div v-else-if="rows.length" class="starter-table-region" role="region" aria-label="附件列表，可横向滚动" tabindex="0">
+      <el-table style="min-inline-size: 1070px" v-loading="loading" :data="rows" empty-text="暂无可访问的附件" :cell-style="{ padding: '1rem 0' }">
         <el-table-column prop="name" label="文件名称" min-width="240" ><template #default="{ row }"><span class="starter-record-name">{{ row.name || '未命名记录' }}</span></template></el-table-column>
         <el-table-column label="大小" width="130"><template #default="{ row }">{{ row.sizeBytes }} bytes</template></el-table-column>
         <el-table-column prop="createdAt" label="创建时间" min-width="220" />

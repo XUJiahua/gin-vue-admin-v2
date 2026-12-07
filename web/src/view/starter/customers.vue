@@ -10,8 +10,10 @@
     <section v-else>
 
       <el-alert v-if="!canRead" title="当前授权不允许读取客户列表。" type="info" :closable="false" />
-      <div v-else class="starter-table-region" role="region" aria-label="客户列表，可横向滚动" tabindex="0">
-      <el-table v-loading="loading" :data="rows" empty-text="暂无可访问的客户" :cell-style="{ padding: '1rem 0' }">
+      <p v-else-if="loading && !rows.length">正在加载客户…</p>
+      <el-empty v-else-if="!rows.length && !error" description="暂无可访问的客户" />
+      <div v-else-if="rows.length" class="starter-table-region" role="region" aria-label="客户列表，可横向滚动" tabindex="0">
+      <el-table style="min-inline-size: 940px" v-loading="loading" :data="rows" empty-text="暂无可访问的客户" :cell-style="{ padding: '1rem 0' }">
         <el-table-column prop="name" label="客户名称" min-width="220" ><template #default="{ row }"><span class="starter-record-name">{{ row.name || '未命名记录' }}</span></template></el-table-column>
         <el-table-column prop="phone" label="联系方式" min-width="200" />
         <el-table-column prop="updatedAt" label="更新时间" min-width="220" />

@@ -10,8 +10,10 @@
     <el-empty v-if="!loading && !memberships.length" description="你还没有租户访问权限，请联系管理员。" />
     <section v-else>
       <el-alert v-if="!canRead" title="当前授权不允许读取{{html .Label}}列表。" type="info" :closable="false" />
-      <div v-else class="starter-table-region" role="region" aria-label="{{html .Label}}列表，可横向滚动" tabindex="0">
-      <el-table v-loading="loading" :data="rows" empty-text="暂无可访问的{{html .Label}}" :cell-style="{ padding: '1rem 0' }">
+      <p v-else-if="loading && !rows.length">正在加载{{html .Label}}…</p>
+      <el-empty v-else-if="!rows.length && !error" description="暂无可访问的{{html .Label}}" />
+      <div v-else-if="rows.length" class="starter-table-region" role="region" aria-label="{{html .Label}}列表，可横向滚动" tabindex="0">
+      <el-table style="min-inline-size: {{.TableMinWidth}}px" v-loading="loading" :data="rows" empty-text="暂无可访问的{{html .Label}}" :cell-style="{ padding: '1rem 0' }">
 {{range .DisplayFields}}{{if .Enum}}        <el-table-column prop="{{.Name}}" label="{{html .Label}}" min-width="120"><template #default="{ row }"><StatusBadge :label="enumText('{{.Name}}', row.{{.Name}})" :tone="enumTone('{{.Name}}', row.{{.Name}})" /></template></el-table-column>
 {{else if eq .Name $.DisplayField}}        <el-table-column prop="{{.Name}}" label="{{html .Label}}" min-width="200"><template #default="{ row }"><span class="starter-record-name" v-text="row.{{.Name}} || '未命名记录'" /></template></el-table-column>
 {{else}}        <el-table-column prop="{{.Name}}" label="{{html .Label}}" min-width="120" />

@@ -72,7 +72,7 @@ func validLabel(s string) bool {
 		return false
 	}
 	for _, r := range s {
-		if unicode.IsControl(r) || r == '<' || r == '>' || r == '{' || r == '}' {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == '<' || r == '>' || r == '{' || r == '}' {
 			return false
 		}
 	}
@@ -268,4 +268,13 @@ func (m Manifest) DisplayFields() []Field {
 		}
 	}
 	return fields
+}
+
+// TableMinWidth keeps one outer keyboard scroll region; column sizing is static.
+func (m Manifest) TableMinWidth() int {
+	width := 340 + len(m.Fields)*120
+	if m.DisplayField != "" {
+		width += 80
+	}
+	return width
 }

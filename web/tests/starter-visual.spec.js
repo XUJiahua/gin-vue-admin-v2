@@ -23,9 +23,11 @@ async function about(page, close = 'escape') {
   if (close === 'escape') await page.keyboard.press('Escape')
   else await dialog.getByRole('button', { name: close === 'top' ? '关闭关于与许可' : '关闭', exact: true }).click()
   await expect(dialog).not.toBeVisible(); await expect(button).toBeFocused()
+  await expect(page.getByRole('tooltip', { name: '关闭关于与许可' })).toHaveCount(0)
 }
 for (const width of [1440, 390, 320]) test(`real chrome, icons and about preserve context at ${width}`, async ({ page }, info) => {
   await page.setViewportSize({ width, height: 900 }); await login(page)
+  await expect(page.getByRole('button', { name: '打开业务导航' })).toHaveCount(width < 800 ? 1 : 0)
   const url = page.url(), tenant = await page.getByRole('combobox', { name: '当前租户' }).inputValue()
   for (const label of ['关于与许可', '刷新权限', '退出登录']) {
     const button = page.getByRole('button', { name: label, exact: true })
@@ -48,6 +50,7 @@ for (const width of [1440, 390, 320]) test(`real chrome, icons and about preserv
     await about(page, close)
     expect(page.url()).toBe(url); await expect(page.getByRole('combobox', { name: '当前租户' })).toHaveValue(tenant)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.getByRole('main').focus(); await page.mouse.move(0, 0)
     await page.screenshot({ path: info.outputPath(`${width}-${mode}-list.png`), fullPage: true })
     const invoker = page.getByRole('button', { name: '关于与许可', exact: true }); await invoker.click()
     await page.screenshot({ path: info.outputPath(`${width}-${mode}-about.png`), fullPage: true })
@@ -77,4 +80,43 @@ test('all actual consumers retain fields and keyboard-scrollable tables', async 
   // The native about is available from chrome after a dialog is closed; it never routes.
   await page.keyboard.press('Escape')
   await about(page)
+})
+
+test('fault-injected-live clipboard denial and malformed display values retain exact identifiers', async ({ page, context }, info) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.setViewportSize({ width: 320, height: 900 }); await login(page)
+  await page.goto('/#/starter/workorders')
+  await page.getByRole('button', { name: '新建工单' }).click()
+  const dialog = page.getByRole('dialog'), longName = '长名称'.repeat(50)
+  await dialog.getByRole('textbox', { name: '标题' }).fill(longName)
+  const created = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/workorders'))
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  const response = await created; expect(response.status()).toBe(200); const record = (await response.json()).data
+  await expect(page.getByRole('cell', { name: longName, exact: true })).toBeVisible()
+  const cdp = await context.newCDPSession(page)
+  await cdp.send('Browser.setPermission', { permission: { name: 'clipboard-write' }, setting: 'denied', origin: new URL(page.url()).origin })
+  await page.getByRole('button', { name: `复制标识 ${record.id}`, exact: true }).focus(); await page.keyboard.press('Enter')
+  const fallback = page.getByRole('textbox', { name: '完整标识，可选中复制' })
+  await expect(fallback).toBeFocused(); await expect(fallback).toHaveValue(record.id)
+  expect(await fallback.evaluate((input) => input.value.slice(input.selectionStart, input.selectionEnd))).toBe(record.id)
+  await expect(page.getByRole('status').filter({ hasText: '复制失败' })).toBeVisible()
+  await page.keyboard.press('Control+c')
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(record.id)
+  await page.getByRole('button', { name: '新建工单' }).click()
+  const paste = page.getByRole('dialog').getByRole('textbox', { name: '标题' })
+  await paste.focus(); await page.keyboard.press('Control+v'); await expect(paste).toHaveValue(record.id)
+  await page.getByRole('dialog').getByRole('button', { name: '取消', exact: true }).click()
+  const longID = 'long-id-'.repeat(40)
+  await page.route('**/api/starter/tenants/*/workorders*', async (route) => {
+    const live = await route.fetch(), body = await live.json()
+    body.data = [{ ...record, title: '', id: longID }, { ...record, title: '缺失标识回退', id: '' }]
+    await route.fulfill({ response: live, json: body })
+  })
+  await page.getByRole('button', { name: '刷新', exact: true }).click()
+  const unnamed = page.getByRole('row').filter({ has: page.getByRole('cell', { name: '未命名记录', exact: true }) })
+  await unnamed.locator('summary').focus(); await page.keyboard.press('Enter')
+  await expect(unnamed.locator('code')).toHaveText(longID)
+  await expect(page.getByText('暂无标识', { exact: true })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: info.outputPath('fallbacks-320.png'), fullPage: true })
 })

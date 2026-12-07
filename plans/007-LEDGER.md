@@ -56,3 +56,12 @@
 - 新native harness沿实际IconAction的aria-label定位刷新，加入原生200%关于的完整LICENSE、几何、End键滚到底与Esc焦点返回；Orca加入实际关于关闭控件朗读/返回。尚待新Build运行。
 - 新fixture原有8case保持分母，深链dirty case加关于前后草稿/URL保持。结果分类显式补齐本轮两个fault-injected-live标题及登录端点故障case；PR22原normal/fault/live分类与私有加密上传代码不动。
 - 修改后preview35/35、lint exit0、build exit0（007-preview-attempt1/lint-attempt6/build-attempt4），无skip；本批是c745bfc5+修改，不冒充最终HEAD。
+
+## 第二轮实际结果与截图发现
+
+- d2a9aec95a97e571f3dc4eb1e7ac15e07516fa71，run043ecccd-5ab0-439f-82f8-d6aaa256e37b完整8/8 passed，全部cleanup success。新增关于原文/LICENSE/三种关闭/focus、三个尺寸明暗与forced-colors、44px门槛、真实全消费者以及modal暂停preview轮询通过。该版本仍不是最终源码。
+- 已实际查看1440 light列表、390 dark列表、320 dark关于截图，发现桌面移动按钮因自身scoped样式specificity仍显示，以及Esc后已隐藏close控件的tooltip残留。修正自身公开class优先级；关于close控件随opened销毁，showModal前nextTick完成autofocus，不增加手工focus trap。测试保留focus返回断言并补闭合后无close tooltip。
+- 窄屏空表提示在宽表中央被视口截断，改为表格外自然宽度的真实loading/empty/error分态；有数据才显示具名表格滚动区。表格通过公开style明确既有列最小宽度之和，避免外层与表格内形成两级水平滚动。生成宽度只在离线契约方法计算，不增加runtime解释器。
+- 新EntityId复制失败保留可宣布消息并聚焦只读、全选的原ID文本框；新case用真实Chrome clipboard-write denied，再键盘复制/粘贴核原字节。超长/缺失ID及空主名只在真实GET后的fault-injected-live回包中检查，不当正常API/DB证据。module-quality当前分母9（7normal live+2fault），新的第9项尚未运行；旧8/8不重标新分母。
+- Enum caption追加拒绝Unicode格式控制符（含双向文本控制）；原本的中文、引号、&普通文本仍合法，无API/SQL变化。定向Go三包exit0；lint/build最新exit0（007-go-attempt4、007-lint-attempt9、007-build-attempt6）。preview新增当前fault标题分类回归，总36/36通过；PR22原分类和私有上传机制保持。
+- gh默认解析upstream导致只读variables查询403；改显式目标XUJiahua/gin-vue-admin-v2，实际存在STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY配置名，仅查询名称、不读取私钥。`verify-delivery.py --help`不是支持入口，未配置env时KeyError终止，未启动环境/DB；实际最终命令按现有operations执行，不把此help失败算delivery结果。

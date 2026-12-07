@@ -118,7 +118,7 @@ onUnmounted(() => { cancelNavigationConfirmation(); window.removeEventListener('
 .application-main .starter-projects { max-width: none; margin: 0; padding: 0; }
 .skip-navigation { position: fixed; inset-block-start: -100px; z-index: 3000; background: var(--starter-surface); padding: .75rem; }
 .skip-navigation:focus { inset-block-start: 0; }
-.mobile-menu { display: none; }
+.application-header .starter-icon-action.mobile-menu { display: none; }
 .application-drawer { max-inline-size: min(22rem, calc(100vw - 1rem)); }
 @media (max-width: 50rem) {
   .application-sidebar { display: none; }
@@ -126,7 +126,7 @@ onUnmounted(() => { cancelNavigationConfirmation(); window.removeEventListener('
   .application-header-main { justify-content: flex-start; }
   .application-tools { margin-inline-start: auto; }
   .application-breadcrumb { flex-basis: 100%; }
-  .mobile-menu { display: inline-flex; }
+  .application-header .starter-icon-action.mobile-menu { display: inline-flex; }
   .application-brand span { font-size: 1rem; }
   .application-main { padding: 1rem .75rem; }
 }

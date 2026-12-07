@@ -86,7 +86,6 @@ html.dark:has(.starter-application) { color-scheme: dark; }
   .starter-page-filters, .toolbar { margin-block: 1rem; }
   .starter-success { color: var(--starter-success); padding-block: .5rem; overflow-wrap: anywhere; }
   .starter-table-region, .table-region { overflow: auto; max-inline-size: 100%; border: 1px solid var(--starter-border); border-radius: var(--starter-radius); background: var(--starter-surface); }
-  .starter-table-region > .el-table { min-inline-size: 45rem; }
   .starter-record-name { font-weight: 650; color: var(--starter-accent); overflow-wrap: anywhere; }
   .starter-detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 1rem; }
   .starter-panel { padding: 1.25rem; background: var(--starter-surface); border: 1px solid var(--starter-border); border-radius: var(--starter-radius); min-inline-size: 0; }

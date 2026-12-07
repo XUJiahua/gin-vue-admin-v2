@@ -105,7 +105,7 @@ socket.onmessage=event=>{
  fill('input[placeholder="请输入用户名"]',personas['usernames']['alice'])
  fill('input[placeholder="请输入密码"]',personas['password'])
  js('[...document.querySelectorAll("button")].find(b=>b.textContent.includes("登") && b.textContent.includes("录")).click()')
- wait('return document.querySelector("h1")?.textContent==="产品质量任务管理"')
+ wait('return document.querySelector("#starter-main h1")?.textContent==="产品质量任务管理"')
  click_text('新建产品质量任务')
  wait('return !!document.querySelector("[role=dialog] input")')
  before=js('return getComputedStyle(document.querySelector("[role=dialog] label")).fontSize')
@@ -189,7 +189,7 @@ finally:
  if 'prefix' in locals():
   try:
    (root/'last-screen.png').write_bytes(base64.b64decode(call('GET',prefix+'/screenshot')))
-   (root/'last-page.json').write_text(json.dumps(js('return {url:location.href,title:document.title,h1:document.querySelector("h1")?.textContent,text:document.body.innerText}'),ensure_ascii=False))
+   (root/'last-page.json').write_text(json.dumps(js('return {url:location.href,title:document.title,h1:document.querySelector("#starter-main h1")?.textContent,text:document.body.innerText}'),ensure_ascii=False))
   except Exception:pass
   try:call('DELETE',prefix)
   except Exception:pass

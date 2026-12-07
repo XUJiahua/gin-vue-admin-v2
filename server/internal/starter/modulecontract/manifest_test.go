@@ -72,6 +72,7 @@ func TestDisplayDeclarations(t *testing.T) {
 		"nonenum tone":           func(m *Manifest) { m.Fields[0].EnumTones = map[string]string{} },
 		"missing caption":        func(m *Manifest) { delete(m.Fields[1].EnumLabels, "open") },
 		"extra caption":          func(m *Manifest) { m.Fields[1].EnumLabels["other"] = "其他" },
+		"bidi caption":           func(m *Manifest) { m.Fields[1].EnumLabels["open"] = "待\u202e处理" },
 		"control caption":        func(m *Manifest) { m.Fields[1].EnumLabels["open"] = "待\n处理" },
 		"markup caption":         func(m *Manifest) { m.Fields[1].EnumLabels["open"] = "<b>待处理</b>" },
 		"long caption":           func(m *Manifest) { m.Fields[1].EnumLabels["open"] = strings.Repeat("长", 61) },

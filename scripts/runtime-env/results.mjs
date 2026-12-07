@@ -1,5 +1,6 @@
 // Reporting classification never changes test selection or assertions.
 const injectedTitles=new Set([
+ 'fault-injected-live clipboard denial and malformed display values retain exact identifiers',
  'fault-injected-live unknown enum stays identifiable and is never silently replaced',
  'fault-injected-live late detail response cannot restore revoked data or navigation ownership',
  'login about is static and available when authentication endpoints fail',

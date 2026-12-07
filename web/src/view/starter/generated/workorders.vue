@@ -9,8 +9,10 @@
     <el-empty v-if="!loading && !memberships.length" description="你还没有租户访问权限，请联系管理员。" />
     <section v-else>
       <el-alert v-if="!canRead" title="当前授权不允许读取工单列表。" type="info" :closable="false" />
-      <div v-else class="starter-table-region" role="region" aria-label="工单列表，可横向滚动" tabindex="0">
-      <el-table v-loading="loading" :data="rows" empty-text="暂无可访问的工单" :cell-style="{ padding: '1rem 0' }">
+      <p v-else-if="loading && !rows.length">正在加载工单…</p>
+      <el-empty v-else-if="!rows.length && !error" description="暂无可访问的工单" />
+      <div v-else-if="rows.length" class="starter-table-region" role="region" aria-label="工单列表，可横向滚动" tabindex="0">
+      <el-table style="min-inline-size: 900px" v-loading="loading" :data="rows" empty-text="暂无可访问的工单" :cell-style="{ padding: '1rem 0' }">
         <el-table-column prop="title" label="标题" min-width="200"><template #default="{ row }"><span class="starter-record-name" v-text="row.title || '未命名记录'" /></template></el-table-column>
 
         <el-table-column prop="status" label="状态" min-width="120"><template #default="{ row }"><StatusBadge :label="enumText('status', row.status)" :tone="enumTone('status', row.status)" /></template></el-table-column>

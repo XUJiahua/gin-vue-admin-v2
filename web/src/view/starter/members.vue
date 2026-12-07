@@ -10,8 +10,10 @@
     <el-empty v-else-if="!loading && !tenants.length" description="你没有成员管理权限，请联系管理员。" />
     <section v-else>
 
-      <div class="starter-table-region" role="region" aria-label="成员列表，可横向滚动" tabindex="0">
-      <el-table v-loading="loading" :data="rows" empty-text="该租户还没有成员" :cell-style="{ padding: '1rem 0' }">
+      <p v-if="loading && !rows.length">正在加载成员…</p>
+      <el-empty v-else-if="!rows.length && !error" description="该租户还没有成员" />
+      <div v-else-if="rows.length" class="starter-table-region" role="region" aria-label="成员列表，可横向滚动" tabindex="0">
+      <el-table style="min-inline-size: 830px" v-loading="loading" :data="rows" empty-text="该租户还没有成员" :cell-style="{ padding: '1rem 0' }">
         <el-table-column prop="subject" label="账号标识" min-width="330" />
         <el-table-column label="读取范围" min-width="120"><template #default="{ row }">{{ scopeLabels[row.readScope] }}</template></el-table-column>
         <el-table-column label="写入范围" min-width="120"><template #default="{ row }">{{ scopeLabels[row.writeScope] }}</template></el-table-column>
