@@ -48,4 +48,5 @@ for (const width of [320, 390, 1280]) test(`default generated captions, keyboard
   await title.fill('已编辑默认成品')
   await dialog.getByRole('button', { name: '保存', exact: true }).click()
   await expect(page.getByRole('cell', { name: '已编辑默认成品', exact: true })).toBeVisible()
+  await page.screenshot({ path: info.outputPath('normal-live-list.png'), fullPage: true })
 })

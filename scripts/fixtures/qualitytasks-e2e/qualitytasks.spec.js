@@ -62,6 +62,7 @@ test('hidden detail deep link, refresh, Back, invalid IDs and dirty tenant cance
   await expect(breadcrumb.getByRole('link', { name: '产品质量任务详情' })).toHaveCount(0)
   await page.reload()
   await expect(page.getByRole('heading', { name: '质量任务编号 Q-006' })).toBeVisible()
+  await page.screenshot({ path: test.info().outputPath('normal-live-detail.png'), fullPage: true })
   await page.getByRole('textbox', { name: nameLabel }).fill('尚未保存')
   const draftURL = page.url()
   await page.getByRole('button', { name: '关于与许可', exact: true }).focus(); await page.keyboard.press('Enter')
@@ -89,6 +90,15 @@ test('hidden detail deep link, refresh, Back, invalid IDs and dirty tenant cance
     await page.goto('/#/starter/qualitytasks/detail' + suffix + '?tenant=alpha')
     await expect(page.getByRole('alert')).toContainText('任务标识缺失或格式不正确')
   }
+  await page.goto('/#/starter/qualitytasks?tenant=alpha')
+  await page.getByRole('combobox', { name: '当前租户' }).press('Enter')
+  await page.getByRole('option', { name: 'beta', exact: true }).click()
+  await expect(page).toHaveURL(/tenant=beta/)
+  const tabs = page.getByRole('navigation', { name: '已打开页面' })
+  await expect(tabs.locator('a[aria-current=page]')).toHaveCount(1)
+  await expect(tabs.locator('a[aria-current=page]')).toHaveAttribute('href', /tenant=beta$/)
+  await expect(page.getByRole('cell', { name: '质量任务编号 Q-006', exact: true })).toHaveCount(0)
+
 })
 test('hidden detail ownership grants no read/create permissions', async ({ page }) => {
   await login(page, 'writer')

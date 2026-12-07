@@ -402,3 +402,20 @@ for (const failure of ['logout', 'password']) test(`login UI recovers unknown ${
     expect(calls).toEqual([...initial, 'logout-2', 'logout-3', 'logout-4', 'sso-redirect'])
   }
 })
+
+
+test('tabs mark only the committed full tenant location as current', async ({ page }) => {
+  await context(page)
+  await page.goto('/#/starter/projects?tenant=alpha')
+  await expect(page.getByRole('heading', { name: '项目管理' })).toBeVisible()
+  await page.goto('/#/starter/projects?tenant=beta')
+  await expect(page.getByRole('combobox', { name: '当前租户' })).toHaveValue('beta')
+  const tabs = page.getByRole('navigation', { name: '已打开页面' })
+  await expect(tabs.getByRole('link', { name: '项目管理', exact: true })).toHaveCount(2)
+  await expect(tabs.locator('a[aria-current=page]')).toHaveCount(1)
+  await expect(tabs.locator('a[aria-current=page]')).toHaveAttribute('href', /tenant=beta$/)
+  await tabs.locator('a[href$="tenant=alpha"]').click()
+  await expect(page.getByRole('combobox', { name: '当前租户' })).toHaveValue('alpha')
+  await expect(tabs.locator('a[aria-current=page]')).toHaveCount(1)
+  await expect(tabs.locator('a[aria-current=page]')).toHaveAttribute('href', /tenant=alpha$/)
+})

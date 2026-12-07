@@ -79,3 +79,11 @@
 ## 最终证据归档接口
 
 最终源码冻结后，逐命令exit、Source/Build/artifact、DX01–DX12与VIS01–VIS14当前状态、截图/音频hash、首次失败/cleanup、CI与父独立review结果写入本任务私有 `~/.local/state/starter-default-experience-11my3o3u/007-final-acceptance.json`，并同步累计Draft PR描述。该路径是证据归档接口，不代表文件已填完或验收通过；后续实际结果不通过改旧日志/重标旧Source取得。如此结果写入不会反复改变受测源码HEAD；如有源码修复会重新记录head及必要新验证。
+
+## 最终前视觉/导航补强决策
+
+7bb14c43的9case、新下游8case、native2与Orca2均已实际通过。实际查看native200的320普通/错误截图后，发现原版权浮条遮盖按钮下部；这仍是未关闭视觉发现，不能以harness绿标全部AC通过。保持浮条与保护字节，使用公开el-dialog align-center及自有class的max-block-size/overflow，使整个form滚动范围在浮条上方；不修改声明/构建插件或隐藏覆盖物。原生controller将额外检查固定覆盖物与关键按钮交叠、页面横溢，并保留正常真实列表截图。
+
+检查标签同路径跨tenant语义：Vue Router官方Active links说明query不参与active判断（https://router.vuejs.org/guide/essentials/active-links.html），现有默认RouterLink可能同时标两个tenant tab为page。改用官方custom slot的href/navigate（https://router.vuejs.org/guide/advanced/extending-router-link.html），只以已提交route.fullPath决定该tab的aria-current；原router/dirty/session guard不变。添加实际路由回归及新下游真实tenant转换的唯一current断言，不改变任何安全断言。
+
+确认框沿既有ElMessageBox与session stamp/dirty guard，仅通过公开customClass接入Starter tokens及同样的viewport滚动上限。原因是teleport到body的确认框不能继承页面根tokens；不重写确认逻辑或焦点陷阱，不隐藏原版权浮条。

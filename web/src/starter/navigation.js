@@ -13,7 +13,7 @@ function confirmNavigation() {
   if (confirmation) return confirmation
   const release = pauseForModal()
   const pending = Promise.race([
-    ElMessageBox.confirm('尚有未保存修改，离开将丢失输入。', '离开页面', { confirmButtonText: '离开', cancelButtonText: '继续编辑', closeOnHashChange: false, type: 'warning' }),
+    ElMessageBox.confirm('尚有未保存修改，离开将丢失输入。', '离开页面', { customClass: 'starter-application starter-confirmation', confirmButtonText: '离开', cancelButtonText: '继续编辑', closeOnHashChange: false, type: 'warning' }),
     new Promise((_, reject) => { cancelConfirmation = () => reject(new Error('视图已失效')) })
   ]).finally(() => { release(); if (confirmation === pending) { confirmation = null; cancelConfirmation = null } })
   confirmation = pending

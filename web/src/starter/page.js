@@ -29,6 +29,6 @@ export function usePageLoader(load) {
 export async function confirmAction(message, title, options) {
   const stamp = session.capture()
   const release = pauseForModal()
-  try { await ElMessageBox.confirm(message, title, options) } finally { release() }
+  try { await ElMessageBox.confirm(message, title, { customClass: 'starter-application starter-confirmation', ...options }) } finally { release() }
   if (!session.current(stamp)) throw Object.assign(new Error('操作所属视图已离开'), { stale: true })
 }

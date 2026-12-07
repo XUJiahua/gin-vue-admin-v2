@@ -46,10 +46,14 @@ try:
   call('POST',prefix+'/actions',{'actions':[{'type':'key','id':'typing','actions':[{'type':'keyDown','value':'\ue009'},{'type':'keyDown','value':'a'},{'type':'keyUp','value':'a'},{'type':'keyUp','value':'\ue009'}]}]})
   call('POST',prefix+'/element/'+node+'/value',{'text':text})
   assert js('return document.querySelector(arguments[0]).value===arguments[1]',selector,text), 'native input replacement failed'
- def click_text(text):
+ def click_text(text,activate=True):
   wait('return [...document.querySelectorAll("button")].some(b=>(b.textContent.trim()==='+json.dumps(text)+' || b.getAttribute("aria-label")==='+json.dumps(text)+') && !b.disabled && b.getAttribute("aria-disabled")!=="true" && b.getClientRects().length)')
   js('[...document.querySelectorAll("button")].find(b=>(b.textContent.trim()===arguments[0] || b.getAttribute("aria-label")===arguments[0]) && b.getClientRects().length).focus()',text)
-  native_key('Return')
+  shape=js('const b=document.activeElement,r=b.getBoundingClientRect();const overlaps=[...document.querySelectorAll("body *")].filter(e=>{if(e.contains(b)||b.contains(e))return false;const c=getComputedStyle(e),q=e.getBoundingClientRect();return c.position==="fixed" && c.visibility==="visible" && Number(c.opacity)>0 && q.width>0 && q.height>0 && q.left<r.right && q.right>r.left && q.top<r.bottom && q.bottom>r.top}).map(e=>{const q=e.getBoundingClientRect();return {x:q.x,y:q.y,width:q.width,height:q.height}});return {button:{x:r.x,y:r.y,right:r.right,bottom:r.bottom},viewport:innerWidth,viewportHeight:innerHeight,overlaps}')
+  assert not shape['overlaps'], ('fixed content covers active action',text,shape)
+  assert shape['button']['x']>=0 and shape['button']['right']<=shape['viewport']+1,shape
+  assert shape['button']['y']>=0 and shape['button']['bottom']<=shape['viewportHeight']+1,shape
+  if activate:native_key('Return')
  # Native X11 input and window sizing affect only this owned Xvfb display.
  x=ctypes.CDLL('libX11.so.6');xt=ctypes.CDLL('libXtst.so.6')
  x.XOpenDisplay.restype=ctypes.c_void_p;x.XOpenDisplay.argtypes=[ctypes.c_char_p]
@@ -121,14 +125,29 @@ socket.onmessage=event=>{
   viewport(width)
   browser_window()
   time.sleep(.5)
-  shape=js('const rect=n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height}};const d=[...document.querySelectorAll("[role=dialog]")].find(d=>d.querySelector("label") && d.getBoundingClientRect().height>0);return {requested:arguments[0],viewport:innerWidth,font:getComputedStyle(d.querySelector("label")).fontSize,dialog:rect(d),labels:[...d.querySelectorAll("label")].map(l=>({text:l.textContent,box:rect(l),control:l.control?rect(l.control):null})),buttons:[...d.querySelectorAll("button")].map(b=>({text:b.textContent,box:rect(b)}))}',width)
+  shape=js('const rect=n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height}};const d=[...document.querySelectorAll("[role=dialog]")].find(d=>d.querySelector("label") && d.getBoundingClientRect().height>0);return {requested:arguments[0],viewport:innerWidth,pageScrollWidth:document.documentElement.scrollWidth,font:getComputedStyle(d.querySelector("label")).fontSize,dialog:rect(d),labels:[...d.querySelectorAll("label")].map(l=>({text:l.textContent,box:rect(l),control:l.control?rect(l.control):null})),buttons:[...d.querySelectorAll("button")].map(b=>({text:b.textContent,box:rect(b)}))}',width)
   geometry.append(shape)
+  assert shape['pageScrollWidth']<=width, ('page overflow',shape)
   assert shape['viewport']==width, ('native viewport clamped',width,shape['viewport'])
   (root/'geometry-progress.json').write_text(json.dumps(geometry,ensure_ascii=False,indent=2))
   (root/f'form-native200-{width}.png').write_bytes(base64.b64decode(call('GET',prefix+'/screenshot')))
   assert shape['dialog']['x']>=0 and shape['dialog']['right']<=shape['viewport']+1
   for label in shape['labels']:
    if label['control']:assert label['box']['bottom']<=label['control']['y']+1, label
+ # The ordinary page itself must reflow after the modal closes.
+ click_text('取消')
+ wait('return ![...document.querySelectorAll("[role=dialog]")].some(d=>d.getBoundingClientRect().height)')
+ main_geometry=[]
+ for width in [1280,390,320]:
+  viewport(width);time.sleep(.3)
+  click_text('新建产品质量任务',False)
+  shape=js('return {viewport:innerWidth,scrollWidth:document.documentElement.scrollWidth,titleFont:getComputedStyle(document.querySelector("#starter-main h1")).fontSize}')
+  assert shape['viewport']==width and shape['scrollWidth']<=width,shape
+  main_geometry.append(shape)
+  (root/f'main-native200-{width}.png').write_bytes(base64.b64decode(call('GET',prefix+'/screenshot')))
+ (root/'main-native200.json').write_text(json.dumps(main_geometry,indent=2)+'\n')
+ click_text('新建产品质量任务')
+ wait('return !!document.querySelector("[role=dialog] input")')
  # Actual native keyboard editing and submission at textZoom=2.
  field='[role="dialog"] input[aria-label="任务的完整业务名称与编号说明（必填）"]'
  fill(field,'原生大字任务 N-006')
@@ -139,6 +158,7 @@ socket.onmessage=event=>{
  wait('return ![...document.querySelectorAll("[role=dialog]")].some(d=>d.getBoundingClientRect().height)')
  wait('return document.body.textContent.includes("原生大字任务 N-006")')
  time.sleep(2)
+ (root/'normal-live-list-native200-320.png').write_bytes(base64.b64decode(call('GET',prefix+'/screenshot')))
  # Fault-injected-live: retain real authenticated GET, replace only its enum text
  # inside this test browser, then require the real server to reject unknown PATCH.
  js(r"""

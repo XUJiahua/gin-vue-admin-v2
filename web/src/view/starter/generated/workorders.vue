@@ -35,7 +35,7 @@
         <el-button :disabled="!available || (loading || rows.length < 20 || offset >= 100000)" @click="page(20)">下一页</el-button>
       </div>
     </section>
-    <el-dialog v-model="dialog" title="工单" width="min(40rem, calc(100vw - 2rem))" :close-on-click-modal="false" :show-close="!loading">
+    <el-dialog align-center class="starter-form-dialog" v-model="dialog" title="工单" width="min(40rem, calc(100vw - 2rem))" :close-on-click-modal="false" :show-close="!loading">
       <el-alert v-if="error" :title="error" type="error" :closable="false" role="alert" />
       <el-form :inert="!available" label-position="top" @submit.prevent="save">
         <el-form-item label="标题">
