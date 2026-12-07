@@ -77,6 +77,7 @@
       <div v-if="!available" class="starter-panel"><el-alert v-if="contextError" :title="contextError" type="error" :closable="false" /><el-button :disabled="loading" @click="recoverReading">{{ t('shell.refresh') }}</el-button></div>
       <div v-if="outcomeUnknown" class="starter-panel" role="alert">
         <p>{{ t('customers.unknown') }}</p>
+        <el-button v-if="available" :disabled="loading" @click="recoverReading">{{ t('shell.refresh') }}</el-button>
 
         <el-button v-if="canRead" :disabled="!available || loading" @click="inspectUnknown">{{ t('customers.inspectUnknown') }}</el-button>
         <div v-if="unknownRows !== null">

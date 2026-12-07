@@ -9,10 +9,18 @@ import shutil
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
+COMMAND_LOGS = None
+COMMAND_SEQUENCE = 0
 
 
 def run(args, cwd=ROOT):
+    global COMMAND_SEQUENCE
     result = subprocess.run(args, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if COMMAND_LOGS is not None:
+        COMMAND_SEQUENCE += 1
+        log = COMMAND_LOGS / f'{COMMAND_SEQUENCE:03d}.log'
+        with log.open('xb') as output: output.write(result.stdout)
+        log.chmod(0o600)
     if result.returncode:
         raise RuntimeError('command failed: ' + repr(args) + '\n' + result.stdout.decode()[-8000:])
     return result.stdout.decode().strip()
@@ -23,9 +31,13 @@ def main():
     parser.add_argument('--out', required=True)
     parser.add_argument('--module', choices=['qualitytasks', 'inventory'], default='qualitytasks')
     args = parser.parse_args()
+    global COMMAND_LOGS
+    os.umask(0o077)
     module = args.module
     out = Path(args.out).absolute()
     out.mkdir(mode=0o700)
+    COMMAND_LOGS = out / 'commands'
+    COMMAND_LOGS.mkdir(mode=0o700)
     repo = out / 'application'
     sha = run(['git', 'rev-parse', 'HEAD'])
     run(['python3', 'scripts/starter-app.py', 'create', '--source', str(ROOT), '--commit', sha, '--name', 'default-product-' + module, '--out', str(repo)])
@@ -51,8 +63,6 @@ def main():
     run(['git', 'apply', str(out / 'plan/installation.patch')], cwd=repo)
     run(tool + ['doctor', '--repo', str(repo), '--plan', str(out / 'plan/plan.json')])
     # All business UI and route descriptors come from the candidate, without edits.
-    generated = repo / ('web/src/view/starter/generated/' + module + '.vue')
-    descriptor = repo / ('web/src/starter/modules/' + module + '/index.js')
     receipt = json.loads((out / 'candidate/bundle.json').read_text())
     originals = {repo / name: (out / 'candidate/files' / name).read_bytes() for name in receipt['files']}
     assert all(hashlib.sha256(content).hexdigest() == receipt['files'][str(p.relative_to(repo))] for p, content in originals.items())

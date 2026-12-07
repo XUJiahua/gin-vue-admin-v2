@@ -54,7 +54,14 @@ func main() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	result := verifier.Verify(ctx, source, bundle)
+	// This sibling is outside source/candidate by the same checked parent as report.
+	logs := report + ".private"
+	if err = os.Mkdir(logs, 0700); err != nil {
+		file.Close()
+		fmt.Fprintln(os.Stderr, "cannot create private evidence directory")
+		os.Exit(2)
+	}
+	result := verifier.VerifyWithLogs(ctx, source, bundle, logs)
 	encoder := json.NewEncoder(file)
 	encoder.SetIndent("", "  ")
 	err = encoder.Encode(result)
@@ -63,7 +70,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "cannot write report")
 		os.Exit(1)
 	}
-	fmt.Printf("%s: %d/%d; roles %d/%d; report %s\n", result.Status, result.Passed, result.Expected, result.RolePassed, result.RoleExpected, report)
+	fmt.Printf("%s: %d/%d; roles %d/%d; query %d/%d; report %s\n", result.Status, result.Passed, result.Expected, result.RolePassed, result.RoleExpected, result.QueryPassed, result.QueryExpected, report)
 	if result.Status != "passed" {
 		fmt.Fprintln(os.Stderr, result.Error)
 		os.Exit(1)

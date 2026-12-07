@@ -105,7 +105,7 @@ func load(root string) (candidate, error) {
 		return c, err
 	}
 	if receipt.Format != "starter-bundle/v4" || receipt.Generator != "startergen/v4" || receipt.ManifestSHA256 != hash(raw) {
-		return c, fmt.Errorf("unsupported or inconsistent bundle; regenerate with startergen/v4 (v1 bundles are no longer accepted)")
+		return c, fmt.Errorf("unsupported or inconsistent bundle; regenerate with startergen/v4 (older bundle formats are not accepted)")
 	}
 	m := c.spec
 	// This allowlist is owned by the verifier, not imported from generator output.
@@ -272,7 +272,42 @@ func trackedCopy(ctx context.Context, repo, dest string, c candidate) (string, e
 	return strings.TrimSpace(string(commit)), nil
 }
 
-func Verify(ctx context.Context, repo, root string) (report Report) {
+func Verify(ctx context.Context, repo, root string) Report { return verify(ctx, repo, root, "") }
+
+// VerifyWithLogs keeps full command output outside ordinary reports. The caller
+// owns a new private directory; no credentials or raw test output enter Report.
+func VerifyWithLogs(ctx context.Context, repo, root, logs string) Report {
+	return verify(ctx, repo, root, logs)
+}
+func verify(ctx context.Context, repo, root, logs string) (report Report) {
+	writeRaw := func(name string, data []byte) error {
+		if logs == "" {
+			return nil
+		}
+		file, err := os.OpenFile(filepath.Join(logs, name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+		if err != nil {
+			return err
+		}
+		_, err = file.Write(data)
+		closeErr := file.Close()
+		if err != nil {
+			return err
+		}
+		return closeErr
+	}
+	runLogged := func(name, dir string, args ...string) ([]byte, error) {
+		cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+		cmd.Dir = dir
+		output, err := cmd.CombinedOutput()
+		if saveErr := writeRaw(name, output); saveErr != nil {
+			return nil, fmt.Errorf("cannot retain private command evidence: %w", saveErr)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s failed: %w; full output retained privately", args[0], err)
+		}
+		return output, nil
+	}
+
 	report = Report{Format: "starter-verification/v2", ModuleContract: modulecontract.Version, Generator: "startergen/v4", BundleFormat: "starter-bundle/v4", QueryExpected: len(acceptance.QueryChecks), Status: "failed", Expected: len(acceptance.Checks), RoleExpected: len(acceptance.RoleChecks)}
 	for _, name := range acceptance.QueryChecks {
 		report.QueryChecks = append(report.QueryChecks, Check{Name: name, Status: "not_run"})
@@ -299,7 +334,7 @@ func Verify(ctx context.Context, repo, root string) (report Report) {
 	if err != nil {
 		return fail(err)
 	}
-	version, err := command(ctx, filepath.Join(temp, "server"), "go", "version")
+	version, err := runLogged("go-version.log", filepath.Join(temp, "server"), "go", "version")
 	if err != nil {
 		return fail(err)
 	}
@@ -326,6 +361,9 @@ func TestQuery(t *testing.T){data,err:=os.ReadFile("manifest.json");if err!=nil{
 	cmd := exec.CommandContext(ctx, "go", "test", "-json", "-race", "-count=1", "-mod=readonly", "./internal/starter/verification_run")
 	cmd.Dir = filepath.Join(temp, "server")
 	output, runErr := cmd.CombinedOutput()
+	if err = writeRaw("policy-tests.raw.jsonl", output); err != nil {
+		return fail(fmt.Errorf("cannot retain private policy evidence: %w", err))
+	}
 	scanner := bufio.NewScanner(bytes.NewReader(output))
 	scanner.Buffer(make([]byte, 4096), 1<<20)
 	statuses := map[string]string{}
@@ -383,14 +421,11 @@ func TestQuery(t *testing.T){data,err:=os.ReadFile("manifest.json");if err!=nil{
 		}
 	}
 	if runErr != nil || report.QueryPassed != report.QueryExpected || report.Passed != report.Expected || report.RolePassed != report.RoleExpected || scanner.Err() != nil {
-		if len(output) > 12000 {
-			output = output[len(output)-12000:]
-		}
-		return fail(fmt.Errorf("independent CRUD/role/query suite failed (%d/%d; roles %d/%d; query %d/%d): %v\n%s", report.Passed, report.Expected, report.RolePassed, report.RoleExpected, report.QueryPassed, report.QueryExpected, runErr, output))
+		return fail(fmt.Errorf("independent CRUD/role/query suite failed (%d/%d; roles %d/%d; query %d/%d): %v; full output retained privately", report.Passed, report.Expected, report.RolePassed, report.RoleExpected, report.QueryPassed, report.QueryExpected, runErr))
 	}
 	// Parse, compile and lint candidate Vue/JS using the source toolchain. The full
 	// application build and browser checks remain separate CI jobs.
-	if _, err = command(ctx, repo, "node", filepath.Join(repo, "scripts/verify-generated-web.mjs"), repo, temp, c.spec.Name); err != nil {
+	if _, err = runLogged("frontend-compile.log", repo, "node", filepath.Join(repo, "scripts/verify-generated-web.mjs"), repo, temp, c.spec.Name); err != nil {
 		return fail(err)
 	}
 	report.Status = "passed"

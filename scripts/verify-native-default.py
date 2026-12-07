@@ -14,19 +14,19 @@ def launch(args,env):
 def call(method,path,value=None):
  data=None if value is None else json.dumps(value).encode()
  try:
-  with urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:31719'+path,data=data,method=method,headers={'Content-Type':'application/json'}),timeout=30) as r:return json.load(r)['value']
+  with urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:31970'+path,data=data,method=method,headers={'Content-Type':'application/json'}),timeout=30) as r:return json.load(r)['value']
  except urllib.error.HTTPError as e:raise RuntimeError(e.read().decode())
 try:
- assert not Path('/tmp/.X11-unix/X177').exists(), 'display already occupied'
+ assert not Path('/tmp/.X11-unix/X191').exists(), 'display already occupied'
  import socket
  with socket.socket() as free:
   free.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
-  free.bind(('127.0.0.1',31719))
- runtime=Path(os.environ['STARTER_NATIVE_RUNTIME']) if os.environ.get('STARTER_NATIVE_RUNTIME') else Path(tempfile.mkdtemp(prefix='starter-006-11my3o3u-'))
- env=os.environ.copy();env.pop('WAYLAND_DISPLAY',None);env.pop('GTK_MODULES',None);env.pop('NO_AT_BRIDGE',None);env.pop('AT_SPI_BUS_ADDRESS',None);env.pop('DBUS_STARTER_ADDRESS',None);env.pop('DBUS_STARTER_BUS_TYPE',None);env.update(DISPLAY=':177',GDK_BACKEND='x11',XDG_SESSION_TYPE='x11',MOZ_ENABLE_WAYLAND='0',XDG_RUNTIME_DIR=str(runtime),GTK_USE_PORTAL='0')
- launch(['Xvfb',':177','-screen','0','1400x1000x24','-nolisten','tcp'],env)
+  free.bind(('127.0.0.1',31970))
+ runtime=Path(os.environ['STARTER_NATIVE_RUNTIME']) if os.environ.get('STARTER_NATIVE_RUNTIME') else Path(tempfile.mkdtemp(prefix='starter-008-native-'))
+ env=os.environ.copy();env.pop('WAYLAND_DISPLAY',None);env.pop('GTK_MODULES',None);env.pop('NO_AT_BRIDGE',None);env.pop('AT_SPI_BUS_ADDRESS',None);env.pop('DBUS_STARTER_ADDRESS',None);env.pop('DBUS_STARTER_BUS_TYPE',None);env.update(DISPLAY=':191',GDK_BACKEND='x11',XDG_SESSION_TYPE='x11',MOZ_ENABLE_WAYLAND='0',XDG_RUNTIME_DIR=str(runtime),GTK_USE_PORTAL='0')
+ launch(['Xvfb',':191','-screen','0','1400x1000x24','-nolisten','tcp'],env)
  time.sleep(1)
- launch(['/snap/firefox/current/usr/lib/firefox/geckodriver','--allow-system-access','--host','127.0.0.1','--port','31719','--profile-root',str(root)],env)
+ launch(['/snap/firefox/current/usr/lib/firefox/geckodriver','--allow-system-access','--host','127.0.0.1','--port','31970','--profile-root',str(root)],env)
  for n in range(100):
   try:call('GET','/status');break
   except Exception:time.sleep(.1)
@@ -48,6 +48,9 @@ try:
   call('POST',prefix+'/element/'+node+'/value',{'text':text})
   assert js('return document.querySelector(arguments[0]).value===arguments[1]',selector,text), 'native input replacement failed'
  def click_text(text,activate=True):
+  if text in ['关于与许可','退出登录']:
+   js('const d=document.querySelector("details.starter-tools-disclosure");if(d && !d.open){d.querySelector("summary").focus()}')
+   if js('const d=document.querySelector("details.starter-tools-disclosure");return d && !d.open'): native_key('Return')
   wait('return [...document.querySelectorAll("button")].some(b=>(b.textContent.trim()==='+json.dumps(text)+' || b.getAttribute("aria-label")==='+json.dumps(text)+') && !b.disabled && b.getAttribute("aria-disabled")!=="true" && b.getClientRects().length)')
   js('[...document.querySelectorAll("button")].find(b=>(b.textContent.trim()===arguments[0] || b.getAttribute("aria-label")===arguments[0]) && b.getClientRects().length).focus()',text)
   native_key('Shift+Tab');time.sleep(.1);native_key('Tab');time.sleep(.1)
@@ -187,24 +190,27 @@ socket.onmessage=event=>{
  time.sleep(2)
  (root/'normal-live-list-native200-320.png').write_bytes(base64.b64decode(call('GET',prefix+'/screenshot')))
  # Fault-injected-live: retain real authenticated GET, replace only its enum text
- # inside this test browser, then require the real server to reject unknown PATCH.
+ # inside this test browser; the UI blocks submission and the real server also rejects it.
  js(r"""
  const proto=XMLHttpRequest.prototype,open=proto.open,send=proto.send;
  const text=Object.getOwnPropertyDescriptor(proto,'responseText');
  window.qualityMutations=[];
  proto.open=function(method,url,...rest){this.qualityMethod=method;this.qualityURL=String(url);return open.call(this,method,url,...rest)};
- Object.defineProperty(proto,'responseText',{configurable:true,get(){const original=text.get.call(this);if(this.qualityMethod==='GET'&&this.status===200&&this.qualityURL.split('?')[0].endsWith('/qualitytasks')){const body=JSON.parse(original);if(Array.isArray(body.data)){body.data=body.data.map(row=>({...row,status:'unexpected_native_key'}));return JSON.stringify(body)}}return original}});
+ Object.defineProperty(proto,'responseText',{configurable:true,get(){const original=text.get.call(this);if(this.qualityMethod==='GET'&&this.status===200&&this.qualityURL.split('?')[0].endsWith('/qualitytasks')){const body=JSON.parse(original);if(Array.isArray(body.data)){window.qualityUnknownRecord=body.data[0];body.data=body.data.map(row=>({...row,status:'unexpected_native_key'}));return JSON.stringify(body)}}return original}});
  proto.send=function(body){if(this.qualityMethod==='PATCH'){const submitted=JSON.parse(body);this.addEventListener('load',()=>window.qualityMutations.push({submittedStatus:submitted.status,httpStatus:this.status}))}return send.call(this,body)};
  """)
- click_text('刷新')
+ click_text('刷新数据')
  wait('return document.body.textContent.includes("unexpected_native_key")')
  click_text('编辑')
  wait('return [...document.querySelectorAll("p")].some(p=>p.textContent.includes("unexpected_native_key"))')
  (root/'unknown-native200-320.png').write_bytes(base64.b64decode(call('GET',prefix+'/screenshot')))
  click_text('保存')
- wait('return window.qualityMutations.some(m=>m.submittedStatus==="unexpected_native_key"&&m.httpStatus===400)')
+ wait('return [...document.querySelectorAll("[role=alert]")].some(n=>n.textContent.includes("当前任务的处理状态与异常说明"))')
+ assert js('return window.qualityMutations.length')==0, 'unknown enum was submitted by UI'
+ js('const r=window.qualityUnknownRecord;fetch("/api/starter/tenants/alpha/qualitytasks/"+r.id,{method:"PATCH",headers:{"Content-Type":"application/json","x-token":localStorage.getItem("token")},body:JSON.stringify({title:r.title,status:"unexpected_native_key",priority:r.priority,urgent:r.urgent,version:r.version})}).then(res=>window.nativeUnknownRejected=res.status)')
+ wait('return window.nativeUnknownRejected===400')
  (root/'error-native200-320.png').write_bytes(base64.b64decode(call('GET',prefix+'/screenshot')))
- fault_result=js('return {layer:"fault-injected-live",mutations:window.qualityMutations,unknownHint:[...document.querySelectorAll("p")].find(p=>p.textContent.includes("unexpected_native_key"))?.textContent,viewport:innerWidth}')
+ fault_result=js('return {layer:"fault-injected-live",mutations:window.qualityMutations,serverRejection:window.nativeUnknownRejected,unknownHint:[...document.querySelectorAll("p")].find(p=>p.textContent.includes("unexpected_native_key"))?.textContent,viewport:innerWidth}')
  (root/'fault-result.json').write_text(json.dumps(fault_result,ensure_ascii=False,indent=2)+'\n')
  click_text('取消')
  wait('return ![...document.querySelectorAll("[role=dialog]")].some(d=>d.getBoundingClientRect().height)')

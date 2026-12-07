@@ -65,3 +65,6 @@ plan核对受验候选完整hash、28+14+12查询项通过、相同source commit
 当前 v2 展示/查询声明要求 `locales.zh-CN/en-US` 完整提供模块/字段/分组普通文本、每个 enum 的 caption；中文标签与原静态字段声明一致。`query.search` 仅允许普通 string，`query.filters` 仅 enum/boolean，`query.sort` 为字段或 id/createdAt/updatedAt 的有限白名单且含 id。`presentation.columns` 为有序字段子集，`groups` 精确覆盖所有字段一次（1–4组）。字段帮助由业务说明和编译的类型/长度/范围约束组成；缺键、重复引用、未知字段或非法资源均拒绝。API 与数据库值不随语言变化。
 
 生成页直接提供列表链接、隐藏只读详情、显式返回、真实服务端查询和分页 metadata、分组表单、字段定位、版本冲突对照与未知写入锁。无 enum 形状同样提供详情和 boolean 过滤；未知 enum 保留原值、阻止非法提交，服务端继续独立校验。生成后不需要补写详情 fixture。当前 `starter-verification/v2` 报告绑定模块格式/generator/bundle、来源提交与候选 hash，必须固定28、独立role14和新增query12全部通过；安装器拒绝旧报告及遗漏/skip检查。
+
+
+`starterverify -report /private/report.json` 为每次执行创建同级 `/private/report.json.private/`（0700），完整Go JSONL/编译日志0600保留，普通报告仅记录固定检查与安全失败摘要；失败与清理不删除原始命令输出。日志目录已存在则拒绝覆盖。默认产品下游脚本同样将各命令完整输出留在其新私有out/commands，不把截断摘要当完整raw。

@@ -12,8 +12,8 @@ if(target.mode!=='test'||target.state!=='ready'||target.targetKind!=='artifact'|
 const out=resolve(values.out);await fs.mkdir(out,{mode:0o700})
 const runtime=process.env.STARTER_NATIVE_RUNTIME;if(!runtime)throw Error('isolated runtime required')
 if(!process.env.PULSE_SERVER?.startsWith('unix:')||!process.env.PULSE_SOURCE)throw Error('explicit task-private Pulse server and monitor required')
-if(await fs.lstat('/tmp/.X11-unix/X178').then(()=>true,()=>false))throw Error('X178 already occupied')
-const env={...process.env,DISPLAY:':178',GDK_BACKEND:'x11',GTK_USE_PORTAL:'0',SPEECHD_ADDRESS:'unix_socket:'+join(runtime,'speech.sock')};delete env.WAYLAND_DISPLAY;delete env.GTK_MODULES;delete env.NO_AT_BRIDGE;delete env.AT_SPI_BUS_ADDRESS;delete env.DBUS_STARTER_ADDRESS;delete env.DBUS_STARTER_BUS_TYPE;env.XDG_SESSION_TYPE='x11'
+if(await fs.lstat('/tmp/.X11-unix/X192').then(()=>true,()=>false))throw Error('X192 already occupied')
+const env={...process.env,DISPLAY:':192',GDK_BACKEND:'x11',GTK_USE_PORTAL:'0',SPEECHD_ADDRESS:'unix_socket:'+join(runtime,'speech.sock')};delete env.WAYLAND_DISPLAY;delete env.GTK_MODULES;delete env.NO_AT_BRIDGE;delete env.AT_SPI_BUS_ADDRESS;delete env.DBUS_STARTER_ADDRESS;delete env.DBUS_STARTER_BUS_TYPE;env.XDG_SESSION_TYPE='x11'
 const require=createRequire(resolve('web/package.json')), {chromium,expect}=require('@playwright/test')
 const processes=[],handles=[]
 function launch(command,args){const logfile=join(out,'process-'+processes.length+'.log');const handle=fs.open(logfile,'wx',0o600);return handle.then(h=>{handles.push(h);const child=spawn(command,args,{env,stdio:['ignore',h.fd,h.fd]});processes.push(child);return child})}
@@ -21,7 +21,7 @@ const debug=join(out,'orca-debug.log')
 async function speech(text,start=0){for(let n=0;n<150;n++){const log=await fs.readFile(debug,'utf8').catch(()=> '');if(log.slice(start).split('\n').some(line=>line.includes('SPEECH OUTPUT:')&&line.includes(text)))return;await new Promise(r=>setTimeout(r,200))}throw Error('Orca did not announce '+text)}
 let browser,status='failed'
 try{
- await launch('Xvfb',[':178','-screen','0','1400x1100x24','-nolisten','tcp']);await new Promise(r=>setTimeout(r,500))
+ await launch('Xvfb',[':192','-screen','0','1400x1100x24','-nolisten','tcp']);await new Promise(r=>setTimeout(r,500))
  await fs.mkdir(join(out,'speech'),{mode:0o700})
  await launch('parec',['--server='+env.PULSE_SERVER,'--device='+env.PULSE_SOURCE,'--file-format=wav',join(out,'orca-speech.wav')])
  await launch('speech-dispatcher',['--run-single','--communication-method','unix_socket','--socket-path',join(runtime,'speech.sock'),'--pid-file',join(runtime,'speech.pid'),'--log-dir',join(out,'speech'),'--timeout','0'])

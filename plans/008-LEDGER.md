@@ -150,3 +150,14 @@ M0：合同/DECISIONS/LEDGER提交后开始源码。M1/M2代表Source+Build预�
 - projects/attachments获得真实GET只读详情/返回查询/手机卡片；附件保留私有content、大小bytes/摘要、上传/下载/rename/revoke。members/access完整静态资源键与动态插值，原管理权限、namespace/revision/preview/changed-binding算法未改；unknown锁住写入待显式核对结束。home/login早期公共翻译继续使用。
 - 内置页定向web lint/24state/build exit0，10条静态路由；installer已知接线hash随新增内置详情同步，结构测试exit0。模板null enum保持显式unknown，其他错误类型拒绝；原多实例case继续用真实组件，接入其现在需要的真实router，help与unknown描述ID同时验证。旧69标题/身份不减少。
 - 8c3c04d8 rich第二轮12项6pass/6fail，cleanup成功：409真实竞争和真实提交后网关502通过；失败含4个同名option定位冲突、dirty确认退场两个dialog重叠和query误选导航Product前缀。改为公开listbox作用域/等待确认框实际关闭/精确record名称，不force点击或放宽入口。原失败保留run210d631c。新全套仍待跑，不能拼接成绿。
+
+- 一次诊断误将完整private error-context文本输出到工具结果，其中带当次一次性测试密码。该Dataset已cleanup，非生产/用户账号；不重复该值，后续仅提取结构化error.message，不输出page snapshot/输入值。私有原件按要求保留，不能宣称日志从未泄露。
+
+- f2当前多family浏览器并跑时，frontend两失败trace出现静态资源net::ERR_NETWORK_CHANGED；同时rich/noenum在创建/清理各自Docker网络。后续浏览器family串行执行，不增加自动重试，不将这些原失败删掉。原generated键盘case还发现Enter在EP switch切值后触发原生form隐式submit；在模板公开switch根prevent Enter默认提交，仍由EP切值，必须新头真实复验。双实例fixture缺实际detail route，导致RouterLink setup错误；改使用真实workorders descriptor路由，保持原真实双组件/同app测试。
+
+- f2 rich派生Source9692659ad4518f404115b5e01bca236b23edb4cc：12项8pass/4fail，最后65跨页双语/只读深链、真实409、真实提交后502均pass；3项表单退场badge重复定位和invalid错误预期用旧文案仍fail，待修后整套。noenum派生Sourceb213efaae60ac6dd6e357dfc1ddd72509251d1f5：3项1pass/2fail，原样默认只读详情通过；desktop switch `.check`命中EP不可见原生input，改真实Enter操作；手机query按URL换页后折叠，case需重新打开实际summary，保留原timeout。两形状candidate/replay一致、9文件receipt逐字证明与各28+14+12均pass，非全体验通过。
+- 原生工具只读检查：Firefox/Orca/Xvfb/speech-dispatcher/Chrome现有；无pulseaudio程序。按Ubuntu公开metadata SHA256 d26b78e296e1efab12e35a2674b8e698966efd9c194cf840f7b00f8eb64e38c1下载884262字节pulseaudio16.1包到本任务native-tools，仅私有解包/专属Unix socket/null sink，不全局安装/提权/改既有声音服务。proof在native-tools/proof.json；不是native UI验收通过。
+
+- f2定向live run31985145实际汇总：app3pass、attachments4pass、members4pass、roles4pass；workorders3pass/2fail（隐式提交与fixture路由）、frontend25pass/2timeout（ERR_NETWORK_CHANGED）、product6pass/2fail（login导航时序和502恢复入口）。本轮不把这些组合当完整69或最终新头通过。
+- 误输出事件精确scope：case1d61e58a-4328-40e9-a749-705f8c99f02b、Dataset48c915bc-91e1-42b6-b5da-058885ed6930，cleanup success；私有incident-008-scope.json记录result SHA/证明路径/记录时间2026-12-07T12:23:35Z，不含密码。不轮换其他preview凭据。后续诊断在输出前对已知fixture秘密/JWT/长hex精确脱敏；不假定error.message安全。
+- 当前dirty新增verifier完整raw日志私有保留，普通报告不再附Go输出尾段；CLI创建report.json.private（700/600），生成下游也保留每条完整命令日志。定向Go verifier/generator/modulecontract及web lint/24state通过；原生脚本仅语法检查通过，真实native/Orca仍pending。

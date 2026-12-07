@@ -45,6 +45,7 @@ for (const width of [320, 390, 1280]) test(`untouched generated long labels and 
   await dialog.getByRole('button', { name: '保存', exact: true }).focus()
   await page.keyboard.press('Enter')
   expect((await (await response).json()).data.status).toBe('closed')
+  await expect(dialog).toBeHidden()
   await expect(page.getByText('已关闭 / 完成', { exact: true }).filter({ visible: true })).toBeVisible()
 })
 test('declared constructor enum key retains caption and neutral tone through real CRUD', async ({ page }, info) => {
@@ -110,7 +111,7 @@ test('hidden detail deep link, refresh, Back, invalid IDs and dirty tenant cance
   await expect(page.getByRole('main').getByText('质量任务编号 Q-006', { exact: true })).toBeVisible()
   for (const id of ['invalid', '00000000-0000-0000-0000-000000000001']) {
     await page.goto('/#/starter/qualitytasks/' + id + '?tenant=alpha')
-    await expect(page.getByRole('alert')).toContainText(id === 'invalid' ? '请求参数无效' : '记录不存在')
+    await expect(page.getByRole('alert')).toContainText(id === 'invalid' ? '请求内容无效' : '记录不存在')
   }
   await page.goto('/#/starter/qualitytasks?tenant=alpha')
   await page.getByRole('combobox', { name: '当前租户' }).press('Enter')

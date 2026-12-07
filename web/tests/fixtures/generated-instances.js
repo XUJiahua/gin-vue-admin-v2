@@ -1,4 +1,5 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
+import workorders from '../../src/starter/modules/workorders'
 import { createApp } from 'vue'
 import ElementPlus from 'element-plus'
 import 'element-plus/dist/index.css'
@@ -11,7 +12,7 @@ try {
   await refreshContext()
   const route = { fullPath: '/starter/workorders?tenant=alpha', query: { tenant: 'alpha' }, name: 'StarterWorkorders', meta: { title: '工单管理' } }
   commitNavigation(route, chooseTenant(route))
-  const router = createRouter({ history: createWebHashHistory(), routes: [{ path: '/starter/workorders', name: 'StarterWorkorders', component: GeneratedInstances }] })
+  const router = createRouter({ history: createWebHashHistory(), routes: workorders.pages.map(page => ({ path: '/starter/' + page.path, name: page.name, component: page.component })) })
   await router.push('/starter/workorders?tenant=alpha')
   await router.isReady()
   createApp(GeneratedInstances).use(router).use(ElementPlus).mount('#app')

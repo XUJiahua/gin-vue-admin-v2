@@ -4,6 +4,7 @@ async function login(page, username = 'alice') {
   await page.getByPlaceholder('请输入用户名').fill(username)
   await page.getByPlaceholder('请输入密码', { exact: true }).fill(process.env.STARTER_E2E_PASSWORD)
   await page.getByRole('button', { name: /登\s*录/ }).click()
+  await expect(page.getByRole('heading', { name: '客户管理', exact: true })).toBeVisible()
   await page.goto('/#/starter/customers?tenant=alpha')
   await expect(page.getByRole('heading', { name: '客户管理' })).toBeVisible()
 }
