@@ -89,7 +89,7 @@ function enumText(field, value) {
 }
 function enumTone(field, value) {
   const { values, tones } = enumFields[field]
-  return values.includes(value) ? tones[value] || 'neutral' : 'neutral'
+  return values.includes(value) && Object.hasOwn(tones, value) ? tones[value] : 'neutral'
 }
 // Select does not forward aria-describedby to its input. Use its public semantic
 // role after rendering, without relying on private refs or CSS class names.

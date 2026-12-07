@@ -20,12 +20,14 @@
       "enum": [
         "open",
         "in_progress",
-        "closed"
+        "closed",
+        "constructor"
       ],
       "enumLabels": {
         "open": "待处理 & \"复核\"",
         "in_progress": "处理中（已受理）",
-        "closed": "已关闭 / 完成"
+        "closed": "已关闭 / 完成",
+        "constructor": "构造阶段（默认色调）"
       },
       "enumTones": {
         "open": "info",

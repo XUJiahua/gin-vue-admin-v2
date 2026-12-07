@@ -2,6 +2,8 @@
 
 最终发现接线微调（产品/授权/schema范围不变）：原始69项PREVIEW-CASE-MAP字节/身份断言保持冻结，discovery项目仅来自该已审阅清单；新增tabs mocked回归搬入显式presentation suite并在verify/CI单独执行，module-quality仍独立9项。安装工具的结构测试使用五份SHA锁定的受支持源码fixture，避免已接入其他模块的下游宿主源码污染测试基线；工具本身仍拒绝未知公共结构，不添加兼容reader或放宽安装allowlist。
 
+合法enum稳定key可以是constructor；未声明tone必须严格neutral，不读取Object.prototype继承属性。生成器用Object.hasOwn判断静态tone映射，有限详情fixture也只读自有caption/tone。只在临时qualitytasks示例加入此合法key及完整中文caption、刻意不声明tone；新增独立真实CRUD/详情回归，原8项保持，新分母9（7normal-live+2fault）。生产workorders的API/SQL枚举不改，无生产schema/授权变化，不增加格式版本或兼容reader。
+
 实际006父提交：bd5336d3fe696c28ad2e0784d6c4388d1184dcff。累计基线8855674f77adacb8b04f71dedb8a0e013ca4f112；同一隔离worktree/分支，单一006+007 Draft PR，不自行Ready/approve/merge/deploy。006原决策、12AC、权限矩阵和历史证据继续有效；007完整授权契约原字节保留。
 
 ## 来源与边界
