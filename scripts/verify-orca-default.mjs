@@ -10,17 +10,19 @@ const target=JSON.parse(await fs.readFile(values.target)),personas=JSON.parse(aw
 if(target.mode!=='test'||target.state!=='ready'||target.targetKind!=='artifact'||!target.origins.local.startsWith('http://127.0.0.1:'))throw Error('owned artifact test target required')
 const out=resolve(values.out);await fs.mkdir(out,{mode:0o700})
 const runtime=process.env.STARTER_NATIVE_RUNTIME;if(!runtime)throw Error('isolated runtime required')
+if(!process.env.PULSE_SERVER?.startsWith('unix:')||!process.env.PULSE_SOURCE)throw Error('explicit task-private Pulse server and monitor required')
 if(await fs.lstat('/tmp/.X11-unix/X178').then(()=>true,()=>false))throw Error('X178 already occupied')
 const env={...process.env,DISPLAY:':178',GDK_BACKEND:'x11',GTK_USE_PORTAL:'0',SPEECHD_ADDRESS:'unix_socket:'+join(runtime,'speech.sock')};delete env.WAYLAND_DISPLAY;delete env.GTK_MODULES;delete env.NO_AT_BRIDGE;delete env.AT_SPI_BUS_ADDRESS;delete env.DBUS_STARTER_ADDRESS;delete env.DBUS_STARTER_BUS_TYPE;env.XDG_SESSION_TYPE='x11'
 const require=createRequire(resolve('web/package.json')), {chromium,expect}=require('@playwright/test')
 const processes=[],handles=[]
 function launch(command,args){const logfile=join(out,'process-'+processes.length+'.log');const handle=fs.open(logfile,'wx',0o600);return handle.then(h=>{handles.push(h);const child=spawn(command,args,{env,stdio:['ignore',h.fd,h.fd]});processes.push(child);return child})}
 const debug=join(out,'orca-debug.log')
-async function speech(text){for(let n=0;n<150;n++){const log=await fs.readFile(debug,'utf8').catch(()=> '');if(log.split('\n').some(line=>line.includes('SPEECH OUTPUT:')&&line.includes(text)))return;await new Promise(r=>setTimeout(r,200))}throw Error('Orca did not announce '+text)}
+async function speech(text,start=0){for(let n=0;n<150;n++){const log=await fs.readFile(debug,'utf8').catch(()=> '');if(log.slice(start).split('\n').some(line=>line.includes('SPEECH OUTPUT:')&&line.includes(text)))return;await new Promise(r=>setTimeout(r,200))}throw Error('Orca did not announce '+text)}
 let browser,status='failed'
 try{
  await launch('Xvfb',[':178','-screen','0','1400x1100x24','-nolisten','tcp']);await new Promise(r=>setTimeout(r,500))
  await fs.mkdir(join(out,'speech'),{mode:0o700})
+ await launch('parec',['--server='+env.PULSE_SERVER,'--device='+env.PULSE_SOURCE,'--file-format=wav',join(out,'orca-speech.wav')])
  await launch('speech-dispatcher',['--run-single','--communication-method','unix_socket','--socket-path',join(runtime,'speech.sock'),'--pid-file',join(runtime,'speech.pid'),'--log-dir',join(out,'speech'),'--timeout','0'])
  browser=await chromium.launchPersistentContext(join(out,'profile'),{headless:false,executablePath:'/usr/bin/google-chrome',chromiumSandbox:true,env,viewport:{width:1280,height:900},args:['--force-renderer-accessibility','--ozone-platform=x11']})
  await browser.grantPermissions(['clipboard-read','clipboard-write'],{origin:target.origins.local})
@@ -36,7 +38,7 @@ try{
  await page.locator('input').click();await page.keyboard.press('Tab');await page.keyboard.press('Shift+Tab');await speech('Orca reference field')
  await fs.writeFile(join(out,'native-label-calibration.json'),JSON.stringify({status:'passed',oracle:'real Orca SPEECH OUTPUT for native HTML label/input'}),{mode:0o600})
  await page.goto(target.origins.local+'/#/starter/qualitytasks')
- await page.getByRole('heading',{name:'产品质量任务管理'}).waitFor();await speech('产品质量任务管理')
+ await page.getByRole('heading',{name:'产品质量任务管理'}).waitFor()
 
  const create=page.getByRole('button',{name:'新建产品质量任务'})
  await create.focus();await page.keyboard.press('Enter')
@@ -52,7 +54,7 @@ try{
  await page.getByRole('heading',{name:'真实读屏任务 O-006'}).waitFor()
  const owner=page.getByRole('navigation',{name:'业务导航'}).getByRole('link',{name:'产品质量任务管理',exact:true})
  if(await owner.getAttribute('aria-current')!=='location')throw Error('hidden detail navigation ownership missing')
- await owner.focus();await speech('产品质量任务管理')
+ const navigationStart=(await fs.readFile(debug,'utf8')).length;await owner.focus();await speech('产品质量任务管理',navigationStart)
  await page.getByRole('navigation',{name:'面包屑'}).getByRole('link',{name:'产品质量任务管理'}).focus();await page.keyboard.press('Tab')
  await page.locator('summary').focus();await page.keyboard.press('Enter')
  const copy=page.getByRole('button',{name:'复制标识 '+record.id});await copy.focus();await page.keyboard.press('Enter')
@@ -62,8 +64,14 @@ try{
  status='passed'
  await fs.writeFile(join(out,'assertions.json'),JSON.stringify({status,source:target.source,build:target.build,checks:['real Orca form label speech','native keyboard cancel returns focus','real CRUD','hidden owner location and breadcrumb traversal','real Orca copy status speech','exact original clipboard bytes']},null,2),{mode:0o600})
 }finally{
- if(browser)await browser.close()
- for(const p of processes.reverse())if(p.exitCode===null){p.kill('SIGTERM');await Promise.race([new Promise(r=>p.once('exit',r)),new Promise(r=>setTimeout(r,3000))]);if(p.exitCode===null)p.kill('SIGKILL')}
+ if(browser)try{await browser.close()}catch(e){status='failed';await fs.writeFile(join(out,'browser-cleanup-failure.log'),String(e.stack),{mode:0o600})}
+ for(const p of processes.reverse())if(p.exitCode===null&&p.signalCode===null){p.kill('SIGTERM');await Promise.race([new Promise(r=>p.once('exit',r)),new Promise(r=>setTimeout(r,3000))]);if(p.exitCode===null&&p.signalCode===null){p.kill('SIGKILL');await new Promise(r=>p.once('exit',r))}}
  for(const h of handles)await h.close()
+ const audio=await fs.readFile(join(out,'orca-speech.wav')).catch(()=>Buffer.alloc(0));let pcm=Buffer.alloc(0)
+ if(audio.toString('ascii',0,4)==='RIFF'&&audio.toString('ascii',8,12)==='WAVE')for(let offset=12;offset+8<=audio.length;){const size=audio.readUInt32LE(offset+4);if(audio.toString('ascii',offset,offset+4)==='data'){pcm=audio.subarray(offset+8,Math.min(offset+8+size,audio.length));break}offset+=8+size+(size%2)}
+ const audioProof={bytes:audio.length,pcmBytes:pcm.length,nonSilent:pcm.some(b=>b!==0)};if(!audioProof.nonSilent)status='failed'
+ await fs.writeFile(join(out,'audio-proof.json'),JSON.stringify(audioProof),{mode:0o600})
  await fs.writeFile(join(out,'status.json'),JSON.stringify({status,kind:'real-chrome-orca',browser:'/usr/bin/google-chrome'}),{mode:0o600})
 }
+
+if(status!=='passed')process.exitCode=1

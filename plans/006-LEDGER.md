@@ -47,3 +47,6 @@
 - Orca对照attempt6（先native HTML后Orca）仍未宣布label。真实speechd日志显示Pulse音频设备/模块打开失败，宿主无pulseaudio binary（有parec/pactl和pipewire）。已向父operator请求task私有Pulse/null-sink/monitor资源，不借宿主用户音频、不用dummy。读屏验收保持未通过，继续独立门禁。
 - m4-install-layout-attempt1 exit0（2.5s，pnpm10.34.8，CI=true，正常web/node_modules/.pnpm，仍使用006专属store）；m2-lint-attempt6 exit0。
 - 父通知后续007将顺序追加到本worktree；未收到完整方案前不做007视觉编码，不为006中间head push重复CI。006全部12AC、历史失败/source/Build归属继续独立保留。
+- fdcc5d1e→新下游b1ad4544bdf2545a62b4c1335892b82b026e8fd1：当前hardened plan/doctor、双生成/独立28+14与新8case均通过；run d29a0188-a205-41fc-ab85-1c47e37aa56c，Build9e8d9f07-04ff-4ee3-b650-84bb43231ebc，starterd SHA256 0b4f270dc52b1a4f10f7f05acf9957cd998a93537ddffe58587a46ffb0c77597。8项为6 normal-live+2 fault-injected-live，全部cleanup success。
+- native-fault-attempt1 passed+cleanup success：产品仍为早期006下游Build d1141e8e，不冒充007。Firefox157.0.1全3档28px；320px unknown hint完整换行，实际PATCH提交unexpected_native_key并被真实API400拒绝；unknown/error截图已实际查看，键盘取消完成。fault-result.json明确分类。
+- 父operator提供私有Pulse session2后，Orca attempt7原生HTML label/input校准实际通过（SPEECH OUTPUT: Orca reference field entry），parec真实monitor录音6455976bytes、PCM非静音。产品阶段因测试要求页面自动朗读标题而失败，未计UI读屏通过；改为主动focus导航后按新日志偏移检查，表单label/copy/焦点等真实要求保持。音频只继承proof中PULSE_SERVER/SINK/SOURCE及LD_LIBRARY_PATH，不继承PULSE_RUNTIME_PATH；locale仅任务子进程en_US.UTF-8。
