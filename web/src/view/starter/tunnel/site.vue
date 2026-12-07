@@ -42,7 +42,7 @@
   </PageContainer>
 </template>
 <script setup>
-import { onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import PageContainer from '@/components/starter/PageContainer.vue'
 import EntityId from '@/components/starter/EntityId.vue'
@@ -102,7 +102,12 @@ async function rotate(row, event) {
   const invoker = event.currentTarget, stamp = session.capture()
   try {
     await confirmAction('生成新的一次性注册材料会撤销旧设备凭据并断开旧连接。响应丢失后需再次轮换，不能取回原材料。', '注册 / 轮换设备', { type: 'warning' })
-    await operation(() => rotateAgent(tenant.value, row), async (response) => { const value = response.data; await load(); if (mounted && session.current(stamp) && available.value && can('agents', 'credential', row)) materialDialog.value.show(value, invoker) })
+    let material
+    const saved = await operation(() => rotateAgent(tenant.value, row), async (response) => { material = response.data; await load() })
+    // Native dialog focus restoration needs its invoker enabled before showModal.
+    // operation clears busy in finally; wait for that DOM update first.
+    await nextTick()
+    if (saved && mounted && session.current(stamp) && available.value && can('agents', 'credential', row)) materialDialog.value.show(material, invoker)
   } catch (err) { if (err !== 'cancel' && err !== 'close') error.value = errorText(err) }
 }
 async function revoke(row) {

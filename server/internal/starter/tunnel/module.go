@@ -524,9 +524,12 @@ func (m *Module) watch(ctx context.Context, app Application, agent AgentIdentity
 			m.mu.Unlock()
 			return nil, ErrDraining
 		}
-		if ctx.Err() != nil {
+		if wait.Err() != nil {
 			m.mu.Unlock()
-			return nil, ctx.Err()
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			return nil, ErrCapacity
 		}
 		if len(m.requests) < 16 && m.perSite[app.SiteID] < 8 {
 			m.next++

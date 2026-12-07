@@ -49,7 +49,7 @@ defineExpose({ show, close })
 </script>
 <style scoped>
 .tunnel-material { color: var(--starter-text); background: var(--starter-surface, var(--el-bg-color)); inline-size: min(38rem, calc(100vw - 2rem)); max-block-size: calc(100dvh - 2rem); padding: 1.25rem; border: 1px solid var(--el-border-color); border-radius: 12px; overflow: auto; overscroll-behavior: contain; }
-.tunnel-material::backdrop { background: rgb(0 0 0 / .5); }
+.tunnel-material::backdrop { background: rgb(0 0 0 / .5); overflow: hidden; overscroll-behavior: contain; }
 .tunnel-material p { line-height: 1.65; }
 .tunnel-material .tunnel-actions { margin-block-start: 1rem; }
 </style>

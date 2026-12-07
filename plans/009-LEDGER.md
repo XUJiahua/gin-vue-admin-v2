@@ -886,3 +886,19 @@ Source clean/unchanged; current immediate ninth request rejection reproduced.
 Follow-up keeps16 global tokens/8 edge forwarding slots; wait shares request
 context/root, bounded2s, wakeup broadcast has no worker, release idempotent.
 Cancellation/timeout/drain and independent edge progress have separate assertions.
+
+## Burst gate focused green Sourceb3f44f52
+
+Race TestEdge(Burst|Admission) exit0/6.04s raw
+b7117ac9922ec1d9a13e6cbc21d99a0d737ce332f9a5d3d257a59f94d8ad53ae,
+source clean/unchanged. This is focused slot/cancel/timeout/drain evidence only;
+actual two-edge cold page bootstrap and p95 budgets remain pending. Follow-up
+also rejects an already expired wait before slot acquisition, including a wakeup
+racing the timer; existing post-watch version/generation/session fence stays.
+
+Real UI download close cleared token but returned focus to body in Source343.
+The rotation callback showed native dialog while its invoker was still disabled
+by busy. Show only after operation finally clears busy plus Vue nextTick, keeping
+native focus restoration (no custom trap/close-focus handler). Apply the retrieved
+dialog guide's backdrop overscroll containment; actual keyboard regression is
+pending new Build, not inferred from source.
