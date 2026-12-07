@@ -41,3 +41,19 @@ PG另外运行两连接barrier混合快照反例和split-key mutant，无sleep�
 
 `seed`保留有限离线membership变更（ack-shared-policy）；只变租户数据上限，不创建role、Manager或账号，
 要求租户已显式bootstrap、目标live账号，适用最后管理员保护。权限来源与管理员流程见 [角色](roles.md)。
+
+## 默认展示声明与安装预检
+
+当前manifest中每个enum必须声明完整 `enumLabels` 映射（1–60字符普通文本；禁止控制符、HTML/模板分隔符）；额外/缺失key拒绝。稳定key继续用于API、DTO与SQL，caption只静态生成进Vue文本。未知回包保留原值并提示，不能默认为合法值。可选 `displayField` 只允许引用已声明非enum string；展示顺序优先该字段，未声明保持字段顺序及明确ID。无需wrapper或调用端props。当前格式仍为starter-crud/v1、bundle/v3，不提供旧缺caption输入的兼容reader。
+
+新模块独立verify通过后，从干净下游生成只读安装计划（输出目录必须不存在且在源码/候选外）：
+
+```bash
+python3 scripts/module-install.py plan --repo /absolute/downstream --candidate /absolute/candidate --verification /absolute/report.json --out /absolute/new-plan
+# 审阅plan.json、installation.patch、单独pg-grant-review.sql与待批准key。
+git -C /absolute/downstream apply --check /absolute/new-plan/installation.patch
+git -C /absolute/downstream apply /absolute/new-plan/installation.patch
+python3 scripts/module-install.py doctor --repo /absolute/downstream --plan /absolute/new-plan/plan.json
+```
+
+plan核对受验候选完整hash、28+14通过、相同source commit、所有tracked source hash、当前有限公共接线形状、迁移追加及文件冲突；未知结构要求人工审阅。plan/doctor都不连接DB、执行SQL/seed/role或改变源文件。patch仅新增候选九文件与五处明确接线；本工具没有apply引擎，git apply前应核source commit/hash并审阅。doctor检查预期完整文件hash，缺项/漂移返回非零。`generated`、`installed`、`authorized`是三个独立状态：安装通过仍将DB/授权标unknown。显式迁移、PG权限和业务角色/profile审批及live验证仍属operator；membership与Catalog不构成授权。

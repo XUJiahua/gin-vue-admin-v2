@@ -5,7 +5,11 @@
     <HeaderFrame :inert="drawer" class="application-header">
       <el-button id="application-navigation-trigger" ref="menuButton" aria-controls="application-drawer" class="mobile-menu" aria-label="打开业务导航" :aria-expanded="drawer" @click="drawer = true">导航</el-button>
       <router-link to="/starter" class="application-brand"><Logo /><span>{{ $GIN_VUE_ADMIN.appName }}</span></router-link>
-      <el-breadcrumb class="application-breadcrumb"><el-breadcrumb-item :to="{ path: '/starter' }">工作台</el-breadcrumb-item><el-breadcrumb-item v-if="route.name !== 'StarterHome'">{{ route.meta.title }}</el-breadcrumb-item></el-breadcrumb>
+      <nav aria-label="面包屑" class="application-breadcrumb"><ol>
+        <li><span v-if="route.name === 'StarterHome'" aria-current="page">工作台</span><router-link v-else :to="{ path: '/starter', query: { tenant: application.tenant } }">工作台</router-link></li>
+        <li v-if="location.owner"><router-link :to="{ name: location.owner.name, query: { tenant: application.tenant } }">{{ location.owner.title }}</router-link></li>
+        <li v-if="route.name !== 'StarterHome'"><span aria-current="page">{{ location.current?.title || route.meta.title }}</span></li>
+      </ol></nav>
       <span v-if="application.context" class="application-user">当前账号：{{ application.context.user?.displayName || application.context.principal.subject }}</span>
       <label class="tenant-label">当前租户<el-select :model-value="application.tenant" aria-label="当前租户" @change="selectTenant"><el-option v-for="tenant in tenantRange()" :key="tenant" :label="tenant" :value="tenant" /></el-select></label>
       <PreviewVersion :paused="drawer || application.dirty || authBusy" />
@@ -15,10 +19,10 @@
     </HeaderFrame>
     </template>
     <template #aside>
-    <aside :inert="drawer" :class="{ collapsed }" class="application-sidebar bg-white dark:bg-slate-900 shadow dark:shadow-gray-700"><ApplicationNav :pages="visiblePages" :tenant="application.tenant" :collapsed="collapsed" /><el-button class="collapse-navigation" :aria-expanded="!collapsed" aria-label="折叠或展开导航" @click="collapsed = !collapsed">{{ collapsed ? '展开' : '折叠' }}</el-button></aside>
+    <aside :inert="drawer" :class="{ collapsed }" class="application-sidebar bg-white dark:bg-slate-900 shadow dark:shadow-gray-700"><ApplicationNav :active-name="location.activeName" :pages="visiblePages" :tenant="application.tenant" :collapsed="collapsed" /><el-button class="collapse-navigation" :aria-expanded="!collapsed" aria-label="折叠或展开导航" @click="collapsed = !collapsed">{{ collapsed ? '展开' : '折叠' }}</el-button></aside>
     </template>
     <template #tabs><ApplicationTabs :inert="drawer" :items="application.tabs" @close="(tab) => closeApplicationTab(router, tab)" /></template>
-    <el-drawer id="application-drawer" v-model="drawer" title="业务导航" direction="ltr" size="85%" class="application-drawer" @closed="restoreNavigationFocus"><ApplicationNav :pages="visiblePages" :tenant="application.tenant" @navigate="drawer = false" /></el-drawer>
+    <el-drawer id="application-drawer" v-model="drawer" title="业务导航" direction="ltr" size="85%" class="application-drawer" @closed="restoreNavigationFocus"><ApplicationNav :active-name="location.activeName" :pages="visiblePages" :tenant="application.tenant" @navigate="drawer = false" /></el-drawer>
     <main :inert="drawer" id="starter-main" ref="main" tabindex="-1" class="application-main">
       <el-alert v-if="application.error || error" :title="error || application.error" type="error" :closable="false" />
       <template v-if="!application.context">
@@ -44,7 +48,7 @@ import ApplicationTabs from './tabs/applicationTabs.vue'
 import ApplicationNav from './aside/applicationNav.vue'
 import { application, clearContext, refreshContext, tenantRange } from '@/starter/context'
 import { pageStatus, requestNavigation, closeApplicationTab, cancelNavigationConfirmation } from '@/starter/navigation'
-import { navigationPages } from '@/starter/modules/registry'
+import { navigationPages, navigationLocation } from '@/starter/modules/registry'
 import { pages } from '@/starter/modules'
 import { epochs, session } from '@/starter/session'
 import { endStarterSession } from '@/api/starter/auth'
@@ -54,6 +58,7 @@ const route = useRoute(); const router = useRouter()
 const collapsed = ref(false)
 const drawer = ref(false); const menuButton = ref(); const main = ref(); const error = ref(''); const authBusy = ref(false)
 const visiblePages = computed(() => navigationPages(pages, application.context, application.tenant))
+const location = computed(() => navigationLocation(pages, route.name, application.context, application.tenant))
 const blocked = computed(() => pageStatus(route))
 async function restoreNavigationFocus(event) {
   event?.preventDefault()
@@ -87,7 +92,10 @@ onUnmounted(() => { cancelNavigationConfirmation(); window.removeEventListener('
 .collapse-navigation { margin: .75rem; }
 .application-header { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; padding: .75rem; z-index: 10; }
 .application-brand { display: flex; align-items: center; gap: .5rem; font-size: 1.25rem; font-weight: 700; color: inherit; text-decoration: none; }
-.application-breadcrumb { flex: 1; }
+.application-breadcrumb { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+.application-breadcrumb ol { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none; padding: 0; margin: 0; }
+.application-breadcrumb li + li::before { content: "/" / ""; margin-inline-end: .5rem; }
+.application-breadcrumb [aria-current] { font-weight: 600; }
 .application-user { max-inline-size: 15rem; overflow-wrap: anywhere; font-size: .85rem; }
 .tenant-label { display: flex; align-items: center; gap: .5rem; }
 .tenant-label .el-select { width: 150px; }
@@ -99,7 +107,7 @@ onUnmounted(() => { cancelNavigationConfirmation(); window.removeEventListener('
 .skip-navigation { position: fixed; top: -100px; z-index: 3000; background: var(--el-bg-color); padding: .75rem; }
 .skip-navigation:focus { top: 0; }
 .mobile-menu { display: none; }
-@media (max-width: 800px) { .application-frame { grid-template-columns: minmax(0, 1fr); } .application-sidebar, .application-breadcrumb { display: none; } .mobile-menu { display: inline-flex; } .application-brand span { font-size: 1rem; } .application-main { padding: .75rem; } }
+@media (max-width: 800px) { .application-frame { grid-template-columns: minmax(0, 1fr); } .application-sidebar { display: none; } .application-breadcrumb { flex-basis: 100%; } .mobile-menu { display: inline-flex; } .application-brand span { font-size: 1rem; } .application-main { padding: .75rem; } }
 </style>
 
 <style>.application-drawer { max-inline-size: 280px; }</style>

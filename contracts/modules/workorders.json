@@ -21,7 +21,12 @@
         "open",
         "in_progress",
         "closed"
-      ]
+      ],
+      "enumLabels": {
+        "closed": "已关闭",
+        "in_progress": "处理中",
+        "open": "待处理"
+      }
     },
     {
       "name": "priority",
@@ -36,6 +41,7 @@
       "type": "boolean"
     }
   ],
+  "displayField": "title",
   "acceptance": {
     "create": {
       "title": "检查备份",

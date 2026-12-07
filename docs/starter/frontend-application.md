@@ -23,3 +23,7 @@ session/controller是唯一凭据写入口；业务client独立于旧Axios singl
 原动态菜单、active-role、旧插件/API页面及旧布局链已删除；共享frame/header/aside/tabs已提取到真实消费者。
 必要品牌/版权和受保护web/openDocument.js保留；不为保留法律资产重连旧产品。
 真实浏览器覆盖主题、320/390/1280/1440响应式、键盘、200%文本、迟到响应/unknown-auth和角色/成员/Keycloak。
+
+隐藏详情页可声明 `hidden: true, navOwner: 'StarterExampleList'`。owner必须是同模块存在的可见无参数静态入口，不能指自身、隐藏页或另一条归属链；重复name/path和跨模块引用拒绝。详情保留自己的entry检查，owner无权时不显示其面包屑链接。侧栏owner使用aria-current=location，真正当前入口使用page；面包屑当前项是非链接文本。导航、title和标签沿静态页面源，原有tenant/dirty/session guard不变。
+
+生成表单与项目等公共消费者使用ElementPlus公开top label和viewport约束dialog。EntityId可用键盘展开完整ID并复制原字节，以status文本反馈；缺失显示明确回退，不调用跨租户用户目录。

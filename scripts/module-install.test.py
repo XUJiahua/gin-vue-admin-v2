@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Installation tooling structural tests. Synthetic verifier report is NOT live policy evidence."""
+import importlib.util
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from types import SimpleNamespace
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location('installer', ROOT / 'scripts/module-install.py')
+installer = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(installer)
+
+
+class InstallationTest(unittest.TestCase):
+    def test_plan_patch_doctor_and_refusals(self):
+        with tempfile.TemporaryDirectory(prefix='starter-install-test-') as temporary:
+            base = Path(temporary)
+            repo, candidate = base / 'repo', base / 'candidate'
+            repo.mkdir()
+            for name in installer.SUPPORTED_WIRING:
+                path = repo / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes((ROOT / name).read_bytes())
+            migration = repo / 'server/internal/starter/migrate/sql/0010_fixture.sql'
+            migration.parent.mkdir(parents=True)
+            migration.write_text('-- fixture only\n')
+            subprocess.run(['git', 'init', '-q', str(repo)], check=True)
+            def git(*args):
+                return subprocess.check_output(['git', '-C', str(repo), *args])
+            git('add', '.')
+            git('-c', 'user.name=fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'fixture')
+            manifest = json.loads((ROOT / 'contracts/modules/workorders.json').read_text())
+            manifest.update(name='qualitytasks', migration='0011_qualitytasks')
+            input_path = base / 'manifest.json'
+            input_path.write_text(json.dumps(manifest))
+            subprocess.run(['go', 'run', './cmd/startergen', '-manifest', str(input_path), '-out', str(candidate)], cwd=ROOT / 'server', check=True)
+            raw = (candidate / 'manifest.json').read_bytes()
+            receipt = json.loads((candidate / 'bundle.json').read_text())
+            state = bytearray(raw)
+            for name, h in sorted(receipt['files'].items()):
+                state.extend(name.encode() + b'\0' + h.encode() + b'\0')
+            report = base / 'synthetic-report.json'
+            report.write_text(json.dumps(dict(status='passed', expected=28, passed=28, roleExpected=14, rolePassed=14, candidateSha256=installer.digest(state), baselineCommit=git('rev-parse', 'HEAD').decode().strip())))
+            args = SimpleNamespace(repo=str(repo), candidate=str(candidate), verification=str(report), out=str(base / 'plan-a'))
+            before = installer.source(repo)
+            installer.plan(args)
+            self.assertEqual(before, installer.source(repo))
+            args.out = str(base / 'plan-b')
+            installer.plan(args)
+            for name in ('plan.json', 'installation.patch', 'pg-grant-review.sql'):
+                self.assertEqual((base / 'plan-a' / name).read_bytes(), (base / 'plan-b' / name).read_bytes())
+            doctor = SimpleNamespace(repo=str(repo), plan=str(base / 'plan-a/plan.json'))
+            self.assertEqual(installer.doctor(doctor), 1)
+            git('apply', '--check', str(base / 'plan-a/installation.patch'))
+            git('apply', str(base / 'plan-a/installation.patch'))
+            self.assertEqual(installer.doctor(doctor), 0)
+            p = json.loads(Path(doctor.plan).read_text())
+            # Every generated and wiring omission must fail, including SQL grant/config/frontend.
+            for change in p['changes']:
+                path = repo / change['path']
+                data = path.read_bytes()
+                path.write_bytes(b'')
+                self.assertEqual(installer.doctor(doctor), 1, change['path'])
+                path.write_bytes(data)
+            # Routes and Catalog omissions independently cause diagnostic failure.
+            path = repo / 'server/internal/starter/modules/registry.go'
+            data = path.read_bytes()
+            for fragment in (b'routes = append(routes, qualitytasks.Routes(qualitytasks.New(db))...)', b', qualitytasks.Spec'):
+                self.assertIn(fragment, data)
+                path.write_bytes(data.replace(fragment, b''))
+                self.assertEqual(installer.doctor(doctor), 1)
+            path.write_bytes(data)
+            git('add', '.')
+            git('-c', 'user.name=fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'install')
+            # A report for another source and installed collisions are both refused.
+            with self.assertRaises(ValueError):
+                installer.plan(args)
+            # Candidate byte tampering, extra path and symlink cannot be certified by old report.
+            target = candidate / 'files' / next(iter(receipt['files']))
+            data = target.read_bytes()
+            target.write_bytes(data + b'\n')
+            with self.assertRaises(ValueError):
+                installer.candidate(candidate, report)
+            target.write_bytes(data)
+            extra = candidate / 'files/other-module.txt'
+            extra.write_text('unsafe')
+            with self.assertRaises(ValueError):
+                installer.candidate(candidate, report)
+            extra.unlink()
+            target.unlink()
+            target.symlink_to(report)
+            with self.assertRaises(ValueError):
+                installer.candidate(candidate, report)
+            for path in ('../escape', '/etc/passwd', 'a/../b', 'a\\b', 'a//b'):
+                with self.assertRaises(ValueError):
+                    installer.safe(path)
+            # Recognized anchors in an otherwise unknown source file are insufficient.
+            path = repo / 'web/src/starter/modules/index.js'
+            path.write_bytes((ROOT / path.relative_to(repo)).read_bytes() + b'\n// handwritten evolution\n')
+            with self.assertRaisesRegex(ValueError, 'unknown public wiring'):
+                installer.wiring(repo, 'newmodule')
+
+
+if __name__ == '__main__':
+    unittest.main()

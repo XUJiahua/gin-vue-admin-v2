@@ -20,13 +20,14 @@ const Version = "starter-crud/v1"
 const Policy = "tenant-permissions-v1"
 
 type Field struct {
-	Name      string   `json:"name"`
-	Label     string   `json:"label"`
-	Type      string   `json:"type"`
-	MaxLength int      `json:"maxLength,omitempty"`
-	Enum      []string `json:"enum,omitempty"`
-	Minimum   *int64   `json:"minimum,omitempty"`
-	Maximum   *int64   `json:"maximum,omitempty"`
+	Name       string            `json:"name"`
+	Label      string            `json:"label"`
+	Type       string            `json:"type"`
+	MaxLength  int               `json:"maxLength,omitempty"`
+	Enum       []string          `json:"enum,omitempty"`
+	EnumLabels map[string]string `json:"enumLabels,omitempty"`
+	Minimum    *int64            `json:"minimum,omitempty"`
+	Maximum    *int64            `json:"maximum,omitempty"`
 }
 
 func (f Field) GoName() string {
@@ -48,14 +49,15 @@ func (f Field) GoType() string {
 }
 
 type Manifest struct {
-	Contract   string  `json:"contract"`
-	Name       string  `json:"name"`
-	Version    int     `json:"version"`
-	Label      string  `json:"label"`
-	Policy     string  `json:"policy"`
-	Migration  string  `json:"migration"`
-	Fields     []Field `json:"fields"`
-	Acceptance struct {
+	Contract     string  `json:"contract"`
+	Name         string  `json:"name"`
+	Version      int     `json:"version"`
+	Label        string  `json:"label"`
+	Policy       string  `json:"policy"`
+	Migration    string  `json:"migration"`
+	Fields       []Field `json:"fields"`
+	DisplayField string  `json:"displayField,omitempty"`
+	Acceptance   struct {
 		Create json.RawMessage `json:"create"`
 		Update json.RawMessage `json:"update"`
 	} `json:"acceptance"`
@@ -132,6 +134,18 @@ func (m Manifest) Validate() error {
 		if !regexp.MustCompile(`^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$`).MatchString(f.Name) || len(f.Name) > 32 || seen[f.Name] || goNames[f.GoName()] || reserved[strings.ReplaceAll(f.Name, "_", "")] || !validLabel(f.Label) {
 			return fmt.Errorf("invalid, duplicate or reserved field %q", f.Name)
 		}
+		if len(f.EnumLabels) != len(f.Enum) {
+			return fmt.Errorf("enumLabels must exactly cover enum for %s", f.Name)
+		}
+		for key, caption := range f.EnumLabels {
+			found := false
+			for _, value := range f.Enum {
+				found = found || value == key
+			}
+			if !found || !validLabel(caption) {
+				return fmt.Errorf("invalid enum caption for %s", f.Name)
+			}
+		}
 		seen[f.Name] = true
 		goNames[f.GoName()] = true
 		switch f.Type {
@@ -156,6 +170,15 @@ func (m Manifest) Validate() error {
 			}
 		default:
 			return fmt.Errorf("unsupported type for %s", f.Name)
+		}
+	}
+	if m.DisplayField != "" {
+		found := false
+		for _, f := range m.Fields {
+			found = found || (f.Name == m.DisplayField && f.Type == "string" && len(f.Enum) == 0)
+		}
+		if !found {
+			return fmt.Errorf("displayField must reference a declared non-enum string")
 		}
 	}
 	for _, payload := range []json.RawMessage{m.Acceptance.Create, m.Acceptance.Update} {
@@ -211,4 +234,20 @@ func (m Manifest) ValidateValues(data []byte) error {
 		}
 	}
 	return nil
+}
+
+// DisplayFields orders only the static view; storage and DTO field order are unchanged.
+func (m Manifest) DisplayFields() []Field {
+	fields := make([]Field, 0, len(m.Fields))
+	for _, f := range m.Fields {
+		if f.Name == m.DisplayField {
+			fields = append(fields, f)
+		}
+	}
+	for _, f := range m.Fields {
+		if f.Name != m.DisplayField {
+			fields = append(fields, f)
+		}
+	}
+	return fields
 }

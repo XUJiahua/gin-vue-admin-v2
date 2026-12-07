@@ -66,6 +66,9 @@ func TestProvisionedAccountLogsInWithoutRolesButNeedsExplicitMembership(t *testi
 	}
 	token := logged.Data.Token
 	me := adminCall(t, engine, "GET", "/starter/me", token, 200)
+	if !strings.Contains(me.Body.String(), `"displayName":"First user"`) || !strings.Contains(me.Body.String(), `"username":"firstuser"`) {
+		t.Fatal("self display projection missing", me.Body.String())
+	}
 	if strings.Contains(me.Body.String(), `"tenantId":"alpha"`) {
 		t.Fatal("implicit membership")
 	}

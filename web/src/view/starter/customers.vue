@@ -21,9 +21,9 @@
       </el-table>
       <div v-if="canRead" class="toolbar"><el-button :disabled="!available || (loading || offset === 0)" @click="page(-20)">上一页</el-button><el-button :disabled="!available || (loading || rows.length < 20 || offset >= 100000)" @click="page(20)">下一页</el-button></div>
     </section>
-    <el-dialog v-model="dialog" :title="editing ? '编辑客户' : '新建客户'" :close-on-click-modal="false" :show-close="!loading">
+    <el-dialog width="min(40rem, calc(100vw - 2rem))" v-model="dialog" :title="editing ? '编辑客户' : '新建客户'" :close-on-click-modal="false" :show-close="!loading">
       <el-alert v-if="error && dialog" :title="error" type="error" :closable="false" />
-      <el-form :inert="!available" @submit.prevent="save">
+      <el-form label-position="top" :inert="!available" @submit.prevent="save">
         <el-form-item label="客户名称"><el-input v-model="name" aria-label="客户名称" :maxlength="200" :disabled="!available || (loading)" /></el-form-item>
         <el-form-item label="联系方式"><el-input v-model="phone" aria-label="联系方式" :maxlength="64" :disabled="!available || (loading)" /></el-form-item>
         <el-button :disabled="!available || (loading)" @click="dialog = false">取消</el-button><el-button type="primary" native-type="submit" :disabled="!available || (loading || !name.trim())">保存</el-button>

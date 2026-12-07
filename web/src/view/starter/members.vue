@@ -26,9 +26,9 @@
         <el-button :disabled="!available || (loading || rows.length < 20 || offset >= 100000)" @click="page(20)">下一页</el-button>
       </div>
     </section>
-    <el-dialog v-model="dialog" :title="revoking ? '撤销成员权限' : editing ? '编辑成员' : '添加成员'" :close-on-click-modal="false" :show-close="!loading">
+    <el-dialog width="min(40rem, calc(100vw - 2rem))" v-model="dialog" :title="revoking ? '撤销成员权限' : editing ? '编辑成员' : '添加成员'" :close-on-click-modal="false" :show-close="!loading">
       <el-alert v-if="error && dialog" :title="error" type="error" :closable="false" />
-      <el-form :inert="!available" label-width="100px" @submit.prevent="save">
+      <el-form :inert="!available" label-position="top" @submit.prevent="save">
         <el-form-item label="账号标识">
           <el-input v-model="subject" aria-label="账号标识" placeholder="gva:用户UUID" :maxlength="40" :disabled="!available || (loading || !!editing)" />
         </el-form-item>
