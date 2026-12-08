@@ -1,22 +1,38 @@
 <template>
-  <nav v-if="items.length" aria-label="已打开页面" class="application-tabs">
+  <nav v-if="items.length" :aria-label="t('nav.tabs')" class="application-tabs" ref="scroller">
     <div v-for="item in items" :key="item.fullPath" class="application-tab">
-      <router-link :to="item.fullPath" custom v-slot="{ href, navigate }"><a :href="href" :aria-current="route.fullPath === item.fullPath ? 'page' : undefined" @click="navigate">{{ item.title }}</a></router-link>
-      <IconAction :icon="Close" :label="`关闭${item.title}`" @click="emit('close', item)" />
+      <router-link :to="item.fullPath" custom v-slot="{ href, navigate }"><a :href="href" :aria-current="route.fullPath === item.fullPath ? 'page' : undefined" @click="navigate">{{ tabTitle(item) }}</a></router-link>
+      <IconAction :icon="Close" :label="t('nav.closeTab', { title: tabTitle(item) })" @click="emit('close', item)" />
     </div>
   </nav>
 </template>
 <script setup>
-import { useRoute } from 'vue-router'
+import { t } from '@/starter/locale'
+import { nextTick, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { routeTitle } from '@/starter/page-title'
+const router = useRouter()
+const tabTitle = item => routeTitle(router.resolve(item.fullPath))
 const route = useRoute()
+const scroller = ref()
+watch(() => route.fullPath, async () => {
+  await nextTick()
+  const list = scroller.value, active = list?.querySelector('[aria-current="page"]')
+  if (!active) return
+  const box = list.getBoundingClientRect(), tab = active.getBoundingClientRect()
+  const delta = tab.left < box.left ? tab.left - box.left - 8 : tab.right > box.right ? tab.right - box.right + 8 : 0
+  if (delta) list.scrollBy({ left: delta })
+}, { flush: 'post' })
 import IconAction from '@/components/starter/IconAction.vue'
 import { Close } from '@element-plus/icons-vue'
 defineProps({ items: { type: Array, required: true } })
 const emit = defineEmits(['close'])
 </script>
 <style scoped>
-.application-tabs { display: flex; gap: .5rem; overflow-x: auto; flex-shrink: 0; padding: .5rem; border-bottom: 1px solid var(--starter-border); background: var(--starter-surface); }
-.application-tab { display: flex; align-items: center; gap: .5rem; flex-shrink: 0; max-inline-size: min(100%, 24rem); padding-inline: .5rem; border: 1px solid var(--el-border-color); border-radius: var(--el-border-radius-base); }
-a { color: inherit; text-decoration: none; padding: .5rem .25rem; min-inline-size: 0; }
-a[aria-current="page"] { font-weight: 700; text-decoration: underline; text-underline-offset: .3rem; }
+.application-tabs { display: flex; gap: .25rem; overflow-x: auto; flex-shrink: 0; padding: .25rem .5rem; border-bottom: 1px solid var(--starter-border); background: var(--starter-surface); scroll-padding-inline: .5rem; }
+.application-tab { display: flex; align-items: center; flex: none; max-inline-size: min(100%, 24rem); }
+a { position: relative; display: flex; align-items: center; box-sizing: border-box; color: inherit; text-decoration: none; padding: .625rem .5rem; min-block-size: max(44px, 2.75rem); min-inline-size: 0; font-weight: 600; scroll-margin-inline: .5rem; }
+a[aria-current="page"] { color: var(--starter-accent); }
+a[aria-current="page"]::after { content: ""; position: absolute; inset-inline: .5rem; inset-block-end: 0; border-block-end: 3px solid var(--starter-accent); }
+@media (forced-colors: active) { a[aria-current="page"]::after { border-color: Highlight; } }
 </style>

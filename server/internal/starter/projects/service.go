@@ -7,9 +7,12 @@ import (
 	"errors"
 	authz "github.com/flipped-aurora/gin-vue-admin/server/internal/starter/access"
 	starteraudit "github.com/flipped-aurora/gin-vue-admin/server/internal/starter/audit"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/display"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/listquery"
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identity"
@@ -26,26 +29,15 @@ var (
 	tenantPattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$`)
 )
 
-type Membership struct {
-	Enabled    bool   `json:"enabled"`
-	Generation int64  `json:"generation"`
-	Version    int64  `json:"version" gorm:"default:1"`
-	TenantID   string `json:"tenantId" gorm:"primaryKey"`
-	Subject    string `json:"-" gorm:"primaryKey"`
-	ReadScope  string `json:"readScope"`
-	WriteScope string `json:"writeScope"`
-}
-
-func (Membership) TableName() string { return "starter_memberships" }
-
 type Project struct {
-	ID        string    `json:"id" gorm:"primaryKey"`
-	TenantID  string    `json:"tenantId"`
-	OwnerID   string    `json:"ownerId"`
-	Title     string    `json:"title"`
-	Version   int64     `json:"version"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	ID        string        `json:"id" gorm:"primaryKey"`
+	TenantID  string        `json:"tenantId"`
+	OwnerID   string        `json:"ownerId"`
+	Owner     display.Owner `json:"owner" gorm:"-"`
+	Title     string        `json:"title"`
+	Version   int64         `json:"version"`
+	CreatedAt time.Time     `json:"createdAt"`
+	UpdatedAt time.Time     `json:"updatedAt"`
 }
 
 func (Project) TableName() string { return "starter_projects" }
@@ -73,27 +65,28 @@ func scoped(db *gorm.DB, tenant string, p identity.Principal, decision authz.Dec
 	return decision.Constrain(db)
 }
 
-func (s *Service) Memberships(ctx context.Context) ([]Membership, error) {
-	p, err := identity.FromContext(ctx)
-	if err != nil {
-		return nil, err
-	}
-	rows := []Membership{}
-	err = s.db.WithContext(ctx).Where("subject = ?", p.Subject).Order("tenant_id").Find(&rows).Error
-	return rows, err
-}
+type Query = listquery.Query
+type PageMeta = listquery.Meta
+
+var querySpec = listquery.Spec{Search: []string{"title"}, Sort: map[string]string{"id": "id", "title": "title", "createdAt": "created_at", "updatedAt": "updated_at"}}
 
 func (s *Service) List(ctx context.Context, tenant string, limit, offset int) ([]Project, error) {
+	rows, _, err := s.Query(ctx, tenant, Query{Limit: limit, Offset: offset})
+	return rows, err
+}
+func (s *Service) Query(ctx context.Context, tenant string, query Query) ([]Project, PageMeta, error) {
 	p, scope, err := access(ctx, s.db, tenant, "read")
 	if err != nil {
-		return nil, err
+		return nil, PageMeta{}, err
 	}
-	if limit < 1 || limit > 100 || offset < 0 || offset > 100000 {
-		return nil, ErrInvalid
+	rows, meta, err := listquery.Page[Project](scoped(s.db.WithContext(ctx).Model(&Project{}), tenant, p, scope), query, querySpec)
+	if errors.Is(err, listquery.ErrInvalid) {
+		err = ErrInvalid
 	}
-	rows := []Project{}
-	err = scoped(s.db.WithContext(ctx), tenant, p, scope).Order("id").Limit(limit).Offset(offset).Find(&rows).Error
-	return rows, err
+	if err == nil {
+		err = withOwners(ctx, s.db, tenant, rows)
+	}
+	return rows, meta, err
 }
 
 func (s *Service) Get(ctx context.Context, tenant, id string) (Project, error) {
@@ -101,18 +94,36 @@ func (s *Service) Get(ctx context.Context, tenant, id string) (Project, error) {
 	if err != nil {
 		return Project{}, err
 	}
+	if !validID(id) {
+		return Project{}, ErrInvalid
+	}
 	var row Project
 	err = scoped(s.db.WithContext(ctx), tenant, p, scope).Where("id = ?", id).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return row, ErrNotFound
 	}
+	if err == nil {
+		rows := []Project{row}
+		err = withOwners(ctx, s.db, tenant, rows)
+		row = rows[0]
+	}
 	return row, err
 }
+
+type FieldError struct{ Field string }
+
+func (e *FieldError) Error() string { return "invalid project field" }
+func (e *FieldError) Unwrap() error { return ErrInvalid }
 
 func titleValue(title string) (string, error) {
 	title = strings.TrimSpace(title)
 	if !utf8.ValidString(title) || utf8.RuneCountInString(title) < 1 || utf8.RuneCountInString(title) > 200 {
-		return "", ErrInvalid
+		return "", &FieldError{Field: "title"}
+	}
+	for _, r := range title {
+		if unicode.IsControl(r) {
+			return "", &FieldError{Field: "title"}
+		}
 	}
 	return title, nil
 }
@@ -132,13 +143,16 @@ func (s *Service) Create(ctx context.Context, tenant, title string) (Project, er
 		if err != nil {
 			return err
 		}
-		now := time.Now().UTC()
+		now := time.Now().UTC().Truncate(time.Microsecond)
 		row = Project{ID: uuid.NewString(), TenantID: tenant, OwnerID: p.Subject, Title: title, Version: 1, CreatedAt: now, UpdatedAt: now}
 		if err := tx.Create(&row).Error; err != nil {
 			return err
 		}
 		return audit(tx, tenant, p.Subject, "project.create", row.ID)
 	})
+	if err == nil {
+		err = ownerOf(ctx, s.db, tenant, &row)
+	}
 	return row, err
 }
 
@@ -149,7 +163,7 @@ func (s *Service) Update(ctx context.Context, tenant, id, title string, version 
 		if err != nil {
 			return err
 		}
-		result := decision.Constrain(tx).Model(&Project{}).Where("id = ? AND tenant_id = ? AND version = ?", id, tenant, version).Updates(map[string]interface{}{"title": clean, "version": version + 1, "updated_at": time.Now().UTC()})
+		result := decision.Constrain(tx).Model(&Project{}).Where("id = ? AND tenant_id = ? AND version = ?", id, tenant, version).Updates(map[string]interface{}{"title": clean, "version": version + 1, "updated_at": time.Now().UTC().Truncate(time.Microsecond)})
 		if result.Error != nil {
 			return result.Error
 		}
@@ -161,6 +175,9 @@ func (s *Service) Update(ctx context.Context, tenant, id, title string, version 
 		}
 		return audit(tx, tenant, currentActor(ctx), "project.update", id)
 	})
+	if err == nil {
+		err = ownerOf(ctx, s.db, tenant, &row)
+	}
 	return row, err
 }
 
@@ -203,36 +220,28 @@ func (s *Service) mutate(ctx context.Context, tenant, id string, version int64, 
 	})
 }
 
-// Grant is an operator-only seed operation, deliberately absent from the HTTP API.
-// Use a separate migration/operator credential, never the application database role.
-func Grant(ctx context.Context, db *gorm.DB, m Membership) error {
-	return authz.New(db, authz.CoreCatalog()).OperatorMember(ctx, m.TenantID, m.Subject, m.ReadScope, m.WriteScope)
+// withOwners attaches tenant-scoped owner display names to rows already read under authorization.
+func withOwners(ctx context.Context, db *gorm.DB, tenant string, rows []Project) error {
+	subjects := make([]string, len(rows))
+	for i := range rows {
+		subjects[i] = rows[i].OwnerID
+	}
+	owners, err := display.Owners(ctx, db, tenant, subjects)
+	if err != nil {
+		return err
+	}
+	for i := range rows {
+		rows[i].Owner = owners[rows[i].OwnerID]
+	}
+	return nil
 }
 
-// SelfDisplay projects only the current live account, never an arbitrary subject directory.
-// Display values do not participate in Principal construction or authorization.
-func (s *Service) SelfDisplay(ctx context.Context) (map[string]string, error) {
-	p, err := identity.FromContext(ctx)
-	if err != nil {
-		return nil, err
+// ownerOf attaches the owner display to a row this caller just wrote, so write responses match reads.
+func ownerOf(ctx context.Context, db *gorm.DB, tenant string, row *Project) error {
+	rows := []Project{*row}
+	if err := withOwners(ctx, db, tenant, rows); err != nil {
+		return err
 	}
-	if !strings.HasPrefix(p.Subject, "gva:") {
-		return map[string]string{}, nil
-	}
-	var rows []struct {
-		Username string
-		NickName string
-	}
-	err = s.db.WithContext(ctx).Table("sys_users").Select("username,nick_name").Where("uuid = ? AND enable = 1 AND deleted_at IS NULL", strings.TrimPrefix(p.Subject, "gva:")).Limit(2).Find(&rows).Error
-	if err != nil {
-		return nil, err
-	}
-	if len(rows) != 1 {
-		return map[string]string{}, nil
-	}
-	display := strings.TrimSpace(rows[0].NickName)
-	if display == "" {
-		display = strings.TrimSpace(rows[0].Username)
-	}
-	return map[string]string{"displayName": display, "username": rows[0].Username}, nil
+	*row = rows[0]
+	return nil
 }

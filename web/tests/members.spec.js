@@ -1,121 +1,89 @@
 import { test, expect } from '@playwright/test'
-const target = 'gva:00000000-0000-0000-0000-000000000010'
-const confirmation = '我确认本次变更影响该租户所有业务模块'
-async function signIn(page, username = 'alice') {
-  await page.goto('/#/starter/projects')
-  await expect(page).toHaveURL(/#\/login/)
-  await page.getByPlaceholder('请输入用户名').fill(username)
-  await page.getByPlaceholder('请输入密码', { exact: true }).fill((process.env.STARTER_E2E_PASSWORD || 'starter-e2e-password'))
-  await page.getByRole('button', { name: /登\s*录/ }).click()
-  await expect(page.getByRole('heading', { name: '项目管理' })).toBeVisible()
-}
-const memberRow = (page) => page.getByRole('row').filter({ has: page.getByRole('cell', { name: target, exact: true }) })
-async function acknowledge(page) { await page.getByRole('dialog').getByText(confirmation, { exact: true }).click() }
-async function choose(page, field, value) {
-  const control = page.getByRole('dialog').getByRole('combobox', { name: field })
-  await control.press('Enter')
-  const listboxId = await control.getAttribute('aria-controls')
-  expect(listboxId).toBeTruthy()
-  await page.locator(`[id="${listboxId}"]`).getByRole('option', { name: value, exact: true }).click()
-  await expect(control).toHaveAttribute('aria-expanded', 'false')
-}
-async function save(page) {
-  await page.getByRole('dialog').getByRole('button', { name: '保存', exact: true }).click()
-  await expect(page.getByRole('dialog')).not.toBeVisible()
-}
-async function token(page) { return page.evaluate(() => localStorage.getItem('token')) }
-async function assignBusinessRole(page, headers, reauthorize = false) {
-  const endpoint = '/api/starter/tenants/alpha/access'
-  const roles = (await (await page.request.get(endpoint + '/roles', { headers })).json()).data
-  const role = roles.roles.find((r) => r.name === 'Fixture explicit data permissions')
-  const set = (await (await page.request.get(endpoint + '/bindings', { headers, params: { subject: target } })).json()).data
-  const items = set.bindings.filter((b) => b.roleId !== role.id).map((b) => ({ roleId: b.roleId, enabled: b.enabled }))
-  items.push({ roleId: role.id, enabled: true, reauthorize })
-  const data = { kind: 'bindings', expectedRevision: roles.namespace.revision, bindings: { subject: target, setHash: set.setHash, items } }
-  const preview = await page.request.post(endpoint + '/bindings/preview', { headers, data }); expect(preview.status()).toBe(200)
-  data.previewHash = (await preview.json()).data.previewHash
-  expect((await page.request.put(endpoint + '/bindings', { headers, data })).status()).toBe(200)
-}
+import { signIn, json, createRole, freshAccount, addThroughUI, memberRow, memberState, tenantBase } from './helpers/identity.js'
 
-
-test('manager creates and re-enables membership; only explicit current-generation roles allow business access', async ({ page, request }) => {
-  await signIn(page)
-  await page.getByRole('link', { name: '成员管理', exact: true }).click()
-  await expect(page.getByRole('heading', { name: '成员管理' })).toBeVisible()
-  await expect(page.getByRole('combobox', { name: '当前租户' })).toBeVisible()
-  const headers = { 'x-token': await token(page) }
-  expect((await page.request.get('/api/starter/tenants/beta/members', { headers })).status()).toBe(403)
-  await page.getByRole('button', { name: '添加成员' }).click()
-  await page.getByRole('dialog').getByRole('textbox', { name: '账号标识' }).fill(target)
-  await expect(page.getByRole('dialog').getByRole('button', { name: '保存', exact: true })).toBeDisabled()
-  await acknowledge(page)
-  await save(page)
-  await expect(memberRow(page)).toBeVisible()
-  const login = await request.post(`http://127.0.0.1:${process.env.STARTER_E2E_BACKEND_PORT || 18888}/base/login`, { data: { username: 'newmember', password: (process.env.STARTER_E2E_PASSWORD || 'starter-e2e-password') } })
-  const logged = await login.json()
-  expect(logged.code).toBe(0)
-  const targetHeaders = { 'x-token': logged.data.token }
-  expect((await request.get(`http://127.0.0.1:${process.env.STARTER_E2E_BACKEND_PORT || 18888}/starter/tenants/alpha/projects`, { headers: targetHeaders })).status()).toBe(403)
-  await assignBusinessRole(page, headers)
-  expect((await request.get(`http://127.0.0.1:${process.env.STARTER_E2E_BACKEND_PORT || 18888}/starter/tenants/alpha/projects`, { headers: targetHeaders })).status()).toBe(200)
-  expect((await request.post(`http://127.0.0.1:${process.env.STARTER_E2E_BACKEND_PORT || 18888}/starter/tenants/alpha/projects`, { headers: targetHeaders, data: { title: 'readonly denied' } })).status()).toBe(403)
-  await memberRow(page).getByRole('button', { name: '编辑', exact: true }).click()
-  await choose(page, '读取范围', '本租户数据')
-  await acknowledge(page)
-  await save(page)
-  await expect(memberRow(page).getByRole('cell', { name: '本租户数据', exact: true })).toBeVisible()
-  await memberRow(page).getByRole('button', { name: '撤销', exact: true }).click()
-  await acknowledge(page)
-  await page.getByRole('dialog').getByRole('button', { name: '确认撤销', exact: true }).click()
-  await expect(page.getByRole('dialog')).not.toBeVisible()
-  await expect(memberRow(page).getByRole('cell', { name: '已撤销', exact: true })).toBeVisible()
-  for (const module of ['projects', 'workorders']) {
-    expect((await request.get(`http://127.0.0.1:${process.env.STARTER_E2E_BACKEND_PORT || 18888}/starter/tenants/alpha/${module}`, { headers: targetHeaders })).status()).toBe(403)
-  }
-  await memberRow(page).getByRole('button', { name: '编辑', exact: true }).click()
-  await choose(page, '读取范围', '本人数据')
-  await page.getByRole('dialog').getByRole('switch', { name: '启用成员' }).click()
-  await choose(page, '写入范围', '本人数据')
-  await acknowledge(page)
-  await save(page)
-  expect((await request.get(`http://127.0.0.1:${process.env.STARTER_E2E_BACKEND_PORT || 18888}/starter/tenants/alpha/projects`, { headers: targetHeaders })).status()).toBe(403)
-  await assignBusinessRole(page, headers, true)
-  const created = await request.post(`http://127.0.0.1:${process.env.STARTER_E2E_BACKEND_PORT || 18888}/starter/tenants/alpha/projects`, { headers: targetHeaders, data: { title: 'Restored member project' } })
-  expect(created.status()).toBe(200)
-  expect((await created.json()).code).toBe(0)
+test('manager creates and re-enables membership; only explicit current-generation roles allow business access', async ({ page }) => {
+  // Historical title retained; the new model restores paused assignments and has no generation.
+  const headers = await signIn(page, 'alice', '/starter/members?tenant=alpha')
+  await expect(page.getByRole('combobox', { name: '当前空间' })).toBeVisible()
+  await json(page.request, '/api/starter/tenants/beta/members', headers, 'get', undefined, 403)
+  const account = await freshAccount(page, headers, 'member')
+  const dialog = await addThroughUI(page, account)
+  await dialog.getByRole('button', { name: '添加成员', exact: true }).click(); await expect(dialog).toBeHidden()
+  const local = await json(page.request, '/api/base/login', {}, 'post', { username: account.username, password: account.temporaryPassword })
+  await json(page.request, '/api/starter/auth/change-password', { 'x-token': local.token }, 'post', { currentPassword: account.temporaryPassword, newPassword: 'browser-member-formal-password' })
+  const logged = await json(page.request, '/api/base/login', {}, 'post', { username: account.username, password: 'browser-member-formal-password' })
+  const targetHeaders = { 'x-token': logged.token }
+  await json(page.request, tenantBase + '/projects', targetHeaders, 'get', undefined, 403)
+  const role = await createRole(page.request, headers, 'Member own project reader')
+  const members = await json(page.request, tenantBase + '/members', headers)
+  const member = members.find(row => row.accountId === account.id)
+  await json(page.request, `${tenantBase}/members/${member.id}/assignments`, headers, 'put', { roleIds: [role.id], memberVersion: member.version, assignmentVersion: member.assignmentVersion, reason: 'explicit grant' })
+  await json(page.request, tenantBase + '/projects', targetHeaders)
+  await json(page.request, tenantBase + '/projects', targetHeaders, 'post', { title: 'reader must not write' }, 403)
+  await page.getByRole('button', { name: '刷新', exact: true }).click()
+  await memberRow(page, account.displayName).getByRole('button', { name: '成员详情' }).click()
+  const drawer = page.getByRole('dialog', { name: '成员详情', exact: true })
+  await memberState(page, drawer, '停用成员')
+  await expect(drawer.getByRole('button', { name: '启用成员', exact: true })).toBeVisible()
+  await json(page.request, tenantBase + '/projects', targetHeaders, 'get', undefined, 403)
+  await memberState(page, drawer, '启用成员')
+  await expect(drawer.getByRole('button', { name: '停用成员', exact: true })).toBeVisible()
+  await expect(drawer.getByRole('checkbox', { name: role.name, exact: true })).toBeChecked()
+  await json(page.request, tenantBase + '/projects', targetHeaders)
+  await memberState(page, drawer, '移除成员'); await expect(drawer).toBeHidden()
+  await json(page.request, tenantBase + '/projects', targetHeaders, 'get', undefined, 403)
+  const restored = await json(page.request, tenantBase + '/members', headers, 'post', { accountId: account.id, roleIds: [], reason: 're-add without old roles' })
+  expect(restored.id).not.toBe(member.id)
+  await json(page.request, tenantBase + '/projects', targetHeaders, 'get', undefined, 403)
 })
 for (const username of ['reader', 'operator']) {
   test(`${username} has no implicit member-manager capability`, async ({ page }) => {
-    await signIn(page, username)
+    const headers = await signIn(page, username, '/starter/members?tenant=alpha')
     await expect(page.getByRole('link', { name: '成员管理', exact: true })).toHaveCount(0)
-    await page.goto('/#/starter/members')
     await expect(page.getByText('403：没有此租户的页面访问权限')).toBeVisible()
-    const headers = { 'x-token': await token(page) }
-    expect((await page.request.get('/api/starter/tenants/alpha/members', { headers })).status()).toBe(403)
-    await expect(page.getByRole('button', { name: '添加成员' })).toHaveCount(0)
+    await json(page.request, tenantBase + '/members', headers, 'get', undefined, 403)
+    await expect(page.getByRole('button', { name: '添加成员', exact: true })).toHaveCount(0)
   })
 }
+
 test('stale member editor refreshes and never overwrites a newer grant', async ({ page }) => {
-  await signIn(page)
-  await page.getByRole('link', { name: '成员管理', exact: true }).click()
-  const headers = { 'x-token': await token(page) }
-  let current = (await (await page.request.get('/api/starter/tenants/alpha/members', { headers })).json()).data.find((row) => row.subject === target)
-  if (!current) {
-    const prepared = await page.request.post('/api/starter/tenants/alpha/members', { headers, data: { subject: target, enabled: true, readScope: 'own', writeScope: 'none', ackSharedPolicy: true } })
-    expect(prepared.status()).toBe(200)
-    current = (await prepared.json()).data
-  }
-  await page.getByRole('button', { name: '重新检查权限' }).click()
-  await expect(memberRow(page)).toBeVisible()
-  await memberRow(page).getByRole('button', { name: '编辑', exact: true }).click()
-  const changed = await page.request.patch('/api/starter/tenants/alpha/members/' + encodeURIComponent(target), {
-    headers, data: { version: current.version, enabled: true, readScope: 'tenant', writeScope: 'none', ackSharedPolicy: true }
+  const headers = await signIn(page, 'alice', '/starter/members?tenant=alpha')
+  const account = await freshAccount(page, headers, 'stale')
+  const role = await createRole(page.request, headers, 'Stale member reader')
+  const member = await json(page.request, tenantBase + '/members', headers, 'post', { accountId: account.id, roleIds: [], reason: 'prepare stale editor' })
+  await page.getByRole('button', { name: '刷新', exact: true }).click()
+  await memberRow(page, account.displayName).getByRole('button', { name: '成员详情' }).click()
+  const drawer = page.getByRole('dialog', { name: '成员详情', exact: true })
+  await drawer.getByRole('checkbox', { name: role.name, exact: true }).check()
+  await drawer.getByLabel('变更原因', { exact: true }).fill('retained stale assignment draft')
+  const changed = await json(page.request, `${tenantBase}/members/${member.id}/assignments`, headers, 'put', { roleIds: [role.id], memberVersion: member.version, assignmentVersion: member.assignmentVersion, reason: 'newer grant from another editor' })
+  await drawer.getByRole('button', { name: '预览分配影响', exact: true }).click()
+  const preview = page.getByRole('dialog', { name: '分配变更影响预览', exact: true })
+  await preview.getByRole('button', { name: '确认保存分配', exact: true }).click()
+  await expect(preview.getByRole('alert')).toContainText(/状态已变化|版本已变化/)
+  await preview.getByRole('button', { name: '返回修改', exact: true }).click()
+  await expect(drawer.getByRole('checkbox', { name: role.name, exact: true })).toBeChecked()
+  const latest = await json(page.request, `${tenantBase}/members/${member.id}/assignments`, headers)
+  expect(latest.roleIds).toEqual([role.id]); expect(latest.member.assignmentVersion).toBe(changed.member.assignmentVersion)
+})
+
+test('fault-injected-live committed membership create with gateway 502 keeps the form locked after reading', async ({ page }) => {
+  const headers = await signIn(page, 'alice', '/starter/members?tenant=alpha')
+  const account = await freshAccount(page, headers, 'unknown')
+  let writes = 0
+  await page.route('**/api/starter/tenants/alpha/members', async route => {
+    if (route.request().method() !== 'POST') return route.continue()
+    writes++
+    const response = await route.fetch(); expect(response.status()).toBe(200)
+    await route.fulfill({ status: 502, contentType: 'text/plain', body: 'Bad Gateway' })
   })
-  expect(changed.status()).toBe(200)
-  await acknowledge(page)
-  await page.getByRole('dialog').getByRole('button', { name: '保存', exact: true }).click()
-  await expect(page.getByRole('dialog')).toBeVisible()
-  await expect(page.getByRole('dialog').getByText('版本已变化。输入已保留，请刷新并重新确认后操作。')).toBeVisible()
-  const latest = (await (await page.request.get('/api/starter/tenants/alpha/members', { headers })).json()).data.find((row) => row.subject === target)
-  expect(latest).toMatchObject({ version: current.version + 1, readScope: 'tenant', writeScope: 'none' })
+  const dialog = await addThroughUI(page, account)
+  const save = dialog.getByRole('button', { name: '添加成员', exact: true })
+  await save.click(); await expect(save).toBeDisabled()
+  await expect(dialog.getByRole('alert')).toContainText('写入结果未知')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(save).toBeDisabled()
+  await dialog.locator('form').evaluate(form => form.requestSubmit())
+  expect(writes).toBe(1)
+  expect((await json(page.request, tenantBase + '/members', headers)).filter(row => row.accountId === account.id)).toHaveLength(1)
 })

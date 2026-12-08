@@ -1,9 +1,9 @@
 {
-  "contract": "starter-crud/v1",
+  "contract": "starter-crud/v2",
   "name": "qualitytasks",
   "version": 1,
   "label": "产品质量任务",
-  "policy": "tenant-permissions-v1",
+  "policy": "tenant-permissions-v2",
   "migration": "0011_qualitytasks",
   "fields": [
     {
@@ -62,5 +62,104 @@
       "priority": 4,
       "urgent": true
     }
+  },
+  "locales": {
+    "zh-CN": {
+      "label": "产品质量任务",
+      "fields": {
+        "title": {
+          "label": "任务的完整业务名称与编号说明（必填）",
+          "help": "填写清晰的业务名称，便于查找。"
+        },
+        "status": {
+          "label": "当前任务的处理状态与异常说明",
+          "help": "选择符合当前业务进度的状态。",
+          "enumLabels": {
+            "open": "待处理 & \"复核\"",
+            "in_progress": "处理中（已受理）",
+            "closed": "已关闭 / 完成",
+            "constructor": "构造阶段（默认色调）"
+          }
+        },
+        "priority": {
+          "label": "优先级",
+          "help": "填写本条记录的业务数量或级别。"
+        },
+        "urgent": {
+          "label": "紧急",
+          "help": "明确本条记录是否具备此属性。"
+        }
+      },
+      "groups": {
+        "details": "基本信息"
+      }
+    },
+    "en-US": {
+      "label": "Product quality tasks",
+      "fields": {
+        "title": {
+          "label": "Full business task name and reference (required)",
+          "help": "Use a clear business name so people can find this record."
+        },
+        "status": {
+          "label": "Current task status and exception notes",
+          "help": "Choose the state that matches the business progress.",
+          "enumLabels": {
+            "open": "Open and awaiting review",
+            "in_progress": "In progress",
+            "closed": "Closed",
+            "constructor": "Construction stage (default tone)"
+          }
+        },
+        "priority": {
+          "label": "Priority",
+          "help": "Enter the business quantity or level for this record."
+        },
+        "urgent": {
+          "label": "Urgent",
+          "help": "Indicate whether this property applies to the record."
+        }
+      },
+      "groups": {
+        "details": "Details"
+      }
+    }
+  },
+  "query": {
+    "search": [
+      "title"
+    ],
+    "filters": [
+      "status",
+      "urgent"
+    ],
+    "sort": [
+      "id",
+      "title",
+      "status",
+      "priority",
+      "urgent",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  "presentation": {
+    "columns": [
+      "title",
+      "status",
+      "priority",
+      "urgent"
+    ],
+    "groups": [
+      {
+        "key": "details",
+        "fields": [
+          "title",
+          "status",
+          "priority",
+          "urgent"
+        ]
+      }
+    ]
   }
 }

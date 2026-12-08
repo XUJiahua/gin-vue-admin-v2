@@ -1,12 +1,19 @@
 import workorders from './workorders'
-import tunnel from './tunnel'
 import { collectPages, defineModule } from './registry'
 export const pages = collectPages([
-  defineModule({ id: 'projects', pages: [{ name: 'StarterProjects', path: 'projects', title: '项目管理', icon: 'Folder', order: 10, entry: 'dataAccessible', component: () => import('@/view/starter/projects.vue') }] }),
+  defineModule({ id: 'projects', pages: [{ name: 'StarterProjects', descriptions: { 'zh-CN': '跟踪项目与负责人。', 'en-US': 'Track projects and their owners.' }, path: 'projects', title: '项目管理', icon: 'Folder', order: 10, entry: 'dataAccessible', sharedView: true, component: () => import('@/view/starter/projects.vue') }, { name: 'StarterProjectDetail', path: 'projects/:id', title: '项目详情', titles: { 'zh-CN': '项目详情', 'en-US': 'Projects details' }, icon: 'Folder', order: 11, entry: 'dataReadable', hidden: true, navOwner: 'StarterProjects', component: () => import('@/view/starter/projects.vue') } ] }),
   workorders,
-  tunnel,
-  defineModule({ id: 'customers', pages: [{ name: 'StarterCustomers', path: 'customers', title: '客户管理', icon: 'User', order: 30, entry: 'dataAccessible', component: () => import('@/view/starter/customers.vue') }] }),
-  defineModule({ id: 'attachments', pages: [{ name: 'StarterAttachments', path: 'attachments', title: '业务附件', icon: 'Paperclip', order: 40, entry: 'dataAccessible', component: () => import('@/view/starter/attachments.vue') }] }),
-  defineModule({ id: 'access', pages: [{ name: 'StarterAccess', path: 'access', title: '角色与授权', icon: 'UserFilled', order: 60, entry: 'accessAdministration', component: () => import('@/view/starter/access/index.vue') }] }),
-  defineModule({ id: 'members', pages: [{ name: 'StarterMembers', path: 'members', title: '成员管理', icon: 'UserFilled', order: 50, entry: 'manager', component: () => import('@/view/starter/members.vue') }] })
+  defineModule({ id: 'identity', group: 'admin', pages: [{ name: 'StarterAccount', path: 'account', title: '我的账号', icon: 'User', order: 90, entry: 'account', component: () => import('@/view/starter/identity/account.vue') }] }),
+  defineModule({ id: 'platform', group: 'admin', pages: [
+    { name: 'StarterPlatformAccounts', path: 'platform/accounts', title: '账号', icon: 'User', order: 10, entry: 'platformAccounts', component: () => import('@/view/starter/identity/accounts.vue') },
+    { name: 'StarterPlatformTenants', path: 'platform/tenants', title: '租户', icon: 'Folder', order: 20, entry: 'platformTenants', component: () => import('@/view/starter/identity/tenants.vue') },
+    { name: 'StarterPlatformProviders', path: 'platform/providers', title: '身份提供方', icon: 'UserFilled', order: 30, entry: 'platformProviders', component: () => import('@/view/starter/identity/providers.vue') },
+    { name: 'StarterPlatformAudit', path: 'platform/audit', title: '平台审计', icon: 'Tickets', order: 40, entry: 'platformAudit', component: () => import('@/view/starter/identity/audit.vue') }
+  ] }),
+  defineModule({ id: 'tenant', group: 'admin', pages: [{ name: 'StarterTenantSettings', path: 'settings', title: '租户设置', icon: 'Folder', order: 70, entry: 'tenantSettings', component: () => import('@/view/starter/identity/settings.vue') }] }),
+  defineModule({ id: 'audit', group: 'admin', pages: [{ name: 'StarterTenantAudit', path: 'audit', title: '租户审计', icon: 'Tickets', order: 80, entry: 'tenantAudit', component: () => import('@/view/starter/identity/audit.vue') }] }),
+  defineModule({ id: 'customers', pages: [{ name: 'StarterCustomers', descriptions: { 'zh-CN': '管理客户与联系方式。', 'en-US': 'Manage customers and contact details.' }, path: 'customers', title: '客户管理', icon: 'User', order: 30, entry: 'dataAccessible', sharedView: true, component: () => import('@/view/starter/customers.vue') }, { name: 'StarterCustomerDetail', path: 'customers/:id', title: '客户详情', icon: 'User', order: 31, entry: 'dataReadable', hidden: true, navOwner: 'StarterCustomers', component: () => import('@/view/starter/customers.vue') }] }),
+  defineModule({ id: 'attachments', pages: [{ name: 'StarterAttachments', createShortcut: false, descriptions: { 'zh-CN': '上传、下载与管理私有附件。', 'en-US': 'Upload, download and manage private attachments.' }, path: 'attachments', title: '业务附件', icon: 'Paperclip', order: 40, entry: 'dataAccessible', sharedView: true, component: () => import('@/view/starter/attachments.vue') }, { name: 'StarterAttachmentDetail', path: 'attachments/:id', title: '附件详情', titles: { 'zh-CN': '附件详情', 'en-US': 'Attachments details' }, icon: 'Paperclip', order: 41, entry: 'dataReadable', hidden: true, navOwner: 'StarterAttachments', component: () => import('@/view/starter/attachments.vue') } ] }),
+  defineModule({ id: 'roles', group: 'admin', pages: [{ name: 'StarterAccess', descriptions: { 'zh-CN': '配置业务角色并分配给成员。', 'en-US': 'Configure business roles and assign them to members.' }, path: 'access', title: '角色与授权', icon: 'UserFilled', order: 60, entry: 'accessAdministration', component: () => import('@/view/starter/access/index.vue') }] }),
+  defineModule({ id: 'members', group: 'admin', pages: [{ name: 'StarterMembers', descriptions: { 'zh-CN': '添加和停用租户成员。', 'en-US': 'Add and deactivate tenant members.' }, path: 'members', title: '成员管理', icon: 'UserFilled', order: 50, entry: 'manager', component: () => import('@/view/starter/members.vue') }] })
 ])

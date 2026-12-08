@@ -1,45 +1,11 @@
-# 租户成员与 Manager
+# 租户成员
 
-成员资格定义 tenant/owner 数据硬上限，不单独授权业务操作。业务还需本地角色 permission keys。
-成员管理要求有效账号/member/current-generation binding、members.read/manage、固定行政 profile 及独立 Manager grant。
-平台角色、普通 business role 或外部 Keycloak role 都不能默默获得 Manager；详情见 [角色](roles.md)。
+成员是全局账号与一个租户的关系，含启停状态、版本和来源。成员没有权限范围上限；有效角色的逐键并集提供权限，动作 requiredKeys 再取交集。无有效成员或账号则拒绝，平台不绕过此检查。
 
-首日由根 README 的有限离线 access-check/apply 计划显式 bootstrap。
-普通 `grant -tenant ... -subject ... -read own -write own` 只改已初始化租户的 membership，不增加 role 或 Manager。
-none/none 表示 CLI 撤销；零数据行政成员需 enabled=true 的显式 access 计划，不靠 CLI 猜测。
+查看需 members.read；添加、停用、启用、移除需 members.read/manage，变更保留或删除的完整角色须在操作者可授范围内。分配需 assignments.read/manage。不能修改自己的分配、停用或移除自己。每租户至少一名启用账号、启用成员持有的启用内置所有者，停用租户不豁免此约束。
 
-Manager 交接先离线授新、用新账号验证成员 API，再撤旧：
+添加时按显示名/邮箱搜索全站账号（accounts.search），结果只有账号 ID、显示名、邮箱、是否已在本租户。明确接受可发现全站人员的隐私代价，以最小字段、查询长度、分页、限流及无查询正文的安全日志控制。可同一步选初始角色，已有成员进入详情，不重复添加。内联开户仅 local/mixed，取消加入保留裸账号并提示。
 
-```bash
-/tmp/starterctl member-manager-grant -driver pgsql -tenant example -subject gva:REVIEWED_NEW_MANAGER_UUID
-# 新账号还需有效member/行政role/profile，真实调用成员列表与受限写入后，才能撤旧。
-/tmp/starterctl member-manager-revoke -driver pgsql -tenant example -subject gva:REVIEWED_OLD_MANAGER_UUID
-```
+成员详情为抽屉：角色多选、变更原因、影响预览、停用/启用和移除。超范围选项可见但禁用并说明，自己的分配只读。停用保留并暂停分配，启用时重新检查后恢复；移除删除分配，重新加入不恢复。平台指派仅零角色或固定所有者，必须原因和审计；成员页保留“由平台指派”及指派者/时间/原因，后续普通编辑不擦掉来源。
 
-所有 CLI/HTTP 写都在 Namespace 锁后重读资格/最后管理员。最后合格行政管理员或 Manager 不能被撤尽；
-授予 Manager 本身不会创建角色或数据权，旧 binding/generation 不会借此恢复。审计与变更同事务。
-
-## UI 与 API
-
-静态成员页 `/#/starter/members` 根据最终 capabilities 显示；零数据 Manager 可管理而无业务入口。
-输入可信的已开户账号标识，选择 enabled、读取/写入上限，并确认影响全部业务模块。
-首次 create/re-enable 不要求目标写前已有 enabled member，仍须 live 唯一账号、精确 tenant、post-image ceiling 和新增有效权限检查。
-不能给自己扩展范围，不能用成员编辑绕过角色与委派。
-
-| 方法 | 路径 | 输入 |
-| --- | --- | --- |
-| GET | /starter/tenants/:tenantID/members | limit 1..100、offset 0..100000；只本租户 |
-| POST | 同上 | subject、enabled、readScope、writeScope、ackSharedPolicy=true |
-| PATCH | 同上/:subject | enabled、readScope、writeScope、version、ackSharedPolicy=true |
-| DELETE | 同上/:subject | version、ackSharedPolicy=true |
-
-读取/写入上限均 none/own/tenant。未知/重复字段、body tenant/owner/role、尾随JSON拒绝；失效版本409。
-停用递增 generation，历史 binding 保留并失效；重新启用不会复活，角色页需显式重新审批。
-可撤销 disabled/deleted 目标，不豁免 actor 权限、委派、version、审计与最后管理员保护。
-
-tenant 与 platform access 及 members 使用统一不可变管理凭据策略：本地必须 x-token（GET也拒绝环境Cookie），
-OIDC外部Cookie每次 introspection/live-account，写操作精确 Origin，无效外部Cookie不回退本地JWT。
-业务开发组保留本地Cookie只读策略；它不会传入管理组。
-
-验证包括首次create、dormant role合法编辑、重新启用旧binding不活、单profile ceiling/跨tenant/self-raise/stale/审计回滚，
-以及双管理员审批、Manager授新→验新→撤旧和PG并发最后管理员。浏览器用 `STARTER_E2E_MEMBERS=1` 与 `STARTER_E2E_ROLES=1`。
+API 为 `/starter/tenants/:tenantID/members` 及 `/members/:mid/assignments`。成员为 UUID，租户为不可变可读 ID。写入提交成员版本、分配版本和原因，授权、变更、最后所有者检查、审计同事务。并发失败/最后所有者为 409，保留草稿。没有 Manager/profile/generation 或独立成员 scope。

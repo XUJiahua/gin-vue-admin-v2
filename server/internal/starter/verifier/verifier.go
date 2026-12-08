@@ -31,6 +31,12 @@ type Check struct {
 }
 type Report struct {
 	Format          string  `json:"format"`
+	ModuleContract  string  `json:"moduleContract"`
+	Generator       string  `json:"generator"`
+	BundleFormat    string  `json:"bundleFormat"`
+	QueryExpected   int     `json:"queryExpected"`
+	QueryPassed     int     `json:"queryPassed"`
+	QueryChecks     []Check `json:"queryChecks"`
 	Module          string  `json:"module"`
 	CandidateSHA256 string  `json:"candidateSha256"`
 	BaselineCommit  string  `json:"baselineCommit"`
@@ -98,8 +104,8 @@ func load(root string) (candidate, error) {
 	if err = httpinput.Decode(receiptRaw, &receipt); err != nil {
 		return c, err
 	}
-	if receipt.Format != "starter-bundle/v3" || receipt.Generator != "startergen/v3" || receipt.ManifestSHA256 != hash(raw) {
-		return c, fmt.Errorf("unsupported or inconsistent bundle; regenerate with startergen/v3 (v1 bundles are no longer accepted)")
+	if receipt.Format != "starter-bundle/v5" || receipt.Generator != "startergen/v5" || receipt.ManifestSHA256 != hash(raw) {
+		return c, fmt.Errorf("unsupported or inconsistent bundle; regenerate with startergen/v5 (older bundle formats are not accepted)")
 	}
 	m := c.spec
 	// This allowlist is owned by the verifier, not imported from generator output.
@@ -266,8 +272,46 @@ func trackedCopy(ctx context.Context, repo, dest string, c candidate) (string, e
 	return strings.TrimSpace(string(commit)), nil
 }
 
-func Verify(ctx context.Context, repo, root string) (report Report) {
-	report = Report{Format: "starter-verification/v1", Status: "failed", Expected: len(acceptance.Checks), RoleExpected: len(acceptance.RoleChecks)}
+func Verify(ctx context.Context, repo, root string) Report { return verify(ctx, repo, root, "") }
+
+// VerifyWithLogs keeps full command output outside ordinary reports. The caller
+// owns a new private directory; no credentials or raw test output enter Report.
+func VerifyWithLogs(ctx context.Context, repo, root, logs string) Report {
+	return verify(ctx, repo, root, logs)
+}
+func verify(ctx context.Context, repo, root, logs string) (report Report) {
+	writeRaw := func(name string, data []byte) error {
+		if logs == "" {
+			return nil
+		}
+		file, err := os.OpenFile(filepath.Join(logs, name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+		if err != nil {
+			return err
+		}
+		_, err = file.Write(data)
+		closeErr := file.Close()
+		if err != nil {
+			return err
+		}
+		return closeErr
+	}
+	runLogged := func(name, dir string, args ...string) ([]byte, error) {
+		cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+		cmd.Dir = dir
+		output, err := cmd.CombinedOutput()
+		if saveErr := writeRaw(name, output); saveErr != nil {
+			return nil, fmt.Errorf("cannot retain private command evidence: %w", saveErr)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s failed: %w; full output retained privately", args[0], err)
+		}
+		return output, nil
+	}
+
+	report = Report{Format: "starter-verification/v2", ModuleContract: modulecontract.Version, Generator: "startergen/v5", BundleFormat: "starter-bundle/v5", QueryExpected: len(acceptance.QueryChecks), Status: "failed", Expected: len(acceptance.Checks), RoleExpected: len(acceptance.RoleChecks)}
+	for _, name := range acceptance.QueryChecks {
+		report.QueryChecks = append(report.QueryChecks, Check{Name: name, Status: "not_run"})
+	}
 	for _, name := range acceptance.Checks {
 		report.Checks = append(report.Checks, Check{Name: name, Status: "not_run"})
 	}
@@ -290,7 +334,7 @@ func Verify(ctx context.Context, repo, root string) (report Report) {
 	if err != nil {
 		return fail(err)
 	}
-	version, err := command(ctx, filepath.Join(temp, "server"), "go", "version")
+	version, err := runLogged("go-version.log", filepath.Join(temp, "server"), "go", "version")
 	if err != nil {
 		return fail(err)
 	}
@@ -301,6 +345,7 @@ func Verify(ctx context.Context, repo, root string) (report Report) {
 import("os";"testing";"github.com/gin-gonic/gin";"gorm.io/gorm";"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/acceptance";"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modulecontract";candidate "github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules/%s")
 func TestContract(t *testing.T){data,err:=os.ReadFile("manifest.json");if err!=nil{t.Fatal(err)};m,err:=modulecontract.Decode(data);if err!=nil{t.Fatal(err)};acceptance.Run(t,m,func(g *gin.RouterGroup,db *gorm.DB){candidate.Register(g,candidate.New(db))})}
 func TestRolePolicy(t *testing.T){data,err:=os.ReadFile("manifest.json");if err!=nil{t.Fatal(err)};m,err:=modulecontract.Decode(data);if err!=nil{t.Fatal(err)};acceptance.RunRolePolicy(t,m,func(g *gin.RouterGroup,db *gorm.DB){candidate.Register(g,candidate.New(db))},func(db *gorm.DB)any{return candidate.New(db)})}
+func TestQuery(t *testing.T){data,err:=os.ReadFile("manifest.json");if err!=nil{t.Fatal(err)};m,err:=modulecontract.Decode(data);if err!=nil{t.Fatal(err)};acceptance.RunQuery(t,m,func(g *gin.RouterGroup,db *gorm.DB){candidate.Register(g,candidate.New(db))},func(db *gorm.DB)any{return candidate.New(db)})}
 
 `, c.spec.Name)
 	testDir := filepath.Join(temp, "server/internal/starter/verification_run")
@@ -316,16 +361,26 @@ func TestRolePolicy(t *testing.T){data,err:=os.ReadFile("manifest.json");if err!
 	cmd := exec.CommandContext(ctx, "go", "test", "-json", "-race", "-count=1", "-mod=readonly", "./internal/starter/verification_run")
 	cmd.Dir = filepath.Join(temp, "server")
 	output, runErr := cmd.CombinedOutput()
+	if err = writeRaw("policy-tests.raw.jsonl", output); err != nil {
+		return fail(fmt.Errorf("cannot retain private policy evidence: %w", err))
+	}
 	scanner := bufio.NewScanner(bytes.NewReader(output))
 	scanner.Buffer(make([]byte, 4096), 1<<20)
 	statuses := map[string]string{}
 	roleStatuses := map[string]string{}
+	queryStatuses := map[string]string{}
 	for scanner.Scan() {
 		var event struct{ Action, Test string }
 		if json.Unmarshal(scanner.Bytes(), &event) != nil {
 			continue
 		}
 
+		if strings.HasPrefix(event.Test, "TestQuery/") {
+			if event.Action == "pass" || event.Action == "fail" || event.Action == "skip" {
+				queryStatuses[strings.TrimPrefix(event.Test, "TestQuery/")] = event.Action
+			}
+			continue
+		}
 		if strings.HasPrefix(event.Test, "TestRolePolicy/") {
 			if event.Action == "pass" || event.Action == "fail" || event.Action == "skip" {
 				roleStatuses[strings.TrimPrefix(event.Test, "TestRolePolicy/")] = event.Action
@@ -357,15 +412,20 @@ func TestRolePolicy(t *testing.T){data,err:=os.ReadFile("manifest.json");if err!
 			report.RolePassed++
 		}
 	}
-	if runErr != nil || report.Passed != report.Expected || report.RolePassed != report.RoleExpected || scanner.Err() != nil {
-		if len(output) > 12000 {
-			output = output[len(output)-12000:]
+	for i := range report.QueryChecks {
+		if status, ok := queryStatuses[report.QueryChecks[i].Name]; ok {
+			report.QueryChecks[i].Status = status
 		}
-		return fail(fmt.Errorf("independent CRUD/role suite failed (%d/%d; roles %d/%d): %v\n%s", report.Passed, report.Expected, report.RolePassed, report.RoleExpected, runErr, output))
+		if report.QueryChecks[i].Status == "pass" {
+			report.QueryPassed++
+		}
+	}
+	if runErr != nil || report.QueryPassed != report.QueryExpected || report.Passed != report.Expected || report.RolePassed != report.RoleExpected || scanner.Err() != nil {
+		return fail(fmt.Errorf("independent CRUD/role/query suite failed (%d/%d; roles %d/%d; query %d/%d): %v; full output retained privately", report.Passed, report.Expected, report.RolePassed, report.RoleExpected, report.QueryPassed, report.QueryExpected, runErr))
 	}
 	// Parse, compile and lint candidate Vue/JS using the source toolchain. The full
 	// application build and browser checks remain separate CI jobs.
-	if _, err = command(ctx, repo, "node", filepath.Join(repo, "scripts/verify-generated-web.mjs"), repo, temp, c.spec.Name); err != nil {
+	if _, err = runLogged("frontend-compile.log", repo, "node", filepath.Join(repo, "scripts/verify-generated-web.mjs"), repo, temp, c.spec.Name); err != nil {
 		return fail(err)
 	}
 	report.Status = "passed"
@@ -388,7 +448,7 @@ func checkImports(path string, data []byte) error {
 		}
 		if strings.HasPrefix(name, own) {
 			relative := strings.TrimPrefix(name, own)
-			if relative != "internal/starter/identity" && relative != "internal/starter/httpinput" && relative != "internal/starter/access" && relative != "internal/starter/audit" && relative != "internal/starter/routecontract" {
+			if relative != "internal/starter/listquery" && relative != "internal/starter/display" && relative != "internal/starter/identity" && relative != "internal/starter/httpinput" && relative != "internal/starter/access" && relative != "internal/starter/audit" && relative != "internal/starter/routecontract" {
 				return fmt.Errorf("candidate runtime import forbidden: %s", name)
 			}
 		} else if strings.Contains(strings.Split(name, "/")[0], ".") && !thirdParty[name] {

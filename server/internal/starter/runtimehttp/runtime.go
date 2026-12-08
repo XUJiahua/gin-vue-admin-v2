@@ -52,17 +52,35 @@ func randomID(n int) string {
 	}
 	return hex.EncodeToString(b)
 }
+
+// Correlation issues server-side request/trace/span IDs for every request, so audit
+// events always carry them even when Operations telemetry is disabled. A client
+// X-Request-ID is never trusted; only a well-formed traceparent trace ID is adopted.
+func Correlation() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		correlate(c)
+		c.Next()
+	}
+}
+func correlate(c *gin.Context) requestmeta.IDs {
+	if ids := requestmeta.From(c.Request.Context()); ids.RequestID != "" {
+		return ids
+	}
+	ids := requestmeta.IDs{RequestID: uuid.NewString(), TraceID: randomID(16), SpanID: randomID(8)}
+	flags := "01"
+	if m := parent.FindStringSubmatch(c.GetHeader("traceparent")); m != nil && m[1] != strings.Repeat("0", 32) && m[2] != strings.Repeat("0", 16) {
+		ids.TraceID = m[1]
+		flags = m[3]
+	}
+	c.Request = c.Request.WithContext(requestmeta.With(c.Request.Context(), ids))
+	c.Header("X-Request-ID", ids.RequestID)
+	c.Header("traceparent", "00-"+ids.TraceID+"-"+ids.SpanID+"-"+flags)
+	return ids
+}
+
 func (o *Observer) Middleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		ids := requestmeta.IDs{RequestID: uuid.NewString(), TraceID: randomID(16), SpanID: randomID(8)}
-		flags := "01"
-		if m := parent.FindStringSubmatch(c.GetHeader("traceparent")); m != nil && m[1] != strings.Repeat("0", 32) && m[2] != strings.Repeat("0", 16) {
-			ids.TraceID = m[1]
-			flags = m[3]
-		}
-		c.Request = c.Request.WithContext(requestmeta.With(c.Request.Context(), ids))
-		c.Header("X-Request-ID", ids.RequestID)
-		c.Header("traceparent", "00-"+ids.TraceID+"-"+ids.SpanID+"-"+flags)
+		ids := correlate(c)
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 25*time.Second)
 		defer cancel()
 		c.Request = c.Request.WithContext(ctx)

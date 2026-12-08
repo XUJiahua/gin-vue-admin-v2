@@ -1,6 +1,14 @@
+import { json, fixturePassword, tenantBase } from './helpers/identity.js'
+import { sessionCookieName } from '../../scripts/runtime-env/identity-contract.mjs'
+import { signOut } from './helpers/account.js'
 import { test, expect } from './support/owned-browser.js'
 import { changeLiveAccount as accountState } from '../../scripts/runtime-env/account-state.mjs'
-const cookieName = process.env.STARTER_E2E_STRICT_TLS === '1' ? '__Host-starter_session' : 'starter_session'
+// Row actions live in a per-record menu whose trigger names the record.
+async function rowAction(page, name, action) {
+  await page.getByRole('button', { name: `“${name}”的更多操作`, exact: true }).filter({ visible: true }).click()
+  await page.getByRole('menuitem', { name: action, exact: true }).filter({ visible: true }).click()
+}
+const cookieName = sessionCookieName(process.env.STARTER_E2E_STRICT_TLS === '1')
 const realm = new URL(process.env.STARTER_E2E_KEYCLOAK_ISSUER).pathname.split('/').at(-1)
 const idpUsername = process.env.STARTER_E2E_KEYCLOAK_ADMIN_USERNAME || 'starter-ci-admin'
 const idpPassword = process.env.STARTER_E2E_KEYCLOAK_ADMIN_PASSWORD || 'starter-ci-admin-password'
@@ -18,218 +26,211 @@ async function assertRealmAdministrator(request, subject) {
   expect((await mappings.json()).map((r) => r.name)).toContain('realm-admin')
 }
 
-async function oidcSignIn(page, username) {
-  await page.goto('/#/starter/projects')
-  await expect(page).toHaveURL(/#\/login/)
-  await page.getByRole('button', { name: '使用 Keycloak 登录' }).click()
-  await expect(page).toHaveURL((url) => url.origin === new URL(process.env.STARTER_E2E_KEYCLOAK_ISSUER).origin && url.pathname === new URL(process.env.STARTER_E2E_KEYCLOAK_ISSUER).pathname + '/protocol/openid-connect/auth')
-  const authURL = new URL(page.url())
-  expect(authURL.searchParams.get('code_challenge_method')).toBe('S256')
-  expect(Boolean(authURL.searchParams.get('state'))).toBe(true)
-  expect(Boolean(authURL.searchParams.get('nonce'))).toBe(true)
+async function externalForm(page, username) {
+  await expect(page).toHaveURL(url => url.origin === new URL(process.env.STARTER_E2E_KEYCLOAK_ISSUER).origin && url.pathname.endsWith('/protocol/openid-connect/auth'))
+  const auth = new URL(page.url())
+  expect(auth.searchParams.get('code_challenge_method')).toBe('S256')
+  expect(auth.searchParams.get('state')).toBeTruthy(); expect(auth.searchParams.get('nonce')).toBeTruthy()
   await page.getByRole('textbox', { name: /username|email/i }).fill(username)
   await page.getByLabel('Password', { exact: true }).fill(process.env.STARTER_E2E_OIDC_PASSWORD || 'starter-oidc-password')
   await page.getByRole('button', { name: /sign in/i }).click()
 }
-
-test('external-only Keycloak browser login, scoped CRUD, CSRF rejection and logout', async ({ page }) => {
-  test.setTimeout(60000)
-  const local = await page.request.post('/api/base/login', { data: { username: 'alice', password: (process.env.STARTER_E2E_PASSWORD || 'starter-e2e-password') } })
-  const denied = await local.json()
-  expect(denied.code).not.toBe(0)
-  expect(denied.data?.token).toBeFalsy()
-  await oidcSignIn(page, 'oidc-alice')
+async function oidcSignIn(page, username) {
+  await page.goto('/#/login')
+  await page.getByRole('button', { name: '使用 Keycloak 登录' }).click()
+  await externalForm(page, username)
+  await expect(page).toHaveURL(/#\/starter/)
+}
+const management = ['tenant.read', 'tenant.update', 'members.read', 'members.manage', 'accounts.search', 'accounts.create', 'roles.read', 'roles.manage', 'assignments.read', 'assignments.manage', 'audit.read']
+async function administrator(request) {
+  const logged = await json(request, '/api/base/login', {}, 'post', { username: 'operator', password: fixturePassword() })
+  const headers = { 'x-token': logged.token }
+  const me = await json(request, '/api/starter/me', headers)
+  const caps = await json(request, '/api/starter/capabilities', headers)
+  if (!caps.spaces.some(space => space.kind === 'tenant' && space.tenantId === 'alpha')) {
+    const tenant = await json(request, '/api/starter/platform/tenants/alpha', headers)
+    await json(request, '/api/starter/platform/tenants/alpha/owners', headers, 'post', { accountId: me.account.id, tenantVersion: tenant.version, reason: 'explicit audited test operator entry' })
+  }
+  return headers
+}
+async function joinBare(page, request, headers, permissions) {
+  await expect(page.getByText('尚未加入任何租户，请联系管理员')).toBeVisible()
+  const me = await json(page.request, '/api/starter/me', {})
+  expect(me.username).toBeFalsy()
+  expect((await json(page.request, '/api/starter/capabilities', {})).spaces.filter(space => space.kind === 'tenant')).toEqual([])
+  const role = (await json(request, tenantBase + '/roles', headers, 'post', { name: 'External explicit role ' + me.account.id, enabled: true, permissions, reason: 'explicit external grant' })).after
+  await json(request, tenantBase + '/members', headers, 'post', { accountId: me.account.id, roleIds: [role.id], reason: 'directory selection after JIT' })
+  // A visibility refresh may already have left the bare page after the grant.
+  // The shell refresh is always available and waits for the same live capabilities.
+  await page.getByRole('button', { name: '刷新权限', exact: true }).click()
+  await expect(page.getByText('尚未加入任何租户，请联系管理员')).toBeHidden()
+  await page.getByRole('combobox', { name: '当前空间', exact: true }).selectOption('alpha')
+  await expect(page).toHaveURL(/#\/starter\?tenant=alpha$/)
+  await page.getByRole('navigation', { name: '业务导航', exact: true }).getByRole('link', { name: '项目管理', exact: true }).click()
   await expect(page.getByRole('heading', { name: '项目管理' })).toBeVisible()
-  await expect(page.getByText('暂无可访问的项目')).toBeVisible()
+  return me
+}
+const business = () => Object.fromEntries(['projects', 'customers', 'attachments', 'workorders'].flatMap(module => ['read', 'create', 'update', 'delete'].map(action => [`${module}.${action}`, 'own'])))
+
+test('external-only Keycloak browser login, scoped CRUD, CSRF rejection and logout', async ({ page, request }) => {
+  test.setTimeout(60000)
+  // Historical title retained: mixed enables emergency local login; OIDC identities still have no local username/password.
+  const headers = await administrator(request)
+  await oidcSignIn(page, 'oidc-alice')
+  await expect(page.getByText('尚未加入任何租户，请联系管理员')).toBeVisible()
+  const permissions = { ...business(), ...Object.fromEntries(management.map(key => [key, 'tenant'])) }
+  await joinBare(page, request, headers, permissions)
   await expect(page.getByText('Bob private')).toHaveCount(0)
-  const session = (await page.context().cookies()).find((c) => c.name === cookieName)
-  expect(session?.httpOnly).toBe(true)
+  const session = (await page.context().cookies()).find(cookie => cookie.name === cookieName)
+  expect(session?.httpOnly).toBe(true); expect(session?.sameSite).toBe('Lax')
   if (process.env.STARTER_E2E_STRICT_TLS === '1') { expect(session?.secure).toBe(true); expect(session?.path).toBe('/') }
-  expect(session?.sameSite).toBe('Lax')
   expect(await page.evaluate(() => localStorage.getItem('token') || '')).toBe('')
-  const csrf = await page.request.post('/api/starter/tenants/alpha/projects', {
-    data: { title: 'forged' }, headers: { Origin: 'https://foreign.example' }
-  })
-  expect(csrf.status()).toBe(403)
-  await page.getByRole('link', { name: '客户管理', exact: true }).click()
-  await expect(page.getByRole('cell', { name: 'Imported customer', exact: true })).toBeVisible()
-  await expect(page.getByRole('cell', { name: 'Bob customer', exact: true })).toHaveCount(0)
-  const customerCsrf = await page.request.post('/api/starter/tenants/alpha/customers', { data: { name: 'forged', phone: 'no' }, headers: { Origin: 'https://foreign.example' } })
-  expect(customerCsrf.status()).toBe(403)
-  await page.getByRole('button', { name: '新建客户' }).click()
-  await page.getByRole('dialog').getByRole('textbox', { name: '客户名称' }).fill('OIDC customer')
-  await page.getByRole('dialog').getByRole('textbox', { name: '联系方式' }).fill('OIDC test contact')
-  await page.getByRole('dialog').getByRole('button', { name: '保存', exact: true }).click()
-  await expect(page.getByRole('dialog')).not.toBeVisible()
-  await expect(page.getByRole('cell', { name: 'OIDC customer', exact: true })).toBeVisible()
-  await page.getByRole('navigation', { name: '业务导航' }).getByRole('link', { name: '项目管理', exact: true }).click()
-  await page.getByRole('link', { name: '成员管理', exact: true }).click()
-  await expect(page.getByRole('heading', { name: '成员管理' })).toBeVisible()
-  const memberCsrf = await page.request.post('/api/starter/tenants/alpha/members', {
-    data: { subject: 'gva:00000000-0000-0000-0000-000000000010', readScope: 'own', writeScope: 'none', ackSharedPolicy: true },
-    headers: { Origin: 'https://foreign.example' }
-  })
-  expect(memberCsrf.status()).toBe(403)
-  await page.getByRole('button', { name: '添加成员' }).click()
-  await page.getByRole('dialog').getByRole('textbox', { name: '账号标识' }).fill('gva:00000000-0000-0000-0000-000000000010')
-  await page.getByRole('dialog').getByText('我确认本次变更影响该租户所有业务模块', { exact: true }).click()
-  await page.getByRole('dialog').getByRole('button', { name: '保存', exact: true }).click()
-  await expect(page.getByRole('dialog')).not.toBeVisible()
-  await expect(page.getByRole('cell', { name: 'gva:00000000-0000-0000-0000-000000000010', exact: true })).toBeVisible()
-  await page.getByRole('navigation', { name: '业务导航' }).getByRole('link', { name: '项目管理', exact: true }).click()
+  await json(page.request, tenantBase + '/projects', { Origin: 'https://foreign.example' }, 'post', { title: 'forged' }, 403)
   await page.getByRole('button', { name: '新建项目' }).click()
   await page.getByRole('dialog').getByRole('textbox').fill('OIDC project')
-  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认/i }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '保存', exact: true }).click()
   await expect(page.getByRole('cell', { name: 'OIDC project', exact: true })).toBeVisible()
-  await page.getByRole('button', { name: '编辑', exact: true }).click()
+  await rowAction(page, 'OIDC project', '编辑')
   await page.getByRole('dialog').getByRole('textbox').fill('OIDC revised')
-  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认/i }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '保存', exact: true }).click()
   await expect(page.getByRole('cell', { name: 'OIDC revised', exact: true })).toBeVisible()
-  await page.getByRole('button', { name: '删除', exact: true }).click()
-  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认/i }).click()
-  await expect(page.getByText('暂无可访问的项目')).toBeVisible()
-  await expect(page.getByRole('dialog')).not.toBeVisible()
-  await page.getByRole('button', { name: '退出登录' }).click()
-  await expect(page).toHaveURL(/#\/login/)
-  const old = await page.request.get('/api/starter/me', { headers: { Cookie: `${cookieName}=${session.value}` } })
-  expect(old.status()).toBe(401)
+  await rowAction(page, 'OIDC revised', '删除')
+  await page.getByRole('dialog').getByRole('button', { name: '删除', exact: true }).click()
+  await expect(page.getByText('暂无记录', { exact: true })).toBeVisible()
+  await page.getByRole('link', { name: '成员管理', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '成员', exact: true })).toBeVisible()
+  await json(page.request, tenantBase + '/members', { Origin: 'https://foreign.example' }, 'post', { accountId: '00000000-0000-0000-0000-000000000010', roleIds: [], reason: 'CSRF denied' }, 403)
+  await signOut(page); await expect(page).toHaveURL(/#\/login/)
+  await json(page.request, '/api/starter/me', { Cookie: `${cookieName}=${session.value}` }, 'get', undefined, 401)
 })
 
-test('external realm-admin with matching email is not automatically bound', async ({ page }) => {
-  await assertRealmAdministrator(page.request, '00000000-0000-0000-0000-000000000002')
-  // Historical title retained. Current accounts have no email column: prove an actual local username collision.
-  const local = await page.request.post('/api/base/login', { data: { username: 'oidc-unbound', password: process.env.STARTER_E2E_PASSWORD || 'starter-e2e-password' } })
-  expect(local.status()).toBe(200)
-  const logged = await local.json(); expect(logged.code).toBe(0); expect(logged.data.token).toBeTruthy()
-  expect((await page.request.get('/api/starter/me', { headers: { 'x-token': logged.data.token } })).status()).toBe(200)
+test('external realm-admin with matching email is not automatically bound', async ({ page, request }) => {
+  await assertRealmAdministrator(request, '00000000-0000-0000-0000-000000000002')
+  const local = await json(request, '/api/base/login', {}, 'post', { username: 'oidc-unbound', password: fixturePassword() })
+  const existing = await json(request, '/api/starter/me', { 'x-token': local.token })
   await oidcSignIn(page, 'oidc-unbound')
-  await expect(page.getByText(/身份未绑定/)).toBeVisible()
-  const status = await page.request.get('/api/starter/auth/session')
-  expect((await status.json()).data.authenticated).toBe(false)
-  expect((await page.context().cookies()).some((c) => c.name === cookieName)).toBe(false)
+  await expect(page.getByText('尚未加入任何租户，请联系管理员')).toBeVisible()
+  const me = await json(page.request, '/api/starter/me', {})
+  expect(existing.account.email).toBe('alice@example.com')
+  expect(me.account.email).toBe(existing.account.email)
+  expect(me.account.id).not.toBe(existing.account.id)
+  expect(me.username).toBeFalsy()
+  expect((await json(page.request, '/api/starter/capabilities', {})).spaces.filter(space => space.kind === 'tenant')).toEqual([])
+  const caps = await json(page.request, '/api/starter/capabilities', {})
+  expect(caps.spaces).toEqual([])
+  await json(page.request, tenantBase + '/projects', {}, 'get', undefined, 403)
+  await json(page.request, '/api/starter/platform/accounts', {}, 'get', undefined, 403)
 })
 
 test('disabling the Keycloak account rejects its next business request', async ({ page, request }) => {
+  const operator = await administrator(request)
   await oidcSignIn(page, 'oidc-alice')
-  await expect(page.getByRole('heading', { name: '项目管理' })).toBeVisible()
+  await joinBare(page, request, operator, business())
   const root = new URL(process.env.STARTER_E2E_KEYCLOAK_ISSUER).origin
-  const login = await request.post(`${root}/realms/master/protocol/openid-connect/token`, {
-    form: { grant_type: 'password', client_id: 'admin-cli', username: idpUsername, password: idpPassword }
-  })
+  const login = await request.post(`${root}/realms/master/protocol/openid-connect/token`, { form: { grant_type: 'password', client_id: 'admin-cli', username: idpUsername, password: idpPassword } })
   expect(login.ok()).toBe(true)
-  const credentials = await login.json()
-  const headers = { Authorization: `Bearer ${credentials.access_token}` }
-  const userURL = `${root}/admin/realms/${realm}/users/00000000-0000-0000-0000-000000000001`
+  const headers = { Authorization: `Bearer ${(await login.json()).access_token}` }
+  const path = `${root}/admin/realms/${realm}/users/00000000-0000-0000-0000-000000000001`
   try {
-    expect((await request.put(userURL, { headers, data: { enabled: false } })).ok()).toBe(true)
-    expect((await page.request.get('/api/starter/tenants/alpha/access/roles')).status()).toBe(401)
-    expect((await page.request.get('/api/starter/me')).status()).toBe(401)
-  } finally {
-    expect((await request.put(userURL, { headers, data: { enabled: true } })).ok()).toBe(true)
-  }
+    expect((await request.put(path, { headers, data: { enabled: false } })).ok()).toBe(true)
+    await json(page.request, tenantBase + '/projects', {}, 'get', undefined, 401)
+    await json(page.request, '/api/starter/me', {}, 'get', undefined, 401)
+  } finally { expect((await request.put(path, { headers, data: { enabled: true } })).ok()).toBe(true) }
 })
 
-test('Keycloak cookie session uploads and downloads private attachments with Origin enforcement', async ({ page }) => {
-  await oidcSignIn(page, 'oidc-alice')
-  await expect(page.getByRole('heading', { name: '项目管理' })).toBeVisible()
+test('Keycloak cookie session uploads and downloads private attachments with Origin enforcement', async ({ page, request }) => {
+  const headers = await administrator(request)
+  await oidcSignIn(page, 'oidc-alice'); await joinBare(page, request, headers, business())
   await page.getByRole('link', { name: '业务附件', exact: true }).click()
   await expect(page.getByRole('heading', { name: '业务附件' })).toBeVisible()
-  await expect(page.getByRole('cell', { name: 'Imported private.txt', exact: true })).toBeVisible()
-  const forged = await page.request.post('/api/starter/tenants/alpha/attachments', {
-    headers: { Origin: 'https://foreign.example' },
-    multipart: { file: { name: 'forged.txt', mimeType: 'text/plain', buffer: Buffer.from('deny') } }
-  })
+  await expect(page.getByText('Bob attachment')).toHaveCount(0)
+  const forged = await page.request.post(tenantBase + '/attachments', { headers: { Origin: 'https://foreign.example' }, multipart: { file: { name: 'forged.txt', mimeType: 'text/plain', buffer: Buffer.from('deny') } } })
   expect(forged.status()).toBe(403)
-  await page.getByLabel('选择附件').setInputFiles({ name: 'OIDC attachment.txt', mimeType: 'text/plain', buffer: Buffer.from('External session bytes') })
-  await page.getByRole('button', { name: '上传附件', exact: true }).click()
-  const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'OIDC attachment.txt', exact: true }) })
-  await expect(row).toBeVisible()
-  const pending = page.waitForEvent('download')
-  await row.getByRole('button', { name: '下载', exact: true }).click()
-  const download = await pending
-  expect(download.suggestedFilename()).toBe('OIDC attachment.txt')
-  const stream = await download.createReadStream()
-  const chunks = []
+  await page.getByLabel('上传附件', { exact: true }).setInputFiles({ name: 'OIDC attachment.txt', mimeType: 'text/plain', buffer: Buffer.from('External session bytes') })
+  await expect(page.getByRole('cell', { name: 'OIDC attachment.txt', exact: true })).toBeVisible()
+  const pending = page.waitForEvent('download'); await rowAction(page, 'OIDC attachment.txt', '下载')
+  const download = await pending; expect(download.suggestedFilename()).toBe('OIDC attachment.txt')
+  const stream = await download.createReadStream(), chunks = []
   for await (const chunk of stream) chunks.push(chunk)
   expect(Buffer.concat(chunks).toString('utf8')).toBe('External session bytes')
   expect(await page.evaluate(() => localStorage.getItem('token') || '')).toBe('')
 })
 
-test('password and Keycloak share local role management; external roles grant nothing and local revocation is immediate', async ({ page, browser }) => {
-  await oidcSignIn(page, 'oidc-alice')
-  await expect(page.getByRole('heading', { name: '项目管理' })).toBeVisible()
-  await page.goto('/#/starter/access?authorization=platform')
-  await expect(page.getByRole('combobox', { name: '授权作用域' })).toHaveValue('platform')
-  await page.getByRole('button', { name: '查看矩阵' }).first().click()
-  await expect(page.getByRole('combobox', { name: 'access.platform.roles.write', exact: true })).toBeDisabled()
-  await page.getByRole('button', { name: '关闭矩阵' }).click()
-  const platform = (await (await page.request.get('/api/starter/access/platform/roles')).json()).data
-  const validPlatformPreview = { kind: 'role', expectedRevision: platform.namespace.revision, role: { name: 'Uncommitted platform draft', enabled: true, version: 0, permissions: {} } }
-  for (const headers of [{}, { Origin: 'https://foreign.example' }]) expect((await page.request.post('/api/starter/access/platform/roles/preview', { headers, data: validPlatformPreview })).status()).toBe(403)
-  await assertRealmAdministrator(page.request, '00000000-0000-0000-0000-000000000003')
-  const peerContext = await browser.newContext({ baseURL: new URL(page.url()).origin }), peer = await peerContext.newPage()
-  const local = await peer.request.post('/api/base/login', { data: { username: 'local.bob', password: (process.env.STARTER_E2E_PASSWORD || 'starter-e2e-password') } })
-  const logged = await local.json(); expect(logged.code).toBe(0)
-  const localHeaders = { 'x-token': logged.data.token }
-  // The same exact local principal is explicitly bound to this provider's sub.
-  const localMe = (await (await peer.request.get('/api/starter/me', { headers: localHeaders })).json()).data
-  await peerContext.clearCookies()
+test('password and Keycloak share local role management; external roles grant nothing and local revocation is immediate', async ({ page, request, browser }) => {
+  test.setTimeout(60000)
+  const operator = await administrator(request)
+  await assertRealmAdministrator(request, '00000000-0000-0000-0000-000000000003')
+  // Self-link, never manual sub binding: recent local password + real external callback.
+  await page.goto('/#/login')
+  await page.getByPlaceholder('请输入用户名').fill('local.bob')
+  await page.getByPlaceholder('请输入密码', { exact: true }).fill(fixturePassword())
+  await page.getByRole('button', { name: /^登\s*录$/ }).click()
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('token'))).toMatch(/^[A-Za-z0-9_-]{43}$/)
+  const token = await page.evaluate(() => localStorage.getItem('token'))
+  let localHeaders = { 'x-token': token }
+  const before = await json(request, '/api/starter/me', localHeaders)
+  let completionCalls = 0
+  page.on('request', request => { if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/starter/account/external-login/complete') completionCalls++ })
+  await page.goto('/#/starter/account?tenant=alpha')
+  const provider = (await json(request, '/api/starter/platform/providers', operator))[0]
+  await page.getByRole('combobox', { name: '身份提供方', exact: true }).selectOption(provider.id)
+  await page.getByLabel('当前本地密码', { exact: true }).fill('incorrect-current-password')
+  await page.getByRole('button', { name: '添加外部登录', exact: true }).click()
+  await expect(page.getByRole('alert')).toHaveText('当前密码不正确')
+  await expect(page).toHaveURL(/#\/starter\/account/)
+  await expect(page.getByLabel('当前本地密码', { exact: true })).toHaveValue('incorrect-current-password')
+  await expect(page.getByRole('combobox', { name: '身份提供方', exact: true })).toHaveValue(provider.id)
+  expect((await json(request, '/api/starter/me', localHeaders)).account.id).toBe(before.account.id)
+  await page.getByLabel('当前本地密码', { exact: true }).fill(fixturePassword())
+  await page.getByRole('button', { name: '添加外部登录', exact: true }).click()
+  await externalForm(page, 'oidc-bob')
+  await expect(page.getByText('外部登录已关联，账号与授权保持不变')).toBeVisible()
+  const linked = await json(request, '/api/starter/me', localHeaders)
+  expect(linked.account.id).toBe(before.account.id)
+  expect(linked.authentication).toBe('local')
+  const identity = linked.identities.find(item => item.providerId === provider.id)
+  expect(identity?.issuer).toBe(process.env.STARTER_E2E_KEYCLOAK_ISSUER)
+  expect(identity?.displayName).toBeTruthy()
+  await expect(page.getByRole('listitem').filter({ hasText: identity.issuer })).toContainText([identity.displayName, identity.email].join('来源邮箱'))
+  await expect(page.getByText('尚未关联外部登录方式。', { exact: true })).toHaveCount(0)
+  expect(new URL(page.url()).hash).not.toContain('link=ready')
+  expect(completionCalls).toBe(1)
+  await page.reload()
+  await expect(page.getByRole('listitem').filter({ hasText: identity.issuer })).toContainText([identity.displayName, identity.email].join('来源邮箱'))
+  expect(completionCalls).toBe(1)
+  await signOut(page)
+  await expect(page).toHaveURL(/#\/login/)
+  await json(request, '/api/starter/me', localHeaders, 'get', undefined, 401)
+  // Compare a fresh password session: the browser logout revoked its old token.
+  const local = await json(request, '/api/base/login', {}, 'post', { username: 'local.bob', password: fixturePassword() })
+  localHeaders = { 'x-token': local.token }
+  // A new browser context ensures a fresh external authentication with no local token.
+  const context = await browser.newContext({ locale: 'zh-CN', baseURL: new URL(page.url()).origin }), peer = await context.newPage()
   await oidcSignIn(peer, 'oidc-bob')
-  await expect(peer.getByRole('heading', { name: '项目管理' })).toBeVisible()
-  const oidcMe = (await (await peer.request.get('/api/starter/me')).json()).data
-  expect(oidcMe.principal).toEqual(localMe.principal)
-  const endpoint = '/api/starter/tenants/alpha/access'
-  // Bob has actual realm-management/realm-admin plus a realm starter-admin role, but no local administrative binding.
-  expect((await peer.request.get(endpoint + '/roles')).status()).toBe(403)
-  const origin = new URL(page.url()).origin
-  async function grant(enabled) {
-    const roles = (await (await page.request.get(endpoint + '/roles')).json()).data
-    const role = roles.roles.find((r) => r.administrative)
-    const set = (await (await page.request.get(endpoint + '/bindings', { params: { subject: localMe.principal.subject } })).json()).data
-    const items = set.bindings.filter((b) => b.roleId !== role.id).map((b) => ({ roleId: b.roleId, enabled: b.enabled }))
-    items.push({ roleId: role.id, enabled })
-    const data = { kind: 'bindings', expectedRevision: roles.namespace.revision, bindings: { subject: localMe.principal.subject, setHash: set.setHash, items } }
-    const checked = await page.request.post(endpoint + '/bindings/preview', { headers: { Origin: origin }, data })
-    expect(checked.status()).toBe(200)
-    data.previewHash = (await checked.json()).data.previewHash
-    const applied = await page.request.put(endpoint + '/bindings', { headers: { Origin: origin }, data })
-    expect(applied.status()).toBe(200)
-  }
-  await grant(true)
-  // Independent request context has no external Cookie: actually test password JWT policy.
-  const localContext = await browser.newContext({ baseURL: origin })
-  expect((await localContext.request.get('/api/starter/tenants/alpha/access/roles', { headers: localHeaders })).status()).toBe(200)
-  expect((await peer.request.get(endpoint + '/roles')).status()).toBe(200)
-  const passwordCaps = (await (await localContext.request.get('/api/starter/capabilities', { headers: localHeaders })).json()).data
-  const externalCaps = (await (await peer.request.get('/api/starter/capabilities')).json()).data
-  expect(passwordCaps.fingerprint).toBe(externalCaps.fingerprint)
-  expect(passwordCaps.namespaces).toEqual(externalCaps.namespaces)
-  await peer.getByRole('button', { name: '刷新权限', exact: true }).click()
-  await peer.getByRole('navigation', { name: '业务导航' }).getByRole('link', { name: '角色与授权', exact: true }).click()
-  await peer.getByRole('button', { name: '创建业务角色' }).click()
-  await peer.getByRole('textbox', { name: '角色名称', exact: true }).fill('Keycloak local role administration')
-  await peer.getByRole('combobox', { name: 'projects.read', exact: true }).selectOption('own')
-  await peer.getByRole('button', { name: '预览角色变更' }).click()
-  await peer.getByRole('region', { name: '授权变更预览' }).getByRole('checkbox').check()
-  await peer.getByRole('button', { name: '确认应用授权', exact: true }).click()
-  await expect(peer.getByRole('rowheader', { name: 'Keycloak local role administration', exact: true })).toBeVisible()
-  const roles = (await (await peer.request.get(endpoint + '/roles')).json()).data
-  const data = { kind: 'role', expectedRevision: roles.namespace.revision, role: { name: 'CSRF must not create', enabled: true, administrative: false, permissions: { 'projects.read': 'own' } } }
-  for (const headers of [{}, { Origin: 'https://foreign.example' }]) expect((await peer.request.post(endpoint + '/roles/preview', { headers, data })).status()).toBe(403)
-  const invalid = await localContext.request.get(endpoint + '/roles', { headers: { ...localHeaders, Cookie: `${cookieName}=invalid` } })
-  expect(invalid.status()).toBe(401)
-  await grant(false)
-  expect((await peer.request.get(endpoint + '/roles')).status()).toBe(403)
-  expect((await localContext.request.get(endpoint + '/roles', { headers: localHeaders })).status()).toBe(403)
-  // The external session remains active for its separately granted business role.
-  expect((await peer.request.get('/api/starter/tenants/alpha/projects')).status()).toBe(200)
-  await peer.getByRole('button', { name: '刷新权限', exact: true }).click()
-  await expect(peer.getByText('403：没有此租户的页面访问权限')).toBeVisible()
-  const changeLiveAccount = (enabled) => accountState(process.env.STARTER_E2E_ACCESS_STATE, localMe.principal.subject.slice(4), enabled)
+  const external = await json(peer.request, '/api/starter/me', {})
+  expect(external.account.id).toBe(before.account.id)
+  await json(peer.request, tenantBase + '/roles', {}, 'get', undefined, 403)
+  await json(peer.request, '/api/starter/platform/accounts', {}, 'get', undefined, 403)
+  const role = (await json(request, tenantBase + '/roles', operator, 'post', { name: 'Bob bounded administrator', enabled: true, permissions: Object.fromEntries([...management, 'projects.read'].map(key => [key, key === 'projects.read' ? 'own' : 'tenant'])), reason: 'explicit local administrative grant' })).after
+  let member = (await json(request, tenantBase + '/members', operator)).find(row => row.accountId === before.account.id)
+  const original = [...member.roleIds]
+  await json(request, `${tenantBase}/members/${member.id}/assignments`, operator, 'put', { roleIds: [...original, role.id], memberVersion: member.version, assignmentVersion: member.assignmentVersion, reason: 'explicit grant, external roles ignored' })
+  await json(request, tenantBase + '/roles', localHeaders)
+  await json(peer.request, tenantBase + '/roles', {})
+  const localCaps = await json(request, '/api/starter/capabilities', localHeaders), externalCaps = await json(peer.request, '/api/starter/capabilities', {})
+  expect(externalCaps).toEqual(localCaps)
+  const draft = { name: 'CSRF must not create', enabled: true, permissions: { 'projects.read': 'own' }, reason: 'origin enforcement' }
+  for (const headers of [{}, { Origin: 'https://foreign.example' }]) await json(peer.request, tenantBase + '/role-preview', headers, 'post', draft, 403)
+  await json(request, tenantBase + '/roles', { ...localHeaders, Cookie: `${cookieName}=invalid` }, 'get', undefined, 401)
+  member = (await json(request, tenantBase + '/members', operator)).find(row => row.id === member.id)
+  await json(request, `${tenantBase}/members/${member.id}/assignments`, operator, 'put', { roleIds: original, memberVersion: member.version, assignmentVersion: member.assignmentVersion, reason: 'immediate local revocation' })
+  await json(request, tenantBase + '/roles', localHeaders, 'get', undefined, 403)
+  await json(peer.request, tenantBase + '/roles', {}, 'get', undefined, 403)
+  await json(peer.request, tenantBase + '/projects', {})
   try {
-    await changeLiveAccount(2)
-    expect((await peer.request.get(endpoint + '/roles')).status()).toBe(401)
-    expect((await localContext.request.get(endpoint + '/roles', { headers: localHeaders })).status()).toBe(401)
-  } finally { await changeLiveAccount(1) }
-  await localContext.close(); await peerContext.close()
+    await accountState(process.env.STARTER_E2E_ACCESS_STATE, before.account.id, 2)
+    await json(request, '/api/starter/me', localHeaders, 'get', undefined, 401)
+    await json(peer.request, '/api/starter/me', {}, 'get', undefined, 401)
+  } finally { await accountState(process.env.STARTER_E2E_ACCESS_STATE, before.account.id, 1) }
+  await context.close()
 })

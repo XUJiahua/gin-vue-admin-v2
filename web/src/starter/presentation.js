@@ -16,3 +16,15 @@ export function useModalPause(open) {
   }, { immediate: true, flush: 'sync' })
   onUnmounted(() => release?.())
 }
+
+// Discard-changes confirmations: the destructive choice is a danger outline button and focus starts
+// on the safe "continue editing" choice, so Enter never discards input by accident.
+export function discardOptions(extra = {}) {
+  let tries = 0
+  const focusSafe = () => {
+    const button = document.querySelector('.starter-discard .el-message-box__btns .el-button:not(.el-button--danger)')
+    if (button) button.focus(); else if (++tries < 20) requestAnimationFrame(focusSafe)
+  }
+  requestAnimationFrame(focusSafe)
+  return { customClass: 'starter-application starter-confirmation starter-discard', confirmButtonClass: 'el-button--danger is-plain', autofocus: false, type: 'warning', ...extra }
+}

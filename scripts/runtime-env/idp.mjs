@@ -6,7 +6,6 @@ import { join,dirname } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { json,write,uuid,run,fail,withCleanup } from './core.mjs'
 import { startOwned,inspectOwned,removeOwned } from './containers.mjs'
-import {verifyFixtureImage,fixtureImageSource} from './tunnel-images.mjs'
 const random=()=>randomBytes(32).toString('hex')
 const freePort=()=>new Promise((yes,no)=>{const s=createServer();s.once('error',no);s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>yes(p))})})
 export async function createDevIdP(instance,templates,{tls}={}){
@@ -24,8 +23,7 @@ export async function createDevIdP(instance,templates,{tls}={}){
  const args=['--user','0:0','--cap-drop=ALL','--cap-add=DAC_OVERRIDE','--security-opt=no-new-privileges','--memory=1g','--cpus=2','--pids-limit=512','--label','starter.dataset='+instance.dataset.datasetId,'--label','starter.realm='+realm.id,'--label','starter.client='+d.clientUUID,'-e','KC_BOOTSTRAP_ADMIN_USERNAME','-e','KC_BOOTSTRAP_ADMIN_PASSWORD','-v',imports+':/opt/keycloak/data/import:ro']
  if(tls)args.push('--network','host','-v',join(tls.directory,'server.crt')+':/tls/server.crt:ro','-v',join(tls.directory,'server.key')+':/tls/server.key:ro')
  else args.push('-p',`127.0.0.1:${port}:8080`)
- d.imageProof=await verifyFixtureImage(fixtureImageSource,'keycloak');await record({name:'starter-idp-'+instance.dataset.datasetId,allocationId:instance.allocationId,managerId:instance.managerId,task:instance.task})
- args.push(d.imageProof.reference,tls?'start':'start-dev','--import-realm','--hostname='+d.origin)
+ args.push('quay.io/keycloak/keycloak@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43',tls?'start':'start-dev','--import-realm','--hostname='+d.origin)
  if(tls)args.push('--https-port='+port,'--https-certificate-file=/tls/server.crt','--https-certificate-key-file=/tls/server.key','--http-enabled=false')
  await startOwned({name:'starter-idp-'+instance.dataset.datasetId,allocationId:instance.allocationId,managerId:instance.managerId,task:instance.task,args,env,record})
  for(let n=0;n<180;n++){
@@ -36,10 +34,36 @@ export async function createDevIdP(instance,templates,{tls}={}){
  await verifyDevRealm(d);d.ready=true;await write(join(path,'idp.json'),d);await saveState(instance)
  return d
 }
-export async function idpRequest(d,url,options={}){
+export async function idpRequest(d,url,options={},responseContract={}){
  if(!url.startsWith(d.origin+'/'))fail('IdP request origin mismatch')
- const raw=await run(process.execPath,[fileURLToPath(new URL('./fetch-trusted.mjs',import.meta.url))],{input:JSON.stringify({url,options}),env:{...process.env,...(d.caPath?{NODE_EXTRA_CA_CERTS:d.caPath}:{})}})
+ const raw=await run(process.execPath,[fileURLToPath(new URL('./fetch-trusted.mjs',import.meta.url))],{input:JSON.stringify({url,options,...responseContract}),env:{...process.env,...(d.caPath?{NODE_EXTRA_CA_CERTS:d.caPath}:{})}})
  return JSON.parse(raw)
+}
+// Ordinary governance HTTP, after the app is ready. Fixtures never prebind sub.
+export async function configureOwnedProvider(instance,{username,password}){
+ const d=instance.idp;await verifyDevRealm(d)
+ const request=async(path,options={})=>{
+  const raw=await run(process.execPath,[fileURLToPath(new URL('./fetch-trusted.mjs',import.meta.url))],{input:JSON.stringify({url:instance.origins.local+'/api'+path,options}),env:{...process.env,...(d.caPath?{NODE_EXTRA_CA_CERTS:d.caPath}:{})}})
+  const result=JSON.parse(raw);if(result.status!==200)fail('owned provider governance request failed: '+path)
+  return result.body.data
+ }
+ const login=await request('/base/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password})})
+ const headers={'Content-Type':'application/json','x-token':login.token,Origin:instance.origins.local}
+ const rows=await request('/starter/platform/providers',{headers})
+ let provider=rows.find(row=>row.issuer===d.issuer)
+ if(!provider){
+  const checked=await request('/starter/platform/providers/test',{method:'POST',headers,body:JSON.stringify({issuer:d.issuer,clientId:d.clientId,clientSecret:d.clientSecret})})
+  provider=await request('/starter/platform/providers',{method:'POST',headers,body:JSON.stringify({id:checked.providerId,checkId:checked.checkId,name:'Keycloak',allowJit:true,displayNameClaim:'name',emailClaim:'email',emailVerifiedClaim:'email_verified',reason:'owned disposable online provider setup'})})
+ }
+ const auth=await idpRequest(d,d.origin+'/realms/master/protocol/openid-connect/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'password',client_id:'admin-cli',username:d.adminUsername,password:d.adminPassword}).toString()})
+ if(auth.status!==200)fail('owned client configuration authentication failed')
+ const adminHeaders={Authorization:'Bearer '+auth.body.access_token,'Content-Type':'application/json'},path=d.origin+'/admin/realms/'+d.realm+'/clients/'+d.clientUUID
+ const client=await idpRequest(d,path,{headers:adminHeaders});if(client.status!==200||client.body.id!==d.clientUUID)fail('owned client configuration identity changed')
+ const changed=await idpRequest(d,path,{method:'PUT',headers:adminHeaders,body:JSON.stringify({...client.body,redirectUris:[instance.origins.local+'/api/starter/auth/oidc/'+provider.id+'/callback'],webOrigins:[instance.origins.local]})},{expectedStatus:204,expectEmpty:true})
+ if(changed.status!==204)fail('owned client redirect registration failed')
+ await request('/starter/auth/logout',{method:'POST',headers})
+ instance.idp.providerId=provider.id
+ await saveState(instance)
 }
 export async function verifyDevRealm(d){
  await inspectOwned(d.resource)

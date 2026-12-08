@@ -21,8 +21,10 @@ explicit scope and `aiDoc/relations/licensing-and-branding.md` for these changes
 - Use `server/internal/starter/projects` and `web/src/view/starter` as the business example.
   The offline startergen templates and fixed verifier implement the Starter contract;
   retired upstream online templates are not a supported development path.
-- Run `bash scripts/verify.sh` (Go 1.27.2+, Node 24, pnpm 10.34.8, Playwright Chromium installed).
-  Run PostgreSQL tests via `STARTER_TEST_POSTGRES_DSN` as described in operations.md.
+- Select final local acceptance using the matrix below and in `docs/starter/operations.md`.
+  Full local acceptance uses `bash scripts/verify.sh` (Go 1.26.10+, Node 24, pnpm 10.34.8,
+  Playwright Chromium installed), plus applicable specialist checks, including PostgreSQL
+  via `STARTER_TEST_POSTGRES_DSN` as described in operations.md.
 - Report commit SHA, commands/results, CI links, uncovered criteria and risks. A green
   `starter-gate` is necessary; a reviewer must still inspect the diff before merge.
 
@@ -43,6 +45,7 @@ acceptance criteria and a concise status record; do not create extra process doc
   the next candidate; never stop another task's processes.
 - After a failure, diagnose it and pass the smallest relevant reproduction before
   repeating full verification. Do not use repeated full runs as a substitute for diagnosis.
+  Diagnostic `ci-lanes:` partial CI is never merge evidence; see `docs/starter/testing.md`.
 - Prefer existing verification entry points and parameterized commands. Avoid per-SHA
   copies of controllers, polling loops, duplicate reports or new orchestration layers
   unless an acceptance criterion requires them. Use completion notifications when available.
@@ -54,8 +57,22 @@ acceptance criteria and a concise status record; do not create extra process doc
 - Separate temporary builds, active previews and retained evidence. Use existing exact-owner
   cleanup and retention commands at task close; do not add archival infrastructure to an
   unrelated task or delete shared caches, live previews or required failure evidence.
-- For documentation-only tasks, use diff/link/consistency checks during development and
-  report that runtime tests were not run. Existing CI and merge requirements still apply.
+
+Final local acceptance is selected conservatively by impact, not by file extension:
+
+| Change | Required final local acceptance |
+| --- | --- |
+| Documentation only | Diff, link and consistency checks; report runtime tests as not run. |
+| Limited CI event/command wiring and explanatory policy changes | Affected Node regressions plus available existing syntax/wiring checks and diff/link/consistency checks. This exception requires unchanged verification execution and safety behavior. |
+| Business, auth, schema, runtime, build identity, resource isolation/cleanup, case or receipt safety assertions, runner execution behavior | Full `bash scripts/verify.sh` plus applicable PostgreSQL, OIDC, generated, delivery/evolution and other specialist checks. Tool scripts have no blanket exemption. |
+| Mixed or uncertain impact | Apply the stricter requirement; uncertainty defaults to full local acceptance. |
+
+Record the selection reason, actual commands/results and uncovered checks in the existing task/PR.
+This matrix changes only local acceptance: every PR still requires all applicable complete CI jobs
+and `starter-gate` on the exact final HEAD, plus independent source review before merge.
+The complete verify entry point and CI execution remain unchanged; local selection does not select a CI lane.
+
+macOS 本地限制与已批准的适配见 [testing.md](docs/starter/testing.md#macos-本地说明)。
 
 ## Business invariants
 
@@ -64,7 +81,7 @@ acceptance criteria and a concise status record; do not create extra process doc
   Never derive identity, tenant membership or scopes from query/body/header hints.
 - Tenant identifiers select a resource; membership is verified independently from the database.
   No implicit admin bypass. Apply tenant + owner scope to list/get/update/delete, before pagination.
-  Runtime roles supply per-key allows; membership is the hard tenant/owner ceiling.
+  Runtime roles supply per-key ranges; enabled membership is the tenant boundary.
   AuthorizeAll reads every dependency in one SQL snapshot and one Decision scopes pre-read and mutation.
 - DTOs explicitly list allowed fields. Tenant and owner are assigned by the service.
 - Mutations and audit writes share a transaction. Require version checks for update/delete.
@@ -80,9 +97,18 @@ Check success, unauthenticated access, foreign tenant IDs, same-tenant foreign o
 read-only writes, revocation, forged owner/tenant inputs, stale versions and audit rollback.
 Keep verification fixtures disposable and local. No external credentials are needed by CI.
 Retired legacy platform, plugin and online tool routes must remain unregistered for every identity.
-Current role administration uses the dedicated access group: fixed offline administrative profiles,
-dynamic business roles, bounded delegation, no self escalation, namespace locks and transactional audits.
+Identity has accounts, tenants, members, roles (permission to range), and assignments.
+Online governance uses fixed platform administrators/tenant owners and custom tenant roles.
+Complete changed-role permissions must fit the actor's own ranges; no own assignment changes.
+The governance singleton lock, versions and transactional audits protect the last enabled
+owner in every tenant and the last enabled platform administrator with a usable login path.
+Only empty-store first administrator initialization is offline; no Manager/profile/generation.
 Password and OIDC identities use the same local DB roles; platform roles never bypass membership.
 For identity changes, also read docs/starter/oidc.md and run the disposable Keycloak job.
 Never automatically bind on email/username, trust external roles, accept direct external tokens
-on business APIs, skip introspection, or fall back to GVA when an external cookie is invalid.
+on business APIs, or fall back to local credentials when an external cookie is invalid.
+Providers with introspection require it on every protected request. Providers without it use
+verified ID tokens, short sessions and refresh; renewal failure ends the session.
+Exact issuer/sub JIT creates only bare accounts; mixed self-link needs both credential proofs.
+Providers are online DB records, secrets encrypted/write-only, issuer immutable, disable-only;
+all SDK traffic uses the SSRF-protected HTTP client. See identity-design.md for confirmed rules.

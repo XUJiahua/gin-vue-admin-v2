@@ -1,14 +1,35 @@
 // Additional product quality evidence, separate from fixed 28+14 policy assertions.
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+import { dangerStates } from './helpers/contrast.js'
 const personas = JSON.parse(readFileSync(process.env.STARTER_E2E_PERSONAS, 'utf8'))
 async function login(page) {
-  await page.goto('/#/starter/workorders')
+  await page.goto('/#/starter/workorders?tenant=alpha')
   await page.getByPlaceholder('请输入用户名').fill(personas.usernames.alice)
   await page.getByPlaceholder('请输入密码', { exact: true }).fill(personas.password)
   await page.getByRole('button', { name: /登\s*录/ }).click()
   await expect(page.getByRole('heading', { name: '工单管理' })).toBeVisible()
 }
+for (const module of ['customers', 'workorders']) test(`R1 VIS1 ${module} dark solid danger text keeps contrast in all enabled states`, async ({ page }, info) => {
+  await login(page)
+  const token = await page.evaluate(() => localStorage.getItem('token'))
+  const values = module === 'customers' ? { name: 'R1 contrast customer', phone: '' } : { title: 'R1 contrast workorder', status: 'open', priority: 1, urgent: false }
+  expect((await page.request.post(`/api/starter/tenants/alpha/${module}`, { headers: { 'x-token': token }, data: values })).status()).toBe(200)
+  await page.goto(`/#/starter/${module}?tenant=alpha`)
+  // Workorders is already the current route: external API creation needs an
+  // explicit list refresh rather than relying on a same-URL navigation.
+  await page.getByRole('button', { name: '刷新数据', exact: true }).click()
+  await page.getByRole('button', { name: '切换主题：使用深色', exact: true }).click()
+  await expect(page.locator('html')).toHaveClass(/dark/)
+  await page.setViewportSize({ width: 320, height: 900 })
+  // The solid danger control is the delete confirmation, opened from the record page.
+  const name = module === 'customers' ? values.name : values.title
+  await page.locator('.starter-data-cards li').getByRole('link', { name, exact: true }).click()
+  await page.getByRole('main').getByRole('button', { name: '删除', exact: true }).click()
+  const confirm = page.getByRole('dialog').filter({ hasText: name })
+  await dangerStates(page, confirm.getByRole('button', { name: '删除', exact: true }), info)
+  await confirm.getByRole('button', { name: '取消', exact: true }).click()
+})
 for (const width of [320, 390, 1280]) test(`default generated captions, keyboard CRUD and ID at ${width}`, async ({ page, context }, info) => {
   await page.setViewportSize({ width, height: 900 })
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
@@ -19,7 +40,7 @@ for (const width of [320, 390, 1280]) test(`default generated captions, keyboard
   await title.fill('默认成品 & "特殊普通文本"')
   await expect(dialog.getByText('待处理', { exact: true })).toBeVisible()
   await dialog.getByRole('combobox', { name: '状态' }).press('Enter')
-  await page.getByRole('option', { name: '处理中', exact: true }).click()
+  await page.getByRole('listbox').getByRole('option', { name: '处理中', exact: true }).click()
   await expect(page.getByRole('listbox')).not.toBeVisible()
   const geometry = await dialog.evaluate((el) => ({ width: el.getBoundingClientRect().width, viewport: innerWidth, font: getComputedStyle(el.querySelector('label')).fontSize, labels: [...el.querySelectorAll('label')].map((label) => ({ text: label.textContent, top: label.getBoundingClientRect().top, bottom: label.getBoundingClientRect().bottom })) }))
   expect(geometry.width).toBeLessThanOrEqual(width)
@@ -33,26 +54,35 @@ for (const width of [320, 390, 1280]) test(`default generated captions, keyboard
   const record = (await response.json()).data
   expect(record.status).toBe('in_progress')
   await expect(dialog).not.toBeVisible()
-  const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: '默认成品 & "特殊普通文本"', exact: true }) })
-  await expect(row.getByText('处理中', { exact: true })).toBeVisible()
-  await expect(row.locator('[data-tone=warning]')).toHaveText('处理中')
-  await expect(row.locator('summary')).toContainText(record.id.slice(0, 8))
-  await expect(row.locator('summary')).toContainText(record.id.slice(-6))
-  await row.locator('summary').focus()
+  // Earlier widths share the dataset, so address this case's own record.
+  const own = page.locator(`a[href*="/workorders/${record.id}?"]`)
+  const link = page.getByRole('link', { name: '默认成品 & "特殊普通文本"', exact: true }).and(own).filter({ visible: true })
+  await link.click()
+  await expect(page.getByRole('heading', { name: '默认成品 & "特殊普通文本"', exact: true })).toBeVisible()
+  // The detail is a panel beside the list (wide) or its own page (narrow); scope to it, not the list.
+  const recordInfo = page.locator('.starter-detail-panel, .starter-detail-page')
+  // System fields sit in a collapsed record-information group below the business fields.
+  await recordInfo.locator('summary', { hasText: '记录信息' }).click()
+  await expect(recordInfo.locator('[data-tone=warning]')).toHaveText('处理中')
+  const identifier = recordInfo.locator('.entity-id').filter({ has: page.getByRole('button', { name: `复制标识 ${record.id}`, exact: true }) })
+  await expect(identifier.locator('summary')).toContainText(record.id.slice(0, 8))
+  await expect(identifier.locator('summary')).toContainText(record.id.slice(-6))
+  await identifier.locator('summary').focus()
   await page.keyboard.press('Enter')
-  await expect(row.locator('code')).toHaveText(record.id)
-  await row.getByRole('button', { name: `复制标识 ${record.id}` }).focus()
+  await expect(identifier.locator('code')).toHaveText(record.id)
+  await identifier.getByRole('button', { name: `复制标识 ${record.id}` }).focus()
   await page.keyboard.press('Enter')
-  await expect(row.getByRole('status')).toHaveText('已复制完整标识')
+  await expect(identifier.getByRole('status')).toHaveText('已复制完整标识')
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(record.id)
-  await row.getByRole('button', { name: '编辑', exact: true }).click()
+  await recordInfo.getByRole('button', { name: '编辑', exact: true }).click()
   await expect(dialog.getByText('处理中', { exact: true })).toBeVisible()
   await title.fill('已编辑默认成品')
   await dialog.getByRole('button', { name: '保存', exact: true }).click()
-  await expect(page.getByRole('cell', { name: '已编辑默认成品', exact: true })).toBeVisible()
-  await expect(page.getByRole('dialog', { name: '工单', exact: true, includeHidden: true })).toBeHidden()
-  const edited = page.getByRole('row').filter({ has: page.getByRole('cell', { name: '已编辑默认成品', exact: true }) })
-  if (await edited.locator('details').evaluate((el) => el.open)) await edited.locator('summary').press('Enter')
-  expect(await edited.locator('details').evaluate((el) => el.open)).toBe(false)
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole('heading', { name: '已编辑默认成品', exact: true })).toBeVisible()
+  // Wide viewports show the detail beside the list; narrow ones show a page with a back link.
+  if (width >= 1024) await page.getByRole('button', { name: '关闭详情', exact: true }).click()
+  else await page.getByRole('link', { name: '返回工单列表', exact: true }).click()
+  await expect(page.getByRole('link', { name: '已编辑默认成品', exact: true }).and(own).filter({ visible: true })).toBeVisible()
   await page.screenshot({ path: info.outputPath('normal-live-list.png'), fullPage: true, animations: 'disabled' })
 })

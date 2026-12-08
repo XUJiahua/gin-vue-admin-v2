@@ -18,32 +18,51 @@
 不支持旧产品schema接管、双lineage互通或授权回填，不自动drop。历史文件仅保留字节证明；一次性旧fixture明确重建。
 完整备份恢复到独立目标验证后才审阅切换，无自动down迁移。详见 [schema](schema-lineage.md)。
 
-1. account-check/apply 使用精确UUID/username/mode与原文件SHA；新密码只从显式环境变量读取。
-2. external-only 再用 issuer/sub 精确 bind；不按email绑定，不信任外部roles。
-3. 首位授权仅显式 access-check/apply bootstrap；根 README 中两个有限JSON示例列出全部member、role、profile、binding、Manager。
-4. 静态“角色与授权”入口在线管理业务role矩阵/用户分配，行政profile只读；[委派与双管理员流程](roles.md)。
-5. grant/seed 只变更已初始化租户的member上限，不授role。Manager另行离线授新→验证→撤旧。
+1. `starterctl init` only initializes the first platform administrator in an empty identity store; temporary passwords expire in 24 hours and require first-login rotation.
+2. Create local accounts and tenants online. OIDC personnel belong to the IdP; exact issuer/sub JIT creates bare accounts, never email/username association.
+3. Platform governance and tenant ownership/custom roles are separate. Full old/new changed-role matrices must fit the actor's own ranges; own assignments cannot change.
+4. A paused member retains paused assignments; enabling rechecks and restores them. Removal deletes assignments. No Manager/profile/generation or membership scope ceiling.
+5. Provider records are online only. Introspection is required per protected request when available; otherwise verified ID token, short session and refresh. All SDK traffic uses the protected HTTP client.
 
-同作用域多角色逐key并集再交membership/动作依赖；无默认超级管理员/active-role/deny。
-更新/删除必须同时read，scope交集同快照；授权/审计/version写同事务，最后管理员/自我提升保护在CLI与HTTP一致执行。
-客户/附件离线导入保留显式tenant/owner、哈希、幂等证明和审计，不重建旧管理后台。
+Migration 0012 replaces old identity tables only when all existing application data is empty; otherwise it refuses. Rebuild old disposable development databases. Historical migration bytes remain unchanged. Business imports still require explicit tenant/owner and hash proofs.
 
 ## 验证时机
 
 默认执行节奏见根 `AGENTS.md` 的 Default execution workflow：开发期间运行受影响检查与已知失败复现，
-需要预览的任务尽早展示可用结果并继续已授权工作；候选代码收敛并固定干净 SHA 后，再运行下列累计验证。
+需要预览的任务尽早展示可用结果并继续已授权工作；候选代码收敛并固定干净 SHA 后，按下列矩阵选择最终本地验收。
 源码变化先回到开发阶段，集中修复后重启候选验证；失败先诊断并通过最小复现，不为每个中间提交重复全量门禁。
-纯文档任务开发期检查 diff、链接与一致性；最终 CI、适用安全验收及 merge 前独立审查要求不变。
+
+| 改动影响 | 最终本地验收 |
+| --- | --- |
+| 纯文档 | diff、链接与一致性检查；明确报告运行时测试未执行。 |
+| 有限 CI 事件/命令接线与说明政策变更 | 受影响 Node 回归、可用的现有语法/接线检查，以及 diff/链接/一致性检查；仅适用于不改变验证执行与安全行为的修改。 |
+| 业务/auth/schema/运行时/构建身份/资源隔离清理/case或receipt安全断言/runner执行行为变化 | 完整 `bash scripts/verify.sh` 及适用 PostgreSQL、OIDC、生成、delivery/evolution 等专项；工具脚本不一概豁免。 |
+| 混合或不确定影响 | 混合取更严要求，不确定默认完整本地验收。 |
+
+在现有任务/PR 记录选择理由、实际命令/退出码与未覆盖项，不另建流程报告。
+矩阵只决定本地验收，不选择 CI lane：所有 PR 仍须精确最终 HEAD 的全部适用完整 CI jobs/starter-gate
+与 merge 前独立源码 review。完整 verify 入口、用例/安全断言与 CI 执行保持原样。
 
 ## 累计验证
 
+矩阵要求完整本地验收时执行本节及适用专项；有限接线变更使用已有受影响入口，例如：
+
 ```bash
-(cd web && corepack pnpm install --frozen-lockfile && corepack pnpm exec playwright install chromium)
+node --test scripts/ci-lanes.test.mjs scripts/ci-suite-evidence.test.mjs scripts/local-verification.test.mjs
+git diff --check
+# actionlint 已安装时使用；没有现成工具时报告未运行，不为校验另装工具链。
+```
+
+完整本地验收入口：
+
+```bash
+(cd web && corepack pnpm install --frozen-lockfile)
+# Use the installed Chromium; do not install/download it during tool detection.
 bash scripts/verify.sh
 ```
 
 该脚本含backend全Go vet/race/build、state/lint/Vue build、Starter/应用/角色/五模块/退役API/开户浏览器、
-当前生成精确重放、固定28+独立14角色断言、有效receipt owner/漏read/漏role变异体。
+当前生成精确重放、固定28+独立14角色断言+query12、有效receipt owner/漏read/漏role变异体。
 报告必须在仓库外，生成验收要求clean tracked源码；候选代码不是恶意代码沙箱。
 
 PostgreSQL专用一次性集群中，账号需CREATE SCHEMA，各例创建/删除独立schema：
@@ -57,13 +76,21 @@ python3 scripts/verify-snapshot-mutant.py --out /absolute/new-external-report-di
 以及last-admin竞争。未设DSN不能用SQLite结果宣称PG通过。SQLite真入口还验证每连接FK、连接回收/事务孤儿拒绝。
 
 浏览器使用同一 Environment/Process 生命周期；先按根 README 预置专属持久 state
-和最多8GiB的 private build tmpfs，再从干净 linked worktree 执行：
+和专属构建目录，再从干净 linked worktree 执行；本地磁盘使用[显式 disk 模式](preview.md)
+（8GiB软件预算、至少5GiB空闲、独立0700 state/scratch，无需挂载），默认CI模式不变：
 
 ```bash
 node scripts/preview-setup.mjs --json
 node scripts/test-e2e.mjs --suite app,frontend-integration,roles --source "$(git rev-parse HEAD)"
 node scripts/test-e2e.mjs --suite oidc --source "$(git rev-parse HEAD)"
 ```
+
+缺镜像先用 `node scripts/preview-setup.mjs --suite oidc --json` 检查；只有明确准备时添加
+`--prepare-images`，仅拉所选suite依赖、每镜像一次且最多120秒，不改tag/proxy/trust。
+缺镜像与Docker权限/连接错误分别失败；准备原始日志留在私有state。十一个普通dev suite不需要容器镜像。
+工具探测禁止下载/安装，缺本地工具需先显式准备；已缓存项目Go仍可用。Corepack冷缓存失败时可能留下空的cache/temp元目录，不等于包安装，也不宣称完全零写入。
+本地verify先复用setup、格式检查和现有preview/module-install，再前端state/lint及浏览器启动检查，
+之后才backend race、build和全suite。已知失败可用既有 `--case` 最小复现，selection会记录未覆盖；不能代替最终全suite。
 
 默认 app-only，完整门禁仍使用 `bash scripts/verify.sh`。每个 live case 独立 Dataset、
 persona 与进程，fixture 入口只在私有 snapshot 编译，监听端口/身份来自 descriptor；
@@ -76,3 +103,5 @@ README全新副本用verify-readme.py；当前下游用verify-fresh-application.
 具体一次性资源/参数见脚本 --help 与维护文档。dependencies门禁保留完整扫描，不用skip/阈值放宽换绿。
 
 最终同一HEAD完整CI/starter-gate必须通过全部jobs，仍需独立源码review；不自动合并或部署。
+
+默认Dataset最低PG16与Keycloak/可信浏览器使用明确官方镜像digest；既有旧PG17 preview证据不重标为最低PG16。新schema升版/恢复使用单独Dataset，不借race集群代替整库恢复。

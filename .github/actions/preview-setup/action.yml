@@ -2,22 +2,18 @@ name: Owned preview scratch setup
 # This explicit CI operator step is outside the unprivileged preview manager.
 description: Provision private persistent state and a bounded build-only tmpfs
 inputs:
-  evidence-public-key:
-    description: SPKI RSA3072+ diagnostics operator public key, read by the calling workflow
-    required: true
+  image-suites:
+    description: Explicit suites whose pinned runtime images the CI operator must prepare
+    required: false
+    default: ''
 runs:
   using: composite
   steps:
     - shell: bash
       env:
-        STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY: ${{ inputs.evidence-public-key }}
+        STARTER_PREVIEW_IMAGE_SUITES: ${{ inputs.image-suites }}
       run: |
         set -euo pipefail
-        if [[ -z "$STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY" ]]; then
-          echo 'Configure Actions variable STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY with the diagnostics operator RSA3072+ public key; keep its private key off CI. See docs/starter/preview.md.' >&2
-          exit 1
-        fi
-        node scripts/check-preview-evidence-key.mjs
         preview_state="$RUNNER_TEMP/starter-preview-state"
         preview_build="$RUNNER_TEMP/starter-preview-build"
         mkdir -m 0700 "$preview_state" "$preview_build"
@@ -30,4 +26,6 @@ runs:
         p=Path(os.environ['PREVIEW_STATE'])/'mount-ownership.json'
         p.write_text(json.dumps({'format':'starter-ci-mount/v1','source':os.environ['PREVIEW_SOURCE'],'path':os.environ['PREVIEW_BUILD'],'runId':os.environ['GITHUB_RUN_ID'],'job':os.environ['GITHUB_JOB']}));p.chmod(0o600)
         PY
-        STARTER_PREVIEW_HOME="$preview_state" STARTER_PREVIEW_BUILD_HOME="$preview_build" node scripts/preview-setup.mjs --json
+        setup_args=(--json)
+        if [[ -n "$STARTER_PREVIEW_IMAGE_SUITES" ]]; then setup_args+=(--suite "$STARTER_PREVIEW_IMAGE_SUITES" --prepare-images); fi
+        STARTER_PREVIEW_HOME="$preview_state" STARTER_PREVIEW_BUILD_HOME="$preview_build" STARTER_PREVIEW_TASK="$preview_source" node scripts/preview-setup.mjs "${setup_args[@]}"

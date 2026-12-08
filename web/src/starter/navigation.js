@@ -1,10 +1,13 @@
+import { watch } from 'vue'
+import { t } from './locale'
 import { session } from './session'
 import { ElMessageBox } from 'element-plus'
 import { application, chooseTenant, commitNavigation, refreshContext } from './context'
 import { pages } from './modules'
-import { canEnter } from './modules/registry'
-import { pauseForModal } from './presentation'
+import { allowedTabs, canEnter } from './modules/registry'
+import { discardOptions, pauseForModal } from './presentation'
 let navigationSeq = 0
+let pendingNotice = ''
 let confirmation = null
 let cancelConfirmation = null
 const proposals = new WeakMap()
@@ -13,7 +16,7 @@ function confirmNavigation() {
   if (confirmation) return confirmation
   const release = pauseForModal()
   const pending = Promise.race([
-    ElMessageBox.confirm('尚有未保存修改，离开将丢失输入。', '离开页面', { customClass: 'starter-application starter-confirmation', confirmButtonText: '离开', cancelButtonText: '继续编辑', closeOnHashChange: false, type: 'warning' }),
+    ElMessageBox.confirm(t('nav.unsaved'), t('nav.leaveTitle'), discardOptions({ confirmButtonText: t('nav.leave'), cancelButtonText: t('nav.continue'), closeOnHashChange: false })),
     new Promise((_, reject) => { cancelConfirmation = () => reject(new Error('视图已失效')) })
   ]).finally(() => { release(); if (confirmation === pending) { confirmation = null; cancelConfirmation = null } })
   confirmation = pending
@@ -24,8 +27,15 @@ export function cancelNavigationConfirmation() {
   confirmation = null; cancelConfirmation = null
   ElMessageBox.close()
 }
+// Remove open-page tabs whose page the confirmed context no longer allows (permission or tenant loss).
+export function pruneApplicationTabs(router, context = application.context) {
+  application.tabs = allowedTabs(application.tabs, pages, context, (path) => router.resolve(path).name)
+}
 export function installApplicationNavigation(router) {
+  watch(() => application.context?.capabilities.fingerprint, (now, before) => { if (before && now !== before) pruneApplicationTabs(router) })
   router.beforeEach(async (to) => {
+    // A notice belongs only to the redirect it announced; every other navigation starts clean.
+    if (!to.redirectedFrom) pendingNotice = ''
     if (!to.meta.starterBusiness && !application.location) return true
     const seq = ++navigationSeq
     if (to.meta.starterBusiness && (!application.context || session.state.status !== 'ready')) {
@@ -34,6 +44,13 @@ export function installApplicationNavigation(router) {
     }
     const tenant = to.meta.starterBusiness ? chooseTenant(to) : ''
     if (to.meta.starterBusiness && to.query.tenant !== undefined && to.query.tenant !== tenant) {
+      // Say so instead of silently switching; the redirect happens before any page request.
+      if (typeof to.query.tenant === 'string' && to.query.tenant) {
+        const requested = to.query.tenant.slice(0, 100)
+        const actual = application.context?.capabilities.spaces.find(space => tenant ? space.tenantId === tenant : space.kind === 'platform')?.displayName
+        // With no fallback space the page stays without a tenant; say so rather than naming a page.
+        pendingNotice = actual ? t('nav.tenantSwitched', { requested, actual }) : t('nav.tenantUnavailable', { requested })
+      }
       return { path: to.path, query: { ...to.query, tenant: tenant || undefined }, replace: true }
     }
     const page = pages.find((p) => p.name === to.name)
@@ -51,13 +68,16 @@ export function installApplicationNavigation(router) {
   })
   router.afterEach((to, from, failure) => {
     if (!failure && to.meta.starterBusiness) commitNavigation(to, proposals.get(to) ?? chooseTenant(to))
+    // Set only on success; a cancelled or superseded navigation never leaves a pending notice behind.
+    if (!failure) application.notice = pendingNotice
+    pendingNotice = ''
   })
 }
 export function pageStatus(route) {
   const page = pages.find((p) => p.name === route.name)
-  if (!page) return route.name === 'StarterHome' ? '' : '404：页面不存在'
-  if (!application.context?.capabilities.enabledModules.includes(page.module)) return '此模块尚未启用'
-  return canEnter(page, application.context, application.tenant) ? '' : '403：没有此租户的页面访问权限'
+  if (!page) return route.name === 'StarterHome' ? '' : t('nav.notFound')
+  if (!application.context?.capabilities.enabledModules.includes(page.module)) return t('nav.disabled')
+  return canEnter(page, application.context, application.tenant) ? '' : t('nav.forbidden')
 }
 
 export async function closeApplicationTab(router, tab) {

@@ -16,7 +16,7 @@ import uuid
 import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from starter_fixture import CORE_MODULES, bootstrap_plan, role_id
+from starter_fixture import CORE_MODULES, IdentityFixture, business_permissions, role_id
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('starter_app', ROOT / 'scripts/starter-app.py')
 app = importlib.util.module_from_spec(spec);spec.loader.exec_module(app)
@@ -90,7 +90,9 @@ func(s *Service)Activate(ctx context.Context,tenant,id string,version int64)(Rec
   now:=time.Now().UTC();r:=d.Constrain(tx).Model(&Record{}).Where("id=? AND version=?",id,version).Updates(map[string]any{"BOOLEAN_JSON":true,"version":version+1,"updated_at":now})
   if r.Error!=nil{return r.Error};if r.RowsAffected!=1{return ErrConflict};row.BOOLEAN_FIELD=true;row.Version++;row.UpdatedAt=now
   return audit(tx,tenant,d.Principal().Subject,"MODULE.activate",id)
- });return row,err
+ })
+ // Downstream commands return the same representation as reads, owner display included.
+ if err==nil{err=ownerOf(ctx,s.db,tenant,&row)};return row,err
 }
 '''.replace('MODULE',module).replace('BOOLEAN_JSON',boolean_json).replace('BOOLEAN_FIELD',boolean_field)
     write(repo/f'server/internal/starter/modules/{module}/activate.go',command)
@@ -103,6 +105,8 @@ def application(tmp, reports, generator, verifier, source_sha, foundation, targe
     manifest=json.loads((ROOT/('contracts/examples/inventory.json' if setup['shape']=='inventory' else 'contracts/modules/workorders.json')).read_text())
     seq=max(int(p.name[:4]) for p in (repo/'server/internal/starter/migrate/sql').glob('*.sql'))+ordinal*2+1
     manifest.update(name=module,label=name,migration=f'{seq:04d}_{module}')
+    manifest['locales']['zh-CN']['label']=name
+    manifest['locales']['en-US']['label']=name
     path=tmp/(name+'-manifest.json');path.write_text(json.dumps(manifest));candidate=tmp/(name+'-candidate')
     run([str(generator),'-manifest',str(path),'-out',str(candidate)])
     for file in (candidate/'files').rglob('*'):
@@ -113,20 +117,23 @@ def application(tmp, reports, generator, verifier, source_sha, foundation, targe
     install_frontend(repo,frontend_lock(repo))
     report_path=reports/(name+'-generated.json')
     run([str(verifier),'-repo',str(repo),'-candidate',str(candidate),'-report',str(report_path)])
-    verified=json.loads(report_path.read_text());assert verified['status']=='passed' and verified['passed']==28 and verified['rolePassed']==verified['roleExpected']==14,verified
+    verified=json.loads(report_path.read_text());assert verified['status']=='passed' and verified['passed']==28 and verified['rolePassed']==verified['roleExpected']==14 and verified['queryPassed']==verified['queryExpected']==12,verified
     db=tmp/(name+'.sqlite');env={**os.environ,'STARTER_DATABASE_DSN':str(db)};ctl=tmp/(name+'-ctl')
     def build_ctl():run(['go','build','-o',str(ctl),'./cmd/starterctl'],cwd=repo/'server')
     def op(*args):return run([str(ctl),*args,'-driver','sqlite'],env=env)
-    def plan_apply(plan,label):
-        path=tmp/(name+'-'+label+'.json');path.write_text(json.dumps(plan));op('access-check','-plan',str(path));return json.loads(op('access-apply','-plan',str(path),'-plan-sha256',hashlib.sha256(path.read_bytes()).hexdigest()))
     build_ctl();op('install')
-    subjects={who:'gva:'+str(uuid.uuid4()) for who in ['administrator','actor','peer']}
-    for who,subject in subjects.items():
-        path=tmp/(name+'-'+who+'.json');path.write_text(json.dumps({'format':'starter-account-provision/v1','uuid':subject[4:],'username':'fixture.'+who,'nickname':who,'mode':'local-password'}));run([str(ctl),'account-apply','-driver','sqlite','-plan',str(path),'-plan-sha256',hashlib.sha256(path.read_bytes()).hexdigest(),'-password-env','EVOLUTION_PASSWORD'],env={**env,'EVOLUTION_PASSWORD':'disposable-evolution-password'})
-    plan=bootstrap_plan('alpha',subjects['administrator'],[{'subject':subjects[who],'readScope':'tenant','writeScope':'tenant'} for who in ['actor','peer']],CORE_MODULES+[module])
-    for role in plan['roles']:
-        if not role['administrative']:role['permissions']={k:'own' for k in role['permissions']}
-    reviewed=plan_apply(plan,'bootstrap')
+    initialized=json.loads(run([str(ctl),'init','-driver','sqlite','-username','fixture.administrator','-display-name','administrator','-password-env','EVOLUTION_PASSWORD'],env={**env,'EVOLUTION_PASSWORD':'disposable-evolution-password'}))
+    def fixture_sql(query):
+        with sqlite3.connect(db) as connection:
+            connection.execute('PRAGMA foreign_keys=ON');connection.executescript(query)
+    fixture=IdentityFixture(fixture_sql,initialized['accountId'])
+    subjects={'administrator':'gva:'+initialized['accountId']}
+    for who in ['actor','peer']:subjects[who]=fixture.account('fixture.'+who,who)
+    owner=fixture.account('fixture.owner','owner')
+    fixture.tenant('alpha',owner,CORE_MODULES+[module])
+    for who in ['actor','peer']:
+        role=fixture.role('alpha',subjects[who],business_permissions(CORE_MODULES+[module],'own','own'))
+        fixture.member('alpha',subjects[who],[role])
     def domain(who='actor',**extra):
         fixture={**env,'STARTER_FIXTURE_SUBJECT':subjects[who],'STARTER_FIXTURE_INPUT':json.dumps(manifest['acceptance']['create']),**extra}
         return json.loads(run(['go','run','./cmd/evolutionfixture'],cwd=repo/'server',env=fixture))
@@ -138,9 +145,7 @@ def application(tmp, reports, generator, verifier, source_sha, foundation, targe
     build_ctl();op('migrate');op('check')
     assert domain(STARTER_FIXTURE_MODE='get',STARTER_FIXTURE_ID=row['id'])==row
     assert domain(STARTER_FIXTURE_MODE='activate',STARTER_FIXTURE_ID=row['id'])=={'error':'forbidden'}
-    role=next(r for r in plan['roles'] if r['id']==role_id('alpha',subjects['actor']))
-    updated={**role,'version':1,'permissions':{**role['permissions'],module+'.activate':'tenant'}}
-    plan_apply({'format':'starter-access-plan/v1','tenant':'alpha','expectedRevision':reviewed['namespace']['revision'],'roles':[updated]},'explicit-new-permission')
+    fixture.permissions(role_id('alpha',subjects['actor']),{**business_permissions(CORE_MODULES+[module],'own','own'),module+'.activate':'tenant'})
     assert domain(STARTER_FIXTURE_MODE='activate',STARTER_FIXTURE_ID=peer['id'])=={'error':'not-found'}
     assert domain(STARTER_FIXTURE_MODE='activate',STARTER_FIXTURE_ID=row['id'],STARTER_FIXTURE_AUDIT_FAULT='1')=={'error':'storage'}
     assert domain(STARTER_FIXTURE_MODE='get',STARTER_FIXTURE_ID=row['id'])==row

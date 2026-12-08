@@ -8,7 +8,7 @@ export async function rowSnapshot(d){
  await assertDatasetIdentity(d)
  const query=async text=>(await run('docker',['exec','-i',d.containerId,'psql','-X','-U','operator','-d','business','-At','-v','ON_ERROR_STOP=1'],{input:text})).toString()
  const names=(await query("SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename;")).trim().split('\n')
- if(!names.includes('starter_v2_schema_migrations')||!names.includes('starter_access_bindings')||!names.includes('starter_attachment_blobs'))fail('whole database inventory missing required stores')
+ if(!names.includes('starter_v2_schema_migrations')||!names.includes('starter_tenant_assignments')||!names.includes('starter_attachment_blobs'))fail('whole database inventory missing required stores')
  const rows={}
  for(const name of names){if(!/^[a-z0-9_]+$/.test(name))fail('unexpected fixture table identifier');rows[name]=hash(await query(`SELECT coalesce(json_agg(r ORDER BY row_to_json(r)::text)::text,'[]') FROM (SELECT * FROM "${name}") r;`))}
  return rows

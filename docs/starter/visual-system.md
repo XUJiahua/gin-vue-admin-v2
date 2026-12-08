@@ -2,17 +2,102 @@
 
 Starter沿Vue3/ElementPlus实现已批准V2的层级。参考固定提交e9c589ccc452e66b56ed42a8072ba67917058085；原型只作视觉来源，内存数据、研究切换与假搜索不进入生产。当前账号、tenant、面包屑、标签、权限刷新、退出、认证未知恢复及PreviewVersion仍由原controller提供。
 
-以下记录007阶段已有制品的布局与展示实现，不是后续必须保留版权浮条、原声明文案或品牌位的约束；当前规则已取消这些项目保护，后续按用户需求修改。历史哈希与当时验收结果不回写。
+## AI 底座 UI 规范
 
-现有应用与登录共用StarterViewport：现有构建版权标识保持原DOM、文字、链接和指针行为，组件只读测量其实际固定区域，并让应用在剩余高度中自然滚动。ResizeObserver随字体放大后的真实标识高度更新留白；正文末尾padding不能保护中间行，因此不以它修复遮挡。普通焦点滚动会把整个动作带回安全视口；屏幕外内容由标准滚动区域裁定可见部分，不修改版权或拦截指针。按钮的高度/留白只作用于公开el-button和自有控件，避免改变EP内部关闭按钮的尺寸。
+Starter 的下游主要由 AI 编码代理基于生成器和共享组件构建，UI 规范按此定位约束。本节是现代化改造（需求记录见 `aiDoc/memory/business/active/starter-ui-modernization.md`）的目标规范；标注“目标”的条目在对应阶段合并前，现行行为仍以本文其余段落为准。
+
+### 约束
+
+1. 现代化只落在共享组件和生成模板中，不做逐页打磨；新生成的模块自动获得同样体验。
+2. 组件种类少、一种场景一个组件，用法记入下方目录。新增共享组件必须同时更新目录。
+3. 颜色、间距、圆角、阴影和字号只使用 `.starter-application` 内的语义 token（`style/starter-application.scss`），页面不写字面颜色或零散尺寸。新 token 在首个消费者合入时定义，不预先添加未使用的变量。
+4. 视觉可简化，语义不可少：收起的说明仍以 `aria-describedby` 关联；隐藏的 ID 保留“复制 ID”；菜单内每个动作有完整可访问名称。可访问性树同时是读屏、Playwright 和 AI 代理的操作接口。
+5. 结果可验证：改动由 module-quality、native/Orca 与固定验收覆盖，不依赖动画时序或难以断言的状态。
+6. 不引入重量级运行时依赖；Vue 3 与 Element Plus 保持为唯一 UI 栈。
+
+### 页面组织
+
+CRUD 页面采用“组合式共享组件 + 生成器输出的显式薄页面”：表格、筛选栏、编辑容器和行菜单是共享组件，字段、列与组合方式写在模块页面代码中。不建立运行时解释 schema 的通用 CRUD 组件，行为保持在代码里，便于 AI 定位修改和人工评审。
+
+### 组件目录
+
+列表/详情/编辑由 `useCrudPage`（`web/src/starter/crud.js`）和 `StarterCrudView` 组合；页面只写字段、列、校验和模块差异。
+
+| 场景 | 组件 | 约定 |
+|---|---|---|
+| CRUD 页面状态 | `useCrudPage` | 列表、可寻址详情、编辑、409、结果未知、删除、复制 ID；旧请求按序号丢弃；`useCrudFields` 生成字段 id 与 ARIA 关联 |
+| CRUD 页面骨架 | `StarterCrudView` | slot：`cell-<key>`、`query`、`before-list`、`detail`、`detail-actions`、`editor`、`compare`（带 `changed` 字段列表）、`create`；`extraMenu` + `menu` 事件扩展行菜单 |
+| 列表 | `StarterDataTable` | 原生 `table`；`columns` 为主列 + 1–2 个业务列 + 更新时间；排序按钮在表头，仅当前列带 `aria-sort`；整数 `align: 'end'`，长文本 `clamp`；<50rem 变卡片 |
+| 搜索与筛选 | `StarterListQuery` | `role=search` 具名地标；输入 300ms 后自动查询（替换历史），Enter 立即查询；规则在 `?` 提示中并以 `aria-describedby` 关联；筛选放默认 slot，变更即应用 |
+| 窄屏排序 | `StarterSortSelect` | 卡片布局无表头时的排序选择 + 方向切换 |
+| 分页 | `StarterPager` | 范围与总数以 `status` 播报（“第 1–20 条，共 57 条”，超过上限为“共 1000+ 条”；列表无计数时显示“还有更多”）；上一页/下一页由 `hasMore` 决定 |
+| 行菜单 | `RecordMenu` | 触发器名称含记录名（“X”的更多操作），≥44px；编辑、复制 ID、删除（危险项分隔） |
+| 详情 | `StarterRecordDetail` | 路由 `/<module>/:id`；≥64rem 为列表旁非模态面板（打开时焦点到标题、Esc 关闭并回到行链接、当前行 `aria-current`），以下为整页 + 返回链接；系统字段收在“记录信息” |
+| 新建/编辑 | `StarterRecordEditor` | 模态抽屉；错误汇总（`role=alert`，链接到字段）与行内错误并存；409 并排对照，按钮写明后果；结果未知锁定；有修改时关闭（Esc/遮罩/关闭/取消）先确认；打开时焦点到首个字段 |
+| 页面骨架 | `PageContainer` | 必填 `title`；`actions`、`filters`、默认 slot |
+| 表单按钮区 | `FormActions` | 表单底部动作组 |
+| 图标动作 | `IconAction` | 必填 `label` 与静态 `icon`，可选 `disabled`/`loading`/`pressed`，至少 44px |
+| 空/无结果/禁用/无权 | `EmptyState` | `kind`: empty、no-results、disabled、forbidden |
+| 页面级反馈 | `Feedback` | `kind`: info、success、error；`actions` slot；`dismissible` + `dismiss` 事件 |
+| 状态标签 | `StatusBadge` | `label` + `tone`（neutral、info、success、warning、danger），含义来自业务声明，不从颜色推断，标签文字始终可见 |
+| 负责人 | `OwnerName` | 服务端 `owner`：显示名、“未命名成员”或“前成员” |
+| 冲突差异 | `ChangedMark` | 409 对照中不同的字段显示“已变化”文字，不只靠颜色 |
+| 实体 ID | `EntityId` | 首 8/尾 6 摘要，键盘展开与复制原值 |
+| 时间 | `RecordTime` | 完整值在 `datetime` 与 `title`；`list` 时 1 天内显示相对时间，之后显示短日期 |
+| 窄屏低频工具 | `ToolsDisclosure` | 必填 `label`；仅登录页使用，应用顶栏工具始终可见 |
+| 账号菜单 | `AccountMenu` | `name`、`busy`；`logout` 事件；默认 slot 放设置（语言） |
+
+`ListToolbar` 与 `RowActions` 仍供成员、角色等未迁移页面使用，新 CRUD 页面不再使用。
+
+### 列表、详情与编辑规则
+
+- 列：记录名称为主列并链接到详情（有 `displayField` 时始终显示，即使 `columns` 未列出）；其后为 manifest 声明的业务列，最后是更新时间。不显示 ID 列，ID 通过行菜单“复制 ID”与详情“记录信息”获得。
+- 默认排序为更新时间倒序（模块不支持时用 ID 升序）；URL 中的排序优先。
+- 类型显示：整数右对齐并使用表格数字；布尔显示“是/否”文字；枚举用 `StatusBadge`，未知值显示“未知<字段>（原值）”；超过 200 字符的字符串在列表中最多两行、详情中保留换行。
+- 详情：业务字段在前，多分组时按组加小标题；所有者、时间、版本、ID 收在“记录信息”。
+- 编辑容器：默认 36rem 抽屉；字段超过 8 个时抽屉占满宽度、内容限宽 48rem（生成器按字段数输出）。
+- 成功反馈：页面内 `Feedback`（`role=status`）写明动作与记录名，带“查看”链接（当前已在看该记录时省略）；可手动关闭，同一视图内导航时清除；不使用自动消失的 toast。
+- 删除确认写明记录名；附件等模块可替换动作名称（撤销）。
+- 共享视图：列表入口页声明 `sharedView: true` 后，查询变化与列表↔详情移动不重挂载页面（搜索框焦点和滚动保留），视图或租户变化仍开启新 view epoch；只对自身监听路由变化的页面开启。
+
+### 已确认的交互决策
+
+已实现（UI 阶段 1）：
+
+- 编辑容器统一使用抽屉；语言只在全局入口切换，编辑容器内不再放置语言选择（011 SH08 的语言验收改为“全局切换后编辑器跟随”）。
+- 列表显示有上限（1000）的计数，计数在租户、owner 与查询条件过滤之后计算，只用于显示；翻页仍由 `hasMore` 决定。
+- 列表/详情/编辑按上方规则实现，并由 `contracts/examples/fieldmatrix.json`（10 字段、3 组）在 `verify-generated.sh` 中做生成与验收。
+
+UI 阶段 3–6 已实现：
+
+- 控件：`--starter-control-height`（2.75rem）、`--starter-control-radius`、`--starter-control-padding-inline` 与 `--starter-control-font` 统一输入、原生下拉与按钮；原生 select 隐藏系统箭头、绘制同一箭头，高对比模式回退系统外观。
+- 顶栏只留租户选择与刷新、主题、关于；语言在账号菜单。侧栏分“业务”“管理”；面包屑不恢复（详情已有返回链接与分栏面板）。
+- “已打开页面”标签栏默认关闭，`web/application.json` 的 `navigation.openPageTabs` 开启；权限变化清理失效标签。
+- 工作台卡片由模块注册表生成：名称、`descriptions` 一句说明、数据模块“新建”入口；不显示数量。
+- 记录负责人显示本租户显示名，已撤销成员显示“前成员”，从不显示用户名或邮箱；成员页显示名称并标注“（你）”，自我撤销前端隐藏、后端拒绝。
+- 授权矩阵为模块×动作网格，用户角色分配显示三步位置。
+- 附件拖拽、多选、逐个上传与进度；仅图片与 PDF 预览，由服务端按文件头判定。
+- 详情标题只出现一次（h2，页面 h1 为模块名）；搜索规则为可展开说明；冲突对照标出不同字段；页面主体填满视口高度。
+
+验收修订（端到端走查后）：
+
+- 确认框保持 28rem 宽、按钮间距 .75rem；放弃修改的确认默认聚焦“继续编辑”，“离开”为危险描边按钮。
+- 登录错误只在表单内显示一条；未启用验证码时不提“验证码”；用户名不预填。
+- 字段规则：说明只写限制（如“最多 200 个字符。”），错误用一句话说明要怎么填，不重复说明；字段默认必填，只给选填字段加“（选填）”。
+- 范围用词全站统一：无权限 / 仅自己的 / 本租户全部 / 整个平台；成员页称“可查看的数据 / 可修改的数据”，并说明这是上限、操作由角色决定。
+- 添加成员可直接填账号 ID（无需 `gva:` 前缀）；新成员默认启用；已是成员时提示“该账号已是本租户成员”；成功后提供“去分配角色”（`/access?assign=<subject>`）。
+- 角色与授权：长说明收进“使用说明”；预览与行政角色以可读列表展示（模块 · 动作：范围，附权限键），不显示 JSON 与成员代次；打开矩阵时滚动并聚焦标题；窄屏角色表为卡片。
+- 附件：文件大小用 KB/MB；重命名成功提示“已重命名”；图片预览有最小展示区并显示原始尺寸。窄屏导航按钮为三线图标。
+
+008-B应用与登录共用StarterViewport，使用完整100dvh的业务滚动port，不再接入gva-vite-svg生产版权浮条或专属brand clearance观察器。普通焦点滚动让整个动作进入视口，表单和确认框按动态视口限制高度。没有按文案删除DOM、透明遮挡或伪造授权码。按钮高度/间距只作用于公开el-button和自有控件，避免改变EP内部关闭按钮尺寸。
 
 `style/starter-application.scss`只在`.starter-application`内提供语义tokens和Element公开变量；header自然高度，不以固定顶栏或隐藏页面横溢修复布局。PageContainer有标题、说明、actions和实际filters slot。辅助动作使用IconAction（必需label/静态icon，至少44px，hover和focus提示）；关键业务动作保留文字。StatusBadge只接label和五种有限tone，状态含义来自业务声明，不从颜色推断。EntityId默认显示首8/尾6的紧凑摘要，键盘展开完整值并复制原字节；浏览器拒绝复制时提供已聚焦、全选的只读原值文本框。
 
-列表保持单份语义table与所有字段；必要二维数据放在具名、tabindex=0的滚动区域，窄屏能键盘横向查看完整内容。这与原型手机卡片有意不同，以保留生产表头关系和字段。详情按实际字段使用普通Vue分组，不建立通用CRUD/工作流解释器。当前只有有限下游详情fixture需要分组，未建立无实际复用的InfoSection。
+桌面列表保留完整语义table与具名键盘滚动区域；CRUD 列表（含008的customers）在窄屏使用名称、业务列、时间与行菜单的语义卡片，所有字段由真实详情链接访问，不能以横滚作为唯一手机体验。两种呈现消费同一授权查询结果，仅当前视口的呈现进入可访问树；不产生第二份请求或跨上下文缓存。行动作收在RecordMenu，EntityId默认摘要与复制同排，展开保留完整原值，不固定行高或裁掉大字内容。详情按实际字段在页面slot中书写，不建立运行时解释schema的通用CRUD/工作流解释器。当前只有有限下游详情fixture需要分组，未建立无实际复用的InfoSection。
 
-关于与许可从登录/业务公共chrome可达，使用原生dialog.showModal；浏览器负责背景隔离、Esc与焦点返回。打开仅本地展示，不请求身份、不导航或改变epoch。PreviewVersion在about、drawer、业务表单及确认框期间暂停轮询，原dirty/auth保护仍在。其完整内容包含未改BottomInfo、原文件头、V2声明及全部资源链接，根LICENSE以raw import原文随构建打包，离线可读。
+“关于应用 / About this app”从登录/业务公共chrome可达，使用原生dialog.showModal；浏览器负责背景隔离、Esc与焦点返回。内容为当前应用声明的普通文本、版本和可选资料链接，不请求身份、不导航或改变epoch。PreviewVersion在about、drawer、业务表单及确认框期间暂停轮询，原dirty/auth保护保持。没有强制上游营销链接、BottomInfo、文件头或LICENSE原文字节消费。
 
-007原声明展示迁移的历史验收记录：BottomInfo SHA25609b479e0b68faaf12a69369f463d66fac66f698ccc709680a19e4f94895f6c0f；web/openDocument.js SHA256001068112885228707497c6c437c8edee801037451c44061cd03c009b6501f77；根LICENSE SHA25625e83ca2ef06529725e603261ffac6dd522a1fadbf65351ce4027da9b85de40a。三者字节未改；完整原文来源在dialog明确标明，保持品牌/logo与原链接，不产生新的法律判断。构建已有版权输出不被本层隐藏或绕过。
+007原声明展示迁移的历史验收记录：BottomInfo SHA25609b479e0b68faaf12a69369f463d66fac66f698ccc709680a19e4f94895f6c0f；web/openDocument.js SHA256001068112885228707497c6c437c8edee801037451c44061cd03c009b6501f77；根LICENSE SHA25625e83ca2ef06529725e603261ffac6dd522a1fadbf65351ce4027da9b85de40a。这些是历史制品的签收字节；008-B没有更改三者源文件，但新About不再导入这些内容。历史签收报告保持，不把旧展示断言套到新需求。
 
 验证（精确Source/Build/run结果见任务台账；命令本身不代表通过）：
 
@@ -26,4 +111,6 @@ node scripts/verify-native-default.mjs --artifact PRIVATE_MANIFEST --repo DOWNST
 node scripts/verify-native-default.mjs --artifact PRIVATE_MANIFEST --repo DOWNSTREAM --out ANOTHER_PRIVATE_REPORT --orca
 ```
 
-module-quality包含原3档真实CRUD/ID及原6项视觉任务，加R1新增access安全视口/焦点命中1项，共10项（原9项保持）（包含单列的剪贴板拒绝/异常展示负例），独立于固定28+14安全套件；新下游qualitytasks9case为7normal-live+2fault-injected-live，新增合法constructor key缺省tone的真实CRUD/详情回归，原8项保持。静态caption/tone映射只读取自有key，缺省tone统一neutral。原生Firefox实际textZoom=2、fullZoom=1与14→28等几何另记；CSS字体放大与DSF不能替代。Orca先原生HTML校准，再核实际SPEECH OUTPUT和非静音monitor录音，正常结束后读取已刷新的完整日志。读屏使用本任务私有Orca配置，显式选择实际可用的Mandarin（latin as English）语音并核实际输出中的cmn，不能把默认英文音频或非静音本身当作中文朗读通过。mock/fault/live/strict/native/人工review分开，不以截图存在或ARIA树代替任务。
+module-quality保留真实CRUD/ID、chrome/About与剪贴板拒绝/异常展示任务，新增008-B生产品牌和实际404回退任务；安全业务分母独立。旧版权存在/预留区/强制原文断言的新要求映射见plans/008-B-TEST-MAPPING.md。下游qualitytasks继续使用原样生成文件与独立安全验证，不手补页面。原生Firefox实际textZoom=2、fullZoom=1与14→28等几何另记；CSS字体放大与DSF不能替代。Orca先原生HTML校准，再核实际SPEECH OUTPUT和非静音monitor录音，正常结束后读取已刷新的完整日志。读屏使用本任务私有Orca配置，显式选择实际可用的Mandarin（latin as English）语音并核实际输出中的cmn，不能把默认英文音频或非静音本身当作中文朗读通过。mock/fault/live/strict/native/人工review分开，不以截图存在或ARIA树代替任务。
+
+008共享语言层使用zh-CN/en-US有限文本资源；LanguagePicker不改变session/viewEpoch、tenant或输入值。组件库locale/document.lang同步，字段错误/公共反馈不依赖服务器原始msg。ToolsDisclosure在窄屏集中低频工具，账号/tenant/品牌/preview仍可见，展开暂停预览提示轮询；桌面工具保持原位。关于文本及可选链接来自当前应用的有限双语声明。完整逐模块迁移与native/Orca证据仍按008账本单列，不以此文档声称验收完成。

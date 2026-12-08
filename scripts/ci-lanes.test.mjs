@@ -4,8 +4,9 @@ import {mkdtempSync,writeFileSync,mkdirSync,symlinkSync,readFileSync,rmSync} fro
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {execFileSync} from 'node:child_process'
-import {classify,eventRefs} from './ci-lanes.mjs'
-import {inventory,requireAllNeeds} from './require-starter-gates.mjs'
+import {spawnSync} from 'node:child_process'
+import {classify,eventRefs,parseLaneDirective,resolveJobs,applyDirective} from './ci-lanes.mjs'
+import {inventory,requireAllNeeds,partialReport,PARTIAL_NOTICE} from './require-starter-gates.mjs'
 test('real git changes and unsafe boundaries fail closed',()=>{
  const original=process.cwd(),dir=mkdtempSync(join(tmpdir(),'ci-lanes-'))
  const git=(...a)=>execFileSync('git',a,{encoding:'utf8'}).trim()
@@ -47,23 +48,115 @@ test('real YAML graph and exact gate inventory agree; original acceptance comman
  const wf=readFileSync('.github/workflows/ci.yaml','utf8'),jobs=wf.split('\njobs:\n')[1],names=[...jobs.matchAll(/^  ([\w-]+):$/gm)].map(m=>m[1]),expected=['changes',...inventory.docs,...inventory.full]
  assert.deepEqual(names.filter(n=>n!=='starter-gate').sort(),[...expected].sort())
  const gate=jobs.split('\n  starter-gate:')[1];assert.deepEqual(gate.match(/needs: \[([^\]]+)\]/)[1].split(',').map(x=>x.trim()).sort(),[...expected].sort())
- for(const id of inventory.full){const chunk=jobs.split(`  ${id}:\n`)[1].split(/^  [\w-]+:/m)[0];assert.match(chunk,/needs: .*changes/);assert.match(chunk,/if: needs.changes.outputs.lane == 'full'/)}
+ for(const id of inventory.full){const chunk=jobs.split(`  ${id}:\n`)[1].split(/^  [\w-]+:/m)[0];assert.match(chunk,/needs: .*changes/);assert.ok(chunk.includes(`\n    if: needs.changes.outputs.lane == 'full' || contains(needs.changes.outputs.jobs, ',${id},')\n`),id)}
  for(const command of ['scripts/verify-default-experience.py','scripts/verify-delivery.py','scripts/verify-fresh-application.py','scripts/verify-fresh-runtime.py','scripts/verify-fresh-browser-retention.py','bash scripts/verify.sh','--suite module-quality','--suite module:stocktasks','STARTER_E2E_SUITE=oidc'])assert.ok(wf.includes(command),command)
  assert.equal((wf.match(/python3 scripts\/verify-fresh-application.py/g)||[]).length,1)
  const needsOf=id=>jobs.split(`  ${id}:\n`)[1].split(/^  [\w-]+:/m)[0].match(/needs: ([^\n]+)/)[1]
- for(const id of ['preview-manager','strict-tls','tunnel','delivery','module-quality'])assert.equal(needsOf(id),'[changes, release]')
+ for(const id of ['preview-manager','strict-tls','delivery','module-quality'])assert.equal(needsOf(id),'[changes, release]')
  for(const id of ['fresh-runtime','fresh-verify','fresh-postgres','fresh-dependencies','fresh-oidc','fresh-retention'])assert.equal(needsOf(id),'[changes, fresh-prepare]')
  for(const id of ['release','default-shape','fresh-prepare'])assert.equal(needsOf(id),'changes')
  assert.match(jobs.split('  fresh-prepare:\n')[1].split(/^  [\w-]+:/m)[0],/fetch-depth: 0/,'transport requires complete ancestry')
- for(const id of ['fresh-runtime','fresh-verify','fresh-oidc','tunnel'])assert.match(jobs.split(`  ${id}:\n`)[1].split(/^  [\w-]+:/m)[0],/name: Independently require complete declared suite receipts\n        run: node scripts\/ci-suite-evidence.mjs/,'receipt guard must be a separate step outside stage stdin')
+ for(const id of ['fresh-runtime','fresh-verify','fresh-oidc'])assert.match(jobs.split(`  ${id}:\n`)[1].split(/^  [\w-]+:/m)[0],/name: Independently require complete declared suite receipts\n        run: node scripts\/ci-suite-evidence.mjs/,'receipt guard must be a separate step outside stage stdin')
  const frozen=JSON.parse(readFileSync('plans/010-BASELINE.json','utf8'))
  for(const id of frozen.jobs.filter(id=>id!=='starter-gate'))assert.ok(inventory.full.includes(id),'original job retained: '+id)
- assert.match(wf,/branches: \[main, 'feat\/starter-tunnel-module'\]/);assert.doesNotMatch(wf,/paths-ignore|types:.*edited/)
- assert.match(wf,/group: starter-\$\{\{ github.workflow \}\}-\$\{\{ github.event_name \}\}-\$\{\{ github.ref \}\}-\$\{\{ github.event.pull_request.head.sha \|\| github.sha \}\}/)
- assert.match(wf,/cancel-in-progress: false/)
- const tunnel=jobs.split('  tunnel:\n')[1].split(/^  [\w-]+:/m)[0]
- for(const command of ['verify-tunnel-provenance.py','verify-tunnel-grants.py','verify-tunnel-restore.mjs','--suite tunnel --artifact','--suite tunnel --match-build'])assert.ok(tunnel.includes(command),command)
- assert.ok(inventory.full.includes('tunnel'))
+ // Pin the entire trigger block: Draft opened already runs CI; Ready at the same SHA must not rerun it.
+ assert.equal(wf.match(/^on:\n([\s\S]*?)(?=^\S)/m)[1].trimEnd(),[
+  '  pull_request:',
+  '    types: [opened, synchronize, reopened]',
+  '  push:',
+  '    branches: [main]',
+  '  workflow_dispatch:',
+ ].join('\n'))
+ assert.doesNotMatch(wf,/paths-ignore|types:.*edited/)
 })
 
 test('unknown inventory format is rejected',()=>{const original=inventory.format;try{inventory.format='unknown';assert.throws(()=>requireAllNeeds({},'full'),/inventory/)}finally{inventory.format=original}})
+
+// 008/main integration: assert the real producer-to-independent-guard seam,
+// keeping original full10 fixture history separate from the current11/76.
+test('full verification guard and parallel shape jobs preserve current 008 acceptance',()=>{
+ const wf=readFileSync('.github/workflows/ci.yaml','utf8'),jobs=wf.split('\njobs:\n')[1]
+ const chunk=id=>jobs.split(`  ${id}:\n`)[1].split(/^  [\w-]+:/m)[0]
+ const required=['app','frontend-integration','presentation','product-experience','roles','workorders','admin-boundary','members','attachments','provisioning','customers']
+ const verify=readFileSync('scripts/verify.sh','utf8'),produced=[...verify.matchAll(/corepack pnpm run test:e2e --suite ([\w,-]+)/g)].flatMap(m=>m[1].split(','))
+ assert.deepEqual(produced,required)
+ assert.deepEqual(chunk('fresh-verify').match(/ci-suite-evidence\.mjs[^\n]*--suite ([\w,-]+)/)[1].split(','),required)
+ const frontend=chunk('frontend');assert.match(frontend,/STARTER_E2E_SUITE: 'product-experience'/)
+ const shapes=chunk('default-shape')
+ for(const command of ['python3 scripts/verify-default-experience.py --out "$RUNNER_TEMP/starter-default-product"','python3 scripts/verify-default-experience.py --module inventory --out "$RUNNER_TEMP/starter-noenum-product"','python3 scripts/verify-default-experience.py --columns-subset --out "$RUNNER_TEMP/starter-columns-subset-product"','python3 scripts/verify-default-experience.py --module fieldmatrix --out "$RUNNER_TEMP/starter-fieldmatrix-product"']){
+  assert.ok(shapes.includes(command),command);assert.equal(wf.split(command).length-1,1,'exactly one shape producer')
+ }
+ assert.equal((shapes.match(/bash scripts\/ci-step.sh <<'STARTER_CI_STAGE'/g)||[]).length,5,'four shapes and unchanged-source stage use private stdin-isolated runner')
+ for(const out of ['starter-default-product','starter-noenum-product','starter-columns-subset-product','starter-fieldmatrix-product']){
+  assert.ok(shapes.includes('${{ runner.temp }}/'+out+'/report.json'))
+  assert.ok(shapes.includes('${{ runner.temp }}/'+out+'/independent-verification.json'))
+ }
+ assert.doesNotMatch(chunk('delivery'),/verify-default-experience|--suite module-quality/,'independent parallel jobs own these checks')
+})
+
+test('CI image preparation is explicit and limited to suites that require cached runtime images',()=>{
+ const wf=readFileSync('.github/workflows/ci.yaml','utf8'),jobs=wf.split('\njobs:\n')[1]
+ const chunk=id=>jobs.split(`  ${id}:\n`)[1].split(/^  [\w-]+:/m)[0]
+ const selections={keycloak:'oidc','strict-tls':'oidc-embedded','module-quality':'module-quality','default-shape':'module:qualitytasks,module:inventory,module:fieldmatrix','fresh-oidc':'oidc'}
+ for(const [job,suites] of Object.entries(selections))assert.ok(chunk(job).includes('image-suites: '+suites),'explicit image preparation for '+job)
+ const action=readFileSync('.github/actions/preview-setup/action.yml','utf8')
+ assert.match(action,/STARTER_PREVIEW_IMAGE_SUITES: \$\{\{ inputs.image-suites \}\}/)
+ assert.match(action,/if \[\[ -n "\$STARTER_PREVIEW_IMAGE_SUITES" \]\]; then setup_args\+=\(--suite "\$STARTER_PREVIEW_IMAGE_SUITES" --prepare-images\); fi/)
+ assert.match(action,/node scripts\/preview-setup.mjs "\$\{setup_args\[@\]\}"/)
+})
+
+test('ci-lanes directive parsing accepts one list and rejects malformed or unknown selections',()=>{
+ assert.equal(parseLaneDirective('fix: thing\n\nbody'),null);assert.equal(parseLaneDirective(''),null);assert.equal(parseLaneDirective(undefined),null)
+ assert.deepEqual(parseLaneDirective('fix\n\nci-lanes: frontend, provisioning\n'),['frontend','provisioning'])
+ assert.deepEqual(parseLaneDirective('CI-Lanes:frontend\r\n'),['frontend'])
+ assert.equal(parseLaneDirective('mentions ci-lanes: inline only'),null,'directive must start a line')
+ assert.throws(()=>parseLaneDirective('ci-lanes:   \n'),/empty ci-lanes directive; selectable jobs: release,/)
+ assert.throws(()=>parseLaneDirective('ci-lanes: ,\n'),/empty/)
+ assert.throws(()=>parseLaneDirective('ci-lanes: frontend\nci-lanes: backend'),/multiple/)
+ for(const bad of [['nope'],['frontend','docs'],['changes'],['starter-gate'],['Frontend']])assert.throws(()=>resolveJobs(bad),new RegExp('unknown ci-lanes job\\(s\\): .*; selectable jobs: '+inventory.full.join(', ')))
+})
+test('selected jobs are closed over their workflow needs and keep inventory order',()=>{
+ assert.deepEqual(resolveJobs(['provisioning','frontend']),['frontend','provisioning'])
+ assert.deepEqual(resolveJobs(['preview-manager']),['release','preview-manager'])
+ assert.deepEqual(resolveJobs(['fresh-oidc','delivery','fresh-oidc']),['release','delivery','fresh-prepare','fresh-oidc'])
+ assert.deepEqual(resolveJobs(['fresh-prepare']),['fresh-prepare'])
+ // requires mirrors the real YAML graph, so closure can never drop a needed job
+ const jobs=readFileSync('.github/workflows/ci.yaml','utf8').split('\njobs:\n')[1]
+ for(const id of inventory.full){
+  const needs=jobs.split(`  ${id}:\n`)[1].split(/^  [\w-]+:/m)[0].match(/needs: ([^\n]+)/)[1].replace(/[[\]]/g,'').split(',').map(x=>x.trim()).filter(x=>x!=='changes')
+  assert.deepEqual(inventory.requires[id]||[],needs,id)
+  assert.deepEqual(resolveJobs([id]).filter(x=>x!==id).sort(),[...needs].sort(),id)
+ }
+})
+test('without a directive classification is unchanged; only pull_request honours it',()=>{
+ for(const base of [{lane:'full',reason:'non-whitelisted change'},{lane:'docs',reason:'verified ordinary documentation diff',files:['README.md']}]){
+  for(const event of ['pull_request','push','workflow_dispatch'])assert.deepEqual(applyDirective(base,event,'fix: no directive\n'),base)
+  for(const event of ['push','workflow_dispatch'])assert.deepEqual(applyDirective(base,event,'x\n\nci-lanes: frontend'),base)
+  assert.deepEqual(applyDirective(base,'push','ci-lanes: nope'),base,'push never parses a directive')
+ }
+ const partial=applyDirective({lane:'full',reason:'x'},'pull_request','x\n\nci-lanes: preview-manager')
+ assert.equal(partial.lane,'partial');assert.deepEqual(partial.jobs,['release','preview-manager']);assert.deepEqual(partial.requested,['preview-manager'])
+ assert.throws(()=>applyDirective({lane:'full'},'pull_request','ci-lanes: bogus'),/selectable jobs/)
+ // Evaluate each job's real `if` for both outputs: full runs every job, partial exactly the closure.
+ const jobs=readFileSync('.github/workflows/ci.yaml','utf8').split('\njobs:\n')[1]
+ const runs=(id,lane,selected)=>{const m=jobs.split(`  ${id}:\n`)[1].match(/^    if: needs\.changes\.outputs\.lane == '(\w+)'(?: \|\| contains\(needs\.changes\.outputs\.jobs, '([\w,-]+)'\))?$/m);return lane===m[1]||(!!m[2]&&selected.includes(m[2]))}
+ for(const id of [...inventory.full,'docs'])assert.equal(runs(id,'full',''),id!=='docs',id)
+ const selected=','+partial.jobs.join(',')+','
+ for(const id of [...inventory.full,'docs'])assert.equal(runs(id,'partial',selected),partial.jobs.includes(id),id)
+ assert.match(readFileSync('.github/workflows/ci.yaml','utf8'),/\n      jobs: \$\{\{ steps\.classify\.outputs\.jobs \}\}\n/)
+})
+test('a partial run never passes starter-gate, even when every selected job succeeded',()=>{
+ const all=['changes',...inventory.docs,...inventory.full],jobs=resolveJobs(['preview-manager','frontend'])
+ const needs=Object.fromEntries(all.map(id=>[id,{result:id==='changes'||jobs.includes(id)?'success':'skipped',...(id==='changes'?{outputs:{lane:'partial',jobs:','+jobs.join(',')+','}}:{})}]))
+ assert.throws(()=>requireAllNeeds(needs,'partial'),/PARTIAL RUN.*never be used as merge evidence/)
+ assert.throws(()=>requireAllNeeds(needs,'full'))
+ const report=partialReport(needs);assert.equal(report.status,'partial-not-passing');assert.equal(report.selectedPassed,true);assert.deepEqual(report.selected,jobs)
+ assert.equal(partialReport({...needs,frontend:{result:'failure'}}).selectedPassed,false)
+ assert.throws(()=>partialReport({...needs,changes:{result:'success',outputs:{lane:'full'}}}),/classification/)
+ assert.throws(()=>partialReport({...needs,changes:{result:'success',outputs:{lane:'partial',jobs:',bogus,'}}}),/selection/)
+ const summary=join(mkdtempSync(join(tmpdir(),'ci-gate-')),'summary.md');writeFileSync(summary,'')
+ const run=spawnSync(process.execPath,['scripts/require-starter-gates.mjs'],{encoding:'utf8',env:{...process.env,STARTER_GATE_LANE:'partial',STARTER_GATE_NEEDS:JSON.stringify(needs),GITHUB_STEP_SUMMARY:summary}})
+ assert.equal(run.status,1);assert.ok(run.stdout.includes('::error title=starter-gate partial run::'+PARTIAL_NOTICE))
+ assert.match(readFileSync(summary,'utf8'),/starter-gate: PARTIAL \(not passing\)[\s\S]*must never be used as merge evidence/)
+ rmSync(join(summary,'..'),{recursive:true,force:true})
+})

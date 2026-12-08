@@ -1,17 +1,12 @@
 # Agent-native Enterprise Starter
 
-基于 [gin-vue-admin](https://github.com/flipped-aurora/gin-vue-admin) 的独立企业应用 Starter，
-使用 Go/Gin/GORM 与 Vue 3/Element Plus。提供项目、工单、客户、私有附件、成员管理五个模块，
-统一工作台、代码声明导航、动态业务角色、实时租户边界和事务审计。
+基于 [gin-vue-admin](https://github.com/flipped-aurora/gin-vue-admin) 的独立企业应用 Starter，使用 Go/Gin/GORM 与 Vue 3/Element Plus。提供项目、工单、客户、私有附件，以及账号、租户、成员、角色与授权的在线管理。
 
-开发定义 permission keys 与服务端检查；运行时配置业务角色矩阵和用户角色。membership 限定 tenant/owner 上限，成员管理另需独立 Manager 委派。登录不会自动授权。
-账号通过离线计划创建，模块通过 Git 和离线生成器交付。生产交付是嵌入 Vue 的 starterd；
-本地开发是 starterdev + Vite。静态“角色与授权”入口统一管理平台与租户作用域；没有在线菜单配置、插件安装或在线代码生成后台。
+平台和租户权限独立；角色为权限→范围，只能授出自己拥有的权限/范围，不能修改自己的分配。登录不会隐式授予业务访问。支持 local/oidc/mixed、多身份提供方在线配置、首次 OIDC 登录建裸账号。完整规则见 [身份设计](docs/starter/identity-design.md)。生产是嵌入 Vue 的 starterd，本地是 starterdev + Vite。
 
 ## 本地启动
 
-要求 Go 1.27.2+、Node 24、corepack/pnpm 10.34.8、Python 3。以下命令只操作新建的临时 SQLite 数据库。
-克隆本仓库后，从仓库根目录使用 bash 执行：
+要求 Go 1.26.10+、Node 24、pnpm 10.34.8、Python 3。仅操作全新临时 SQLite 数据库，从仓库根用 bash 执行：
 
 ```bash
 cd web
@@ -19,61 +14,40 @@ corepack pnpm install --frozen-lockfile
 cd ..
 export STARTER_DEV_ROOT="$(mktemp -d "${STARTER_DEV_DATA_PARENT:-${TMPDIR:-/tmp}}/starter-dev.XXXXXX")"
 export STARTER_DATABASE_DSN="$STARTER_DEV_ROOT/starter.sqlite"
-export STARTER_JWT_KEY="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+export STARTER_LISTEN="${STARTER_LISTEN:-127.0.0.1:18891}"
+export STARTER_WEB_PORT="${STARTER_WEB_PORT:-28187}"
+export STARTER_PUBLIC_BASE_URL="http://127.0.0.1:$STARTER_WEB_PORT/api"
 (cd server && go build -o "$STARTER_DEV_ROOT/starterctl" ./cmd/starterctl)
 "$STARTER_DEV_ROOT/starterctl" install -driver sqlite
-cat > "$STARTER_DEV_ROOT/first-account.json" <<'JSON'
-{"format":"starter-account-provision/v1","uuid":"10000000-0000-4000-8000-000000000001","username":"firstuser","nickname":"First user","mode":"local-password"}
-JSON
-"$STARTER_DEV_ROOT/starterctl" account-check -driver sqlite -plan "$STARTER_DEV_ROOT/first-account.json"
-```
-
-检查输出的 subject、username、mode 与 planSha256，并阅读 contracts/access 下两个示例计划的完整角色/委派范围。
-以下段落只用于此临时数据库的首日初始化，读取密码并按精确 SHA 显式应用三个计划：
-
-```bash
-read -r -s -p 'New account password (12..72 bytes): ' STARTER_ACCOUNT_PASSWORD
-export STARTER_ACCOUNT_PASSWORD
-plan_sha=$(sha256sum "$STARTER_DEV_ROOT/first-account.json" | cut -d ' ' -f 1)
-"$STARTER_DEV_ROOT/starterctl" account-apply -driver sqlite -plan "$STARTER_DEV_ROOT/first-account.json" \
-  -plan-sha256 "$plan_sha" -password-env STARTER_ACCOUNT_PASSWORD
-unset STARTER_ACCOUNT_PASSWORD
-# These finite example plans name the exact account, namespace, role keys and delegation ceilings.
-cp contracts/access/local-example.json "$STARTER_DEV_ROOT/tenant-access.json"
-cp contracts/access/platform-example.json "$STARTER_DEV_ROOT/platform-access.json"
-for access_plan in "$STARTER_DEV_ROOT/tenant-access.json" "$STARTER_DEV_ROOT/platform-access.json"; do
-  "$STARTER_DEV_ROOT/starterctl" access-check -driver sqlite -plan "$access_plan"
-  access_sha=$(sha256sum "$access_plan" | cut -d ' ' -f 1)
-  "$STARTER_DEV_ROOT/starterctl" access-apply -driver sqlite -plan "$access_plan" -plan-sha256 "$access_sha"
-done
+read -r -s -p 'Temporary password (12..72 UTF-8 bytes): ' STARTER_INIT_PASSWORD
+export STARTER_INIT_PASSWORD
+"$STARTER_DEV_ROOT/starterctl" init -driver sqlite -username firstuser -display-name '首位平台管理员' -password-env STARTER_INIT_PASSWORD
+unset STARTER_INIT_PASSWORD
 (cd server && go run ./cmd/starterdev)
 ```
 
-保持该终端运行。在另一个终端从同一仓库启动前端：
+保留后端终端，另一个终端从同一仓库启动前端（端口须与前述一致）：
 
 ```bash
 cd web
-corepack pnpm exec vite --host 127.0.0.1 --port "${STARTER_WEB_PORT:-28180}" --strictPort --mode development
+VITE_BASE_API=/api VITE_BASE_PATH=http://127.0.0.1 VITE_SERVER_PORT="${STARTER_BACKEND_PORT:-18891}" VITE_CLI_PORT="${STARTER_WEB_PORT:-28187}" corepack pnpm exec vite --host 127.0.0.1 --strictPort
 ```
 
-打开 http://127.0.0.1:28180/#/starter，使用 firstuser 和刚设置的密码登录。选择 example 租户，
-打开项目管理，新建、修改与删除；客户、工单和私有附件同样限本人数据。
-角色与授权页可创建业务角色、编辑矩阵、预览持有人影响、分配给其他有效成员；成员管理可创建和停用成员。
-此例由显式离线计划同时审批首位行政角色、Manager 与本人业务角色，不存在默认超级管理员。
-管理员不能在线给自己新增业务权限；先向另一位有效账号明确分配行政角色，再由第二管理员审批。
-平台角色不绕过 tenant membership，重新启用成员不会复活旧角色绑定；需显式重新审批。
-不要将此临时开发配置用于生产。
+打开 http://127.0.0.1:28187/，firstuser 使用临时密码登录，强制改密后重新登录。平台 → 账号可新建账号；平台 → 租户可开租户并选择首位所有者。租户 ID 由系统按显示名生成可读 slug（中文转拼音，重名时追加短随机后缀），不可编辑，创建后锁定。新建或重置本地账号时临时密码由系统随机生成，只显示一次。平台租户列表每行只保留详情；需要进入业务时在详情显式将自己加入或指派为所有者，操作有审计和来源标记。
+
+在顶栏“当前空间”切换平台或租户，租户所有者可管理成员、角色与分配。停用成员暂停分配，启用重新检查后恢复；移除删除分配。无需 Manager/profile/成员上限/generation 或第二管理员审批。仅空库首位平台管理员离线 init，其余在线完成；旧非空开发库不能原地升级替换身份表，请重建一次性数据库。不要把此开发配置用于生产。
+
+OIDC/mixed 开发另设 STARTER_AUTH_MODE、两个独立 base64 32 字节 STARTER_PROVIDER_SECRET_KEY / STARTER_SESSION_KEY，再在线配置 provider；见 [OIDC](docs/starter/oidc.md)。密码/密钥不写入仓库或命令行。
 
 ## 开发与交付
 
-- [操作手册](docs/starter/operations.md)：迁移、开户、授权及测试。
-- [架构](docs/starter/architecture.md)与[OIDC](docs/starter/oidc.md)：认证与租户边界。
-- [离线生成](docs/starter/generator.md)：manifest、精确重放和固定28项验收。
-- [生产交付](docs/starter/production-delivery.md)：`make build`、最小 PostgreSQL 权限、备份恢复。
-- [底座演进](docs/starter/evolution.md)：独立下游应用和升级验证。
+- [操作手册](docs/starter/operations.md)：迁移、在线治理和验收。
+- [架构](docs/starter/architecture.md)、[OIDC](docs/starter/oidc.md)：会话、租户和 IdP 边界。
+- [离线生成](docs/starter/generator.md)：manifest、精确重放、固定 28 项与独立 14 项角色断言。
+- [生产交付](docs/starter/production-delivery.md)、[底座演进](docs/starter/evolution.md)。
 - [贡献规则](CONTRIBUTING.md)与[Agent 规则](AGENTS.md)。
 
-验证：`bash scripts/verify.sh`。PostgreSQL、Keycloak、下游安装、delivery 与 evolution 需要手册所列的一次性环境。
+验证：`bash scripts/verify.sh`；使用已安装的 Playwright Chromium，不在探测时下载安装。PostgreSQL、Keycloak、无 introspection OP、下游安装、delivery/evolution 另跑适用专项。最终固定候选 SHA 的完整 CI/starter-gate 与独立源码评审仍必需。
 
 ## 许可与上游
 

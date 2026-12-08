@@ -1,3 +1,5 @@
+import { locale, t } from './locale'
+import { errorMessage } from './errors'
 import { computed, onUnmounted, watch } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import { epochs, session } from './session'
@@ -7,10 +9,11 @@ import { pauseForModal } from './presentation'
 // inferred again from a separate /me request or a private tenant dropdown.
 export function usePageContext() {
   return {
-    memberships: computed(() => application.context?.memberships || []),
+    hasTenant: computed(() => application.context?.capabilities.spaces.some(space => space.kind === 'tenant' && space.tenantId === application.tenant) || false),
     principal: computed(() => application.context?.principal.subject || ''),
     tenant: computed(() => application.tenant),
     capabilities: computed(() => application.context?.capabilities || {}),
+    contextError: computed(() => application.error?.key ? t(application.error.key) : ''),
     available: computed(() => application.status === 'ready' && epochs.status === 'ready')
   }
 }
@@ -18,7 +21,7 @@ export function useDirty(value) {
   watch(value, (dirty) => { application.dirty = dirty }, { flush: 'sync' })
   onUnmounted(() => { application.dirty = false })
 }
-export const errorText = (err) => err.stale ? '' : err.response?.status === 409 ? '版本已变化。输入已保留，请刷新并重新确认后操作。' : !err.response && !err.stale ? '请求结果未知，请刷新确认；系统不会自动重试写入。' : err.response?.data?.msg || err.message || '请求失败，请重试'
+export const errorText = err => errorMessage(err, locale.value)
 
 export function usePageLoader(load) {
   watch(() => application.status, (status, before) => { if (status === 'ready' && before !== 'ready') load() })
@@ -29,6 +32,6 @@ export function usePageLoader(load) {
 export async function confirmAction(message, title, options) {
   const stamp = session.capture()
   const release = pauseForModal()
-  try { await ElMessageBox.confirm(message, title, { customClass: 'starter-application starter-confirmation', ...options }) } finally { release() }
+  try { await ElMessageBox.confirm(message, title, { customClass: 'starter-application starter-confirmation', ...options, ...(options?.customClass ? { customClass: options.customClass } : {}) }) } finally { release() }
   if (!session.current(stamp)) throw Object.assign(new Error('操作所属视图已离开'), { stale: true })
 }

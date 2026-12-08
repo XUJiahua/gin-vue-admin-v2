@@ -47,15 +47,15 @@ func TestAttachmentImportCLIRequiresReviewedPlanAndNeverWritesOnCheck(t *testing
 		}
 	}
 	u := uuid.NewString()
-	exec("INSERT INTO sys_users(id,uuid,enable,username,password,nick_name,created_at,updated_at) VALUES(1,?,1,'fixture','fixture','Fixture',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", u)
+	if err = testfixture.Account(context.Background(), db, "gva:"+u); err != nil {
+		t.Fatal(err)
+	}
 	exec("CREATE TABLE exa_file_upload_and_downloads(id INTEGER PRIMARY KEY,name TEXT,key TEXT,url TEXT,deleted_at TIMESTAMP)")
 	exec("INSERT INTO exa_file_upload_and_downloads(id,key) VALUES(1,'old.txt')")
-	if _, err = testfixture.Bootstrap(context.Background(), db, access.CoreCatalog(), "alpha", nil, nil); err != nil {
+	if _, err = testfixture.Bootstrap(context.Background(), db, access.CoreCatalog(), "alpha", []testfixture.MemberInput{{Subject: "gva:" + u, Enabled: true, RoleRead: "own", RoleWrite: "own"}}, []string{"gva:" + u}); err != nil {
 		t.Fatal(err)
 	}
-	if err := invoke("grant", "-tenant", "alpha", "-subject", "gva:"+u, "-read", "own"); err != nil {
-		t.Fatal(err)
-	}
+
 	data := []byte("explicit import bytes")
 	if err := os.WriteFile(filepath.Join(root, "old.txt"), data, 0600); err != nil {
 		t.Fatal(err)

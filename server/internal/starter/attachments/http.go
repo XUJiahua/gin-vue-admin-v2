@@ -6,11 +6,11 @@ import (
 	authz "github.com/flipped-aurora/gin-vue-admin/server/internal/starter/access"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/httpinput"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identity"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/listquery"
 	"github.com/gin-gonic/gin"
 	"io"
 	"mime"
 	"net/http"
-	"strconv"
 )
 
 // Register expects the authenticated Starter group with explicit-header or
@@ -18,18 +18,17 @@ import (
 func Register(group *gin.RouterGroup, s *Service) {
 	routes := group.Group("/tenants/:tenantID/attachments")
 	routes.GET("", func(c *gin.Context) {
-		limit, e := strconv.Atoi(c.DefaultQuery("limit", "20"))
-		if e != nil {
+		query, err := listquery.Parse(c.Request.URL.RawQuery, querySpec)
+		if err != nil {
 			send(c, nil, ErrInvalid)
 			return
 		}
-		offset, e := strconv.Atoi(c.DefaultQuery("offset", "0"))
-		if e != nil {
-			send(c, nil, ErrInvalid)
+		rows, meta, err := s.Query(c.Request.Context(), c.Param("tenantID"), query)
+		if err != nil {
+			send(c, nil, err)
 			return
 		}
-		rows, e := s.List(c.Request.Context(), c.Param("tenantID"), limit, offset)
-		send(c, rows, e)
+		c.JSON(200, gin.H{"code": 0, "data": rows, "msg": "success", "meta": meta})
 	})
 	routes.GET("/:id", func(c *gin.Context) {
 		row, e := s.Get(c.Request.Context(), c.Param("tenantID"), c.Param("id"))
@@ -47,6 +46,33 @@ func Register(group *gin.RouterGroup, s *Service) {
 		c.Header("Cache-Control", "private, no-store")
 		c.Header("Content-Security-Policy", "sandbox; default-src 'none'")
 		// Authorization precedes all HTTP range/conditional handling on every request.
+		http.ServeContent(c.Writer, c.Request, row.Name, row.UpdatedAt, bytes.NewReader(data))
+	})
+	// Inline preview only for allowlisted raster images and PDF, decided from the stored bytes.
+	// Every other type (including SVG and HTML) is refused here and stays download-only.
+	routes.GET("/:id/preview", func(c *gin.Context) {
+		row, data, e := s.Download(c.Request.Context(), c.Param("tenantID"), c.Param("id"))
+		if e != nil {
+			send(c, nil, e)
+			return
+		}
+		kind, ok := PreviewType(data)
+		if !ok {
+			send(c, nil, ErrInvalid)
+			return
+		}
+		c.Header("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": row.Name}))
+		c.Header("Content-Type", kind)
+		c.Header("X-Content-Type-Options", "nosniff")
+		c.Header("Cache-Control", "private, no-store")
+		c.Header("Cross-Origin-Resource-Policy", "same-origin")
+		// Defense in depth for direct navigation; the app itself renders previews from blob URLs.
+		// PDF viewers need object rendering; scripts stay blocked for every preview.
+		if kind == "application/pdf" {
+			c.Header("Content-Security-Policy", "sandbox; default-src 'none'; object-src 'self'")
+		} else {
+			c.Header("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self'")
+		}
 		http.ServeContent(c.Writer, c.Request, row.Name, row.UpdatedAt, bytes.NewReader(data))
 	})
 	routes.POST("", func(c *gin.Context) {
@@ -150,5 +176,7 @@ func send(c *gin.Context, data interface{}, e error) {
 	default:
 		_ = c.Error(e)
 	}
-	c.JSON(status, gin.H{"code": status, "data": nil, "msg": message})
+	keys := map[int]string{400: "invalid_request", 401: "unauthenticated", 403: "forbidden", 404: "not_found", 409: "conflict", 413: "invalid_request", 500: "internal", 503: "unavailable"}
+	detail := gin.H{"key": keys[status]}
+	c.JSON(status, gin.H{"code": status, "data": nil, "msg": message, "error": detail})
 }

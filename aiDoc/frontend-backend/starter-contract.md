@@ -20,7 +20,7 @@ Starter 当前不以 legacy Swagger 扫描结果作为业务接口目录，不�
 
 | 模块 | 接口/安全说明 | 自动化证据 |
 | --- | --- | --- |
-| projects 与 /me | docs/starter/operations.md、architecture.md | internal/starter/runtime/starter_test.go、internal/starter/localauth/boundary_test.go、projects/service_test.go、web/tests/starter.spec.js |
+| projects 与 /me | docs/starter/operations.md、architecture.md | internal/starter/runtime/starter_test.go、internal/starter/identityhttp/auth_test.go、projects/service_test.go、web/tests/starter.spec.js |
 | 生成工单 | docs/starter/generator.md、contracts/modules/workorders.json | acceptance/workorders_test.go、verifier、web/tests/generated.spec.js |
 | 成员与 capabilities | docs/starter/members.md | internal/starter/runtime/starter_members_test.go、web/tests/members.spec.js |
 | 客户 | docs/starter/customers.md | internal/starter/runtime/starter_customers_test.go、web/tests/customers.spec.js |
@@ -43,9 +43,23 @@ tenant/owner 或 manager 权限、Cookie 写操作 Origin、版本冲突、大�
 `enabledModules: string[]`（实际静态启用的模块 ID）；保留 memberManagement/managedTenants/
 attachments/customers 字段。两条请求均成功后才提交上下文；它们不是权限凭证或线性一致快照。
 Starter 客户端独立于 legacy Axios 副作用；sessionEpoch 裁决凭据/401，viewEpoch 裁决业务视图。
-静态 descriptor 和模块显式安装不改变服务实时 tenant/owner/manager 授权。
+静态 descriptor 和模块显式安装不改变服务实时 tenant/owner/role 授权。
 
-capabilities format=starter-capabilities/v3，namespaces包含permissions、动作依赖交集actions、profile、membership与Manager资格。
-客户端按最终E与fingerprint投影，不从membership/旧authority推断role；静态导航不授权。
-role/binding使用版本、Namespace revision、预览hash/集合hash；unchanged项保持，旧代次启用须显式reauthorize。
-管理本地凭据只header，OIDC外Cookie遵循Origin/逐次introspection/live-account，不回退。
+capabilities format=starter-capabilities/v4，spaces 包含平台或租户空间、逐 key permissions 与依赖交集 actions。
+账号 UUID 与成员资格来自 /me；客户端按最终动作与 fingerprint 投影，不从旧 authority、外部 roles 或显示资料推导授权。
+角色用自身 version，分配用 memberVersion/assignmentVersion；预览列出变化及受影响成员，提交重新检查，不使用 Namespace revision/profile/generation。
+本地 opaque token 只通过 x-token；OIDC 外 Cookie 遵循 Origin、provider 能力检查和 live-account，无效不回退。见 identity-design.md 的 API 与页面约定。
+
+## 当前产品查询与详情
+
+GET `/starter/tenants/:tenantID/customers` 保持data数组，顶层追加meta={limit,offset,hasMore}，无total。
+limit默认20/1–100，offset默认0/0–100000；q默认空、1–100Unicode码点、UTF8、无控制符/边缘空白，字面子串仅搜索name，区分大小写；SQLite instr/PostgreSQL strpos同义。
+sort允许id（默认）/name/createdAt/updatedAt；direction只asc（默认）/desc；非id排序追加同向id。
+未知/重复query与非法值HTTP400；不接受tenant/owner提示。授权Decision及tenant/owner过滤先于查询/limit+1，hasMore不能包含不可见记录。
+HTTP路径、read/create/update/delete权限与身份边界不变；GET单条仍read、范围外或删除404，无授权403。
+新增错误error={key,field?}，key为invalid_request/invalid_field/unauthenticated/forbidden/not_found/conflict/unavailable/internal；field为当前模块编译声明的业务字段；customers为name/phone，projects为title。
+表单400可定位字段；409草稿保留，显式读取对照并确认采用版本后才允许保存，不自动重放写入。不新增schema或授权。
+
+projects 和 attachments 列表同样提供有限查询与 meta：q 分别匹配 title/name，sort 为 id/title或name/createdAt/updatedAt，方向与边界同上。附件大小/摘要字段可读取但不接受任意查询列。GET详情、附件content及原版本/事务审计边界不变，未新增schema。
+
+生成模块采用 crud/v2、bundle/v5、generator/v5；有限 search/filter/sort 在声明时编译，enum/boolean过滤为 `filter.<field>=<raw value>`。每个过滤独立AND，字符串查询在声明列间OR，所有scope前置；无可搜索字段时拒绝非空q，无过滤字段时拒绝filter参数。生成静态list/detail/form及两语言字段/帮助/分组/caption，数据值不翻译。unknown结果（网络丢响应/不带稳定应用拒绝key的网关5xx）锁住原草稿，不自动重试；显式读取核对与人工确认结束后才能开启新草稿。

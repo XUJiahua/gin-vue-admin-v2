@@ -11,8 +11,10 @@ import urllib.error
 import urllib.request
 import uuid
 import secrets
+import io
+import tarfile
 from starter_environment import Environment, private_directory
-from starter_fixture import CORE_MODULES, bootstrap_plan, role_id
+from starter_fixture import CORE_MODULES, IdentityFixture, MANAGEMENT_KEYS, business_permissions, role_id
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = Path(os.environ.get('STARTER_RELEASE_DIR', str(ROOT / 'starter-release')))
@@ -96,12 +98,20 @@ def grants(db='starter_delivery'):
     run(['docker','exec','-i','-e','PGPASSWORD='+d['passwords']['owner'],d['containerId'],'psql','-X','-h','127.0.0.1','-U',d['owner'],'-d',d['database'],'-v','app_role='+d['app'],'-v','ON_ERROR_STOP=1'],data=(OUT/'runtime-grants.sql').read_bytes())
 
 def start(name, port, db):
-    global BASE, JWT, OBSERVE
+    global BASE, OBSERVE
     target=manager.call('start',targets[db]) if db=='starter_delivery' else targets[db]
     targets[db]=target;d=manager.control(target);datasets[db]=d['dataset']
     inspected=json.loads(run(['docker','inspect',d['artifactContainer']['id']]).stdout)[0]
     assert inspected['HostConfig']['ReadonlyRootfs'] and inspected['Config']['User']=='65532:65532'
-    runtime=json.loads(Path(d['privateEnvironmentFile']).read_text());JWT=runtime['STARTER_JWT_KEY'];OBSERVE=runtime['STARTER_OBSERVE_TOKEN']
+    # Read, never extract, the two retained license artifacts from this exact
+    # manager-owned running container and compare with the release directory.
+    archive=run(['docker','cp',d['artifactContainer']['id']+':/usr/share/licenses/starter/.','-']).stdout
+    with tarfile.open(fileobj=io.BytesIO(archive)) as license_tar:
+        for name in ['THIRD-PARTY-GO-LICENSES.txt','go-dependencies.json']:
+            entries=[entry for entry in license_tar.getmembers() if Path(entry.name).name==name]
+            assert len(entries)==1 and entries[0].isfile(), 'missing/ambiguous image license artifact'
+            assert license_tar.extractfile(entries[0]).read()==(OUT/name).read_bytes(), 'image license artifact differs from release'
+    runtime=json.loads(Path(d['privateEnvironmentFile']).read_text());OBSERVE=runtime['STARTER_OBSERVE_TOKEN']
     containers.append(d['artifactContainer']['id'])
     if db=='starter_delivery':BASE=d['origins']['local']
     return d['origins']['local']
@@ -112,10 +122,7 @@ def browser(base, suffix):
     checks.append('built frontend browser: '+suffix+' (3 tests)')
 
 def snapshot(db):
-    tables = ['starter_v2_schema_migrations','sys_users','jwt_blacklists','starter_account_provisions','starter_identity_bindings','starter_oidc_flows','starter_oidc_sessions','starter_memberships','starter_membership_managers','starter_projects','starter_workorders','starter_customers','starter_customer_imports','starter_attachments','starter_attachment_blobs','starter_attachment_imports','starter_audit_events','starter_access_namespaces','starter_access_roles','starter_access_role_permissions','starter_access_bindings','starter_access_profiles','starter_access_change_details']
-    # Optional tables are explicitly installed offline even when the module is
-    # disabled. Preserve the original inventory and digest all six new stores.
-    tables += ['starter_tunnel_sites','starter_tunnel_agents','starter_tunnel_applications','starter_tunnel_enrollments','starter_tunnel_tickets','starter_tunnel_sessions']
+    tables = ['starter_v2_schema_migrations', 'starter_identity_settings', 'starter_accounts', 'starter_password_credentials', 'starter_oidc_providers', 'starter_oidc_provider_checks', 'starter_tenants', 'starter_tenant_members', 'starter_roles', 'starter_role_permissions', 'starter_platform_assignments', 'starter_tenant_assignments', 'starter_external_identities', 'starter_sessions', 'starter_oidc_flows', 'starter_identity_audit_events', 'starter_projects', 'starter_workorders', 'starter_customers', 'starter_customer_imports', 'starter_attachments', 'starter_attachment_blobs', 'starter_attachment_imports', 'starter_audit_events']
     actual=scalar("SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename",db).splitlines()
     assert set(actual)==set(tables), ('snapshot inventory drift',actual)
 
@@ -134,35 +141,21 @@ def main():
     targets['starter_delivery']=target;datasets['starter_delivery']=manager.control(target)['dataset']
     # Existing-role collision setup is replaced by exact registered cluster/role/database OID ownership.
     assert datasets['starter_delivery']['objectIdentity'] and datasets['starter_delivery']['clusterSystemIdentifier']
-    subjects = {}
-    for name in ['alice', 'reader', 'ungranted', 'operator', 'delegate']:
-        user_uuid = str(uuid.uuid4())
-        subjects[name] = 'gva:' + user_uuid
-        path = REPORT / (name + '-plan.json')
-        path.write_text(json.dumps({'format': 'starter-account-provision/v1', 'uuid': user_uuid, 'username': 'delivery.' + name, 'nickname': name, 'mode': 'local-password'}))
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        ctl('account-apply', '-plan', str(path), '-plan-sha256', digest, '-password-env', 'DELIVERY_CI_PASSWORD')
+    initialized=json.loads(ctl('init','-username','delivery.operator','-display-name','operator','-password-env','DELIVERY_CI_PASSWORD'))
+    fixture=IdentityFixture(lambda query:sql(query),initialized['accountId'])
+    subjects={'operator':'gva:'+initialized['accountId']}
+    for name in ['alice','reader','ungranted','delegate']:subjects[name]=fixture.account('delivery.'+name,name)
+    owner=fixture.account('delivery.owner','owner');fixture.tenant('alpha',owner,CORE_MODULES)
+    alice_role=fixture.role('alpha',subjects['alice'],{**business_permissions(CORE_MODULES,'own','own'),**dict.fromkeys(MANAGEMENT_KEYS,'tenant')})
+    reader_role=fixture.role('alpha',subjects['reader'],business_permissions(CORE_MODULES,'tenant','none'))
+    fixture.member('alpha',subjects['alice'],[alice_role]);fixture.member('alpha',subjects['reader'],[reader_role]);fixture.member('alpha',subjects['delegate'])
     (REPORT/'personas.json').write_text(json.dumps({'password':PASSWORD}));(REPORT/'personas.json').chmod(0o600)
-    initial=bootstrap_plan('alpha',subjects['operator'],[{'subject':subjects['alice'],'readScope':'own','writeScope':'own'},{'subject':subjects['reader'],'readScope':'tenant','writeScope':'none'},{'subject':subjects['delegate'],'readScope':'own','writeScope':'own'}],CORE_MODULES,manager_subjects=[subjects['alice']])
-    delegate_role=role_id('alpha',subjects['delegate'])
-    initial['roles']=[r for r in initial['roles'] if r['id']!=delegate_role]
-    initial['bindings']=[b for b in initial['bindings'] if b['subject']!=subjects['delegate']]
-    access_path=REPORT/'explicit-access.json';access_path.write_text(json.dumps(initial))
-    ctl('access-check','-plan',str(access_path))
-    ctl('access-apply','-plan',str(access_path),'-plan-sha256',hashlib.sha256(access_path.read_bytes()).hexdigest())
-    ctl('bind', '-issuer', 'https://identity.example/ci', '-external-subject', 'fixed-ci-subject', '-subject', subjects['alice'])
     grants()
-    denied = ["CREATE TABLE should_deny (id int)", "CREATE TEMP TABLE should_deny (id int)", "UPDATE sys_users SET enable=1 WHERE false", "UPDATE starter_v2_schema_migrations SET checksum='x' WHERE false", "UPDATE starter_account_provisions SET mode='local-password' WHERE false", "UPDATE starter_membership_managers SET enabled=true WHERE false", "TRUNCATE starter_projects", "UPDATE starter_identity_bindings SET enabled=true WHERE false", "DELETE FROM starter_customer_imports WHERE false", "DELETE FROM starter_attachment_imports WHERE false", "SELECT actor FROM starter_audit_events", "INSERT INTO starter_access_namespaces(id,kind,tenant_id,bootstrapped,version,revision) VALUES('tenant:forbidden','tenant','forbidden',false,1,1)", "UPDATE starter_access_namespaces SET bootstrapped=true WHERE false", "UPDATE starter_access_namespaces SET version=2 WHERE false", "UPDATE starter_access_profiles SET can_edit_roles=true WHERE false", "DELETE FROM starter_access_roles WHERE false", "DELETE FROM starter_access_bindings WHERE false", "SELECT before_json FROM starter_access_change_details"]
+    denied = ["CREATE TABLE should_deny (id int)", "CREATE TEMP TABLE should_deny (id int)", "UPDATE starter_v2_schema_migrations SET checksum='x' WHERE false", "TRUNCATE starter_projects", "DELETE FROM starter_accounts WHERE false", "DELETE FROM starter_tenants WHERE false", "DELETE FROM starter_oidc_providers WHERE false", "DELETE FROM starter_customer_imports WHERE false", "DELETE FROM starter_attachment_imports WHERE false", "UPDATE starter_audit_events SET actor='x' WHERE false", "DELETE FROM starter_audit_events WHERE false", "UPDATE starter_identity_audit_events SET actor='x' WHERE false", "DELETE FROM starter_identity_audit_events WHERE false"]
     for query in denied:
         result = sql(query, role=APP, password='app-ci-only', check=False)
         assert result.returncode != 0 and b'permission denied' in result.stderr, (query, result.stderr)
-    checks.append(str(len(denied))+' least-privilege SQL denials; no DDL/account/fixed-profile/namespace-bootstrap/hard-delete/proof/global audit access')
-    # Default grants remain unchanged: only the separate tunnel-grants.sql can
-    # authorize the optional module. These are additional, independent denials.
-    for table in ['starter_tunnel_sites','starter_tunnel_agents','starter_tunnel_applications','starter_tunnel_enrollments','starter_tunnel_tickets','starter_tunnel_sessions']:
-        result = sql('SELECT * FROM '+table+' LIMIT 0', role=APP, check=False)
-        assert result.returncode != 0 and b'permission denied' in result.stderr, table
-    checks.append('6 additional disabled-tunnel store read denials under unchanged default grants')
+    checks.append(str(len(denied))+' least-privilege SQL denials; no DDL/ledger/account-tenant-provider hard delete/import proof mutation/audit mutation')
     start(NAME_PREFIX+'-source', BASE_PORT, 'starter_delivery')
     token = login()
     http('/api/starter/me', token='', expected=401)
@@ -173,19 +166,17 @@ def main():
     # Actual role/binding writes under the unprivileged embedded process, not owner SQL.
     delegate_token=login('delivery.delegate')
     http('/api/starter/tenants/alpha/projects',token=delegate_token,expected=403)
-    access='/api/starter/tenants/alpha/access'
-    def access_mutate(input, method, path, auth, base=None):
-        preview,_=data(access+'/'+('roles' if input['kind']=='role' else 'bindings')+'/preview','POST',input,auth,base=base)
-        input={**input,'previewHash':preview['previewHash']}
-        return data(access+path,method,input,auth,base=base)[0]
-    roles,_=data(access+'/roles',token=token)
-    change={'kind':'role','expectedRevision':roles['namespace']['revision'],'role':{'name':'Runtime-created readers','description':'Low-privilege administration proof','administrative':False,'enabled':True,'version':0,'permissions':{'projects.read':'own'}}}
-    created_role=access_mutate(change,'POST','/roles',token)['after']
+    access='/api/starter/tenants/alpha'
+    change={'name':'Runtime-created readers','description':'Low-privilege administration proof','enabled':True,'version':0,'permissions':{'projects.read':'own'},'reason':'explicit HTTP acceptance'}
+    data(access+'/role-preview','POST',{**change,'id':''},token)
+    created_role=data(access+'/roles','POST',change,token)[0]['after']
     def binding_change(auth, enabled, base=None):
-        bindings,_=data(access+'/bindings?subject='+subjects['delegate'],token=auth,base=base)
-        items=[{'roleId':b['roleId'],'enabled':b['enabled']} for b in bindings['bindings'] if b['roleId']!=created_role['id']]
-        items.append({'roleId':created_role['id'],'enabled':enabled})
-        return access_mutate({'kind':'bindings','expectedRevision':bindings['namespace']['revision'],'bindings':{'subject':subjects['delegate'],'setHash':bindings['setHash'],'items':items}},'PUT','/bindings',auth,base)
+        members,_=data(access+'/members',token=auth,base=base)
+        member=next(m for m in members if m['accountId']==subjects['delegate'][4:])
+        assignment,_=data(access+'/members/'+member['id']+'/assignments',token=auth,base=base)
+        ids=[rid for rid in assignment['roleIds'] if rid!=created_role['id']]
+        if enabled:ids.append(created_role['id'])
+        return data(access+'/members/'+member['id']+'/assignments','PUT',{'roleIds':ids,'memberVersion':member['version'],'assignmentVersion':member['assignmentVersion'],'reason':'explicit HTTP assignment acceptance'},auth,base=base)[0]
     binding_change(token,True)
     http('/api/starter/tenants/alpha/projects',token=delegate_token)
     http('/api/starter/tenants/alpha/projects','POST',{'title':'missing create key'},delegate_token,expected=403)
@@ -216,10 +207,10 @@ def main():
     assert scalar("SELECT count(*) FROM starter_customers WHERE name='Must rollback'") == '0'
     sql('GRANT INSERT ON starter_audit_events TO starter_app')
     http('/readyz')
-    sql('ALTER TABLE starter_account_provisions RENAME TO hidden_account_provisions')
+    sql('ALTER TABLE starter_password_credentials RENAME TO hidden_password_credentials')
     http('/readyz', expected=503)
     http('/api/health')
-    sql('ALTER TABLE hidden_account_provisions RENAME TO starter_account_provisions')
+    sql('ALTER TABLE hidden_password_credentials RENAME TO starter_password_credentials')
     http('/readyz')
     checks.append('audit permission fault rollback; physical store failure readiness503/liveness200')
     browser(BASE, 'source')
@@ -241,11 +232,11 @@ def main():
     restored_delegate=login('delivery.delegate',restored)
     http('/api/starter/tenants/alpha/projects',token=restored_delegate,base=restored)
     restored_roles,_=data(access+'/roles',token=restored_token,base=restored)
-    assert any(r['id']==created_role['id'] and r['permissions']==created_role['permissions'] for r in restored_roles['roles'])
+    assert any(r['id']==created_role['id'] and r['permissions']==created_role['permissions'] for r in restored_roles)
     binding_change(restored_token,False,restored)
     http('/api/starter/tenants/alpha/projects',token=restored_delegate,base=restored,expected=403)
     browser(restored, 'restored')
-    checks.append('pg_dump/restore full-row digests for '+str(len(before))+' stores including roles/profile/bindings/generation/audit details, offline checks, original credentials, local role revocation and exact blob download')
+    checks.append('pg_dump/restore full-row digests for '+str(len(before))+' stores including accounts/tenants/members/roles/assignments/sessions/identity audits, offline checks, original credentials, local role revocation and exact blob download')
     # A positive control proves shared issuer/key acceptance BEFORE logout, so401 is not an issuer mismatch.
     manager.call('destroy',targets['starter_restored'])
     replica=manager.call('replica',targets['starter_delivery'],worktree=manager.linked(ROOT,source,OUT/'manifest.json'))

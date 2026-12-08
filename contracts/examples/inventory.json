@@ -1,16 +1,94 @@
 {
-  "contract": "starter-crud/v1",
+  "contract": "starter-crud/v2",
   "name": "inventory",
   "version": 1,
   "label": "库存",
-  "policy": "tenant-permissions-v1",
+  "policy": "tenant-permissions-v2",
   "migration": "0010_inventory",
   "fields": [
-    { "name": "stock", "label": "库存量", "type": "integer", "minimum": 0, "maximum": 100 },
-    { "name": "enabled", "label": "启用", "type": "boolean" }
+    {
+      "name": "stock",
+      "label": "库存量",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    {
+      "name": "enabled",
+      "label": "启用",
+      "type": "boolean"
+    }
   ],
   "acceptance": {
-    "create": { "stock": 0, "enabled": false },
-    "update": { "stock": 3, "enabled": true }
+    "create": {
+      "stock": 0,
+      "enabled": false
+    },
+    "update": {
+      "stock": 3,
+      "enabled": true
+    }
+  },
+  "locales": {
+    "zh-CN": {
+      "label": "库存",
+      "fields": {
+        "stock": {
+          "label": "库存量",
+          "help": "填写本条记录的业务数量或级别。"
+        },
+        "enabled": {
+          "label": "启用",
+          "help": "明确本条记录是否具备此属性。"
+        }
+      },
+      "groups": {
+        "details": "基本信息"
+      }
+    },
+    "en-US": {
+      "label": "Inventory",
+      "fields": {
+        "stock": {
+          "label": "Stock level",
+          "help": "Enter the business quantity or level for this record."
+        },
+        "enabled": {
+          "label": "Enabled",
+          "help": "Indicate whether this property applies to the record."
+        }
+      },
+      "groups": {
+        "details": "Details"
+      }
+    }
+  },
+  "query": {
+    "search": [],
+    "filters": [
+      "enabled"
+    ],
+    "sort": [
+      "id",
+      "stock",
+      "enabled",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  "presentation": {
+    "columns": [
+      "stock",
+      "enabled"
+    ],
+    "groups": [
+      {
+        "key": "details",
+        "fields": [
+          "stock",
+          "enabled"
+        ]
+      }
+    ]
   }
 }

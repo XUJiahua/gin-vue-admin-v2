@@ -18,12 +18,12 @@ func TestIndependentFreshLineage(t *testing.T) {
 	if err := Apply(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	for _, table := range []string{"sys_users", "jwt_blacklists", "starter_projects", "starter_workorders", "starter_v2_schema_migrations", "starter_memberships", "starter_identity_bindings", "starter_account_provisions"} {
+	for _, table := range []string{"starter_accounts", "starter_password_credentials", "starter_projects", "starter_workorders", "starter_v2_schema_migrations", "starter_tenant_members", "starter_external_identities", "starter_oidc_providers"} {
 		if !db.Migrator().HasTable(table) {
 			t.Fatal("missing", table)
 		}
 	}
-	for _, table := range []string{"sys_base_menus", "sys_authorities", "casbin_rule", "starter_platform_admins", "starter_legacy_seeds", "starter_legacy_schema_migrations", "starter_schema_migrations"} {
+	for _, table := range append(replacedTables(t), "sys_base_menus", "sys_authorities", "casbin_rule", "starter_platform_admins", "starter_legacy_seeds", "starter_legacy_schema_migrations", "starter_schema_migrations") {
 		if db.Migrator().HasTable(table) {
 			t.Fatal("retired schema installed", table)
 		}

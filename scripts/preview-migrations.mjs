@@ -38,9 +38,13 @@ try{
  const initial=await checkout(base.source.commit,base.source);d=await manager.prepareRun(base,'roles-basic',{worktree:initial,clean:true,build:base,runId});await fs.mkdir(join(d.root,'builds'),{recursive:true,mode:0o700})
  const personas=await json(datasetPrivate(d.dataset,'personas.json')),login=async name=>(await http('/api/base/login',{method:'POST',data:{username:personas.usernames[name],password:personas.password}})).data.token
  const alice=await login('alice'),reader=await login('reader'),operator=await login('operator'),project=(await http('/api/starter/tenants/alpha/projects',{method:'POST',token:alice,data:{title:'Offline continuity'}})).data
- const bindings=(await http('/api/starter/tenants/alpha/access/bindings?subject='+encodeURIComponent(personas.subjects.reader),{token:operator})).data
- const change={kind:'bindings',expectedRevision:bindings.namespace.revision,bindings:{subject:personas.subjects.reader,setHash:bindings.setHash,items:[]}},preview=(await http('/api/starter/tenants/alpha/access/bindings/preview',{method:'POST',token:operator,data:change})).data
- await http('/api/starter/tenants/alpha/access/bindings',{method:'PUT',token:operator,data:{...change,previewHash:preview.previewHash}});await http('/api/starter/tenants/alpha/projects',{token:reader,status:403})
+ const path='/api/starter/tenants/alpha'
+ await http(path+'/members',{token:operator,status:403})
+ const me=(await http('/api/starter/me',{token:operator})).data,tenant=(await http('/api/starter/platform/tenants/alpha',{token:operator})).data
+ await http('/api/starter/platform/tenants/alpha/owners',{method:'POST',token:operator,data:{accountId:me.account.id,tenantVersion:tenant.version,reason:'explicit migration revocation operator entry'}})
+ const member=(await http(path+'/members',{token:operator})).data.find(row=>row.accountId===personas.subjects.reader.slice(4));assert.ok(member)
+ await http(path+'/members/'+member.id+'/assignments',{method:'PUT',token:operator,data:{roleIds:[],memberVersion:member.version,assignmentVersion:member.assignmentVersion,reason:'explicit reader revocation continuity control'}})
+ await http(path+'/projects',{token:reader,status:403})
  const before=await rowSnapshot(d.dataset),originalDataset=d.dataset.datasetId,origin=d.origins.local
  const fixture=await variant(base.source.commit,'fixture-change',path=>sourcePatch(path,'scripts/e2e-fixture.py',text=>text+'\n# Explicit compatibility-review control.\n'))
  await expectedFailure('fixture-refusal',()=>manager.refresh(d.instanceId,{build:fixture}),/needs-fixture-action/);await manager.probe(d)

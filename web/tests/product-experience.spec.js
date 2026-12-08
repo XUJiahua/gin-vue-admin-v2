@@ -1,0 +1,230 @@
+import { test, expect } from '@playwright/test'
+import { openPageTabs } from './helpers/shell.js'
+import { chooseLanguage } from './helpers/account.js'
+import { signIn } from './helpers/identity.js'
+
+for (const module of ['customers', 'projects', 'attachments', 'workorders']) test(`R1 SP2 fault-injected-live ${module} failed next page never relabels old records`, async ({ page }, info) => {
+  await login(page)
+  const token = await page.evaluate(() => localStorage.getItem('token')), headers = { 'x-token': token }
+  const field = ['projects', 'workorders'].includes(module) ? 'title' : 'name'
+  for (let i = 0; i < 41; i++) {
+    const name = `R1 Page ${String(i).padStart(2, '0')}`
+    const options = module === 'attachments' ? { multipart: { file: { name, mimeType: 'text/plain', buffer: Buffer.from('R1 pagination fixture') } } } : { data: module === 'workorders' ? { title: name, status: 'open', priority: 1, urgent: false } : { [field]: name, ...(module === 'customers' ? { phone: '' } : {}) } }
+    expect((await page.request.post(`/api/starter/tenants/alpha/${module}`, { headers, ...options })).status()).toBe(200)
+  }
+  await page.goto(`/#/starter/${module}?tenant=alpha&q=R1%20Page&sort=${field}&direction=asc&offset=0`)
+  await expect(page.getByRole('link', { name: 'R1 Page 00', exact: true }).filter({ visible: true })).toBeVisible()
+  // The count is authorized and filtered server-side: exactly the 41 seeded rows.
+  await expect(page.getByRole('status').filter({ hasText: '第 1–20 条，共 41 条' })).toBeVisible()
+  let intercepted = 0, secondPage
+  await page.route(`**/starter/tenants/alpha/${module}?*`, async route => {
+    if (new URL(route.request().url()).searchParams.get('offset') !== '20') return route.continue()
+    const response = await route.fetch()
+    expect(response.status()).toBe(200)
+    const data = await response.json(); expect(data.data).toHaveLength(20); expect(data.meta).toMatchObject({ offset: 20, hasMore: true })
+    secondPage = data.data.map(row => row[field]); intercepted++
+    await route.fulfill({ status: 500, json: { code: 500, error: { key: 'internal' } } })
+  })
+  await page.getByRole('button', { name: '下一页', exact: true }).click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(page).toHaveURL(/offset=20/)
+  expect(intercepted).toBe(1)
+  await expect(page.getByRole('status').filter({ hasText: '21–40' })).toHaveCount(0)
+  await expect(page.getByRole('status').filter({ hasText: '共 41 条' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'R1 Page 00', exact: true }).filter({ visible: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '下一页', exact: true })).toBeDisabled()
+  await page.screenshot({ path: info.outputPath('failed-next-page.png'), fullPage: true, animations: 'disabled' })
+  await page.unroute(`**/starter/tenants/alpha/${module}?*`)
+  await page.getByRole('button', { name: '重试', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: '21–40' })).toBeVisible()
+  await expect(page.getByRole('link', { name: secondPage[0], exact: true }).filter({ visible: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '下一页', exact: true })).toBeEnabled()
+})
+// Row actions live in a per-record menu whose trigger names the record.
+async function rowAction(page, name, action) {
+  await page.getByRole('button', { name: `“${name}”的更多操作`, exact: true }).filter({ visible: true }).click()
+  await page.getByRole('menuitem', { name: action, exact: true }).filter({ visible: true }).click()
+}
+async function login(page, username = 'alice') {
+  await signIn(page, username, '/starter/customers?tenant=alpha')
+  await page.goto('/#/starter/customers?tenant=alpha')
+  await expect(page.getByRole('heading', { name: '客户管理', exact: true })).toBeVisible()
+}
+test('PX04 read-only customer deep link refresh and new tab use real GET', async ({ page, context }) => {
+  await login(page, 'reader')
+  const link = page.getByRole('link', { name: 'Imported customer', exact: true })
+  const href = await link.getAttribute('href')
+  await link.click()
+  await expect(page.getByRole('heading', { name: 'Imported customer', exact: true })).toBeVisible()
+  await expect(page.getByRole('complementary').getByText('+1 legacy', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '编辑', exact: true })).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByRole('complementary', { name: 'Imported customer', exact: true }).getByText('+1 legacy', { exact: true })).toBeVisible()
+  const tab = await context.newPage()
+  await tab.goto(href)
+  await expect(tab.getByRole('complementary', { name: 'Imported customer', exact: true }).getByText('+1 legacy', { exact: true })).toBeVisible()
+  await tab.close()
+  // Wide viewports show the detail next to the list; closing returns to the list URL.
+  await page.getByRole('button', { name: '关闭详情', exact: true }).click()
+  await expect(page).toHaveURL(/#\/starter\/customers\?/)
+  await expect(page.getByRole('link', { name: 'Imported customer', exact: true })).toBeFocused()
+})
+test('PX05 real 65-row authorized query restores sorting and page after detail', async ({ page }) => {
+  await login(page)
+  const token = await page.evaluate(() => localStorage.getItem('token'))
+  for (let i = 0; i < 65; i++) {
+    const response = await page.request.post('/api/starter/tenants/alpha/customers', { headers: { 'x-token': token }, data: { name: `Product ${String(i).padStart(2, '0')}`, phone: '' } })
+    expect(response.status()).toBe(200)
+  }
+  await expect(page.getByRole('search', { name: '查找客户' })).toBeVisible()
+  await page.getByRole('searchbox', { name: '查找客户' }).fill('Product')
+  await page.getByRole('searchbox', { name: '查找客户' }).press('Enter')
+  await expect(page).toHaveURL(/q=Product/)
+  await page.getByRole('columnheader', { name: /客户名称/ }).getByRole('button').click()
+  await expect(page).toHaveURL(/sort=name&direction=asc/)
+  await expect(page.getByRole('columnheader', { name: /客户名称/ })).toHaveAttribute('aria-sort', 'ascending')
+  await expect(page.getByRole('link', { name: 'Product 00', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '下一页' }).click()
+  await expect(page).toHaveURL(/offset=20/)
+  const link = page.getByRole('link', { name: /^Product / }).first()
+  const name = await link.textContent()
+  await link.click()
+  await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '关闭详情', exact: true }).click()
+  await expect(page).toHaveURL(/offset=20/)
+  if (openPageTabs) await expect(page.getByRole('navigation', { name: '已打开页面' }).getByRole('link', { name: '客户管理', exact: true })).toHaveCount(1)
+  await expect(page.getByRole('link', { name, exact: true })).toBeVisible()
+  await page.getByRole('searchbox', { name: '查找客户' }).fill('no-match')
+  await page.getByRole('searchbox', { name: '查找客户' }).press('Enter')
+  await expect(page).toHaveURL(/q=no-match/)
+  await expect(page).not.toHaveURL(/offset=/)
+  await expect(page.getByText('没有匹配的记录，请调整查询。')).toBeVisible()
+})
+test('PX08 required customer field reports an error and retains contact input', async ({ page }) => {
+  await login(page)
+  await page.getByRole('button', { name: '新建客户' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('textbox', { name: '联系方式' }).fill('kept-contact')
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(dialog.getByRole('textbox', { name: '客户名称', exact: true })).toBeFocused()
+  // The error summary and the inline message both name the rule.
+  await expect(dialog.getByRole('alert')).toContainText('请输入客户名称，最多 200 个字符，不能包含换行或制表符。')
+  await expect(dialog.getByText('请输入客户名称，最多 200 个字符，不能包含换行或制表符。')).toHaveCount(2)
+  await expect(dialog.getByRole('textbox', { name: '联系方式' })).toHaveValue('kept-contact')
+})
+
+for (const failure of ['lost response', 'gateway 502', 'internal 500']) test(`PX09 fault-injected-live committed create with ${failure} locks the draft against replay`, async ({ page }) => {
+  await login(page)
+  let posts = 0
+  await page.route('**/starter/tenants/alpha/customers', async route => {
+    if (route.request().method() !== 'POST') return route.continue()
+    posts++
+    const response = await route.fetch()
+    expect(response.status()).toBe(200) // Real service, transaction and audit committed.
+    if (failure === 'lost response') await route.abort('failed') // Only the response is lost.
+    else if (failure === 'gateway 502') await route.fulfill({ status: 502, contentType: 'text/plain', body: 'Bad Gateway' })
+    else await route.fulfill({ status: 500, json: { code: 500, data: null, msg: 'internal server error', error: { key: 'internal' } } })
+  })
+  await page.getByRole('button', { name: '新建客户' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('textbox', { name: '客户名称', exact: true }).fill('Committed response lost')
+  await dialog.getByRole('textbox', { name: '联系方式' }).fill('preserved-contact')
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(dialog.getByText(/当前草稿已锁定/)).toBeVisible()
+  await expect(dialog.getByRole('textbox', { name: '联系方式' })).toHaveValue('preserved-contact')
+  await dialog.getByRole('button', { name: '刷新权限', exact: true }).click()
+  await expect(dialog.getByRole('button', { name: '保存', exact: true })).toBeDisabled()
+  const bounds = await dialog.getByRole('button', { name: '保存', exact: true }).boundingBox()
+  await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
+  await dialog.locator('form').evaluate(form => form.requestSubmit())
+  expect(posts).toBe(1)
+  const token = await page.evaluate(() => localStorage.getItem('token'))
+  const records = await page.request.get('/api/starter/tenants/alpha/customers?q=Committed%20response%20lost', { headers: { 'x-token': token } })
+  expect(records.status()).toBe(200)
+  expect((await records.json()).data).toHaveLength(1)
+})
+
+test('PX09 real version conflict requires reading and explicitly adopting a version before saving', async ({ page }) => {
+  await login(page)
+  const token = await page.evaluate(() => localStorage.getItem('token'))
+  const headers = { 'x-token': token }
+  const response = await page.request.post('/api/starter/tenants/alpha/customers', { headers, data: { name: 'Compare original', phone: 'original' } })
+  const original = (await response.json()).data
+  await page.getByRole('button', { name: '刷新数据', exact: true }).click()
+  await rowAction(page, 'Compare original', '编辑')
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('textbox', { name: '联系方式' }).fill('my preserved draft')
+  expect((await page.request.patch(`/api/starter/tenants/alpha/customers/${original.id}`, { headers, data: { name: 'Concurrent name', phone: 'server contact', version: original.version } })).status()).toBe(200)
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(dialog.getByRole('textbox', { name: '联系方式' })).toHaveValue('my preserved draft')
+  await expect(dialog.getByRole('button', { name: '保存', exact: true })).toBeDisabled()
+  await dialog.getByRole('button', { name: '读取当前记录用于对照' }).click()
+  await expect(dialog.getByRole('definition').filter({ hasText: /^server contact\s*已变化$/ })).toBeVisible()
+  await expect(dialog.getByRole('definition').filter({ hasText: /^Concurrent name\s*已变化$/ })).toBeVisible()
+  await dialog.getByRole('button', { name: '保留我的输入，基于最新版本继续编辑' }).click()
+  await expect(dialog.getByRole('textbox', { name: '联系方式' })).toHaveValue('my preserved draft')
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(dialog).not.toBeVisible()
+  const saved = await page.request.get(`/api/starter/tenants/alpha/customers/${original.id}`, { headers })
+  const record = (await saved.json()).data
+  expect(record.version).toBe(original.version + 2)
+  expect(record.phone).toBe('my preserved draft')
+})
+
+test('PX11 language switches only from the global entry and the editor follows it without writes', async ({ page }) => {
+  await login(page)
+  let writes = 0
+  page.on('request', request => { if (request.url().includes('/customers') && ['POST', 'PATCH', 'DELETE'].includes(request.method())) writes++ })
+  await page.getByRole('button', { name: '新建客户' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('textbox', { name: '客户名称', exact: true }).fill('Language draft')
+  // Decision: no language control inside edit containers (011 SH08 mapping updated).
+  await expect(dialog.getByRole('combobox', { name: '语言', exact: true })).toHaveCount(0)
+  await dialog.getByRole('button', { name: '取消', exact: true }).click()
+  await page.getByRole('dialog').filter({ hasText: '离开' }).getByRole('button', { name: '离开', exact: true }).click()
+  await chooseLanguage(page, 'en-US')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en-US')
+  await page.getByRole('button', { name: 'New customer', exact: true }).click()
+  await expect(dialog.getByRole('textbox', { name: 'Customer name', exact: true })).toHaveValue('')
+  await expect(dialog.getByRole('textbox', { name: 'Contact details (optional)', exact: true })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Save', exact: true })).toBeVisible()
+  expect(writes).toBe(0)
+})
+
+test('PX03 PX14 desktop actions and compact identifiers leave room for mobile customer tasks', async ({ page }) => {
+  await login(page)
+  const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: 'Imported customer', exact: true }) })
+  const geometry = await row.evaluate(element => {
+    const buttons = [...element.querySelectorAll('button')].map(button => { const rect = button.getBoundingClientRect(); return { label: button.getAttribute('aria-label'), width: rect.width, height: rect.height } })
+    return { height: element.getBoundingClientRect().height, buttons }
+  })
+  expect(geometry.height).toBeLessThanOrEqual(80)
+  // One named overflow menu per row; no identifier column.
+  expect(geometry.buttons).toHaveLength(1)
+  expect(geometry.buttons[0].label).toBe('“Imported customer”的更多操作')
+  for (const button of geometry.buttons) { expect(button.width).toBeGreaterThanOrEqual(44); expect(button.height).toBeGreaterThanOrEqual(44) }
+  await expect(page.getByRole('columnheader', { name: '完整标识' })).toHaveCount(0)
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 900 })
+    await chooseLanguage(page, 'en-US')
+    // Header tools stay visible on narrow screens; no extra disclosure.
+    await expect(page.getByRole('button', { name: 'Refresh permissions', exact: true })).toBeVisible()
+    await expect(page.getByRole('searchbox', { name: 'Search Customers' })).toBeVisible()
+    const headerHeight = await page.locator('.application-header').evaluate(element => element.getBoundingClientRect().height)
+    expect(headerHeight).toBeLessThan(220)
+    const card = page.locator('.starter-data-cards > li').filter({ has: page.getByRole('link', { name: 'Imported customer', exact: true }) })
+    await expect(card).toBeVisible()
+    await expect(card.getByText('+1 legacy', { exact: true })).toBeVisible()
+    // Cards have no column headers, so sorting is a visible select plus a direction toggle.
+    await page.getByRole('combobox', { name: 'Sort by', exact: true }).selectOption('name')
+    await expect(page).toHaveURL(/sort=name/)
+    if (!/direction=desc/.test(page.url())) await page.getByRole('button', { name: /^Sort direction/ }).click()
+    await expect(page).toHaveURL(/sort=name.*direction=desc/)
+    await card.getByRole('link', { name: 'Imported customer', exact: true }).click()
+    // One page h1 (the module); the record name heads the detail section.
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
+    await expect(page.getByRole('heading', { level: 2, name: 'Imported customer', exact: true })).toBeVisible()
+    await page.getByRole('link', { name: 'Back to Customers' }).click()
+    await expect(page).toHaveURL(/sort=name.*direction=desc/)
+  }
+})

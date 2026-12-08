@@ -6,9 +6,12 @@ import (
 	authz "github.com/flipped-aurora/gin-vue-admin/server/internal/starter/access"
 	starteraudit "github.com/flipped-aurora/gin-vue-admin/server/internal/starter/audit"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/testfixture"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identity"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identitystore"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/migrate"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/testutil"
 	"github.com/google/uuid"
@@ -29,7 +32,7 @@ func setup(t *testing.T) (*Service, *gorm.DB, context.Context, context.Context) 
 		}
 	}
 	for _, tenant := range []string{"alpha", "beta"} {
-		_, err := testfixture.Bootstrap(context.Background(), db, authz.CoreCatalog(), tenant, []authz.MemberInput{{Subject: alice.Subject, Enabled: true, ReadScope: "own", WriteScope: "own"}, {Subject: bob.Subject, Enabled: true, ReadScope: "own", WriteScope: "own"}}, []string{alice.Subject, bob.Subject})
+		_, err := testfixture.Bootstrap(context.Background(), db, authz.CoreCatalog(), tenant, []testfixture.MemberInput{{Subject: alice.Subject, Enabled: true, RoleRead: "own", RoleWrite: "own"}, {Subject: bob.Subject, Enabled: true, RoleRead: "own", RoleWrite: "own"}}, []string{alice.Subject, bob.Subject})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -72,7 +75,7 @@ func TestTenantAndOwnerIsolation(t *testing.T) {
 	_, err = s.List(alice, "unjoined", 20, 0)
 	wantError(t, err, ErrForbidden)
 	p, _ := identity.FromContext(alice)
-	if err := Grant(alice, db, Membership{TenantID: "alpha", Subject: p.Subject, ReadScope: "tenant", WriteScope: "none"}); err != nil {
+	if err := testfixture.SetCRUD(alice, db, authz.CoreCatalog(), "alpha", p.Subject, "tenant", "none"); err != nil {
 		t.Fatal(err)
 	}
 	rows, err = s.List(alice, "alpha", 20, 0)
@@ -86,8 +89,14 @@ func TestTenantAndOwnerIsolation(t *testing.T) {
 	_, err = s.Update(alice, "alpha", own.ID, "readonly", 1)
 	wantError(t, err, ErrForbidden)
 	wantError(t, s.Delete(alice, "alpha", own.ID, 1), ErrForbidden)
+	// Missing the action permission is decided before any record lookup: a missing
+	// or out-of-range ID gets the same 403, so the status never reveals existence.
+	for _, id := range []string{uuid.NewString(), foreign.ID} {
+		_, err = s.Update(alice, "alpha", id, "probe", 1)
+		wantError(t, err, ErrForbidden)
+	}
 	// Revocation is read from the database on the next operation, not token roles.
-	if err := db.Where("tenant_id = ? AND subject = ?", "alpha", p.Subject).Delete(&Membership{}).Error; err != nil {
+	if err := db.Where("tenant_id = ? AND account_id = ?", "alpha", strings.TrimPrefix(p.Subject, "gva:")).Model(&identitystore.Member{}).Update("enabled", false).Error; err != nil {
 		t.Fatal(err)
 	}
 	_, err = s.Get(alice, "alpha", own.ID)
@@ -100,6 +109,11 @@ func TestCRUDVersionAndAtomicAudit(t *testing.T) {
 	updated, err := s.Update(alice, "alpha", p.ID, " Revised ", 1)
 	if err != nil || updated.Version != 2 || updated.Title != "Revised" {
 		t.Fatalf("update: %+v %v", updated, err)
+	}
+	for _, value := range []Project{p, updated} {
+		if value.CreatedAt.Nanosecond()%int(time.Microsecond) != 0 || value.UpdatedAt.Nanosecond()%int(time.Microsecond) != 0 {
+			t.Fatalf("business timestamps must retain UTC microsecond precision across database drivers: %+v", value)
+		}
 	}
 	_, err = s.Update(alice, "alpha", p.ID, "stale", 1)
 	wantError(t, err, ErrConflict)

@@ -17,8 +17,12 @@ export const uuid = randomUUID
 export function fail(message) { throw new Error(message) }
 export async function run(command, args = [], options = {}) {
   if((options.signal||(operationContext.getStore()?.cleanup?undefined:taskSignal))?.aborted)fail('task cancelled; no new process started')
-  return await new Promise((yes, no) => {
-    const {input,log,combined,privateFiles,...spawnOptions}=options
+  const guard=process.env.STARTER_PREVIEW_BUILD_MODE==='disk'&&!operationContext.getStore()?.cleanup&&['go','corepack','pnpm','bash'].includes(command)
+  const check=async()=>{const {budget,stateBudget}=await import('./build.mjs');const stateRoot=options.stateRoot||home();await budget(buildHome(),{stateRoot});await stateBudget(stateRoot)}
+  if(guard)await check()
+  let primaryError
+  try{return await new Promise((yes, no) => {
+    const {input,log,combined,privateFiles,stateRoot,...spawnOptions}=options
     const launcher=['go','corepack','bash'].includes(command)
     if(privateFiles&&!launcher){no(new Error('private files require the existing owned command host'));return}
     const child = spawn(launcher?process.execPath:command,launcher?[fileURLToPath(new URL('./process-host.mjs',import.meta.url)),...(privateFiles?['--private-files']:[]),command,...args]:args, {detached:true,...spawnOptions, stdio: ['pipe', log??'pipe', log??'pipe'] })
@@ -35,7 +39,7 @@ export async function run(command, args = [], options = {}) {
       else {const error=new Error(`${command} failed (${code}); private log required`,{cause:Buffer.concat(err).toString()});error.stdout=Buffer.concat(out);error.exitCode=code;no(error)}
     })
     child.stdin.end(options.input)
-  })
+  })}catch(error){primaryError=error;throw error}finally{if(guard)try{await check()}catch(error){if(!primaryError)throw error}}
 }
 export async function json(file) { const handle=await fs.open(file,constants.O_RDONLY|constants.O_NOFOLLOW);try{const stat=await handle.stat();if(!stat.isFile()||stat.size>32*1024**2)fail('invalid or oversized JSON file');return JSON.parse(await handle.readFile('utf8'))}finally{await handle.close()} }
 export async function write(file, data) {
@@ -50,7 +54,7 @@ export const home = () => {
   if (!isAbsolute(root)) fail('STARTER_PREVIEW_HOME must be absolute')
   return root
 }
-export function buildHome(){const root=process.env.STARTER_PREVIEW_BUILD_HOME;if(!root||!isAbsolute(root))fail('STARTER_PREVIEW_BUILD_HOME must name an externally provisioned private bounded tmpfs; manager never mounts');return resolve(root)}
+export function buildHome(){const root=process.env.STARTER_PREVIEW_BUILD_HOME;if(!root||!isAbsolute(root))fail('STARTER_PREVIEW_BUILD_HOME must name a private build directory (default bounded tmpfs, explicit disk mode); manager never mounts');return resolve(root)}
 export async function privateRoot(root) {
   await fs.mkdir(root, { recursive: true, mode: 0o700 })
   const s = await fs.lstat(root)

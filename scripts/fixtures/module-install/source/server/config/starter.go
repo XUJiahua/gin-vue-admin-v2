@@ -2,24 +2,23 @@ package config
 
 import (
 	"fmt"
-	"strings"
 )
 
 // Starter controls the downstream application boundary. The zero value is production.
 type Starter struct {
-	Tunnel           StarterTunnel `mapstructure:"tunnel" json:"tunnel" yaml:"tunnel"`
-	Operations       bool          `mapstructure:"operations" json:"operations" yaml:"operations"`
-	ObserveTokenEnv  string        `mapstructure:"observe-token-env" json:"observe-token-env" yaml:"observe-token-env"`
-	WebUI            bool          `mapstructure:"web-ui" json:"web-ui" yaml:"web-ui"`
-	HeaderOnly       bool          `mapstructure:"header-only" json:"header-only" yaml:"header-only"`
-	TrustedProxies   []string      `mapstructure:"trusted-proxies" json:"trusted-proxies" yaml:"trusted-proxies"`
-	Customers        bool          `mapstructure:"customers" json:"customers" yaml:"customers"`
-	Attachments      bool          `mapstructure:"attachments" json:"attachments" yaml:"attachments"`
-	MemberManagement bool          `mapstructure:"member-management" json:"member-management" yaml:"member-management"`
-	Modules          []string      `mapstructure:"modules" json:"modules" yaml:"modules"`
-	OIDC             StarterOIDC   `mapstructure:"oidc" json:"oidc" yaml:"oidc"`
-	Environment      string        `mapstructure:"environment" json:"environment" yaml:"environment"`
-	Projects         bool          `mapstructure:"projects" json:"projects" yaml:"projects"`
+	Operations       bool        `mapstructure:"operations" json:"operations" yaml:"operations"`
+	ObserveTokenEnv  string      `mapstructure:"observe-token-env" json:"observe-token-env" yaml:"observe-token-env"`
+	WebUI            bool        `mapstructure:"web-ui" json:"web-ui" yaml:"web-ui"`
+	HeaderOnly       bool        `mapstructure:"header-only" json:"header-only" yaml:"header-only"`
+	TrustedProxies   []string    `mapstructure:"trusted-proxies" json:"trusted-proxies" yaml:"trusted-proxies"`
+	Customers        bool        `mapstructure:"customers" json:"customers" yaml:"customers"`
+	Attachments      bool        `mapstructure:"attachments" json:"attachments" yaml:"attachments"`
+	MemberManagement bool        `mapstructure:"member-management" json:"member-management" yaml:"member-management"`
+	Modules          []string    `mapstructure:"modules" json:"modules" yaml:"modules"`
+	Auth             StarterAuth `mapstructure:"auth" json:"auth" yaml:"auth"`
+	OIDC             StarterOIDC `mapstructure:"oidc" json:"oidc" yaml:"oidc"`
+	Environment      string      `mapstructure:"environment" json:"environment" yaml:"environment"`
+	Projects         bool        `mapstructure:"projects" json:"projects" yaml:"projects"`
 }
 
 func (s Starter) IsProduction() bool { return s.Environment == "" || s.Environment == "production" }
@@ -29,12 +28,6 @@ func (s Server) ValidateStarter() error {
 		return fmt.Errorf("starter.environment must be development or production")
 	}
 	if s.Starter.IsProduction() {
-		if len(strings.TrimSpace(s.JWT.SigningKey)) < 32 || s.JWT.SigningKey == "qmPlus" {
-			return fmt.Errorf("production requires a private JWT signing key of at least 32 bytes")
-		}
-		if strings.TrimSpace(s.JWT.Issuer) == "" {
-			return fmt.Errorf("production requires a JWT issuer")
-		}
 		if !s.System.DisableAutoMigrate {
 			return fmt.Errorf("production requires system.disable-auto-migrate: true")
 		}

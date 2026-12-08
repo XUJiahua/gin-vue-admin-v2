@@ -1,3 +1,5 @@
+import {sessionCookieName,secureCookiePrefix} from './runtime-env/identity-contract.mjs'
+import {retiredContract} from './retired-identity-contract.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as fs from 'node:fs/promises'
@@ -9,6 +11,8 @@ import {suiteDirectory,suites as definitions} from './runtime-env/suites.mjs'
 import {caseResults} from './runtime-env/results.mjs'
 const source='a'.repeat(40),suite='module:stocktasks',buildId=randomUUID(),sourceHash='c'.repeat(64),artifactSHA256='d'.repeat(64),sha=s=>createHash('sha256').update(s).digest('hex')
 const full10={app:3,'frontend-integration':27,presentation:1,roles:4,workorders:5,'admin-boundary':4,members:4,attachments:4,provisioning:2,customers:4}
+// Current 008 producer adds safe-error mocks, administrative write faults and product experience.
+const full11={...full10,'frontend-integration':30,roles:5,members:5,'product-experience':13}
 async function fixture(request={[suite]:2}){
  const home=await fs.mkdtemp(join(tmpdir(),'ci-suite-')),records={}
  const write=async(p,v)=>{await fs.mkdir(join(p,'..'),{recursive:true});const bytes=JSON.stringify(v);await fs.writeFile(p,bytes);return sha(bytes)}
@@ -33,6 +37,7 @@ async function fixture(request={[suite]:2}){
 async function withFixture(fn,request){const f=await fixture(request);try{await fn(f)}finally{await f.close()}}
 test('legitimate artifact stocktasks explicit Build shape passes',()=>withFixture(async f=>{const r=await f.check({buildId,sourceHash,artifactSHA256});assert.equal(r.suites[0].caseCount,1)}, {[suite]:1}))
 test('legitimate complete full10 dev fixtures explicitly null Builds pass',()=>withFixture(async f=>{const r=await f.check();assert.equal(r.suites.length,10);assert.equal(r.suites.reduce((n,s)=>n+s.caseCount,0),58);assert.ok(r.suites.every(s=>s.attempts.every(a=>a.buildId===null&&a.artifactSHA256===null)))},full10))
+test('current full11 producer preserves all76 dev cases and explicit null Builds',()=>withFixture(async f=>{const r=await f.check();assert.equal(r.suites.length,11);assert.equal(r.suites.reduce((n,s)=>n+s.caseCount,0),76);assert.deepEqual(Object.fromEntries(r.suites.map(s=>[s.suite,s.caseCount])),full11);assert.ok(r.suites.every(s=>s.attempts.every(a=>a.buildId===null&&a.artifactSHA256===null)))},full11))
 test('legitimate OIDC5 dev fixture explicitly null Build passes',()=>withFixture(async f=>assert.equal((await f.check()).suites[0].caseCount,5),{oidc:5}))
 test('complete tunnel13 artifact receipts bind Source Build binary and discovery',()=>withFixture(async f=>{
  const report=await f.check({buildId,sourceHash,artifactSHA256})
@@ -89,3 +94,257 @@ test('R2 run attempt and selected-case references cannot be absent or empty',()=
 test('R2 explicit expected anchors cannot silently disable comparisons with undefined or empty values',()=>withFixture(async f=>{
  for(const options of [{sourceHash:undefined},{sourceHash:''},{sourceHash:null},{buildId:undefined},{buildId:''},{artifactSHA256:undefined},{artifactSHA256:''}])await assert.rejects(f.check(options),/expected/)
 }))
+
+test('completed private starterverify log siblings coexist with full suite receipts',()=>withFixture(async f=>{
+ const root=join(f.home,'runs','independent-verifier-1234567890');await fs.mkdir(root,{mode:0o700})
+ await f.write(join(root,'context.json'),{report:join(f.home,'verifier-report.json'),baselineCommit:source,candidateSha256:'f'.repeat(64)})
+ await fs.chmod(join(root,'context.json'),0o600)
+ assert.equal((await f.check()).suites[0].caseCount,2)
+}))
+test('verifier-family exception refuses incomplete forged unsafe or run-index directories',()=>withFixture(async f=>{
+ const root=join(f.home,'runs','independent-verifier-123');await fs.mkdir(root,{mode:0o700})
+ await assert.rejects(f.check())
+ const context={report:join(f.home,'report.json'),baselineCommit:source,candidateSha256:'f'.repeat(64)},p=join(root,'context.json')
+ for(const change of [{baselineCommit:''},{candidateSha256:''},{report:'relative'},{extra:'unexpected'}]){await f.write(p,{...context,...change});await fs.chmod(p,0o600);await assert.rejects(f.check())}
+ await f.write(p,context);await fs.chmod(p,0o600);await f.write(join(root,'index.json'),f.index);await assert.rejects(f.check());await fs.unlink(join(root,'index.json'))
+ await fs.chmod(root,0o755);await assert.rejects(f.check());await fs.chmod(root,0o700)
+ await fs.chmod(p,0o644);await assert.rejects(f.check());await fs.unlink(p)
+ await fs.symlink(join(f.dir,'case-inventory.json'),p);await assert.rejects(f.check());await fs.unlink(p)
+ await fs.rm(root,{recursive:true});await fs.symlink(f.root,root);await assert.rejects(f.check())
+}))
+
+// Public diagnostics use the same evidence leak guard, with a fail-closed
+// message allowlist. These regressions join the existing CI wiring entry point.
+const {failureSummaries,publishFailureSummaries,safeLine}=await import('./ci-failure-summary.mjs')
+const {publicFailureText,containsEvidenceSecret,secretValues}=await import('./runtime-env/evidence.mjs')
+const failureCookies=[sessionCookieName(false),sessionCookieName(true),retiredContract().retiredCookieName,secureCookiePrefix+retiredContract().retiredCookieName]
+const failureReport=(message='Error: expect(locator).toBeVisible() failed')=>({suites:[{suites:[{specs:[
+ {title:'项目列表显示新建记录',tests:[{status:'unexpected',results:[{status:'failed',errors:[{message},{message:'SECOND ERROR MUST NOT APPEAR'}]}]}]},
+ {title:'passing case',tests:[{status:'expected',results:[{status:'passed'}]}]}
+]}]}]})
+test('public failure summary emits one JSON line per failed case with suite title first error and phase',()=>{
+ const raw=failureReport('Error: expect(locator).toBeVisible() failed\nCall log: waiting for heading')
+ const expected={format:'starter-ci-failure/v1',stage:'case-execution',suite:'app',title:'项目列表显示新建记录',message:'Error: expect(locator).toBeVisible() failed'}
+ assert.deepEqual(failureSummaries(raw,'app'),[expected])
+ const tests=raw.suites[0].suites[0].specs[0].tests
+ tests.push({status:'unexpected',results:[{status:'timedOut',error:{message:'TimeoutError: locator.click: Timeout 30000ms exceeded.'}}]})
+ const rows=failureSummaries(raw,'app');assert.equal(rows.length,2)
+ assert.equal(rows[1].message,'TimeoutError: locator.click: Timeout 30000ms exceeded.')
+ assert.equal(JSON.stringify(rows[0]).split('\n').length,1)
+})
+test('public failure messages fail closed for credentials cookies DSNs private paths and arbitrary assertion values',()=>{
+ const environment={STARTER_PASSWORD:'fixture-password-123456',STARTER_TOKEN:'opaque-bearer-1234567890'},secrets=secretValues(environment)
+ const messages=[
+  'password=short','token: abc','Cookie: session=short','Set-Cookie: custom=short',
+  'client_secret: tiny','Authorization: Bearer short','postgresql://app:pass@localhost/db',
+  'host=localhost user=app password=short dbname=private','DSN: user:pass@tcp(localhost)/db',
+  '/Users/private-customer/private-run/result.json','C:\\Users\\private-customer\\result.json',
+  'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJwcml2YXRlIn0.signature',
+  ...failureCookies.map(name=>name+'=short'),'api_key: short','arbitrary opaque assertion value',
+  'Error: expect(received).toEqual(superPrivateValue)',
+  ...Object.values(environment),
+  '\u202eError: expect(locator).toBeVisible() failed','Error: expect(locator).toBeVisible() failed\u0007',
+ ]
+ for(const message of messages){
+  const rows=failureSummaries(failureReport(message),'app',secrets)
+  assert.equal(rows[0].message,'[redacted]',message)
+ }
+ assert.equal(containsEvidenceSecret(environment.STARTER_PASSWORD,secrets),true)
+ for(const name of failureCookies)assert.equal(containsEvidenceSecret(name+'=short',[]),true)
+ for(const value of ['Cookie: custom=private','/private/tmp/customer','token-private',environment.STARTER_TOKEN]){
+  const raw=failureReport();raw.suites[0].suites[0].specs[0].title=value
+  const row=failureSummaries(raw,value,secrets)[0]
+  assert.equal(row.suite,'[redacted]');assert.equal(row.title,'[redacted]')
+ }
+})
+test('safe titles are bounded by Unicode characters and secrets after the boundary cannot leak as prefixes',()=>{
+ const title='项目 '.repeat(120)
+ assert.equal(Array.from(publicFailureText(title,[])).length,300)
+ assert.equal(publicFailureText(title+'token=private',[]),'[redacted]')
+ assert.equal(publicFailureText('项目\u202e隐藏',[]),'[redacted]')
+})
+test('all passed skipped expected failures and empty reports emit no failure summary',()=>{
+ assert.deepEqual(failureSummaries({suites:[]},'app'),[])
+ for(const status of ['passed','skipped']){
+  const raw=failureReport();raw.suites[0].suites[0].specs[0].tests[0].results[0].status=status
+  assert.deepEqual(failureSummaries(raw,'app'),[])
+ }
+ const raw=failureReport();raw.suites[0].suites[0].specs[0].tests[0].status='expected'
+ assert.deepEqual(failureSummaries(raw,'app'),[])
+})
+async function withSummaryFixture(fn){
+ const home=await fs.realpath(await fs.mkdtemp(join(tmpdir(),'ci-public-summary-')))
+ await fs.chmod(home,0o700)
+ const root=join(home,'runs',randomUUID()),dir=join(root,suiteDirectory('app'),randomUUID())
+ await fs.mkdir(dir,{recursive:true,mode:0o700})
+ const write=async(p,v)=>fs.writeFile(p,JSON.stringify(v),{mode:0o600})
+ const raw=failureReport(),bytes=JSON.stringify(raw)
+ const result={format:'starter-test-result/v1',suite:'app',status:'failed',sourceCommit:source,rawSHA256:sha(bytes)}
+ await write(join(dir,'raw-result.json'),raw);await write(join(dir,'result.json'),result)
+ const lines=[],publish=()=>publishFailureSummaries(home,line=>lines.push(line),{})
+ try{await fn({home,root,dir,result,raw,write,lines,publish})}finally{await fs.rm(home,{recursive:true,force:true})}
+}
+test('real existing raw JSON and receipt produce public JSON; passed receipt and hash mismatch never expose raw bytes',()=>withSummaryFixture(async f=>{
+ await f.publish();assert.equal(f.lines.length,1);assert.equal(JSON.parse(f.lines[0]).message,'Error: expect(locator).toBeVisible() failed')
+ f.lines.length=0;await f.write(join(f.dir,'result.json'),{...f.result,status:'passed'});await f.publish();assert.deepEqual(f.lines,[])
+ await f.write(join(f.dir,'result.json'),f.result);await f.write(join(f.dir,'raw-result.json'),failureReport('PRIVATE CONTENT MUST NOT APPEAR'))
+ await f.publish();assert.deepEqual(f.lines,['CI failure summary unavailable for an attempt; private evidence retained.'])
+}))
+test('collector refuses symlink and unsafe evidence without publishing path or repairing it',()=>withSummaryFixture(async f=>{
+ const raw=join(f.dir,'raw-result.json'),original=join(f.home,'private.json')
+ await fs.rename(raw,original);await fs.symlink(original,raw)
+ await f.publish();assert.equal(f.lines.length,1);assert.doesNotMatch(f.lines.join(''),/private.json|expect\(/)
+ await fs.unlink(raw);await fs.rename(original,raw);await fs.chmod(raw,0o644);f.lines.length=0
+ await f.publish();assert.equal(f.lines.length,1);assert.equal((await fs.stat(raw)).mode&0o777,0o644)
+}))
+test('successful deliberate retention controls suppress only their own variant failure',()=>withSummaryFixture(async f=>{
+ const control=join(f.home,'retention-controls',randomUUID());await fs.mkdir(control,{recursive:true,mode:0o700})
+ await f.write(join(control,'retention-control-result.json'),{format:'starter-retention-control/v1',status:'passed',variantSourceCommit:source})
+ await f.publish();assert.deepEqual(f.lines,[])
+ await f.write(join(f.dir,'result.json'),{...f.result,sourceCommit:'b'.repeat(40)});await f.publish();assert.equal(f.lines.length,1)
+}))
+test('existing cleanup action always runs the summary (it prints only failed results) before cleanup and tolerates diagnostic failure',async()=>{
+ const action=await fs.readFile('.github/actions/preview-cleanup/action.yml','utf8')
+ const step=action.slice(action.indexOf('- name: Publish sanitized browser failure summaries'),action.indexOf('node scripts/ci-failure-summary.mjs'))
+ // Composite steps cannot observe the caller job's failure(); the step must not depend on it.
+ assert.match(step,/^\s*if: always\(\)$/m)
+ assert.doesNotMatch(step,/failure\(\)/)
+ assert.match(step,/^\s*continue-on-error: true$/m)
+ assert.ok(action.indexOf('node scripts/ci-failure-summary.mjs')<action.indexOf('node scripts/preview-cleanup.mjs'))
+})
+
+test('strict shared secret inventory includes short credentials encoded DSN passwords and cookie values',()=>{
+ const values=secretValues({APP_PASSWORD:'tiny',APP_TOKEN:'tok',APP_COOKIE:'custom=crumb; other=morsel',DATABASE_URL:'postgres://app:p%40ss@localhost/db'},{strict:true})
+ for(const value of ['tiny','tok','crumb','morsel','p%40ss','p@ss']){
+  assert.ok(values.includes(value),value)
+  assert.equal(publicFailureText(value,values),'[redacted]')
+ }
+ assert.deepEqual(secretValues({APP_PASSWORD:'tiny',APP_COOKIE:'custom=crumb'}),[],'existing service-log inventory defaults are unchanged')
+})
+test('strict TLS and existing oracle result families share the same failure publication',()=>withSummaryFixture(async f=>{
+ await fs.rm(join(f.home,'runs'),{recursive:true})
+ const paths=[join(f.home,'strict-tls',randomUUID(),randomUUID()),join(f.home,'oracles','delivery-'+randomUUID(),'browser-restored'),join(f.home,'oracles','fresh-runtime-'+randomUUID(),'browser-source')]
+ for(const [index,dir] of paths.entries()){
+  await fs.mkdir(dir,{recursive:true,mode:0o700})
+  await f.write(join(dir,'result.json'),{...f.result,format:index===0?'starter-strict-tls/v2':f.result.format,suite:index===0?'oidc-embedded':'embedded'})
+  await f.write(join(dir,'raw-result.json'),f.raw)
+ }
+ await f.publish();assert.equal(f.lines.length,3)
+ assert.deepEqual(f.lines.map(line=>JSON.parse(line).suite),['oidc-embedded','embedded','embedded'])
+}))
+test('real summary CLI is silent without allocated state and never exports parser errors',()=>withSummaryFixture(async f=>{
+ const {execFileSync}=await import('node:child_process')
+ const run=home=>execFileSync(process.execPath,['scripts/ci-failure-summary.mjs'],{encoding:'utf8',env:{...process.env,STARTER_PREVIEW_HOME:home}})
+ assert.equal(run(''),'')
+ const output=run(f.home).trim().split('\n');assert.equal(output.length,1);assert.equal(JSON.parse(output[0]).stage,'case-execution')
+ await fs.writeFile(join(f.dir,'result.json'),'PRIVATE_INVALID_JSON',{mode:0o600})
+ assert.equal(run(f.home),'CI failure summary unavailable for an attempt; private evidence retained.\n')
+}))
+
+// Structured assertion messages: samples captured from Playwright 1.61.1 JSON
+// reporter output (colours on, as in CI) and Node assert.
+const esc='\u001b'
+const message=(text,secrets=[])=>publicFailureText(text,secrets,{message:true})
+const snippet='\n\nCall log:\n  - waiting for getByRole(\'button\')\n\n   5 | test(\'x\',()=>{})\n    at /home/runner/work/starter/starter/web/e2e/x.spec.js:5:3'
+test('recognized assertion headers and the first assertion block are published line by line',()=>{
+ const samples=[
+  ['Error: expect(locator).toBeVisible() failed\n\nLocator: getByRole(\'button\', { name: \'保存\' })\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found'+snippet,
+   'Error: expect(locator).toBeVisible() failed\nLocator: getByRole(\'button\', { name: \'保存\' })\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found'],
+  [`Error: ${esc}[2mexpect(${esc}[22m${esc}[31mreceived${esc}[39m${esc}[2m).${esc}[22mtoBe${esc}[2m(${esc}[22m${esc}[32mexpected${esc}[39m${esc}[2m) // Object.is equality${esc}[22m\n\nExpected: ${esc}[32m"ab${esc}[7md${esc}[27m"${esc}[39m\nReceived: ${esc}[31m"ab${esc}[7mc${esc}[27m"${esc}[39m`+snippet,
+   'Error: expect(received).toBe(expected) // Object.is equality\nExpected: "abd"\nReceived: "abc"'],
+  ['Error: expect(locator).toHaveText(expected) failed\n\nLocator:  locator(\'h1\')\nExpected: "world"\nReceived: "hello"\nTimeout:  500ms'+snippet,
+   'Error: expect(locator).toHaveText(expected) failed\nLocator: locator(\'h1\')\nExpected: "world"\nReceived: "hello"\nTimeout: 500ms'],
+  ['Error: expect(received).toEqual(expected) // deep equality\n\n- Expected  - 1\n+ Received  + 1\n\n  Object {\n-   "a": 2,', 'Error: expect(received).toEqual(expected) // deep equality'],
+  ['TimeoutError: locator.click: Timeout 5000ms exceeded.\nCall log:\n  - waiting for getByRole(\'button\')','TimeoutError: locator.click: Timeout 5000ms exceeded.'],
+  ['Timeout 5000ms exceeded.','Timeout 5000ms exceeded.'],
+  ['Test timeout of 30000ms exceeded.','Test timeout of 30000ms exceeded.'],
+  ['Error: locator.click: Test timeout of 30000ms exceeded.\nCall log:','Error: locator.click: Test timeout of 30000ms exceeded.'],
+  ['AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n1 !== 2\n','AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:'],
+  ['AssertionError: The expression evaluated to a falsy value:\n\n  assert.ok(false)\n','AssertionError: The expression evaluated to a falsy value:'],
+ ]
+ for(const [input,output] of samples)assert.equal(message(input),output,input)
+ // Bounded: at most the header plus six block lines and 400 characters.
+ const long=message('Error: expect(received).toBe(expected)\n\n'+Array.from({length:10},()=>'Expected: "'+'值'.repeat(150)+'"').join('\n'))
+ assert.ok(Array.from(long).length<=400);assert.ok(long.split('\n').length<=3)
+})
+test('credential-like Expected Received Locator and assertion values are replaced individually',()=>{
+ const header='Error: expect(received).toBe(expected)\n\n'
+ const values=[
+  'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJwcml2YXRlIn0.c2lnbmF0dXJl','Bearer abc.def','"Authorization: Bearer xyz"',
+  'postgres://app:hunter2@db/app','"https://user:pw@example.com/x"','host=db user=app password=hunter2 dbname=app','app:pw@tcp(db:3306)/app',
+  '"Cookie: sid=abc"','"'+failureCookies[2]+'=abc"','"/home/runner/.local/state/starter-preview/runs/x"','"/private/tmp/starter-dev.x/starter.sqlite"','"/Users/someone/x"','"C:\\\\Users\\\\x"',
+  '"a1B2c3D4e5F6g7H8i9J0k1L2m3"','"6f1c2b0e-4c7d-4a43-9e0b-2f5d6c7a8b9c"','"127.0.0.1:18891"','"db.internal:5432"','"postgres.svc.cluster.local"','"[::1]:443"','"someone@example.com"','"opens foo.xyz"','"listens on :18910"',
+ ]
+ for(const value of values){
+  assert.equal(message(header+'Expected: '+value+'\nReceived: "visible"'),'Error: expect(received).toBe(expected)\nExpected: [redacted]\nReceived: "visible"',value)
+ }
+ assert.equal(message('Error: expect(locator).toBeVisible() failed\n\nLocator: locator(\'#x\').filter({ hasText: \'/home/runner/x\' })\nExpected: visible'),'Error: expect(locator).toBeVisible() failed\nLocator: [redacted]\nExpected: visible')
+ assert.equal(message('Error: expect(locator).toBeVisible() failed\n\nLocator: page.evaluate(secretThing)'),'Error: expect(locator).toBeVisible() failed\nLocator: [redacted]')
+ assert.equal(message('Error: expect(locator).toBeVisible() failed\n\nTimeout: forever'),'Error: expect(locator).toBeVisible() failed\nTimeout: [redacted]')
+ assert.equal(message('AssertionError [ERR_ASSERTION]: token mismatch for /private/tmp/x'),'AssertionError [ERR_ASSERTION]: [redacted]')
+ // Known secret values are replaced first, even when ANSI codes split them.
+ const secrets=secretValues({APP_PASSWORD:'hunter2'},{strict:true})
+ assert.equal(message(header+`Expected: "hun${esc}[7mter2${esc}[27m"\nReceived: "x"`,secrets),'Error: expect(received).toBe(expected)\nExpected: "[redacted]"\nReceived: "x"')
+ // Lines after the first block, including Call log and stack paths, never appear.
+ const out=message('Error: expect(locator).toBeVisible() failed\nCookie: custom=private\n'+'safe '.repeat(100)+'token=private')
+ assert.equal(out,'Error: expect(locator).toBeVisible() failed')
+})
+test('unrecognized or tampered message formats are redacted as a whole',()=>{
+ for(const value of [undefined,'','Error: something private happened','Error: expect(received).toEqual(superPrivateValue)','Error: expect(locator).toBeVisible() failed and more','Error: Timed out 5000ms waiting for expect(locator).toBeVisible()',
+  'expect(locator).toBeVisible() failed\u202e','hunter2 Error: expect(locator).toBeVisible() failed','::error::expect(locator).toBeVisible() failed','Error: browserType.launch: Executable doesn\'t exist at /home/runner/x'])
+  assert.equal(message(value),'[redacted]',String(value))
+ // A secret inside the header itself garbles it, so the whole message is redacted.
+ assert.equal(message('Error: expect(locator).toBeVisible() failed',['toBeVisible']),'[redacted]')
+})
+test('titles and suites use the same host address and credential detectors as messages',()=>{
+ for(const title of ['connects to 10.0.0.5:5432','reaches db.internal','reaches foo.xyz','reaches postgres.svc.cluster.local','talks to localhost','opens host:8080','calls [fe80::1]','user someone@example.com','password reset works','opaque a1B2c3D4e5F6g7H8i9J0k1L2m3'])
+  assert.equal(publicFailureText(title,[]),'[redacted]',title)
+ for(const title of ['项目列表显示新建记录','PX03 regression: tenant switch','generated typed form CRUD, ownership and tenant switch'])assert.equal(publicFailureText(title,[]),title)
+ const raw=failureReport();raw.suites[0].suites[0].specs[0].title='login via 192.168.1.20:443'
+ assert.equal(failureSummaries(raw,'app')[0].title,'[redacted]')
+})
+test('strict secret inventory recognizes credential names and value shapes beyond PASSWORD SECRET TOKEN',()=>{
+ const values=secretValues({
+  APP_PASSWD:'pw1',DB_PASS:'pw2',SMTP_PWD:'pw3',GPG_PASSPHRASE:'pw4',GH_PAT:'pw5',OIDC_CREDENTIALS:'pw6',WEB_SESSION:'pw7',CONNECTION_STRING:'pw8',
+  UPSTREAM:'https://bot:urlpass@git.example.com/x',HEADERS:'Authorization: Bearer bearer-value',ID_HINT:'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.sig',
+  DB:'host=db user=app password=kvpass',PROBE:'Cookie: sid=cookieval; theme=dark',PLAIN:'not secret',
+ },{strict:true})
+ for(const v of ['pw1','pw2','pw3','pw4','pw5','pw6','pw7','pw8','urlpass','https://bot:urlpass@','bearer-value','eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.sig','kvpass','cookieval','dark'])assert.ok(values.includes(v),v)
+ assert.ok(!values.includes('not secret'))
+ assert.deepEqual(secretValues({UPSTREAM:'https://bot:urlpass@git.example.com/x',DB_PASS:'pw2'}),[],'service-log inventory defaults are unchanged')
+})
+test('workflow command injection is neutralized: lines start with JSON and :: is escaped',async()=>{
+ const {publicSummaryLine}=await import('./runtime-env/evidence.mjs')
+ const row={format:'starter-ci-failure/v1',stage:'case-execution',suite:'::add-mask::x',title:'a\n::error::forged',message:'x\u2028::set-output name=y::z'}
+ const line=publicSummaryLine(row)
+ assert.ok(line.startsWith('{"format":'));assert.doesNotMatch(line,/::|\n|\r|\u2028|\u2029/);assert.deepEqual(JSON.parse(line),row)
+ // End to end: a raw report trying to inject commands through title and message.
+ const raw=failureReport('::error file=x::forged\nExpected: ::warning::y');raw.suites[0].suites[0].specs[0].title='::error::forged title'
+ for(const r of failureSummaries(raw,'::group::app')){const out=publicSummaryLine(r);assert.ok(out.startsWith('{'));assert.doesNotMatch(out,/::/);assert.equal(safeLine(out),out)}
+ assert.equal(failureSummaries(raw,'app')[0].message,'[redacted]')
+})
+test('collector publishes the structured assertion and stays silent when every result passed',()=>withSummaryFixture(async f=>{
+ const raw=failureReport('Error: expect(locator).toBeVisible() failed\n\nLocator: getByRole(\'button\', { name: \'保存\' })\nExpected: visible\nTimeout: 5000ms'+snippet),bytes=JSON.stringify(raw)
+ await f.write(join(f.dir,'raw-result.json'),raw);await f.write(join(f.dir,'result.json'),{...f.result,rawSHA256:sha(bytes)})
+ await f.publish();assert.equal(f.lines.length,1);assert.ok(f.lines[0].startsWith('{'))
+ assert.equal(JSON.parse(f.lines[0]).message,'Error: expect(locator).toBeVisible() failed\nLocator: getByRole(\'button\', { name: \'保存\' })\nExpected: visible\nTimeout: 5000ms')
+ f.lines.length=0;await f.write(join(f.dir,'result.json'),{...f.result,rawSHA256:sha(bytes),status:'passed'});await f.publish();assert.deepEqual(f.lines,[])
+}))
+
+test('titles and suites refuse host names IP addresses and ports; messages keep fixed headers',()=>{
+ for(const title of ['connects to 203.0.113.9:8443','opens idp.example.test','listens on :18910','uses localhost:8080'])assert.equal(publicFailureText(title,[]),'[redacted]',title)
+ for(const title of ['项目列表显示新建记录','PX03 PX14 desktop actions leave room','module:stocktasks'])assert.equal(publicFailureText(title,[]),title)
+ assert.equal(publicFailureText('TimeoutError: locator.click: Timeout 30000ms exceeded.',[],{message:true}),'TimeoutError: locator.click: Timeout 30000ms exceeded.')
+})
+test('strict secret inventory covers credential names without the usual keywords',()=>{
+ const values=secretValues({KEYCLOAK_ADMIN:'kcadmin',STARTER_E2E_KEYCLOAK_ADMIN_USERNAME:'starter-test-admin',APP_CREDENTIALS:'cred',DEPLOY_PRIVATE_PEM:'pem',DB_PASSWD:'pw',STARTER_AUTH_MODE:'mixed'},{strict:true})
+ for(const value of ['kcadmin','starter-test-admin','cred','pem','pw'])assert.ok(values.includes(value),value)
+ assert.equal(values.includes('mixed'),false,'non-credential configuration stays public')
+ assert.equal(publicFailureText('login as kcadmin fails',values),'[redacted]')
+})
+test('published lines can never start a GitHub workflow command',async()=>{
+ const raw=failureReport('Error: expect(locator).toBeVisible() failed');raw.suites[0].suites[0].specs[0].title='::error::forged'
+ const lines=failureSummaries(raw,'app').map(row=>safeLine(JSON.stringify(row)))
+ assert.ok(lines.every(line=>line.startsWith('{')&&!line.includes('\n')))
+ for(const forged of ['::error::x','::add-mask::v','{"format":"starter-ci-failure/v1"}\n::error::x','plain text',undefined])assert.equal(safeLine(forged),'CI failure summary unavailable for an attempt; private evidence retained.')
+})

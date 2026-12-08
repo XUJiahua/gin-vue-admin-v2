@@ -6,77 +6,54 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/access"
-	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/accountprovision"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/attachmentimport"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/auditread"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/customerimport"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identityadmin"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules"
 	"os"
 	"regexp"
 	"time"
 
-	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/externalauth"
-
 	starterdb "github.com/flipped-aurora/gin-vue-admin/server/internal/starter/dbopen"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/migrate"
-	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/projects"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
 
 func run() error {
-	if len(os.Args) >= 2 && os.Args[1] == "advanced-check" {
-		return checkAdvanced(os.Args[2:], os.Stdout)
-	}
 	if len(os.Args) < 2 {
-		return fmt.Errorf("usage: starterctl access-check|access-apply|audit-read|install|migrate|check|grant|seed|bind|unbind|identity-sessions-reset|tunnel-restore-reset|member-manager-grant|member-manager-revoke|attachment-import-check|attachment-import-apply|account-check|account-apply|customer-import-scan|customer-import-check|customer-import-apply -driver pgsql|sqlite (DSN from STARTER_DATABASE_DSN)")
+		return fmt.Errorf("usage: starterctl init|audit-read|install|migrate|check|attachment-import-check|attachment-import-apply|customer-import-scan|customer-import-check|customer-import-apply -driver pgsql|sqlite (DSN from STARTER_DATABASE_DSN)")
 	}
 	flags := flag.NewFlagSet("starterctl", flag.ContinueOnError)
-	ackStopped := flags.Bool("ack-stopped", false, "acknowledge all deployment HTTP processes are stopped for offline trust reset")
+	initUsername := flags.String("username", "", "first platform administrator local username (init only)")
+	initName := flags.String("display-name", "", "first platform administrator display name (init only)")
+	initEmail := flags.String("email", "", "optional first platform administrator display email (init only)")
 	globalAudit := flags.Bool("global-audit", false, "explicit operator selection of all tenant and global audit records")
 	afterEvent := flags.String("after-event", "", "exclusive audit event cursor in selected scope")
 	driver := flags.String("driver", "pgsql", "pgsql or sqlite")
-	tenant := flags.String("tenant", "", "tenant slug for membership/manager commands")
-	subject := flags.String("subject", "", "gva:<user UUID> for grant/bind commands")
-	read := flags.String("read", "own", "none, own or tenant")
-	write := flags.String("write", "none", "none, own or tenant")
-	issuer := flags.String("issuer", "", "exact OIDC issuer (bind/unbind)")
-	externalSubject := flags.String("external-subject", "", "OIDC sub, never email (bind/unbind)")
-	plan := flags.String("plan", "", "reviewed JSON seed, attachment import or account provision plan")
-	ack := flags.Bool("ack-shared-policy", false, "acknowledge membership affects all Starter modules")
+	tenant := flags.String("tenant", "", "tenant slug for audit selection")
+	plan := flags.String("plan", "", "reviewed attachment or customer import plan")
 	sourceRoot := flags.String("source-root", "", "immutable local legacy snapshot root for attachment import")
 	afterID := flags.Int64("after-id", 0, "exclusive legacy customer ID cursor for customer-import-scan")
 	scanLimit := flags.Int("limit", 100, "customer-import-scan page size 1..100")
-	passwordEnv := flags.String("password-env", "", "environment variable with a NEW local-password account credential (account-apply only)")
-	planSHA := flags.String("plan-sha256", "", "exact reviewed raw plan SHA-256 for attachment-import-apply/account-apply")
-	replace := flags.Bool("replace", false, "explicitly replace an existing binding with another local account")
+	passwordEnv := flags.String("password-env", "", "environment variable with first administrator temporary password (init only)")
+	planSHA := flags.String("plan-sha256", "", "exact reviewed raw plan SHA-256 for import apply")
 	if err := flags.Parse(os.Args[2:]); err != nil {
 		return err
 	}
 	command := os.Args[1]
-	if command != "tunnel-restore-reset" && command != "identity-sessions-reset" && command != "access-check" && command != "access-apply" && command != "install" && command != "audit-read" && command != "migrate" && command != "check" && command != "grant" && command != "seed" && command != "bind" && command != "unbind" && command != "member-manager-grant" && command != "member-manager-revoke" && command != "attachment-import-check" && command != "attachment-import-apply" && command != "account-check" && command != "account-apply" && command != "customer-import-scan" && command != "customer-import-check" && command != "customer-import-apply" {
-		return fmt.Errorf("unknown command")
+	switch command {
+	case "init", "install", "migrate", "check", "audit-read", "attachment-import-check", "attachment-import-apply", "customer-import-scan", "customer-import-check", "customer-import-apply":
+	default:
+		return fmt.Errorf("unknown or retired command; manage accounts, tenants and roles in the platform UI")
 	}
+
 	if flags.NArg() != 0 {
 		return fmt.Errorf("unexpected arguments")
 	}
-	if command == "tunnel-restore-reset" {
-		valid := true
-		flags.Visit(func(option *flag.Flag) {
-			if option.Name != "driver" && option.Name != "ack-stopped" {
-				valid = false
-			}
-		})
-		if !valid {
-			return fmt.Errorf("tunnel-restore-reset accepts only -driver and -ack-stopped")
-		}
-	}
 
-	if (command == "identity-sessions-reset" || command == "tunnel-restore-reset") && !*ackStopped {
-		return fmt.Errorf("offline trust reset requires -ack-stopped after stopping all deployment HTTP processes")
-	}
 	dsn := os.Getenv("STARTER_DATABASE_DSN")
 	if dsn == "" {
 		return fmt.Errorf("STARTER_DATABASE_DSN is required")
@@ -103,39 +80,22 @@ func run() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	switch command {
-	case "tunnel-restore-reset":
+	case "init":
 		if err := migrate.Check(ctx, db); err != nil {
 			return err
 		}
-		report, err := resetRestoredTrust(ctx, db, *ackStopped)
-		if err != nil {
-			return fmt.Errorf("restored tunnel trust reset failed")
+		if !regexp.MustCompile(`^[A-Z][A-Z0-9_]{2,99}$`).MatchString(*passwordEnv) {
+			return fmt.Errorf("init requires -password-env naming an environment variable")
 		}
-		return json.NewEncoder(os.Stdout).Encode(report)
-	case "identity-sessions-reset":
-		if err := migrate.Check(ctx, db); err != nil {
-			return err
+		secret, ok := os.LookupEnv(*passwordEnv)
+		if !ok {
+			return fmt.Errorf("init password environment variable is missing")
 		}
-		report, err := resetDeploymentSessions(ctx, db, *ackStopped)
-		if err != nil {
-			return fmt.Errorf("identity session reset failed")
-		}
-		return json.NewEncoder(os.Stdout).Encode(report)
-
-	case "access-check", "access-apply":
-		if err := migrate.Check(ctx, db); err != nil {
-			return err
-		}
-		data, err := os.ReadFile(*plan)
+		account, err := identityadmin.New(db, modules.Catalog(), "local", true).Init(ctx, identityadmin.AccountInput{Username: *initUsername, DisplayName: *initName, Email: *initEmail, TemporaryPassword: secret, Reason: "offline first administrator initialization"})
 		if err != nil {
 			return err
 		}
-		catalog := modules.Catalog()
-		report, err := access.New(db, catalog).RunPlan(ctx, data, *planSHA, command == "access-apply")
-		if err != nil {
-			return err
-		}
-		return json.NewEncoder(os.Stdout).Encode(report)
+		return json.NewEncoder(os.Stdout).Encode(map[string]any{"accountId": account.ID, "nextAction": "changePassword"})
 	case "audit-read":
 		rows, err := auditread.Read(ctx, db, *tenant, *globalAudit, *afterEvent, *scanLimit)
 		if err != nil {
@@ -158,48 +118,12 @@ func run() error {
 			return err
 		}
 		return json.NewEncoder(os.Stdout).Encode(report)
-	case "account-check", "account-apply":
-		var secret []byte
-		if command == "account-apply" && *passwordEnv != "" {
-			if !regexp.MustCompile(`^[A-Z][A-Z0-9_]{2,99}$`).MatchString(*passwordEnv) {
-				return fmt.Errorf("invalid password environment variable name")
-			}
-			value, ok := os.LookupEnv(*passwordEnv)
-			if !ok {
-				return fmt.Errorf("password environment variable is not set")
-			}
-			secret = []byte(value)
-		}
-		report, err := accountprovision.Run(ctx, db, *plan, *planSHA, secret, command == "account-apply")
-		if err != nil {
-			return err
-		}
-		return json.NewEncoder(os.Stdout).Encode(report)
 	case "install":
 		return migrate.Install(ctx, db)
 	case "migrate":
 		return migrate.Apply(ctx, db)
 	case "check":
 		return migrate.Check(ctx, db)
-	case "bind", "unbind":
-		if err := migrate.Check(ctx, db); err != nil {
-			return err
-		}
-		if command == "bind" {
-			return externalauth.Bind(ctx, db, *issuer, *externalSubject, *subject, *replace)
-		}
-		return externalauth.Unbind(ctx, db, *issuer, *externalSubject)
-	case "seed":
-		if err := migrate.Check(ctx, db); err != nil {
-			return err
-		}
-		return seed(ctx, db, *plan, *ack, projects.Membership{TenantID: *tenant, Subject: *subject, ReadScope: *read, WriteScope: *write})
-
-	case "member-manager-grant", "member-manager-revoke":
-		if err := migrate.Check(ctx, db); err != nil {
-			return err
-		}
-		return access.New(db, modules.Catalog()).OperatorManager(ctx, *tenant, *subject, command == "member-manager-grant")
 	case "attachment-import-check", "attachment-import-apply":
 		if err := migrate.Check(ctx, db); err != nil {
 			return err
@@ -211,11 +135,7 @@ func run() error {
 		encoder := json.NewEncoder(os.Stdout)
 		encoder.SetIndent("", "  ")
 		return encoder.Encode(report)
-	case "grant":
-		if err := migrate.Check(ctx, db); err != nil {
-			return err
-		}
-		return access.New(db, modules.Catalog()).OperatorMember(ctx, *tenant, *subject, *read, *write)
+
 	}
 	return nil
 }
@@ -224,7 +144,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	if len(os.Args) > 1 && (os.Args[1] == "advanced-check" || os.Args[1] == "identity-sessions-reset" || os.Args[1] == "tunnel-restore-reset" || os.Args[1] == "access-check" || os.Args[1] == "access-apply" || os.Args[1] == "audit-read" || os.Args[1] == "attachment-import-check" || os.Args[1] == "attachment-import-apply" || os.Args[1] == "account-check" || os.Args[1] == "account-apply" || os.Args[1] == "customer-import-scan" || os.Args[1] == "customer-import-check" || os.Args[1] == "customer-import-apply") {
+	if len(os.Args) > 1 && (os.Args[1] == "init" || os.Args[1] == "audit-read" || os.Args[1] == "attachment-import-check" || os.Args[1] == "attachment-import-apply" || os.Args[1] == "customer-import-scan" || os.Args[1] == "customer-import-check" || os.Args[1] == "customer-import-apply") {
 		return
 	}
 	fmt.Println("starter operation completed")

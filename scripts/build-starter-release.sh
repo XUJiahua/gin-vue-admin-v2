@@ -69,6 +69,7 @@ cp server/third_party/remotedialer/PATCHES-starter.md "$out/remotedialer-PATCHES
 cp contracts/advanced/remotedialer-provenance.json "$out/remotedialer-provenance.json"
 cp contracts/advanced/remotedialer-starter-patches.json "$out/remotedialer-starter-patches.json"
 cp LICENSE "$out/LICENSE"
+python3 scripts/go-release-licenses.py
 cp scripts/e2e-fixture.py "$out/e2e-fixture.py"
 cp scripts/starter_fixture.py "$out/starter_fixture.py"
 python3 - <<'PYMODULES'

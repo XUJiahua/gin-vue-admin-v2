@@ -13,8 +13,21 @@
   --starter-success: #18734f;
   --starter-warning: #895916;
   --starter-danger: #a32c35;
+  --starter-danger-solid: #a32c35;
+  --starter-danger-solid-hover: #84232b;
+  --starter-danger-solid-active: #6c1d24;
+  --starter-danger-solid-text: #fff;
   --starter-radius: .75rem;
   --starter-space: .5rem;
+  --starter-row-padding: .625rem;
+  --starter-content-max: 80rem;
+  /* One height and shape for inputs, selects and buttons; 44px minimum target. */
+  --starter-control-height: 2.75rem;
+  --starter-control-radius: .5rem;
+  --starter-control-padding-inline: .75rem;
+  --starter-control-font: var(--el-font-size-base);
+  --el-component-size: var(--starter-control-height);
+  --el-border-radius-base: var(--starter-control-radius);
   --el-bg-color: var(--starter-surface);
   --el-bg-color-overlay: var(--starter-surface);
   --el-bg-color-page: var(--starter-page);
@@ -63,13 +76,18 @@
 }
 html:has(.starter-application) { color-scheme: light; }
 html.dark:has(.starter-application) { color-scheme: dark; }
-.starter-confirmation { max-inline-size: calc(100vw - 1.5rem); max-block-size: calc(100dvh - 8rem); overflow: auto; scroll-padding-block: 1rem; }
+/* Confirmations keep Element's compact width (28rem) and space their buttons; they only shrink on small screens. */
+.starter-discard .el-message-box__btns .el-button--danger.is-plain { --el-button-text-color: var(--starter-danger); --el-button-bg-color: var(--starter-surface); --el-button-border-color: var(--starter-danger); --el-button-hover-text-color: var(--starter-danger-solid-text); --el-button-hover-bg-color: var(--starter-danger-solid); --el-button-hover-border-color: var(--starter-danger-solid); }
+.starter-confirmation .el-message-box__btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .75rem; }
+.starter-confirmation { max-inline-size: min(28rem, calc(100vw - 1.5rem)); max-block-size: calc(100dvh - 1.5rem); overflow: auto; scroll-padding-block: 1rem; }
 #app:has(.starter-application) { height: auto; min-block-size: 100dvh; overflow: visible; }
 .starter-application {
   :where(h1, h2, h3) { text-wrap: balance; }
   :where(a, code) { overflow-wrap: anywhere; }
-  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--starter-focus); outline-offset: 2px; }
+  :where(a, button, summary, [role="region"][tabindex], main[tabindex], .starter-native-field):focus-visible { outline: 2px solid var(--starter-focus); outline-offset: 2px; }
   :where(button, input, select, textarea) { font: inherit; }
+  /* Native focus scrolling includes the whole button at enlarged text sizes. */
+  :where(button) { scroll-margin-block: .75rem; }
   :where(.el-button, .starter-button, .starter-icon-action, button:not([class])) { min-block-size: max(44px, 2.75rem); max-inline-size: 100%; }
   :where(input, select, textarea) { max-inline-size: 100%; }
   :where(.el-button, .starter-button, .starter-icon-action, button:not([class])) { white-space: normal; line-height: 1.5; height: auto; }
@@ -78,7 +96,36 @@ html.dark:has(.starter-application) { color-scheme: dark; }
   .starter-page button:disabled { cursor: not-allowed; }
   .el-button { margin-inline-start: 0; }
   .el-button--primary { --el-button-bg-color: #175dc5; --el-button-border-color: #175dc5; --el-button-text-color: white; --el-button-hover-bg-color: #124da4; --el-button-hover-border-color: #124da4; --el-button-hover-text-color: white; }
+  /* Semantic danger text stays theme-specific; solid buttons use an opaque
+     text/background pair in every enabled state through public EP variables. */
+  .el-button--danger:not(.is-link):not(.is-text):not(.is-plain) {
+    --el-button-bg-color: var(--starter-danger-solid);
+    --el-button-border-color: var(--starter-danger-solid);
+    --el-button-text-color: var(--starter-danger-solid-text);
+    --el-button-hover-bg-color: var(--starter-danger-solid-hover);
+    --el-button-hover-border-color: var(--starter-danger-solid-hover);
+    --el-button-hover-text-color: var(--starter-danger-solid-text);
+    --el-button-active-bg-color: var(--starter-danger-solid-active);
+    --el-button-active-border-color: var(--starter-danger-solid-active);
+    --el-button-active-text-color: var(--starter-danger-solid-text);
+  }
   .starter-page { min-inline-size: 0; }
+  .starter-crud { max-inline-size: var(--starter-content-max); }
+  .starter-crud-layout.has-detail { display: grid; grid-template-columns: minmax(0, 3fr) minmax(20rem, 2fr); gap: 1rem; align-items: start; }
+  /* Field captions above or beside a control share one style. */
+  .starter-filter, .starter-control-label { display: grid; gap: .25rem; font-size: .875rem; color: var(--starter-muted); }
+  .starter-control-label.is-inline { display: flex; align-items: center; gap: .5rem; }
+  /* Full-width editors keep a readable line length. */
+  &.starter-record-editor .el-drawer__body > *, &.starter-record-editor .el-drawer__footer > * { max-inline-size: 48rem; margin-inline: auto; }
+  &.starter-record-editor .el-drawer__close-btn { min-inline-size: 44px; min-block-size: 44px; display: inline-flex; align-items: center; justify-content: center; }
+  .starter-field-group { min-inline-size: 0; border: 0; border-block-start: 1px solid var(--starter-border); padding: .75rem 0 0; margin: 0 0 1rem; }
+  .starter-field-group legend { font-weight: 650; padding-inline-end: .5rem; }
+  .starter-detail-group { font-size: 1rem; margin: 1rem 0 .5rem; }
+  .starter-long-text { white-space: pre-wrap; }
+  .starter-field-help { flex-basis: 100%; margin: 0 0 .25rem; color: var(--starter-muted); font-size: .875rem; line-height: 1.5; }
+  .starter-field-error { flex-basis: 100%; margin: .25rem 0 0; color: var(--starter-danger); font-size: .875rem; line-height: 1.5; }
+  @media (min-width: 50.0625rem) { .starter-crud-narrow { display: none !important; } }
+  .starter-visually-hidden { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .starter-page-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-block-end: 1.5rem; }
   .starter-page-intro { min-inline-size: 0; }
   .starter-page-header h1 { font-size: 1.875rem; line-height: 1.4; font-weight: 700; margin: 0; }
@@ -94,9 +141,29 @@ html.dark:has(.starter-application) { color-scheme: dark; }
   .starter-panel h2 { font-size: 1.125rem; line-height: 1.5; font-weight: 650; margin-block: 0 1rem; }
   .starter-panel p { margin-block: .75rem; }
   .starter-page .el-dialog { max-inline-size: calc(100vw - 1.5rem); }
-  .starter-form-dialog { max-block-size: calc(100dvh - 8rem); overflow: auto; scroll-padding-block: 1rem; }
+
 }
 @media (forced-colors: active) {
   .starter-application, .dark .starter-application { --starter-page: Canvas; --starter-surface: Canvas; --starter-raised: Canvas; --starter-text: CanvasText; --starter-muted: CanvasText; --starter-border: CanvasText; --starter-input-border: ButtonText; --starter-accent: LinkText; --starter-focus: Highlight; --starter-tint: Canvas; --starter-success: CanvasText; --starter-warning: CanvasText; --starter-danger: CanvasText; }
   .starter-application .el-button { border: 1px solid ButtonText; }
+  .starter-application, .dark .starter-application { --starter-danger-solid: ButtonFace; --starter-danger-solid-hover: ButtonFace; --starter-danger-solid-active: ButtonFace; --starter-danger-solid-text: ButtonText; }
+}
+
+.starter-application .starter-native-field { font: inherit; font-size: var(--starter-control-font, .875rem); color: var(--starter-text); background-color: var(--starter-surface); box-sizing: border-box; min-block-size: max(44px, var(--starter-control-height)); border: 1px solid var(--starter-input-border); border-radius: var(--starter-control-radius); padding: 0 var(--starter-control-padding-inline); }
+/* Native selects keep native semantics and pickers; only the closed control is drawn to match inputs. */
+.starter-application select.starter-native-field { appearance: none; -webkit-appearance: none; padding-inline-end: 2.25rem; min-inline-size: 7rem; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%238290a4' stroke-width='1.5' d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right .75rem center; background-size: 1rem; }
+.starter-application select.starter-native-field:hover { border-color: var(--starter-accent); }
+.starter-application select.starter-native-field:disabled { cursor: not-allowed; opacity: .6; }
+@media (forced-colors: active) { .starter-application select.starter-native-field { appearance: auto; -webkit-appearance: auto; background-image: none; padding-inline-end: var(--starter-control-padding-inline); } }
+@media (forced-colors: active) {
+  .starter-application .starter-control:focus-within { outline: 2px solid Highlight; outline-offset: 2px; }
+}
+
+/* Teleported dialogs carry both public root classes on the same element. */
+.starter-form-dialog.starter-application, .starter-application .starter-form-dialog {
+  max-block-size: calc(100dvh - 1.5rem);
+  overflow: auto;
+  scroll-padding-block: 1rem;
 }

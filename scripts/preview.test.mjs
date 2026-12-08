@@ -1,3 +1,5 @@
+import {sessionCookieName,secureCookiePrefix} from './runtime-env/identity-contract.mjs'
+import {retiredContract} from './retired-identity-contract.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as fs from 'node:fs/promises'
@@ -5,12 +7,45 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
+import { createServer } from 'node:http'
+import { fileURLToPath } from 'node:url'
 import { hash, run, lock, identity, stopProcess, alive, privateRoot } from './runtime-env/core.mjs'
 import { snapshot, fingerprint } from './runtime-env/source.mjs'
 import { selectSuites } from './runtime-env/suites.mjs'
 import { Environment } from './runtime-env/environment.mjs'
 
 async function temp(t){const p=await fs.mkdtemp(join(tmpdir(),'starter-preview-test-'));t.after(()=>fs.rm(p,{recursive:true,force:true}));return p}
+test('trusted HTTP helper accepts only explicitly expected empty 204 and rejects malformed or unexpected responses',async t=>{
+ const server=createServer((request,response)=>{
+  if(request.url==='/empty'){response.writeHead(204);response.end()}
+  else if(request.url==='/framed-empty'){response.writeHead(204,{'Content-Length':'1'});response.end()}
+  else if(request.url==='/error'){response.writeHead(503,{'Content-Type':'application/json'});response.end('{}')}
+  else if(request.url==='/redirect'){response.writeHead(302,{Location:'/json'});response.end()}
+  else {response.writeHead(200,{'Content-Type':'application/json'});response.end(request.url==='/json'?'{}':'invalid')}
+ })
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+ t.after(()=>new Promise(resolve=>server.close(resolve)))
+ const request=async(path,contract={})=>JSON.parse(await run(process.execPath,[fileURLToPath(new URL('./runtime-env/fetch-trusted.mjs',import.meta.url))],{input:JSON.stringify({url:`http://127.0.0.1:${server.address().port}${path}`,options:{},...contract})}))
+ assert.deepEqual(await request('/empty',{expectedStatus:204,expectEmpty:true}),{status:204,body:null})
+ assert.deepEqual(await request('/json'),{status:200,body:{}})
+ await assert.rejects(request('/empty'))
+ await assert.rejects(request('/empty',{expectedStatus:204}))
+ await assert.rejects(request('/framed-empty',{expectedStatus:204,expectEmpty:true}))
+ await assert.rejects(request('/error'))
+ await assert.rejects(request('/bad'))
+ await assert.rejects(request('/redirect'))
+})
+test('service log publication rejects current and retired external cookie names',async t=>{
+ const {publishServiceLogs}=await import('./runtime-env/evidence.mjs'),root=await temp(t),runtime=join(root,'runtime'),evidence=join(root,'evidence')
+ await fs.mkdir(runtime);await fs.mkdir(evidence)
+ for(const name of [sessionCookieName(false),sessionCookieName(true),retiredContract().retiredCookieName,secureCookiePrefix+retiredContract().retiredCookieName]){
+  await fs.writeFile(join(runtime,'service.log'),`${name}=private-cookie-value`)
+  await assert.rejects(publishServiceLogs({root},evidence,[]),/redaction failed/)
+  assert.deepEqual(await fs.readdir(evidence),[])
+ }
+ await fs.writeFile(join(runtime,'service.log'),'service ready\n')
+ assert.equal((await publishServiceLogs({root,dataset:{datasetId:'test'},source:{sourceHash:'test'}},evidence,[])).length,1)
+})
 test('explicit suites reject unknown, empty, duplicate selections',()=>{
  for(const s of ['',',','app,','APP','app,app','unknown'])assert.throws(()=>selectSuites(s))
  assert.deepEqual(selectSuites('app,roles'),['app','roles'])
@@ -353,34 +388,6 @@ test('suite evidence paths round-trip without NTFS hazards or case-fold collisio
  for(const path of ['module:stocktasks','suite-ff','suite-6170ZZ','../suite-617070'])assert.throws(()=>suiteFromDirectory(path))
 })
 
-test('every CI composite caller passes the workflow public variable through a declared input',async()=>{
- const workflow=await fs.readFile('.github/workflows/ci.yaml','utf8')
- for(const name of ['preview-setup','preview-evidence']){
-  const action=await fs.readFile('.github/actions/'+name+'/action.yml','utf8');assert.match(action,/inputs:\n  evidence-public-key:/);assert.match(action,/required: true/);assert.ok(action.includes('STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY: ${{ inputs.evidence-public-key }}'));assert.equal(/\$\{\{\s*vars\./.test(action),false)
-  let calls=0;for(const block of workflow.split(/\n      - /).slice(1))if(block.startsWith('uses: ./.github/actions/'+name+'\n')){calls++;assert.match(block,/\n        with:\n          evidence-public-key: \$\{\{ vars\.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY \}\}/)}assert.ok(calls>0)
- }
- const {generateKeyPairSync}=await import('node:crypto'),{evidenceRecipient}=await import('./runtime-env/private-evidence.mjs'),weak=generateKeyPairSync('rsa',{modulusLength:2048,publicKeyEncoding:{type:'spki',format:'pem'},privateKeyEncoding:{type:'pkcs8',format:'pem'}})
- assert.throws(()=>evidenceRecipient(weak.publicKey),/3072/);assert.throws(()=>evidenceRecipient(weak.privateKey),/public key/)
- for(const value of ['', 'not a PEM','-----BEGIN PUBLIC KEY-----\ninvalid\n-----END PUBLIC KEY-----'])await assert.rejects(run(process.execPath,['scripts/check-preview-evidence-key.mjs'],{env:{...process.env,STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY:value}}))
-})
-
-test('private raw diagnostics encrypt after cleanup and decrypt with exact hashes without exporting credentials',async t=>{
- const {generateKeyPairSync}=await import('node:crypto'),{exportPrivateEvidence,diagnosticFamilies}=await import('./runtime-env/private-evidence.mjs'),p=await temp(t),root=join(p,'state'),evidence=join(root,'runs','run','suite-6d6f64756c653a73746f636b7461736b73','attempt'),key=generateKeyPairSync('rsa',{modulusLength:3072,publicKeyEncoding:{type:'spki',format:'pem'},privateKeyEncoding:{type:'pkcs8',format:'pem'}})
- await fs.mkdir(evidence,{recursive:true,mode:0o700});const raw=Buffer.from('retained failed result/trace raw private marker');await fs.writeFile(join(evidence,'trace.zip'),raw,{mode:0o600});await fs.writeFile(join(evidence,'error-context.md'),'failed assertion DOM context',{mode:0o600});await fs.writeFile(join(evidence,'raw-result.json'),JSON.stringify({status:'failed',cleanup:'success'}),{mode:0o600});await fs.mkdir(join(root,'instances','owned','private'),{recursive:true,mode:0o700});await fs.writeFile(join(root,'instances','owned','private','control.json'),'private credential marker',{mode:0o600})
- for(const family of diagnosticFamilies){await fs.mkdir(join(root,family),{recursive:true,mode:0o700});await fs.writeFile(join(root,family,'family.log'),'actual '+family,{mode:0o600})}
- await fs.writeFile(join(root,'oracles','runtime.jsonl'),'actual combined oracle runtime log\n',{mode:0o600})
- const bundle=await exportPrivateEvidence(root,key.publicKey,{sourceCommit:'a'.repeat(40),runId:'run',event:'unit',job:'unit'}),keyPath=join(p,'operator-private.pem'),out=join(p,'decrypted');await fs.writeFile(keyPath,key.privateKey,{mode:0o600});await fs.chmod(keyPath,0o600)
- await run(process.execPath,['scripts/check-preview-evidence-key.mjs'],{env:{...process.env,STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY:key.publicKey}})
- assert.equal((await fs.readFile(join(bundle.output,'private-evidence.aesgcm'))).includes(raw),false)
- await run(process.execPath,['scripts/decrypt-preview-evidence.mjs','--bundle',bundle.output,'--key',keyPath,'--out',out])
- const manifest=JSON.parse(await fs.readFile(join(out,'manifest.json'),'utf8'));assert.ok(manifest.entries.some(entry=>entry.path.endsWith('error-context.md')));assert.equal(manifest.entries.some(entry=>entry.path.includes('/private/')),false);const trace=manifest.entries.find(entry=>entry.path.endsWith('trace.zip'));assert.deepEqual(await fs.readFile(join(out,trace.entry)),raw);assert.equal((await fs.stat(join(out,trace.entry))).mode&0o777,0o600);assert.deepEqual(await fs.readFile(join(evidence,'trace.zip')),raw)
- for(const family of diagnosticFamilies){const entry=manifest.entries.find(e=>e.path===family+'/family.log');assert.ok(entry);assert.equal(await fs.readFile(join(out,entry.entry),'utf8'),'actual '+family)}
- assert.equal(await fs.readFile(join(out,manifest.entries.find(e=>e.path==='oracles/runtime.jsonl').entry),'utf8'),'actual combined oracle runtime log\n')
- const payload=join(bundle.output,'private-evidence.aesgcm'),tampered=await fs.readFile(payload);tampered[0]^=1;await fs.writeFile(payload,tampered)
- await assert.rejects(run(process.execPath,['scripts/decrypt-preview-evidence.mjs','--bundle',bundle.output,'--key',keyPath,'--out',join(p,'rejected')]))
- await assert.rejects(exportPrivateEvidence(root,''),/public key/)
-})
-
 test('actual Python delivery producer creates private family and leaf under022/077 without repairing unsafe paths',async t=>{
  const p=await temp(t),module=join(process.cwd(),'scripts/verify-delivery.py'),python="import importlib.util,sys,json,os;os.umask(int(sys.argv[2],8));s=importlib.util.spec_from_file_location('delivery_producer',sys.argv[1]);m=importlib.util.module_from_spec(s);s.loader.exec_module(m);print(json.dumps({'directory':str(m.manager.directory),'family':str(m.ORACLES)}))"
  for(const mask of ['002','022','077']){
@@ -393,24 +400,132 @@ test('actual Python delivery producer creates private family and leaf under022/0
  await assert.rejects(run('python3',['-c','import sys;from starter_environment import private_directory;private_directory(sys.argv[1])',join(p,'alias','new')],{env:{...process.env,PYTHONPATH:join(process.cwd(),'scripts'),PYTHONDONTWRITEBYTECODE:'1'}}));await assert.rejects(fs.stat(join(outside,'new')))
 })
 
-test('export refuses unsafe family with bounded persistent diagnostics and no permission repair',async t=>{
- const {generateKeyPairSync}=await import('node:crypto'),{exportPrivateEvidence}=await import('./runtime-env/private-evidence.mjs'),p=await temp(t),root=join(p,'state'),family=join(root,'oracles'),keys=generateKeyPairSync('rsa',{modulusLength:3072,publicKeyEncoding:{type:'spki',format:'pem'}});await fs.mkdir(family,{recursive:true,mode:0o700});await fs.chmod(family,0o755);await fs.writeFile(join(family,'original.log'),'original private raw bytes',{mode:0o600})
- await assert.rejects(exportPrivateEvidence(root,keys.publicKey,{sourceCommit:'a'.repeat(40),runId:'family-negative'}),/family oracles refused/)
- const file=(await fs.readdir(root)).find(n=>/^evidence-export-failure-.*\.json$/.test(n)),r=JSON.parse(await fs.readFile(join(root,file),'utf8'));assert.equal(r.family,'oracles');assert.equal(r.mode,'755');assert.equal(r.owned,true);assert.equal(r.sourceCommit,'a'.repeat(40));assert.equal((await fs.stat(family)).mode&0o777,0o755);assert.equal(await fs.readFile(join(family,'original.log'),'utf8'),'original private raw bytes')
- assert.equal(hash(await fs.readFile(join(root,r.privateRawLog))),r.rawSHA256);assert.equal((await fs.stat(join(root,r.privateRawLog))).mode&0o777,0o600)
-})
-
 test('default-product fault cases retain explicit serialized classification without relabelling normal live cases',async()=>{
  const {caseResults}=await import('./runtime-env/results.mjs')
  const sources=await Promise.all(['scripts/fixtures/qualitytasks-e2e/qualitytasks.spec.js','web/tests/starter-visual.spec.js'].map(file=>fs.readFile(file,'utf8')))
  const titles=sources.flatMap(source=>[...source.matchAll(/^test\('([^']+)'/gm)].map(match=>match[1]))
  const injected=titles.filter(title=>title.startsWith('fault-injected-live ')||title==='login about is static and available when authentication endpoints fail')
- assert.equal(injected.length,4)
+ assert.equal(injected.length,5)
  const raw={specs:[...injected,'all actual consumers retain fields and keyboard-scrollable tables'].map(title=>({title,tests:[{projectName:'module-quality',results:[]}]}))}
  const rows=caseResults(raw,'wrong-fallback')
- assert.equal(rows.filter(row=>row.networkMode==='fault-injected-live').length,4)
+ assert.equal(rows.filter(row=>row.networkMode==='fault-injected-live').length,5)
  assert.equal(rows.at(-1).networkMode,'live')
  assert.ok(rows.every(row=>row.project==='module-quality'))
  assert.ok(caseResults({...raw,specs:raw.specs.map(spec=>({...spec,tests:[{projectName:'frontend-integration',results:[]}]}))}).every(row=>row.networkMode==='mocked'))
  assert.ok(caseResults({...raw,specs:raw.specs.map(spec=>({...spec,tests:[{projectName:'presentation',results:[]}]}))}).every(row=>row.networkMode==='mocked'))
+ const internal=caseResults({specs:[{title:'PX09 fault-injected-live committed create with internal 500 locks the draft against replay',tests:[{projectName:'product-experience',results:[]}]}]})
+ assert.equal(internal[0].networkMode,'fault-injected-live')
+})
+
+test('upload fault regressions retain fault provenance while workspace navigation stays live',async()=>{
+ const {caseResults}=await import('./runtime-env/results.mjs')
+ const source=await fs.readFile('web/tests/attachments.spec.js','utf8')
+ const titles=[...source.matchAll(/^test\('([^']+)'/gm)].map(match=>match[1]).filter(title=>title.startsWith('unknown upload ')||title.startsWith('leaving attachments '))
+ assert.equal(titles.length,2)
+ const specs=titles.map(title=>({title,tests:[{projectName:'attachments',results:[]}]}))
+ assert.ok(caseResults({specs}).every(row=>row.networkMode==='fault-injected-live'))
+ const [workspace]=caseResults({specs:[{title:'workspace New shortcut opens the editor once and drops the flag',tests:[{projectName:'customers',results:[]}]}]})
+ assert.equal(workspace.networkMode,'live')
+ const [detail]=caseResults({specs:[{title:'returning from a pending detail keeps the shared list usable',tests:[{projectName:'frontend-integration',results:[]}]}]})
+ assert.equal(detail.networkMode,'mocked')
+})
+
+test('keyless CI setup reaches real private directory and disk budget preparation without mounting',async t=>{
+ const p=await temp(t),action=await fs.readFile('.github/actions/preview-setup/action.yml','utf8'),workflow=await fs.readFile('.github/workflows/ci.yaml','utf8')
+ assert.doesNotMatch(action+workflow,/evidence-public-key|STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY|preview-evidence/)
+ assert.match(workflow,/contents: read/);assert.doesNotMatch(workflow,/pull_request_target/)
+ const script=action.split('      run: |\n')[1].split('\n').map(line=>line.slice(8)).join('\n'),prefix=script.split('sudo mount -t tmpfs')[0]
+ assert.ok(prefix.includes('mkdir -m 0700'));assert.ok(script.includes('node scripts/preview-setup.mjs'))
+ const env={...process.env,RUNNER_TEMP:p,GITHUB_RUN_ID:'123',GITHUB_RUN_ATTEMPT:'1',GITHUB_JOB:'keyless-setup',GITHUB_ENV:join(p,'github-env'),STARTER_PREVIEW_IMAGE_SUITES:''}
+ delete env.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY
+ delete env.STARTER_PREVIEW_TASK
+ await run('bash',['-euo','pipefail','-c',prefix],{env})
+ const state=join(p,'starter-preview-state'),build=join(p,'starter-preview-build')
+ for(const path of [state,build])assert.equal((await fs.stat(path)).mode&0o777,0o700)
+ const result=JSON.parse(await run(process.execPath,['scripts/preview-setup.mjs','--budget-only','--json'],{env:{...env,STARTER_PREVIEW_HOME:state,STARTER_PREVIEW_BUILD_HOME:build,STARTER_PREVIEW_BUILD_MODE:'disk'}}))
+ assert.equal(result.status,'passed');assert.ok(result.checks.some(value=>value.includes('software budget')))
+ // Execute the whole real composite shell from an initially missing TASK.
+ // Only the privileged mount boundary and final Node entry point are stubbed.
+ const runner=join(p,'runner'),bin=join(p,'bin'),mountArgs=join(p,'mount-args.json')
+ for(const path of [runner,bin])await fs.mkdir(path,{mode:0o700})
+ await fs.writeFile(join(bin,'sudo'),'#!/bin/bash\n[[ "$1" == mount ]] || exit 99\nshift\nexec "$STUB_BIN/mount" "$@"\n',{mode:0o700})
+ await fs.writeFile(join(bin,'mount'),`#!/bin/bash
+python3 -c 'import json,os,sys;open(os.environ["STUB_MOUNT_ARGS"],"w").write(json.dumps(sys.argv[1:]))' "$@"
+`,{mode:0o700})
+ await fs.writeFile(join(bin,'node'),`#!/bin/bash
+python3 -c 'import json,os,sys;print(json.dumps({"task":os.environ.get("STARTER_PREVIEW_TASK"),"state":os.environ.get("STARTER_PREVIEW_HOME"),"build":os.environ.get("STARTER_PREVIEW_BUILD_HOME"),"args":sys.argv[1:]}))' "$@"
+`,{mode:0o700})
+ const initial={...env,PATH:bin+':'+env.PATH,RUNNER_TEMP:runner,GITHUB_ENV:join(runner,'github-env'),STARTER_PREVIEW_IMAGE_SUITES:'oidc-embedded',STUB_BIN:bin,STUB_MOUNT_ARGS:mountArgs}
+ assert.equal(Object.hasOwn(initial,'STARTER_PREVIEW_TASK'),false)
+ const received=JSON.parse(await run('bash',['-euo','pipefail','-c',script],{env:initial})),task='starter-preview-123-1-keyless-setup'
+ assert.equal(received.task,task,'same-step setup must receive the newly generated task, not only later GITHUB_ENV consumers')
+ assert.equal(received.state,join(runner,'starter-preview-state'));assert.equal(received.build,join(runner,'starter-preview-build'))
+ assert.deepEqual(received.args,['scripts/preview-setup.mjs','--json','--suite','oidc-embedded','--prepare-images'])
+ const exported=Object.fromEntries((await fs.readFile(initial.GITHUB_ENV,'utf8')).trim().split('\n').map(line=>line.split('=')))
+ assert.deepEqual(exported,{STARTER_PREVIEW_HOME:received.state,STARTER_PREVIEW_BUILD_HOME:received.build,STARTER_PREVIEW_TASK:task})
+ const mounted=JSON.parse(await fs.readFile(mountArgs,'utf8')),ownership=JSON.parse(await fs.readFile(join(received.state,'mount-ownership.json'),'utf8'))
+ assert.equal(mounted.at(-2),task);assert.equal(mounted.at(-1),received.build)
+ assert.equal(ownership.source,task);assert.equal(ownership.path,received.build)
+})
+
+test('trusted browser startup diagnostics expose only bounded fixed enums, never raw output or error details',async()=>{
+ const {browserStartupDiagnostic,cdpFailureKind}=await import('./runtime-env/trusted-browser.mjs')
+ const raw=Buffer.from('password-secret\ncookie-secret\nSTARTER_BROWSER_PHASE_V1:CA\nSTARTER_BROWSER_PHASE_V1:apt-update\nPRIVATE KEY marker\nSTARTER_BROWSER_PHASE_V1:untrusted-secret\n')
+ const result=browserStartupDiagnostic(raw,{running:true,exitCode:0,cdpFailure:'connection-refused',logStatus:'available'})
+ assert.equal(result.phase,'apt-update');assert.equal(result.running,true);assert.equal(result.cdpFailure,'connection-refused')
+ assert.doesNotMatch(JSON.stringify(result),/password-secret|cookie-secret|PRIVATE KEY|untrusted-secret/)
+ assert.equal(browserStartupDiagnostic(Buffer.alloc(20000,120),{running:'secret',exitCode:'secret',cdpFailure:'secret',logStatus:'secret'}).phase,'unknown')
+ assert.doesNotMatch(JSON.stringify(browserStartupDiagnostic(raw,{running:'secret',exitCode:'secret',cdpFailure:'secret',logStatus:'secret'})),/secret/)
+ assert.equal(browserStartupDiagnostic(Buffer.concat([raw,Buffer.alloc(20000,120)]),{}).phase,'unknown','old markers outside bounded tail cannot be guessed')
+ for(const phase of ['CA','apt-update','apt-install','NSS','Chrome','CDP'])assert.equal(browserStartupDiagnostic(Buffer.from('STARTER_BROWSER_PHASE_V1:'+phase+'\n'),{}).phase,phase)
+ assert.equal(cdpFailureKind({cause:{code:'ECONNREFUSED'},message:'password-secret'}),'connection-refused')
+ assert.equal(cdpFailureKind({name:'TimeoutError',message:'cookie-secret'}),'timeout')
+ assert.equal(cdpFailureKind({message:'PRIVATE KEY'}),'fetch-failed')
+})
+
+test('explicit task browser preparation builds once from an empty context and rejects foreign recipe/image cleanup',async t=>{
+ const {browserBase,browserImage,prepareBrowserImage,cleanupBrowserImage}=await import('./runtime-env/browser-image.mjs'),root=await temp(t)
+ const priorTask=process.env.STARTER_PREVIEW_TASK,priorOverride=process.env.STARTER_PREVIEW_BROWSER_IMAGE
+ process.env.STARTER_PREVIEW_TASK='browser-image-regression';delete process.env.STARTER_PREVIEW_BROWSER_IMAGE
+ t.after(()=>{if(priorTask===undefined)delete process.env.STARTER_PREVIEW_TASK;else process.env.STARTER_PREVIEW_TASK=priorTask;if(priorOverride===undefined)delete process.env.STARTER_PREVIEW_BROWSER_IMAGE;else process.env.STARTER_PREVIEW_BROWSER_IMAGE=priorOverride})
+ const baseId='sha256:'+'a'.repeat(64),derivedId='sha256:'+'b'.repeat(64),calls=[];let image
+ const execute=async(command,args,options={})=>{
+  assert.equal(command,'docker');calls.push(args)
+  if(args[0]==='build'){
+   assert.equal(args.at(-1),'-');assert.match(options.input.toString(),new RegExp('^FROM '+browserBase.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')))
+   assert.doesNotMatch(options.input.toString(),/COPY|ADD|ca\.crt|password|STARTER_E2E/)
+   const labels={};for(let n=0;n<args.length;n++)if(args[n]==='--label'){const [key,...value]=args[n+1].split('=');labels[key]=value.join('=')}
+   image={Id:derivedId,RepoTags:[args[args.indexOf('--tag')+1]+':latest'],RepoDigests:[],Config:{Labels:labels}};return Buffer.alloc(0)
+  }
+  if(args[0]==='image'&&args[1]==='rm'){assert.equal(args.length,3);assert.equal(args[2]+':latest',image.RepoTags[0]);image=null;return Buffer.from('removed')}
+  if(args.at(-1)===browserBase)return Buffer.from(JSON.stringify([{Id:baseId}]))
+  assert.ok(image,'no implicit pull or missing-image recovery');return Buffer.from(JSON.stringify([image]))
+ }
+ await assert.rejects(browserImage(root,{execute}),/not prepared/);assert.equal(calls.length,0)
+ const prepared=await prepareBrowserImage(root,{execute});assert.equal(prepared.imageId,derivedId);assert.equal(prepared.baseImageId,baseId);assert.equal(prepared.source,'task-prepared browser dependency image')
+ const again=await prepareBrowserImage(root,{execute});assert.deepEqual(again,prepared);assert.equal(calls.filter(a=>a[0]==='build').length,1)
+ assert.deepEqual(await browserImage(root,{execute}),prepared)
+ assert.equal((await fs.stat(join(root,'browser-image.json'))).mode&0o777,0o600)
+ const labels={...image.Config.Labels};image.Config.Labels['starter.allocation']='foreign'
+ await assert.rejects(browserImage(root,{execute}),/identity mismatch/);await assert.rejects(cleanupBrowserImage(root,{execute}),/identity mismatch/)
+ assert.equal(calls.filter(a=>a[1]==='rm').length,0);image.Config.Labels=labels
+ image.Config.Labels['starter.browser.recipe']='c'.repeat(64);await assert.rejects(browserImage(root,{execute}),/recipe identity mismatch/)
+ image.Config.Labels['starter.browser.recipe']=prepared.recipeSHA256
+ image.Id=baseId;await assert.rejects(browserImage(root,{execute}),/identity mismatch/);image.Id=derivedId
+ process.env.STARTER_PREVIEW_TASK='foreign-task';await assert.rejects(cleanupBrowserImage(root,{execute}),/record identity mismatch/);process.env.STARTER_PREVIEW_TASK='browser-image-regression'
+ assert.equal((await cleanupBrowserImage(root,{execute})).status,'removed');assert.equal((await cleanupBrowserImage(root,{execute})).status,'already-absent')
+ assert.equal(calls.filter(a=>a[1]==='rm').length,1);assert.equal(calls.some(a=>a.includes('--force')),false)
+})
+
+test('case browser has no package installation fallback and explicit override provenance stays distinct',async t=>{
+ const {browserImage}=await import('./runtime-env/browser-image.mjs'),root=await temp(t),source=await fs.readFile('scripts/runtime-env/trusted-browser.mjs','utf8')
+ const script=source.split('const script=`')[1].split('`\n const image=')[0]
+ assert.doesNotMatch(script,/apt-get|apt-update|apt-install/);assert.match(script,/command -v certutil/);assert.match(script,/command -v setpriv/);assert.match(script,/exit 78/)
+ assert.match(script,/certutil -A/);assert.match(script,/cp \/tls\/ca.crt/);assert.match(source,/n<240/)
+ const actualScript=Function('uid','gid','port','return `'+script+'`')(1000,1000,31691)
+ await run('/bin/bash',['-n'],{input:actualScript})
+ await assert.rejects(run('/bin/bash',['-c',actualScript],{env:{...process.env,PATH:root}}),error=>error.exitCode===78&&String(error.cause).includes('explicitly run preview-setup'))
+ const explicit=await browserImage(root,{override:'custom-browser:prepared',execute:async(command,args)=>{assert.deepEqual(args,['image','inspect','custom-browser:prepared']);return Buffer.from(JSON.stringify([{Id:'sha256:'+'f'.repeat(64)}]))}})
+ assert.match(explicit.source,/recipe not provided/);assert.equal(Object.hasOwn(explicit,'baseReference'),false)
+ await assert.rejects(browserImage(root,{override:'user:password@registry/image',execute:()=>{throw Error('must not inspect')}}),/credential-free/)
 })

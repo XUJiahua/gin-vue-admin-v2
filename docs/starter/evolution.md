@@ -1,6 +1,6 @@
 # 当前下游创建与演进
 
-只有当前foundation/receipt/lock格式（v3，tenant-permissions-v1），不承诺旧未使用产品兼容。
+只有当前foundation/receipt/lock格式（v3，tenant-permissions-v2），不承诺旧未使用产品兼容。
 没有membership-v1/adopt/历史生成器/旧receipt-reader/历史零业务diff升级实验。
 保留普通Git共同历史和Go module名称；许可证、署名与品牌按当前任务维护，不设项目级不可改保护。复制不会自动开户、赋权、改schema或部署。
 

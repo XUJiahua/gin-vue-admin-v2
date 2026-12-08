@@ -1,27 +1,23 @@
 import { reactive } from 'vue'
 import request, { clientEvents } from '@/api/starter/client'
 import { session } from './session'
-export const application = reactive({ context: null, tenant: '', status: 'initial', error: '', location: '', dirty: false, tabs: [] })
+import { nextView } from './modules/registry'
+export const application = reactive({ context: null, tenant: '', status: 'initial', error: '', location: '', view: '', dirty: false, tabs: [], notice: '' })
 let pending = null
 let sequence = 0
 export function tenantRange(context = application.context) {
-  if (!context) return []
-  return context.capabilities.namespaces.filter((n) => n.namespace.kind === 'tenant' && n.membership?.enabled && Object.values(n.actions).some((actions) => Object.keys(actions).length)).map((n) => n.namespace.tenantId)
+  return context?.capabilities.spaces.filter(space => space.kind === 'tenant').map(space => space.tenantId) || []
+}
+export function spaceOptions(context = application.context) {
+  return context?.capabilities.spaces.map(space => ({ value: space.kind === 'platform' ? '' : space.tenantId, label: space.displayName })) || []
 }
 function validate(me, capabilities) {
-  const subject = me?.principal?.subject
-  const validTenant = (value) => typeof value === 'string' && value.length > 0 && value.length <= 100
-  if (typeof subject !== 'string' || !subject.trim() || !Array.isArray(me.memberships) ||
-    capabilities?.format !== 'starter-capabilities/v3' || typeof capabilities.fingerprint !== 'string' || !Array.isArray(capabilities.namespaces) || !Array.isArray(capabilities.enabledModules) || !capabilities.enabledModules.every((id) => typeof id === 'string' && /^[a-z][a-z0-9]*$/.test(id)) ||
-    !Array.isArray(capabilities.managedTenants) || !capabilities.managedTenants.every(validTenant) ||
-    !['memberManagement', 'attachments', 'customers'].every((key) => typeof capabilities[key] === 'boolean')) throw Error('应用上下文版本不兼容')
-  if (me.memberships.some((m) => !validTenant(m.tenantId) || !['none', 'own', 'tenant'].includes(m.readScope) || !['none', 'own', 'tenant'].includes(m.writeScope))) throw Error('应用上下文版本不兼容')
-  if (capabilities.namespaces.some((n) => !n?.namespace || !['platform', 'tenant'].includes(n.namespace.kind) || typeof n.actions !== 'object' || !n.actions || !Array.isArray(n.profiles) || typeof n.permissions !== 'object' || (n.namespace.kind === 'tenant' && (!validTenant(n.namespace.tenantId) || typeof n.membership?.enabled !== 'boolean')))) throw Error('应用上下文版本不兼容')
-  return { ...me, capabilities }
+  if (typeof me?.account?.id !== 'string' || capabilities?.format !== 'starter-capabilities/v4' || typeof capabilities.fingerprint !== 'string' || !Array.isArray(capabilities.spaces) || !Array.isArray(capabilities.enabledModules) || capabilities.enabledModules.some(id => typeof id !== 'string' || !/^[a-z][a-z0-9]*$/.test(id)) || new Set(capabilities.enabledModules).size !== capabilities.enabledModules.length || capabilities.spaces.some(space => !['platform', 'tenant'].includes(space.kind) || typeof space.displayName !== 'string' || !space.actions || !space.permissions || space.kind === 'tenant' && !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$/.test(space.tenantId))) throw Error('应用上下文版本不兼容')
+  return { ...me, principal: { subject: `gva:${me.account.id}` }, capabilities }
 }
 export function clearContext() {
   sequence++; pending = null
-  Object.assign(application, { context: null, tenant: '', status: 'initial', error: '', location: '', dirty: false, tabs: [] })
+  Object.assign(application, { context: null, tenant: '', status: 'initial', error: '', location: '', view: '', dirty: false, tabs: [], notice: '' })
 }
 export function refreshContext() {
   if (session.reconcile()) clearContext()
@@ -46,31 +42,37 @@ export function refreshContext() {
     application.context = context; application.status = 'ready'; application.error = ''; session.confirm()
     return context
   }).catch((err) => {
-    if (session.sameSession(stamp) && seq === sequence) { application.status = 'unavailable'; application.error = err.message || '上下文暂不可用' }
+    if (session.sameSession(stamp) && seq === sequence) { application.status = 'unavailable'; application.error = err.message === '应用上下文版本不兼容' ? { key: 'shell.incompatible' } : err.message === '账号已变化，请重新确认登录' ? { key: 'shell.accountChanged' } : { key: 'shell.contextUnavailable' } }
     throw err
   }).finally(() => { if (pending === promise) pending = null })
   pending = promise
   return promise
 }
 export function chooseTenant(route) {
-  const range = tenantRange(); const subject = application.context?.principal.subject
+  const range = tenantRange(); const platform = application.context?.capabilities.spaces.some(space => space.kind === 'platform')
+  if (platform && (route.query.space === 'platform' || route.path.startsWith('/starter/platform/'))) return ''
   const hint = route.query.tenant
-  const saved = subject && sessionStorage.getItem(`starter.tenant.${subject}`)
-  return range.includes(hint) ? hint : range.includes(application.tenant) ? application.tenant : range.includes(saved) ? saved : range[0] || ''
+  if (range.includes(hint)) return hint
+  if (range.includes(application.tenant)) return application.tenant
+  if (platform) return ''
+  return range.length === 1 ? range[0] : ''
 }
 export function commitNavigation(route, tenant) {
-  if (application.location !== route.fullPath || application.tenant !== tenant) {
+  const { view, changed } = nextView(application, route, tenant)
+  if (changed) {
     session.changeView(); application.dirty = false
   }
-  application.location = route.fullPath; application.tenant = tenant
-  if (route.name !== 'StarterHome' && !application.tabs.some((item) => item.fullPath === route.fullPath)) {
-    application.tabs.push({ fullPath: route.fullPath, title: route.meta.title })
+  application.location = route.fullPath; application.view = view; application.tenant = tenant
+  if (route.name !== 'StarterHome') {
+    const key = `${route.path}:${tenant}`
+    const tab = application.tabs.find(item => item.key === key)
+    if (tab) { tab.fullPath = route.fullPath; tab.title = route.meta.title }
+    else application.tabs.push({ key, fullPath: route.fullPath, title: route.meta.title })
   }
-  if (application.context) sessionStorage.setItem(`starter.tenant.${application.context.principal.subject}`, tenant)
 }
 
 clientEvents.addEventListener('forbidden', () => { refreshContext().catch(() => {}) })
 clientEvents.addEventListener('unavailable', () => {
   application.status = 'unavailable'
-  application.error = '服务暂不可用，数据可能已过期。输入已保留，请刷新权限后再提交。'
+  application.error = { key: 'shell.permissionUnavailable' }
 })

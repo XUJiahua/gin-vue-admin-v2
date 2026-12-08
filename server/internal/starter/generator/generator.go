@@ -29,7 +29,38 @@ func Render(m modulecontract.Manifest) (map[string][]byte, error) {
 	if err := m.Validate(); err != nil {
 		return nil, err
 	}
-	funcs := template.FuncMap{"pageName": func(s string) string { return "Starter" + strings.ToUpper(s[:1]) + s[1:] }, "quote": strconv.Quote, "html": html.EscapeString, "defaultValue": func(f modulecontract.Field) string {
+	funcs := template.FuncMap{"titles": func(m modulecontract.Manifest, detail bool) map[string]string {
+		zh, en := m.Locales["zh-CN"].Label, m.Locales["en-US"].Label
+		if detail {
+			zh += "详情"
+			en += " details"
+		} else {
+			zh += "管理"
+		}
+		return map[string]string{"zh-CN": zh, "en-US": en}
+	}, "fieldNames": func(fields []modulecontract.Field) []string {
+		names := []string{}
+		for _, field := range fields {
+			names = append(names, field.Name)
+		}
+		return names
+	}, "json": func(value any) string { data, _ := json.Marshal(value); return string(data) }, "column": func(name string) string {
+		switch name {
+		case "createdAt":
+			return "created_at"
+		case "updatedAt":
+			return "updated_at"
+		default:
+			return name
+		}
+	}, "has": func(list []string, value string) bool {
+		for _, item := range list {
+			if item == value {
+				return true
+			}
+		}
+		return false
+	}, "pageName": func(s string) string { return "Starter" + strings.ToUpper(s[:1]) + s[1:] }, "quote": strconv.Quote, "html": html.EscapeString, "defaultValue": func(f modulecontract.Field) string {
 		switch f.Type {
 		case "integer":
 			return strconv.FormatInt(*f.Minimum, 10)
@@ -57,7 +88,11 @@ func Render(m modulecontract.Manifest) (map[string][]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		t, err := template.New(name).Funcs(funcs).Parse(string(raw))
+		base := template.New(name).Funcs(funcs)
+		if name == "view.vue" {
+			base = base.Delims("[[", "]]")
+		}
+		t, err := base.Parse(string(raw))
 		if err != nil {
 			return nil, err
 		}
@@ -111,7 +146,7 @@ func Generate(m modulecontract.Manifest, out string) (err error) {
 			_ = os.RemoveAll(absolute)
 		}
 	}()
-	receipt := modulecontract.Bundle{Format: "starter-bundle/v3", Generator: "startergen/v3", ManifestSHA256: digest(m.Canonical()), Files: map[string]string{}}
+	receipt := modulecontract.Bundle{Format: "starter-bundle/v5", Generator: "startergen/v5", ManifestSHA256: digest(m.Canonical()), Files: map[string]string{}}
 	write := func(path string, data []byte) error {
 		target := filepath.Join(absolute, path)
 		if e := os.MkdirAll(filepath.Dir(target), 0700); e != nil {

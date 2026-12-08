@@ -1,11 +1,13 @@
 import { test, expect } from '@playwright/test'
 async function signIn(page, username) {
-  await page.goto('/#/starter/projects')
+  await page.goto('/#/starter/projects?tenant=alpha')
   await expect(page).toHaveURL(/#\/login/)
   await page.getByPlaceholder('请输入用户名').fill(username)
   await page.getByPlaceholder('请输入密码', { exact: true }).fill((process.env.STARTER_E2E_PASSWORD || 'starter-e2e-password'))
   await page.getByRole('button', { name: /登\s*录/ }).click()
-  await expect(page.getByRole('heading', { name: '项目管理' })).toBeVisible()
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('token'))).toMatch(/^[A-Za-z0-9_-]{43}$/)
+  if (username === 'operator') await expect(page.getByText('403：没有此租户的页面访问权限')).toBeVisible()
+  else await expect(page.getByRole('heading', { name: '项目管理' })).toBeVisible()
   return page.evaluate(() => localStorage.getItem('token'))
 }
 async function legacyRequest(page, url, token) {
@@ -16,13 +18,13 @@ async function legacyRequest(page, url, token) {
 }
 test('retired management routes are absent for business users', async ({ page }) => {
   const token = await signIn(page, 'alice')
-  await expect(page.getByText('暂无可访问的项目')).toBeVisible()
+  await expect(page.getByText('暂无记录')).toBeVisible()
   for (const path of ['/sysParams/getSysParamsList?page=1&pageSize=10', '/info/getInfoPublic', '/api/freshCasbin']) {
     expect((await legacyRequest(page, path, token)).status).toBe(404)
   }
   await page.getByRole('button', { name: '新建项目' }).click()
   await page.getByRole('dialog').getByRole('textbox').fill('Boundary business project')
-  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认/i }).click()
+  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认|保存/i }).click()
   await expect(page.getByRole('cell', { name: 'Boundary business project', exact: true })).toBeVisible()
 })
 test('retired management routes stay absent for operator identities and ambient cookies', async ({ page }) => {

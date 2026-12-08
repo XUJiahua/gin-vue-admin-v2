@@ -4,9 +4,9 @@ import (
 	"errors"
 	authz "github.com/flipped-aurora/gin-vue-admin/server/internal/starter/access"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/httpinput"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/listquery"
 	"io"
 	"net/http"
-	"strconv"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identity"
 	"github.com/gin-gonic/gin"
@@ -15,46 +15,21 @@ import (
 
 // Register expects an authenticated group. The service still requires a Principal,
 // so forgetting the authentication adapter denies requests instead of widening access.
-func Register(group *gin.RouterGroup, service *Service) {
-	RegisterMe(group, service)
-	RegisterBusiness(group, service)
-}
-func RegisterMe(group *gin.RouterGroup, service *Service) {
-	group.GET("/me", func(c *gin.Context) {
-		c.Header("Cache-Control", "no-store")
-		rows, err := service.Memberships(c.Request.Context())
-		if err != nil {
-			send(c, nil, err)
-			return
-		}
-		p, err := identity.FromContext(c.Request.Context())
-		if err != nil {
-			send(c, nil, err)
-			return
-		}
-		user, err := service.SelfDisplay(c.Request.Context())
-		send(c, gin.H{"principal": p, "memberships": rows, "user": user}, err)
-	})
-}
+func Register(group *gin.RouterGroup, service *Service) { RegisterBusiness(group, service) }
 func RegisterBusiness(group *gin.RouterGroup, service *Service) {
 	projects := group.Group("/tenants/:tenantID/projects")
 	projects.GET("", func(c *gin.Context) {
-		limit, err := strconv.Atoi(c.DefaultQuery("limit", "20"))
+		query, err := listquery.Parse(c.Request.URL.RawQuery, querySpec)
 		if err != nil {
 			send(c, nil, ErrInvalid)
 			return
 		}
-		offset, err := strconv.Atoi(c.DefaultQuery("offset", "0"))
-		if err != nil {
-			send(c, nil, ErrInvalid)
-			return
-		}
-		rows, err := service.List(c.Request.Context(), c.Param("tenantID"), limit, offset)
+		rows, meta, err := service.Query(c.Request.Context(), c.Param("tenantID"), query)
 		if err != nil {
 			send(c, nil, err)
 			return
 		}
-		send(c, rows, err)
+		c.JSON(200, gin.H{"code": 0, "data": rows, "msg": "success", "meta": meta})
 	})
 	projects.GET("/:id", func(c *gin.Context) {
 		if !validID(c.Param("id")) {
@@ -141,5 +116,12 @@ func send(c *gin.Context, data interface{}, err error) {
 	default:
 		_ = c.Error(err)
 	}
-	c.JSON(status, gin.H{"code": status, "data": nil, "msg": message})
+	keys := map[int]string{400: "invalid_request", 401: "unauthenticated", 403: "forbidden", 404: "not_found", 409: "conflict", 413: "invalid_request", 500: "internal", 503: "unavailable"}
+	detail := gin.H{"key": keys[status]}
+	var field *FieldError
+	if errors.As(err, &field) {
+		detail["key"] = "invalid_field"
+		detail["field"] = field.Field
+	}
+	c.JSON(status, gin.H{"code": status, "data": nil, "msg": message, "error": detail})
 }

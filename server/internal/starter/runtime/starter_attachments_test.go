@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/access"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/testfixture"
 	"mime/multipart"
@@ -17,8 +16,6 @@ import (
 
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/attachments"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identity"
-	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/members"
-	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/projects"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -45,12 +42,11 @@ func attachmentSetup(t *testing.T) *attachmentFixture {
 		f.subjects = append(f.subjects, "gva:"+uid.String())
 		f.tokens = append(f.tokens, token)
 	}
-	_, e := testfixture.Bootstrap(context.Background(), f.db, modules.Catalog(), "alpha", []access.MemberInput{{Subject: f.subjects[0], Enabled: true, ReadScope: "own", WriteScope: "own"}, {Subject: f.subjects[1], Enabled: true, ReadScope: "own", WriteScope: "own"}, {Subject: f.subjects[2], Enabled: true, ReadScope: "tenant", WriteScope: "none"}, {Subject: f.subjects[4], Enabled: true, ReadScope: "none", WriteScope: "none"}}, f.subjects[:3])
+	_, e := testfixture.Bootstrap(context.Background(), f.db, modules.Catalog(), "alpha", []testfixture.MemberInput{{Subject: f.subjects[0], Enabled: true, RoleRead: "own", RoleWrite: "own"}, {Subject: f.subjects[1], Enabled: true, RoleRead: "own", RoleWrite: "own"}, {Subject: f.subjects[2], Enabled: true, RoleRead: "tenant", RoleWrite: "none"}, {Subject: f.subjects[4], Enabled: true, RoleRead: "none", RoleWrite: "none"}}, f.subjects[:3])
 	mustAdmin(t, e)
-	_, e = testfixture.Bootstrap(context.Background(), f.db, modules.Catalog(), "beta", []access.MemberInput{{Subject: f.subjects[0], Enabled: true, ReadScope: "own", WriteScope: "own"}}, f.subjects[:1])
+	_, e = testfixture.Bootstrap(context.Background(), f.db, modules.Catalog(), "beta", []testfixture.MemberInput{{Subject: f.subjects[0], Enabled: true, RoleRead: "own", RoleWrite: "own"}}, f.subjects[:1])
 	mustAdmin(t, e)
 	mustAdmin(t, platformFixtureGrant(context.Background(), f.db, f.subjects[3], true))
-	mustAdmin(t, members.SetManager(context.Background(), f.db, "alpha", f.subjects[4], true))
 	s := attachments.New(f.db)
 	for _, item := range []struct {
 		user               int
@@ -136,6 +132,7 @@ func TestAttachmentPolicyMatrix(t *testing.T) {
 			switch i + 1 {
 			case 1:
 				f.call(t, -1, "GET", path+"/content", "", 401)
+				f.call(t, -1, "GET", path+"/preview", "", 401)
 				f.upload(t, -1, "x.txt", []byte("x"), "", 401)
 			case 2:
 				naked := gin.New()
@@ -160,11 +157,11 @@ func TestAttachmentPolicyMatrix(t *testing.T) {
 					}
 				}
 			case 5:
-				for _, suffix := range []string{"", "/content"} {
+				for _, suffix := range []string{"", "/content", "/preview"} {
 					f.call(t, 0, "GET", attachmentPath("beta", a.ID)+suffix, "", 404)
 				}
 			case 6:
-				for _, suffix := range []string{"", "/content"} {
+				for _, suffix := range []string{"", "/content", "/preview"} {
 					f.call(t, 0, "GET", attachmentPath("alpha", f.records[1].ID)+suffix, "", 404)
 				}
 				f.call(t, 0, "PATCH", attachmentPath("alpha", f.records[1].ID), `{"name":"stolen","version":1}`, 404)
@@ -173,12 +170,17 @@ func TestAttachmentPolicyMatrix(t *testing.T) {
 				if w.Body.String() != "<script>private</script>" || w.Header().Get("Content-Type") != "application/octet-stream" || w.Header().Get("X-Content-Type-Options") != "nosniff" || !strings.HasPrefix(w.Header().Get("Content-Disposition"), "attachment;") || !strings.Contains(w.Header().Get("Cache-Control"), "no-store") || w.Header().Get("Content-Security-Policy") == "" {
 					t.Fatal("unsafe/corrupt download")
 				}
+				// HTML bytes are never previewed inline; the download stays the only way to read them.
+				if w := f.call(t, 2, "GET", path+"/preview", "", 400); strings.Contains(w.Body.String(), "<script>") || strings.Contains(w.Header().Get("Content-Disposition"), "inline") {
+					t.Fatal("unsafe inline preview")
+				}
 			case 8:
 				f.upload(t, 2, "x", []byte("x"), "", 403)
 				f.call(t, 2, "PATCH", path, `{"name":"x","version":1}`, 403)
 				f.call(t, 2, "DELETE", path, `{"version":1}`, 403)
 			case 9:
 				f.call(t, 3, "GET", path+"/content", "", 403)
+				f.call(t, 3, "GET", path+"/preview", "", 403)
 			case 10:
 				f.call(t, 4, "GET", attachmentPath("alpha", ""), "", 403)
 			case 11:
@@ -186,6 +188,14 @@ func TestAttachmentPolicyMatrix(t *testing.T) {
 				attachmentData(t, f.upload(t, 0, "new.txt", []byte("new"), "", 200), &row)
 				if row.OwnerID != f.subjects[0] || row.TenantID != "alpha" || row.Version != 1 || row.SHA256 != attachments.Digest([]byte("new")) {
 					t.Fatal("client-controlled ownership/integrity")
+				}
+				// A PNG named like text previews by its bytes, inline, with scripts sandboxed.
+				var image attachments.Record
+				png := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
+				attachmentData(t, f.upload(t, 0, "picture.txt", png, "", 200), &image)
+				w := f.call(t, 0, "GET", attachmentPath("alpha", image.ID)+"/preview", "", 200)
+				if w.Header().Get("Content-Type") != "image/png" || w.Header().Get("X-Content-Type-Options") != "nosniff" || !strings.HasPrefix(w.Header().Get("Content-Disposition"), "inline") || !strings.HasPrefix(w.Header().Get("Content-Security-Policy"), "sandbox") || w.Body.String() != string(png) {
+					t.Fatal("image preview headers", w.Header())
 				}
 			case 12:
 				for _, field := range []string{"ownerId", "tenantId", "id"} {
@@ -226,7 +236,7 @@ func TestAttachmentPolicyMatrix(t *testing.T) {
 					t.Fatal("deleted content retained")
 				}
 			case 20:
-				mustAdmin(t, projects.Grant(context.Background(), f.db, projects.Membership{TenantID: "alpha", Subject: f.subjects[0], ReadScope: "none", WriteScope: "none"}))
+				mustAdmin(t, testfixture.SetCRUD(context.Background(), f.db, modules.Catalog(), "alpha", f.subjects[0], "none", "none"))
 				f.call(t, 0, "GET", path+"/content", "", 403)
 			case 21:
 				mustAdmin(t, testfixture.FailAuditWrites(f.db))
@@ -256,22 +266,23 @@ func TestAttachmentPolicyMatrix(t *testing.T) {
 				r.Header.Set("Content-Type", "text/plain")
 				w := httptest.NewRecorder()
 				f.engine.ServeHTTP(w, r)
-				if w.Code != 403 {
+				if w.Code != 401 {
 					t.Fatal("ambient Cookie mutation admitted")
 				}
 			case 24:
-				mustAdmin(t, f.db.Exec("UPDATE sys_users SET enable=2 WHERE id=1").Error)
+				mustAdmin(t, f.db.Exec("UPDATE starter_accounts SET enabled=FALSE WHERE id=?", strings.TrimPrefix(f.subjects[0], "gva:")).Error)
 				f.call(t, 0, "GET", path, "", 401)
-				mustAdmin(t, f.db.Exec("UPDATE sys_users SET enable=1,deleted_at=? WHERE id=1", time.Now()).Error)
+				mustAdmin(t, f.db.Exec("UPDATE starter_accounts SET enabled=TRUE,deleted_at=? WHERE id=?", time.Now(), strings.TrimPrefix(f.subjects[0], "gva:")).Error)
 				f.call(t, 0, "GET", path, "", 401)
-				mustAdmin(t, f.db.Exec("UPDATE sys_users SET deleted_at=NULL WHERE id=1").Error)
-				allowDuplicateFixtureAccounts(t, f.db)
-				mustAdmin(t, f.db.Exec("INSERT INTO sys_users (id,uuid,enable,authority_id) VALUES (10,?,1,888)", strings.TrimPrefix(f.subjects[0], "gva:")).Error)
-				f.call(t, 0, "GET", path, "", 401)
+				mustAdmin(t, f.db.Exec("UPDATE starter_accounts SET deleted_at=NULL WHERE id=?", strings.TrimPrefix(f.subjects[0], "gva:")).Error)
+				if e := testfixture.Account(context.Background(), f.db, f.subjects[0]); e == nil {
+					t.Fatal("duplicate UUID accepted by current schema")
+				}
+				f.call(t, 0, "GET", path, "", 200)
 			case 25:
 				r := httptest.NewRequest("GET", path, nil)
 				r.Header.Set("x-token", f.tokens[0])
-				r.AddCookie(&http.Cookie{Name: "__Host-starter_session", Value: "forged"})
+				r.AddCookie(&http.Cookie{Name: "__Host-starter_oidc", Value: "forged"})
 				w := httptest.NewRecorder()
 				f.engine.ServeHTTP(w, r)
 				if w.Code != 401 {
@@ -295,7 +306,7 @@ func TestAttachmentPolicyMatrix(t *testing.T) {
 				f.engine = Routers()
 				f.call(t, 0, "GET", path, "", 404)
 				w := f.call(t, 0, "GET", "/starter/capabilities", "", 200)
-				if !strings.Contains(w.Body.String(), `"attachments":false`) {
+				if strings.Contains(strings.Split(w.Body.String(), `"spaces"`)[0], `"attachments"`) {
 					t.Fatal("feature remains enabled")
 				}
 			case 29:
@@ -314,7 +325,7 @@ func TestAttachmentPolicyMatrix(t *testing.T) {
 				if w.Code != 206 || w.Body.String() != "<sc" {
 					t.Fatal("range incorrect")
 				}
-				mustAdmin(t, projects.Grant(context.Background(), f.db, projects.Membership{TenantID: "alpha", Subject: f.subjects[0], ReadScope: "none", WriteScope: "none"}))
+				mustAdmin(t, testfixture.SetCRUD(context.Background(), f.db, modules.Catalog(), "alpha", f.subjects[0], "none", "none"))
 				r = httptest.NewRequest("GET", path+"/content", nil)
 				r.Header.Set("x-token", f.tokens[0])
 				r.Header.Set("If-Modified-Since", a.UpdatedAt.UTC().Format(http.TimeFormat))

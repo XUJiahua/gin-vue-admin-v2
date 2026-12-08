@@ -4,11 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/testfixture"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/customers"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identity"
-	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/projects"
 	"github.com/gin-gonic/gin"
 	"net/http"
 	"net/http/httptest"
@@ -143,18 +143,18 @@ func TestCustomerPolicyMatrix(t *testing.T) {
 					f.call(t, 0, "GET", list+"?"+q, "", 400)
 				}
 			case 13:
-				mustAdmin(t, projects.Grant(ctx, f.db, projects.Membership{TenantID: "alpha", Subject: f.subjects[2], ReadScope: "tenant", WriteScope: "tenant"}))
+				mustAdmin(t, testfixture.SetCRUD(ctx, f.db, modules.Catalog(), "alpha", f.subjects[2], "tenant", "tenant"))
 				var got customers.Record
 				attachmentData(t, f.call(t, 2, "PATCH", customerPath("alpha", rows[1].ID), `{"name":"Tenant edit","phone":"allowed","version":1}`, 200), &got)
 				if got.OwnerID != f.subjects[1] {
 					t.Fatal("tenant write reassigned owner")
 				}
 			case 14:
-				mustAdmin(t, projects.Grant(ctx, f.db, projects.Membership{TenantID: "alpha", Subject: f.subjects[0], ReadScope: "none", WriteScope: "none"}))
+				mustAdmin(t, testfixture.SetCRUD(ctx, f.db, modules.Catalog(), "alpha", f.subjects[0], "none", "none"))
 				f.call(t, 0, "GET", path, "", 403)
 				f.call(t, 0, "DELETE", path, `{"version":1}`, 403)
 			case 15:
-				mustAdmin(t, f.db.Exec("UPDATE sys_users SET enable=2 WHERE id=1").Error)
+				mustAdmin(t, f.db.Exec("UPDATE starter_accounts SET enabled=FALSE WHERE id=?", strings.TrimPrefix(f.subjects[0], "gva:")).Error)
 				f.call(t, 0, "GET", path, "", 401)
 			case 16:
 				r := httptest.NewRequest("DELETE", path, strings.NewReader(`{"version":1}`))
@@ -162,7 +162,7 @@ func TestCustomerPolicyMatrix(t *testing.T) {
 				r.AddCookie(&http.Cookie{Name: "x-token", Value: f.tokens[0]})
 				w := httptest.NewRecorder()
 				f.engine.ServeHTTP(w, r)
-				if w.Code != 403 {
+				if w.Code != 401 {
 					t.Fatal("ambient cookie wrote", w.Code)
 				}
 			case 17:
@@ -170,11 +170,11 @@ func TestCustomerPolicyMatrix(t *testing.T) {
 				f.engine = Routers()
 				f.call(t, 0, "GET", list, "", 404)
 				caps := f.call(t, 0, "GET", "/starter/capabilities", "", 200)
-				if !strings.Contains(caps.Body.String(), `"customers":false`) {
+				if strings.Contains(strings.Split(caps.Body.String(), `"spaces"`)[0], `"customers"`) {
 					t.Fatal(caps.Body.String())
 				}
 			case 18:
-				if f.db.Exec("UPDATE sys_users SET authority_id=999 WHERE id=1").Error == nil {
+				if f.db.Exec("UPDATE starter_accounts SET authority_id=999").Error == nil {
 					t.Fatal("obsolete active authority pointer accepted")
 				}
 				f.call(t, 0, "GET", path, "", 200)

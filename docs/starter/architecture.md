@@ -1,41 +1,25 @@
 # 架构与边界
 
-生产入口 `server/cmd/starterd`，本地开发入口 `cmd/starterdev`；二者通过
-`internal/starter/runtime` 组合业务服务、认证和 HTTP。没有 initialize/global/系统服务聚合器。
-离线操作由 starterctl、startergen、starterverify 执行，不能作为HTTP工具暴露。
+生产入口 server/cmd/starterd，本地 server/cmd/starterdev；internal/starter/runtime 组合服务、认证和 HTTP。没有 initialize/global/系统服务聚合器，离线 starterctl/startergen/starterverify 不作为 HTTP 工具暴露。栈和上游 Go module 名称不变。
 
-本地认证在 localauth 验证 HS256、issuer、GVA audience、必需expiry、持久撤销和实时启用账号；
-subject仍是 `gva:<uuid>`。生产只接受显式x-token，本地兼容读取Cookie时，Cookie不能授权业务写入。
-外部会话由 externalauth 验证并逐请求 introspection，精确issuer/sub绑定本地启用账号；
-存在外部Cookie时不回退到本地凭据。外部Cookie写请求检查Origin。详见 [OIDC](oidc.md)。
+五个身份概念：UUID 账号、可读 ID 租户、成员、角色（权限→范围）、分配。平台内置平台管理员，租户内置所有者和自定义角色；账号与租户在线创建，只有空库第一位平台管理员离线 init。详见 [身份设计](identity-design.md)。
 
-服务通过context读取Principal，构造注入DB。`/starter/me`读取实时membership；客户端tenant只是资源定位。
-access 中编译的 permission keys/动作依赖决定服务端检查点，数据库业务角色提供每个 key 的允许范围。
-同作用域多角色逐 key 取并集，再与 membership 上限、动作所需 keys 取交集；无 deny 或 active-role 切换。
-AuthorizeAll 用一条 SQL 获取全部依赖的一致快照，单 Decision 约束前读、写入与返回；不能逐 key 查询拼快照。
+identitystore 持久化和统一锁；identityadmin 实现授权/生命周期保护/事务审计；passwordauth 验证密码和 opaque 会话；oidcauth/providers/oidcclient/oidchttp 组合成熟 OIDC/OAuth 库、在线 provider、加密及 SSRF 策略；identityhttp 是严格 DTO/Origin/会话边界。业务只接受 context，经 identity.FromContext 读 Principal，构造注入 DB，不依赖 HTTP claims、global 或生成工具。
 
-| scope | 读取 | 写入 |
+身份仅来自已验证会话及实时启用账号。精确 issuer/sub 默认 JIT 裸账号，不按 email/username 绑定，不信任外部角色，外部 Cookie 无效时不回退本地 header。provider 有 introspection 逐请求检查，无端点用已验证 ID token + 默认 15 分钟短会话 + refresh；失效边界与代价见 [OIDC](oidc.md)。
+
+租户参数仅选资源；数据库实时验证启用账号、租户、成员、启用角色和分配，平台不隐式绕过。每键多角色取并集，再与动作 requiredKeys 的范围取交集。AuthorizeAll 一条 SQL 读取全部依赖，同一 Decision 约束前读、写入和返回。无成员上限、Manager、profile、generation 或 active-role。
+
+| 范围 | 读取 | 写入 |
 | --- | --- | --- |
-| none | 拒绝 | 拒绝 |
-| own | 仅当前subject所有记录 | 新建自己的记录；修改/删除自己的记录 |
-| tenant | 当前租户所有记录 | 新建自己的记录；修改/删除当前租户记录 |
+| 无 | 拒绝 | 拒绝 |
+| own | 当前 subject 所有记录 | 新建自己的，更新/删除自己的 |
+| tenant | 当前租户所有记录 | 新建自己的，更新/删除当前租户记录 |
 
-没有有效membership或动作所需角色权限返回403；范围外单条资源返回404。tenant/owner条件在分页前生效；空列表为data数组`[]`。
-DTO显式列字段，未知/重复字段和尾随JSON拒绝。owner、tenant、UUID由服务赋值；update/delete检查version。
-业务写入与审计同事务；审计故障回滚。审计包含actor、tenant、action及服务端关联ID，不保存token或正文。
-manager是逐租户独立委派，不由数据scope、旧角色或外部角色推断。
+tenant/owner 条件在分页前生效，无权限 403，范围外单条 404，列表空数据为 []。DTO 拒绝未知/重复字段及尾随 JSON；owner/tenant/ID 由服务赋值，更新/删除检查 version。记录写前统一 UTC 微秒精度，owner 展示与后续读取一致。业务写入和审计同事务，审计故障回滚，不存 token 或正文。
 
-新库通过显式 `starterctl install` 建立唯一当前 schema（物理 ledger 名 starter_v2_schema_migrations 保留），
-包含账号、撤销、五模块、身份会话、access角色/绑定/profile/代次与必要证明。
-历史SQL字节/checksum保留，不提供旧产品接管、旧角色导入或双lineage升级，不自动删已有表/数据。
-所有迁移离线执行，PostgreSQL事务内advisory lock；SQLite只运行一个operator。启动只检查，不迁移或seed。
+治理写入使用 settings 单例锁（PG FOR UPDATE、SQLite BEGIN IMMEDIATE），锁内重读授权、检查版本、可授完整矩阵和自己的分配保护，保护所有租户至少一位启用所有者及平台至少一位可登录管理员，和审计同事务。平台指派仅显式零角色加入/固定所有者，保留原因和来源；平台管理员只能看平台治理审计，不能直接读租户业务审计。
 
-角色与成员管理写入同 Namespace 锁后重读、version/集合 hash/预览校验，审计与变更同事务。
-固定行政 profile 与 Manager 由离线计划配置；HTTP 业务角色可 CRUD，绑定只对 changed 项检查完整 role/profile。
-旧 generation 不复活，dormant holder 不单因离职阻塞共享 role 编辑；自我提升与最后合格管理员保护见 [角色](roles.md)。
+离线 checksummed 迁移只追加，生产启动只检查不建表/seed。0012 替换旧身份表，已有任意应用数据时拒绝，开发旧库重建；不兼容接管旧模型、不改历史 SQL 字节、不伪造 ledger。业务导入仍须显式 tenant/owner 和哈希证明。详见 [schema](schema-lineage.md)。
 
-撤权在下一次检查生效；已通过授权检查的并发请求可能完成，没有跨HTTP/数据库/IdP的线性一致fencing。
-新非HTTP入口必须明确可信Principal来源和live账号检查，不能直接信任调用者字符串。
-
-前端在 `web/src/starter/modules` 显式注册模块，派生路由、导航、工作台与标签；服务端capabilities决定可用能力。
-主题、品牌、共享布局、键盘与响应式由共享chrome提供。服务端始终独立授权，隐藏导航不构成权限控制。
+撤权下次授权检查生效，已通过检查的并发请求可能完成，无跨 HTTP/DB/IdP 线性 fencing。前端在 web/src/starter/modules 代码声明路由/导航，v4 capabilities 决定展示；隐藏导航不构成授权，epoch/视图保护、未知写入不自动重试仍保留。
