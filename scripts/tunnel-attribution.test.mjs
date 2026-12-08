@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {finiteBrowserError,routeClass,observedResult} from './runtime-env/tunnel-attribution.mjs'
 import {EventEmitter} from 'node:events'
 import {TunnelBrowser} from './runtime-env/tunnel-browser.mjs'
+import {createTunnelHandlerJobs} from '../web/tests/fixtures/tunnel-handler-jobs.js'
 
 test('attribution excludes raw browser errors and routes while retaining source locations',()=>{
  const error=Error('synthetic-sensitive-value')
@@ -43,4 +44,31 @@ test('actual launch retains response observer until original destination wait se
   destination.resolve();await launched
   assert.equal(page.listenerCount('request'),0);assert.equal(page.listenerCount('response'),0);assert.equal(context.listenerCount('page'),0)
  }
+})
+
+test('focused fixture successful handler leaves zero pending or rejected work',async()=>{
+ const jobs=createTunnelHandlerJobs()
+ await jobs.track(async()=>undefined)
+ assert.equal(jobs.summary().pending,0)
+ const result=await jobs.join()
+ assert.equal(result.pending,0);assert.equal(result.rejected,0)
+})
+test('focused fixture retains a rejection settled before cleanup when pending is already zero',async()=>{
+ const jobs=createTunnelHandlerJobs(),sentinel=Error('synthetic private response body')
+ const job=jobs.track(()=>{throw sentinel})
+ await assert.rejects(job,error=>error===sentinel)
+ assert.equal(jobs.summary().pending,0)
+ assert.equal((await jobs.join()).rejected,1)
+ assert.equal((await jobs.join()).rejected,1)
+ assert.equal(JSON.stringify(jobs.summary()).includes(sentinel.message),false)
+})
+test('focused fixture joins in-progress cleanup rejection once and retains it across later joins',async()=>{
+ const jobs=createTunnelHandlerJobs(),gate=Promise.withResolvers(),sentinel=TypeError('synthetic request payload')
+ const job=jobs.track(()=>gate.promise),joined=jobs.join()
+ assert.equal(jobs.summary().pending,1)
+ gate.reject(sentinel)
+ await assert.rejects(job,error=>error===sentinel)
+ const result=await joined
+ assert.equal(result.pending,0);assert.equal(result.rejected,1)
+ assert.equal((await jobs.join()).rejected,1)
 })

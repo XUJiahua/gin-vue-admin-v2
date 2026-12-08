@@ -2291,4 +2291,35 @@ Actual build graph verification precedes baseline/A original-cold once each,
 serial fresh cleanup; A success permits exactly one original full UI/material
 case on the same artifact. No looping on a green baseline/new A red; no automatic
 fallback, full13/capacity/24 or intermediate push. Details/limits in DECISIONS.
+
+1cfd source-only review: Spec APPROVE/0; Standards REVISE/one P2, focused HTTP
+cleanup counts remaining pending promises and misses already-removed rejections.
+Old pending0/contextClosed facts remain; withdraw inference that these prove all
+historical handlers rejection-free. No original artifact case uses this fixture.
+
+All authorized cases naturally completed once, actual1/retry0/pass/cleanup success,
+destroyed descriptors and22 normal CID/NID removed records per case:
+baseline006e/Build39d2cd7f/run060cbe25 outer0/229.69s;
+A1cfd/Build224ace9c/rund6ddcbda outer0/228.98s;
+same-A originalUI e153a20e outer0/193.96s,8ordinary images.
+Exact hashes/Source/Build/result/raw/browser/IDs in external css-pair-final-facts.json
+SHAc770a9118a53bc3b5a66600303b050548afa4b8664059327855608f196dbc972.
+Baseline also green: bounded packaging validation, no old-cause reproduction claim.
+Only after this safe boundary begin pure P2 extraction/red/fix/green; no rebuild/
+replay/browser/local24/13/capacity or intermediate push.
+
+P2 actual used tracker extracted with old behavior first, dirty1cfd:
+node --test scripts/tunnel-attribution.test.mjs childexit1,6tests/4pass/2fail,
+raw7f4c0701c6b7f1befe9bc72fa0d7bad4252b19e82e8b075bf6d71ef5febe31b6.
+Failures are specifically historical rejection0!=1 after pending0 and after a
+second join; success and in-progress first join remain valid controls. Same actual
+caller/module then fixes only retention: bounded six known error names plus
+other counters, no error text/body/URL; original promise rejection immediately
+observed, pending removed only on settlement, joins never reset/double-count.
+Pure green childexit0/6pass, raw
+4dda0e70f483363af4ed049ffc5b41200448430ebb684d5fdf3b8586a0b795d0.
+Private red/green summaries include exact dirty file hashes, separate from the
+three immutable artifact cases. Final syntax/lint exit0; no browser/rebuild/replay.
+Focused finally summarizes complete history after context close. Parent review
+closure and new stable required CI remain pending; no self-approval/Ready/merge.
 /home/jiahua/.local/state/starter-tunnel-module-11my3o3u/integration-e255-development/remaining-locale-factory-fix.json SHA 02973602efac0eb2463518f369c78c36af7b9e80ef7703f956ef44ba7479588a.

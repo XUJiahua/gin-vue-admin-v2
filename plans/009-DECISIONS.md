@@ -1419,3 +1419,23 @@ for its own finite facts. These at most three original case executions are not a
 local full13/capacity/24 rerun. Both old previews/leases and all red/control
 evidence remain. No intermediate push/fullCI. After these bounded results,
 concentrate the candidate for parent incremental Standards/Spec and required CI.
+
+## Focused-fixture historical rejection accounting (1cfd Standards P2)
+
+Pending work alone cannot prove rejection-free cleanup: its promise is removed
+on settlement before cleanup's allSettled snapshot. Withdraw that inference from
+old focused reports. Retain only recorded pending0/context-close facts; historical
+rejection count there is incomplete, not retrospectively proven0. This is confined
+to the synthetic frontend attribution fixture, not original artifact cold/UI.
+Baseline/A cold and A original UI have each passed once with exact cleanup; keep
+those artifacts/Source unchanged for this repair.
+
+Extract the actual focused caller's handler tracker without changing behavior,
+then prove the pure pre-cleanup rejection counterexample red on that same used
+interface. Fix only retention of rejected outcomes as bounded finite-class counts;
+pending remains unfinished work. Observe every rejection immediately, retain no
+body/URL/error text, join current work and summarize complete rejection history
+after context close. Pure tests cover success, rejection settled before cleanup,
+and rejection during cleanup/repeated joins. No new framework/controller/browser
+schedule/packaging/deadline/permission change. Concentrate one test/doc commit
+after the three immutable runs, then parent P2 closure/review and candidate CI.

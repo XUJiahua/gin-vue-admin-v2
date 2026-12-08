@@ -2,6 +2,7 @@
 // finite synthetic API responses only; no real OIDC/admission/CI cause claim.
 import { test, expect } from '@playwright/test'
 import { TunnelBrowser } from '../../scripts/runtime-env/tunnel-browser.mjs'
+import { createTunnelHandlerJobs } from './fixtures/tunnel-handler-jobs.js'
 
 const site = { id: '00000000-0000-4000-8000-000000000001', title: '有限站点归因', tenantId: 'alpha', ownerId: 'gva:boundary', enabled: true, version: 1 }
 const app = { id: '00000000-0000-4000-8000-000000000002', siteId: site.id, title: '有限应用归因', tenantId: 'alpha', ownerId: 'gva:boundary', enabled: true, version: 1, publicHost: 'edge-a.boundary.test', targetURL: 'https://fixed.internal:8444' }
@@ -26,18 +27,14 @@ async function snapshot(page) {
   })
 }
 async function owned(browser, baseURL, testInfo, operation) {
-  const context = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1440, height: 1000 } }), report = { schedule: testInfo.title, classification: 'actual frontend, synthetic HTTP; not CI cause', observations: [], cleanup: {} }, pending = new Set(), releases = []
+  const context = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1440, height: 1000 } }), report = { schedule: testInfo.title, classification: 'actual frontend, synthetic HTTP; not CI cause', observations: [], cleanup: {} }, jobs = createTunnelHandlerJobs(), releases = []
   let closed = false
   context.once('close', () => { closed = true })
   try {
     context.setDefaultTimeout(10000)
     await context.addInitScript(() => localStorage.setItem('starter.locale', 'zh-CN'))
     const page = await context.newPage()
-    const tracked = work => r => {
-      const job = Promise.resolve().then(() => work(r)); pending.add(job)
-      void job.then(() => pending.delete(job), () => pending.delete(job))
-      return job
-    }
+    const tracked = work => r => jobs.track(() => work(r))
     const route = (pattern, work) => page.route(pattern, tracked(work))
     const contextRoute = (pattern, work) => context.route(pattern, tracked(work))
     await route('**/api/starter/me', r => r.fulfill({ json: envelope(me) }))
@@ -52,16 +49,17 @@ async function owned(browser, baseURL, testInfo, operation) {
   } finally {
     try {
       for (const release of releases) release()
-      const results = await finite(Promise.allSettled([...pending]))
-      report.cleanup.rejectedRouteHandlers = results.filter(r => r.status === 'rejected').length
+      await finite(jobs.join())
     } finally {
       try { await context.close() }
       finally {
-        report.cleanup.contextCloseEvent = closed; report.cleanup.pendingRouteHandlers = pending.size
+        const summary = jobs.summary()
+        report.cleanup.contextCloseEvent = closed; report.cleanup.pendingRouteHandlers = summary.pending; report.cleanup.rejectedRouteHandlers = summary.rejected
+        report.cleanup.rejectedHandlerClasses = summary.rejectedClasses
         await testInfo.attach('finite-tunnel-attribution', { body: JSON.stringify(report, null, 2), contentType: 'application/json' })
       }
     }
-    expect(closed).toBe(true); expect(pending.size).toBe(0); expect(report.cleanup.rejectedRouteHandlers).toBe(0)
+    expect(closed).toBe(true); expect(report.cleanup.pendingRouteHandlers).toBe(0); expect(report.cleanup.rejectedRouteHandlers).toBe(0)
   }
 }
 
