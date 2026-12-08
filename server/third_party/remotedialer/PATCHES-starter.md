@@ -84,3 +84,5 @@ memory and emits only a boolean; the second separately reports flag activation,
 not an unobserved payload dump. No buffer, peer text, canary or real credentials
 are emitted. These are test-only until their red/green and any minimal server
 log/environment overlay repair are recorded in the task ledger.
+
+Finite privacy regressions retain the negative close-text observation. An isolated child explicitly selects Debug level and the legacy environment; real WSS DATA round trip and separately injected bounded error-control text are checked only as booleans after a later successful processing fence. No raw capture/marker/secret is output. Log capture is mutex-protected; no Starter/platform logger configuration is changed.

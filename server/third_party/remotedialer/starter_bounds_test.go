@@ -1410,7 +1410,7 @@ func TestStarterPeerCloseTextNeverEntersOrdinaryLog(t *testing.T) {
 	// Deliberately invalid, synthetic canary; no device token or app data. Never
 	// print the logger buffer, canary, close text or raw error, including on red.
 	canary := "SYNTHETIC private close text (not a credential)"
-	var capture bytes.Buffer
+	var capture starterPrivateLogCapture
 	previousOutput, previousLevel := logrus.StandardLogger().Out, logrus.GetLevel()
 	logrus.SetOutput(&capture)
 	logrus.SetLevel(logrus.InfoLevel)
@@ -1427,7 +1427,7 @@ func TestStarterPeerCloseTextNeverEntersOrdinaryLog(t *testing.T) {
 		t.Fatal("controlled close frame did not reach wire")
 	}
 	waitUntil(t, func() bool { return !broker.HasSession("bounded-test") })
-	leaked := strings.Contains(capture.String(), canary)
+	leaked := capture.contains(canary)
 	t.Logf("finite_peer_close_text_in_ordinary_log=%t", leaked)
 	if leaked {
 		t.Fatal("peer-controlled text reached ordinary transport log")
@@ -1467,4 +1467,96 @@ func TestStarterLegacyEnvironmentCannotEnablePayloadDump(t *testing.T) {
 		t.Fatal("isolated child did not record the disabled flag")
 	}
 	t.Log("finite_legacy_environment_enabled_payload_flag=false")
+}
+
+// The child owns its logger and only returns finite booleans. Raw DATA and
+// peer error-control text are separate observations, never printed or persisted.
+func TestStarterLegacyEnvironmentCannotExposeWireText(t *testing.T) {
+	const marker = "STARTER_WIRE_PRIVACY_CHILD"
+	if os.Getenv(marker) == "1" {
+		var capture starterPrivateLogCapture
+		logger := logrus.StandardLogger()
+		oldOutput, oldLevel := logger.Out, logger.GetLevel()
+		logger.SetOutput(&capture)
+		logger.SetLevel(logrus.DebugLevel)
+		defer func() { logger.SetOutput(oldOutput); logger.SetLevel(oldLevel) }()
+		dataCanary := "SYNTHETIC noncredential data text for privacy test"
+		errorCanary := "SYNTHETIC noncredential peer error text for privacy test"
+		target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if _, e := io.Copy(w, r.Body); e != nil {
+				t.Error("synthetic target copy failed")
+			}
+		}))
+		defer target.Close()
+		h := startBoundedHarness(t, strings.TrimPrefix(target.URL, "http://"))
+		response, e := h.client.Post(target.URL, "application/octet-stream", strings.NewReader(dataCanary))
+		if e != nil {
+			t.Fatal("real WSS DATA privacy fixture failed")
+		}
+		body, e := io.ReadAll(response.Body)
+		response.Body.Close()
+		if e != nil || string(body) != dataCanary {
+			t.Fatal("synthetic WSS DATA did not round trip")
+		}
+		if e = h.agent.conn.WriteMessageContext(context.Background(), websocket.BinaryMessage, time.Now().Add(time.Second), newErrorMessage(100, errors.New(errorCanary)).Bytes()); e != nil {
+			t.Fatal("real WSS error-control probe failed")
+		}
+		// A later successful request on the same ordered websocket is a processing
+		// fence, not a business retry. Its body differs from both sensitive canaries.
+		response, e = h.client.Post(target.URL, "application/octet-stream", strings.NewReader("processing fence"))
+		if e != nil {
+			t.Fatal("WSS privacy processing fence failed")
+		}
+		_, e = io.Copy(io.Discard, response.Body)
+		response.Body.Close()
+		if e != nil {
+			t.Fatal("WSS privacy fence did not complete")
+		}
+		h.close()
+		dataVisible, errorVisible := capture.contains(dataCanary), capture.contains(errorCanary)
+		fmt.Printf("finite_wire_privacy flag=%t debugSelected=true dataText=%t errorControlText=%t\n", PrintTunnelData, dataVisible, errorVisible)
+		if dataVisible || errorVisible {
+			t.Fatal("legacy environment exposed wire text in debug log")
+		}
+		return
+	}
+	childCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	child := exec.CommandContext(childCtx, os.Args[0], "-test.run=^TestStarterLegacyEnvironmentCannotExposeWireText$")
+	for _, item := range os.Environ() {
+		if !strings.HasPrefix(item, marker+"=") && !strings.HasPrefix(item, "CATTLE_TUNNEL_DATA_DEBUG=") {
+			child.Env = append(child.Env, item)
+		}
+	}
+	child.Env = append(child.Env, marker+"=1", "CATTLE_TUNNEL_DATA_DEBUG=true")
+	out, e := child.CombinedOutput()
+	flag := bytes.Contains(out, []byte("flag=true"))
+	dataVisible := bytes.Contains(out, []byte("dataText=true"))
+	errorVisible := bytes.Contains(out, []byte("errorControlText=true"))
+	t.Logf("finite_wire_privacy flag=%t debugSelected=true dataText=%t errorControlText=%t", flag, dataVisible, errorVisible)
+	if childCtx.Err() != nil {
+		t.Fatal("isolated wire privacy probe timed out before completion")
+	}
+	if e != nil {
+		t.Fatal("isolated wire privacy probe failed")
+	}
+	if !bytes.Contains(out, []byte("finite_wire_privacy flag=false debugSelected=true dataText=false errorControlText=false")) {
+		t.Fatal("isolated wire privacy probe omitted its finite negative verdict")
+	}
+}
+
+type starterPrivateLogCapture struct {
+	mu     sync.Mutex
+	buffer bytes.Buffer
+}
+
+func (c *starterPrivateLogCapture) Write(p []byte) (int, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.buffer.Write(p)
+}
+func (c *starterPrivateLogCapture) contains(text string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return strings.Contains(c.buffer.String(), text)
 }
