@@ -1,4 +1,5 @@
 // Real native browser + actual SFC, synthetic component state only. No API/SSO.
+/* global window */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as fs from 'node:fs/promises'
@@ -43,7 +44,7 @@ test('actual material component clears owned state and native DOM before dismiss
         await page.evaluate(() => window.tunnelMaterialFixture.retain())
         let result
         if (mode === 'escape') {
-          await page.keyboard.press('Escape'); result = await page.evaluate(() => window.tunnelMaterialFixture.snapshot()); assert.equal(result.cancelCleared, true)
+          await page.keyboard.press('Escape'); result = await page.evaluate(() => window.tunnelMaterialFixture.snapshot())
         } else result = await page.evaluate(async mode => {
           const f = window.tunnelMaterialFixture
           if (mode === 'button') f.button('关闭并清除')
@@ -59,6 +60,7 @@ test('actual material component clears owned state and native DOM before dismiss
           return state
         }, mode)
         check.observed = result // Only booleans/counters, never material/DOM/text.
+        if (mode === 'escape') assert.equal(result.cancelCleared, true)
         if (mode === 'reopen') { assert.equal(result.open, true); assert.equal(result.blank, false); assert.equal(result.modalPaused, true) }
         else { assert.equal(result.open, false); assert.equal(result.blank, true); assert.ok(result.clearEvents >= 1); assert.equal(result.modalPaused, false); assert.equal(result.liveBlobs, 0); if (mode !== 'unmount' && mode !== 'escape') assert.equal(result.hiddenActionsIgnored, true); if (['button', 'exposed', 'cancel', 'escape'].includes(mode)) assert.equal(result.invokerFocused, true) }
         check.status = 'passed'

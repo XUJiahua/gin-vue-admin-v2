@@ -1,4 +1,5 @@
 // Component-only synthetic state. No login, API, real token or permission claim.
+/* global document, navigator, window */
 import { createApp, h, nextTick, ref } from 'vue'
 import ElementPlus from 'element-plus'
 import 'element-plus/dist/index.css'
