@@ -30,7 +30,7 @@ try{
    case 'initialized-store':d.clusterSystemIdentifier='123';await saveDataset(d);break
    case 'nonempty-data':await fs.writeFile(join(d.dataDirectory,'PG_VERSION'),'17',{mode:0o600});break
    case 'symlink-data':await fs.rmdir(d.dataDirectory);await fs.symlink(join(path,'private'),d.dataDirectory);break
-   case 'unsafe-data':await fs.chmod(d.dataDirectory,0755);break
+   case 'unsafe-data':await fs.chmod(d.dataDirectory,0o755);break
    case 'missing-record':await fs.unlink(join(d.privatePath,'control.json'));break
   }
   let rejected=false;try{await destroyDataset(d)}catch{rejected=true}
