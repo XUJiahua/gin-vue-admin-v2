@@ -91,7 +91,7 @@ test('verify names all ten suites once, in the original order',async()=>{
 
 test('real multi-suite runner preserves inventories, isolated allocations and earlier failures despite later passes',async t=>{
  const root=await fs.mkdtemp(join(tmpdir(),'starter-multisuite-'));t.after(()=>fs.rm(root,{recursive:true,force:true}))
- for(const fault of ['none','case','inventory','cleanup','preflight']){
+ for(const fault of ['none','case','inventory','cleanup','preflight','cancel']){
   const state=join(root,fault);await fs.mkdir(state,{mode:0o700})
   const script=`
 import {mock} from 'node:test';import * as fs from 'node:fs/promises';import {writeFileSync} from 'node:fs';import {join} from 'node:path';
@@ -101,8 +101,9 @@ const evidence=await import(${JSON.stringify(new URL('./runtime-env/evidence.mjs
 const state=${JSON.stringify(state)},fault=${JSON.stringify(fault)},stats={fresh:0,reused:0,closed:[],allocations:[]};let ref;
 const report=suite=>({specs:[1,2].map(i=>({id:suite+i,title:'case '+i,file:suite+'.spec.js',line:i,tests:[{testId:suite+i,projectName:suite,results:[{retry:0,status:'passed',duration:1}]}]})),stats:{unexpected:0,skipped:0}});
 const command=async(name,args,options)=>{
- if(name==='git')return Buffer.from('');
+ if(name==='git'){core.throwIfCancelled();return Buffer.from('')}
  const suite=options.env.STARTER_E2E_SUITE;let raw=report(suite);
+ if(fault==='cancel'&&suite==='app'&&!args.includes('--list')){process.kill(process.pid,'SIGTERM');await new Promise(setImmediate);core.throwIfCancelled()}
  if(!args.includes('--list')&&suite!=='frontend-integration'){const title=args[args.indexOf('--grep')+1];raw.specs=raw.specs.filter(x=>title==='case '+x.line+'$')}
  if(suite==='app'&&((fault==='inventory'&&args.includes('--list'))||(fault==='case'&&!args.includes('--list'))))throw Object.assign(new Error('deliberate failed command'),{exitCode:9,stdout:Buffer.from(JSON.stringify(raw))});
  return Buffer.from(JSON.stringify(raw));
@@ -113,6 +114,7 @@ mock.module(${JSON.stringify(new URL('./runtime-env/evidence.mjs',import.meta.ur
 class Environment{
  async init(){} async status(){return stats.allocations} async select(id){return stats.allocations.find(x=>x.instanceId===id)}
  async prepareRun(commit,fixture,o){
+  core.throwIfCancelled();
   if(o.devSourceRef){if(o.devSourceRef!==ref)throw Error('wrong source ref');stats.reused++}else{stats.fresh++;ref={source:{commit},id:core.uuid()}}
   const id=core.uuid(),privateEnvironmentFile=join(state,id+'.json');await core.write(privateEnvironmentFile,{});
   const d={instanceId:id,allocationId:core.uuid(),worktree:o.worktree,mode:'test',state:'ready',devSourceRef:ref,source:{commit},privateEnvironmentFile,devDirectory:state,origins:{local:'http://127.0.0.1:1'},dataset:{datasetId:core.uuid(),fixtureVersion:fixture}};stats.allocations.push(d);return d;
@@ -131,12 +133,13 @@ await import(${JSON.stringify(new URL('./test-e2e.mjs',import.meta.url).href)});
   assert.equal(result.status,fault==='none'?0:1,result.stderr)
   const stats=JSON.parse(await fs.readFile(join(state,'stats.json'),'utf8'))
   if(fault==='preflight'){assert.equal(stats.fresh,0);assert.deepEqual(stats.allocations,[]);assert.deepEqual(await fs.readdir(state),['stats.json']);continue}
-  assert.equal(stats.fresh,1);assert.ok(stats.reused>=3);assert.equal(stats.released,true)
+  assert.equal(stats.fresh,1);assert.ok(fault==='cancel'||stats.reused>=3);assert.equal(stats.released,true)
   assert.equal(new Set(stats.allocations.map(d=>d.dataset.datasetId)).size,stats.allocations.length)
   assert.ok(stats.allocations.every(d=>d.state==='destroyed'&&stats.closed.includes(d.instanceId)))
   const runs=await fs.readdir(join(state,'runs'));assert.equal(runs.length,1)
   const run=join(state,'runs',runs[0]),index=JSON.parse(await fs.readFile(join(run,'index.json'),'utf8'))
   assert.equal(index.status,fault==='none'?'passed':'failed')
+  if(fault==='cancel'){assert.equal(stats.allocations.length,1);assert.equal(stats.released,true);assert.equal(index.status,'failed');continue}
   assert.ok(index.results.some(r=>r.suite==='roles'&&r.status==='passed'))
   for(const suite of ['app','frontend-integration','roles']){
    const directory=join(run,'suite-'+Buffer.from(suite).toString('hex'))
@@ -196,4 +199,51 @@ test('unsafe standalone preflight fails before registry allocation or expensive 
  const result=spawnSync(process.execPath,['scripts/preview-setup.mjs','--suite','app,roles'],{cwd:new URL('../',import.meta.url),env:{...process.env,STARTER_PREVIEW_BUILD_MODE:'disk',STARTER_PREVIEW_HOME:state,STARTER_PREVIEW_BUILD_HOME:scratch},encoding:'utf8'})
  assert.equal(result.status,1);assert.equal(JSON.parse(result.stderr).status,'environment-failed')
  assert.deepEqual(await fs.readdir(state),[]);assert.equal((await fs.stat(scratch)).mode&0o777,0o755)
+})
+
+test('actual --home/root overrides env in overlap checks and full setup child guards',async t=>{
+ const {setup}=await import('./preview-setup.mjs')
+ const root=await fs.mkdtemp(join(tmpdir(),'starter-state-root-'));t.after(()=>fs.rm(root,{recursive:true,force:true}))
+ const state=join(root,'state'),scratch=join(root,'scratch'),bin=join(root,'bin');for(const p of [state,scratch,bin,join(scratch,'nested')])await fs.mkdir(p,{mode:0o700})
+ const saved={};for(const key of ['STARTER_PREVIEW_BUILD_MODE','STARTER_PREVIEW_HOME','STARTER_PREVIEW_BUILD_HOME','PATH'])saved[key]=process.env[key]
+ t.after(()=>{for(const [k,v] of Object.entries(saved))if(v===undefined)delete process.env[k];else process.env[k]=v})
+ process.env.STARTER_PREVIEW_BUILD_MODE='disk';process.env.STARTER_PREVIEW_BUILD_HOME=scratch;process.env.STARTER_PREVIEW_HOME=state
+ for(const actual of [scratch,join(scratch,'nested'),root]){
+  await assert.rejects(setup({root:actual,budgetOnly:true}),/separate directories/)
+  const cli=spawnSync(process.execPath,['scripts/preview-setup.mjs','--budget-only','--home',actual],{encoding:'utf8',env:process.env})
+  assert.equal(cli.status,1);assert.match(JSON.parse(cli.stderr).error,/separate directories/)
+ }
+ for(const name of ['node','flock','docker','python3','tar','openssl','curl'])await fs.writeFile(join(bin,name),'#!/bin/sh\necho v24.22.0\n',{mode:0o700})
+ await fs.writeFile(join(bin,'go'),'#!/bin/sh\n[ "$GOTOOLCHAIN" = local ] || exit 91\necho "go version go1.26.10 linux/amd64"\n',{mode:0o700})
+ await fs.writeFile(join(bin,'corepack'),'#!/bin/sh\n[ "$COREPACK_ENABLE_NETWORK" = 0 ] || exit 92\necho 10.34.8\n',{mode:0o700})
+ process.env.PATH=bin+':'+saved.PATH;process.env.STARTER_PREVIEW_HOME=scratch
+ assert.equal((await setup({root:state})).status,'passed')
+ const cli=spawnSync(process.execPath,['scripts/preview-setup.mjs','--home',state],{encoding:'utf8',env:process.env})
+ assert.equal(cli.status,0,cli.stderr);assert.equal(JSON.parse(cli.stdout).root,state)
+ assert.deepEqual(await fs.readdir(state),[])
+})
+
+test('tool probes never install: cold Go fails without writes, cached project Go works, command failures propagate',async t=>{
+ const {probeToolchains}=await import('./preview-setup.mjs')
+ const cache=await fs.mkdtemp(join(tmpdir(),'starter-offline-go-'));t.after(()=>fs.rm(cache,{recursive:true,force:true}))
+ const calls=[],execute=async(name,args,options)=>{
+  calls.push({name,args,options})
+  assert.equal(options.env.GOTOOLCHAIN,'local');assert.equal(options.env.GOPROXY,'off');assert.equal(options.env.COREPACK_ENABLE_NETWORK,'0')
+  if(name==='corepack')return Buffer.from('10.34.8')
+  if(args[0]==='env')return Buffer.from(cache+'\nlinux\namd64\n')
+  return Buffer.from(options.env.PATH.startsWith(cache)?'go version go1.26.10 linux/amd64':'go version go1.25.7 linux/amd64')
+ }
+ await assert.rejects(probeToolchains({execute}),/not installed locally/);assert.deepEqual(await fs.readdir(cache),[]);assert.equal(calls.length,2)
+ const executable=join(cache,'golang.org/toolchain@v0.0.1-go1.26.10.linux-amd64/bin/go');await fs.mkdir(join(executable,'..'),{recursive:true,mode:0o700});await fs.writeFile(executable,'#!/bin/sh\nexit 0\n',{mode:0o700})
+ assert.equal((await probeToolchains({execute})).go,'go version go1.26.10 linux/amd64')
+ for(const exitCode of [7,124]){const error=Object.assign(new Error('deliberate command failure/timeout'),{exitCode});await assert.rejects(probeToolchains({execute:async()=>{throw error}}),e=>e===error)}
+})
+
+test('real cold Corepack cache fails offline without installing package manager',async t=>{
+ const {probeToolchains}=await import('./preview-setup.mjs'),{run}=await import('./runtime-env/core.mjs')
+ const cache=await fs.mkdtemp(join(tmpdir(),'starter-offline-corepack-'));t.after(()=>fs.rm(cache,{recursive:true,force:true}))
+ await assert.rejects(probeToolchains({execute:async(name,args,options)=>name==='go'?Buffer.from('go version go1.26.10 linux/amd64'):run(name,args,{...options,env:{...options.env,COREPACK_HOME:cache}})}))
+ const entries=await fs.readdir(cache,{recursive:true,withFileTypes:true});assert.ok(entries.every(entry=>entry.isDirectory())) // Corepack may leave empty cache/temp directories; zero package files are installed.
+ const signal=AbortSignal.timeout(30)
+ await assert.rejects(probeToolchains({signal,execute:async(name,args,options)=>run(process.execPath,['-e','setInterval(()=>{},1000)'],options)}),e=>e.exitCode===null||signal.aborted)
 })

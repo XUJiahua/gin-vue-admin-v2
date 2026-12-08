@@ -57,7 +57,8 @@ python3 scripts/verify-snapshot-mutant.py --out /absolute/new-external-report-di
 以及last-admin竞争。未设DSN不能用SQLite结果宣称PG通过。SQLite真入口还验证每连接FK、连接回收/事务孤儿拒绝。
 
 浏览器使用同一 Environment/Process 生命周期；先按根 README 预置专属持久 state
-和最多8GiB的 private build tmpfs，再从干净 linked worktree 执行：
+和专属构建目录，再从干净 linked worktree 执行；本地磁盘使用[显式 disk 模式](preview.md)
+（8GiB软件预算、至少5GiB空闲、独立0700 state/scratch，无需挂载），默认CI模式不变：
 
 ```bash
 node scripts/preview-setup.mjs --json
@@ -68,6 +69,7 @@ node scripts/test-e2e.mjs --suite oidc --source "$(git rev-parse HEAD)"
 缺镜像先用 `node scripts/preview-setup.mjs --suite oidc --json` 检查；只有明确准备时添加
 `--prepare-images`，仅拉所选suite依赖、每镜像一次且最多120秒，不改tag/proxy/trust。
 缺镜像与Docker权限/连接错误分别失败；准备原始日志留在私有state。十个普通dev suite不需要容器镜像。
+工具探测禁止下载/安装，缺本地工具需先显式准备；已缓存项目Go仍可用。Corepack冷缓存失败时可能留下空的cache/temp元目录，不等于包安装，也不宣称完全零写入。
 本地verify先复用setup、格式检查和现有preview/module-install，再前端state/lint及浏览器启动检查，
 之后才backend race、build和全suite。已知失败可用既有 `--case` 最小复现，selection会记录未覆盖；不能代替最终全suite。
 

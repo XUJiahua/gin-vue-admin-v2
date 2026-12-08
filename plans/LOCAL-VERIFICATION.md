@@ -62,3 +62,9 @@ M3开发检查10/10通过（含前置错误零分配），preview36/36通过；�
 
 本次M1/M2/M3实现收敛，本提交冻结后仅运行一次优化后的 `bash scripts/verify.sh`；同disk根目录/工具链/58case，STARTER_VERIFICATION_REPORT_DIR指向私有optimized/generated保留原报告。私有optimized日志记录候选SHA、命令/exit-code、资源/缓存、环境身份；结果将进入同一任务/PR状态，不再为添加测量结果改写已冻结源码。
 完整verify之后顺序运行专属PG race+snapshot mutant和独立dev OIDC5case；PG17/Keycloak26.8.2固定现有tag，记录实际imageID，独立Dataset/persona/realm/资源，精确清理。无生产库/外部issuer/共享活服务。默认CI模式/工作流/inventory/lane/safety未改；本地通过后才能push分支并draft PR，父端另行安排独立只读review。
+
+## R1 第一轮集中修复
+
+独立Reviewer对aacb059d请求修改：实际root覆盖env时预算可能检查错state；工具探测可能隐式下载。父端确认后，在改源码前核实并仅SIGTERM owned runner PID1509340（cwd/argv/SHA/进程identity核验，cancellation.json保留）。旧optimized exit1/index failed，已分配attempt全部cleanup success，registry无undestroyed，scratch仅build.lock；PG/snapshot/OIDC尚未启动。该中断候选的耗时不用于成功性能比较，已有原始证据不覆盖。
+修复：budget显式stateRoot，setup解析后的root传到全部预算及execute/core.run子命令guard；同dir/双向嵌套拒绝，合法分离root可覆盖不同env home。探测仅GOTOOLCHAIN=local/GOPROXY=off且仅选择既有cached项目Go executable；Corepack网络/autoPin禁用，不改变正式build策略。冷Corepack会留下空cache/temp元目录，但无package文件/工具版本安装；不宣称完全零写入、不创建工具链管理器。operations无条件tmpfs文字已改为通用目录并链接显式disk方式。
+最小回归4/4（含实际multi-suite SIGTERM后的source释放、前置失败零分配）通过；完整local回归13/13、preview36/36及真实warm setup通过，语法/diff检查通过。冻结本次修复候选后请求父端R2增量只读review，与最终verify/PG/snapshot/OIDC并行。保留基线13dd4013作唯一成功前测；后测含此次修复与更热缓存，差异不能全部归因M2。旧optimized目录不复用，新候选使用optimized-r1保留独立证据。

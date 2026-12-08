@@ -1,7 +1,7 @@
 import * as fs from 'node:fs/promises'
 import { join,dirname,resolve } from 'node:path'
 import { spawn } from 'node:child_process'
-import { lock, hash, uuid, run, json, fail, write, buildHome, privateRoot } from './core.mjs'
+import { lock, hash, uuid, run, json, fail, write, buildHome, privateRoot, home } from './core.mjs'
 import {loadArtifact} from './artifact.mjs'
 import { snapshot,verifyFrozen,fingerprint } from './source.mjs'
 
@@ -34,12 +34,12 @@ export function checkBuildBudget(stats,{mode='tmpfs',used=0}={}){
  if(mode==='disk'&&(!Number.isFinite(used)||used>8*1024**3))fail('disk scratch exceeds 8GiB software budget')
  if(stats.bavail*stats.bsize<5*1024**3)fail('low disk: build refused; active service preserved')
 }
-export async function budget(directory){
+export async function budget(directory,{stateRoot=home()}={}){
  const mode=process.env.STARTER_PREVIEW_BUILD_MODE||'tmpfs'
  if(mode==='disk'){
   const stat=await fs.lstat(directory)
   if(!stat.isDirectory()||stat.isSymbolicLink()||stat.uid!==process.getuid()||(stat.mode&0o777)!==0o700||resolve(directory)!==await fs.realpath(directory))fail('disk scratch requires private owned0700 real directory')
-  const state=resolve(process.env.STARTER_PREVIEW_HOME||join((await import('node:os')).homedir(),'.local/state/starter-preview')),scratch=resolve(directory)
+  const state=resolve(stateRoot),scratch=resolve(directory)
   if(state===scratch||state.startsWith(scratch+'/')||scratch.startsWith(state+'/'))fail('state and scratch must be separate directories')
  }
  const stats=await fs.statfs(directory)

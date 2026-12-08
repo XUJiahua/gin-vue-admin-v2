@@ -18,11 +18,11 @@ export function fail(message) { throw new Error(message) }
 export async function run(command, args = [], options = {}) {
   if((options.signal||(operationContext.getStore()?.cleanup?undefined:taskSignal))?.aborted)fail('task cancelled; no new process started')
   const guard=process.env.STARTER_PREVIEW_BUILD_MODE==='disk'&&!operationContext.getStore()?.cleanup&&['go','corepack','bash'].includes(command)
-  const check=async()=>{const {budget,stateBudget}=await import('./build.mjs');await budget(buildHome());await stateBudget(home())}
+  const check=async()=>{const {budget,stateBudget}=await import('./build.mjs');const stateRoot=options.stateRoot||home();await budget(buildHome(),{stateRoot});await stateBudget(stateRoot)}
   if(guard)await check()
   let primaryError
   try{return await new Promise((yes, no) => {
-    const {input,log,combined,privateFiles,...spawnOptions}=options
+    const {input,log,combined,privateFiles,stateRoot,...spawnOptions}=options
     const launcher=['go','corepack','bash'].includes(command)
     if(privateFiles&&!launcher){no(new Error('private files require the existing owned command host'));return}
     const child = spawn(launcher?process.execPath:command,launcher?[fileURLToPath(new URL('./process-host.mjs',import.meta.url)),...(privateFiles?['--private-files']:[]),command,...args]:args, {detached:true,...spawnOptions, stdio: ['pipe', log??'pipe', log??'pipe'] })
