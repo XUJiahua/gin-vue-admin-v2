@@ -7,7 +7,7 @@
     {
       "path": "PATCHES-starter.md",
       "beforeSHA256": null,
-      "afterSHA256": "8cfc24cec175c24294dd343295d29a57a8eb6fb0ee98c082e93f2cbfa5cb1ed8",
+      "afterSHA256": "978e1006598431ad80905c7d25934c38642717523853f368c1fc02f89587c93c",
       "reason": "Separate source-preserving local patch description and limitations."
     },
     {
@@ -43,8 +43,8 @@
     {
       "path": "session.go",
       "beforeSHA256": "d708be78490e4474e476d6bbd9b12ec2c6622d08bbe5e02f944d7b32cd7a0128",
-      "afterSHA256": "0f8348791285769e1ac6d430c29bb5e074e40583f45979a7553b77b0822d70f8",
-      "reason": "Finite stream admission before allocation, context dial without background waiters, scoped joined close. One cancellation-aware sender CONNECT allocation/submission gate preserves strict peer ID order."
+      "afterSHA256": "d294b31705df7a42fa5c2e498fab0c53bf56b732e144c67abda6992d28488544",
+      "reason": "Finite stream admission before allocation, context dial without background waiters, scoped joined close. One cancellation-aware sender CONNECT allocation/submission gate preserves strict peer ID order. Remove legacy environment autoactivation of payload debug; exported false-default variable retained."
     },
     {
       "path": "session_serve.go",
@@ -62,7 +62,7 @@
       "path": "starter_bounds_test.go",
       "beforeSHA256": null,
       "afterSHA256": "0147a79f286adb9449d4d317e27f227e0a537e49aac055975e4717f050bf9587",
-      "reason": "Real WSS malformed/partial/slow-stream/32MiB/cancel/capacity and deadline/queue regressions. Actual WSS concurrent legal Dial submission-order barrier; test-only observation, no manufactured IDs. Finite actual WSS ordinary-log canary and separate legacy-env flag counterexamples; no payload output."
+      "reason": "Real WSS malformed/partial/slow-stream/32MiB/cancel/capacity and deadline/queue regressions. Actual WSS concurrent legal Dial submission-order barrier; test-only observation, no manufactured IDs. Finite actual WSS ordinary-log canary and separate legacy-env flag counterexamples; no payload output. Separate actual DATA-negative and incoming Error-text debug exposure child; mutex-protected private capture."
     },
     {
       "path": "starter_limits.go",

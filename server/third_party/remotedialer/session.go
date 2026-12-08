@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -59,14 +58,9 @@ func ValueFromContext(ctx context.Context) string {
 	return ""
 }
 
-// PrintTunnelData No tunnel logging by default
+// PrintTunnelData is retained for source compatibility and is never enabled by
+// the environment. Starter exposes no payload logging setting.
 var PrintTunnelData bool
-
-func init() {
-	if os.Getenv("CATTLE_TUNNEL_DATA_DEBUG") == "true" {
-		PrintTunnelData = true
-	}
-}
 
 func NewClientSession(auth ConnectAuthorizer, conn *websocket.Conn) *Session {
 	return NewClientSessionWithDialer(auth, conn, nil)
