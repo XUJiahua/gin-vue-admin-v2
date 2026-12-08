@@ -44,7 +44,7 @@ try{
  await verifyFrozen(worktree,artifact.source)
  await assertDatasetIdentity(source.dataset);await assertDatasetIdentity(target.dataset)
  summary.status='passed'
-}catch(error){summary.errorType=error.name;summary.errorCode=Number.isInteger(error.exitCode)?error.exitCode:null;const raw=String(error.cause||error.stack);await fs.writeFile(join(directory,'private-failure.log'),raw,{mode:0o600,flag:'wx'});summary.failureSHA256=hash(raw)}
+}catch(error){summary.status=summary.testExit===null?'environment-failed':'failed';summary.errorType=error.name;summary.errorCode=Number.isInteger(error.exitCode)?error.exitCode:null;const raw=String(error.cause||error.stack);await fs.writeFile(join(directory,'private-failure.log'),raw,{mode:0o600,flag:'wx'});summary.failureSHA256=hash(raw)}
 finally{
  await withCleanup(async()=>{
   for(const d of targets.toReversed())try{await manager.closeRun(d.instanceId,d.allocationId);summary.cleanup.push({instanceId:d.instanceId,allocationId:d.allocationId,status:'success'})}catch(error){summary.cleanup.push({instanceId:d.instanceId,allocationId:d.allocationId,status:'failed',errorType:error.name})}

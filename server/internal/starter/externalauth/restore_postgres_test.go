@@ -116,8 +116,18 @@ func restoreRows(t *testing.T, db *gorm.DB) map[string]string {
 	t.Helper()
 	var names []string
 	restoreRequire(t, db.Raw("SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename").Scan(&names).Error, "whole table inventory")
-	if len(names) < 30 {
-		t.Fatal("incomplete whole database inventory")
+	required := []string{"sys_users", "jwt_blacklists", "starter_v2_schema_migrations", "starter_projects", "starter_workorders", "starter_customers", "starter_customer_imports", "starter_attachments", "starter_attachment_blobs", "starter_attachment_imports", "starter_audit_events", "starter_account_provisions", "starter_memberships", "starter_membership_managers", "starter_access_namespaces", "starter_access_roles", "starter_access_role_permissions", "starter_access_profiles", "starter_access_bindings", "starter_access_change_details", "starter_identity_bindings", "starter_oidc_sessions", "starter_oidc_flows", "starter_tunnel_sites", "starter_tunnel_agents", "starter_tunnel_applications", "starter_tunnel_enrollments", "starter_tunnel_tickets", "starter_tunnel_sessions"}
+	for _, expected := range required {
+		found := false
+		for _, name := range names {
+			if name == expected {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatal("whole database inventory missing required store")
+		}
 	}
 	out := map[string]string{}
 	for _, name := range names {

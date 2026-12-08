@@ -1719,3 +1719,17 @@ This is an executed failing oracle, not successful pg_dump/restore.
 Earlier b0 compile import-cycle failure rawc1ba80001f070d11d8122ac342186242a376c5ac7b683785e91c847e4a4cdf0f
 was corrected by actual starterd subprocess JWT checks; 8a compile exit0/3.54s
 explicitly skipped dedicated test absent context (raw5372deac4963b12bd46651ce74b28360d15b5dff9d93dcf662812fccae8a0a25).
+
+fa92 second dedicated recovery test executed and failed at inventory before dump:
+fixture used an arbitrary minimum30, but current committed migrations define28
+public business/identity tables plus the ledger29. Replace the arbitrary count
+with explicit presence of ALL29 required stores, then still enumerate/hash EVERY
+public table (including additions). Product schema and acceptance scope unchanged.
+Both independent allocations exact cleanup success; retain private attempt
+tunnel-restore-e03eb9a0-2c11-4602-812c-34ec8e793b59. Distinguish an executed
+Go failure from environment preparation in the new summary status.
+A reconnect runner was accidentally given an incomplete/incorrect Source string;
+strict source validation rejected before any case/allocation (exit1/0.09s,
+rawfc46f8f3815cea6c652afcd67a4b1e1486deb285f2a5b0745ad2435aab008003).
+Corrected invocation obtains exact full HEAD from git rev-parse and selects only
+the separate reconnect case. No product pass claimed by either failure.
