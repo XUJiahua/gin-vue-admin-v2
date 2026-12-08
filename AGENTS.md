@@ -7,6 +7,8 @@ adds the Starter delivery and security contract; see also
 Read `docs/starter/README.md`, `architecture.md` and `operations.md` before changing this fork.
 Keep the upstream Go module name and upstream copyright/branding intact. The stack is
 Go/Gin/GORM + Vue 3/Element Plus; do not introduce a replacement frontend framework.
+Preservation does not require a persistent copyright banner. That repeated UI banner
+and its reserved layout may be removed while retaining license text and source notices.
 
 ## Delivery contract
 

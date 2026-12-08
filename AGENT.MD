@@ -2,6 +2,7 @@
 
 本仓库交付 Go/Gin/GORM + Vue 3/Element Plus 的独立 Starter。保留上游
 `github.com/flipped-aurora/gin-vue-admin/server` module、版权、许可证与品牌。
+固定版权浮条不是必须保留的界面元素，可按用户要求移除；保留许可证、源码署名及关于页声明。
 
 先读 `AGENTS.md`、`docs/starter/README.md`、`architecture.md`、`operations.md`。
 认证变更还须读 `docs/starter/oidc.md`。业务参考实现是
