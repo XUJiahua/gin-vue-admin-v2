@@ -30,13 +30,14 @@ test('actual editor keeps one immediate keyboard focus ring across owned animati
   server = await chromium.launchServer({ headless: true, host: '127.0.0.1', timeout: 10000, ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } : {}) })
   pid = server.process().pid; assert.ok(await identity(pid))
   browser = await chromium.connect(server.wsEndpoint(), { timeout: 10000 }); report.browserVersion = browser.version()
-  for (const mode of ['normal', 'forced-colors']) await t.test(mode, async () => {
+  for (const mode of ['normal', 'without-shadow-transition', 'forced-colors']) await t.test(mode, async () => {
     const context = await browser.newContext({ forcedColors: mode === 'normal' ? 'none' : 'active', viewport: { width: 1440, height: 1000 } }), page = await context.newPage()
     page.setDefaultTimeout(5000)
     const check = { mode, status: 'running', cycles: [] }; report.checks.push(check)
     try {
       await page.goto(`http://127.0.0.1:${address.port}/tests/fixtures/tunnel-focus.html`)
       await page.getByRole('textbox', { name: '站点名称', exact: true }).waitFor()
+      if (mode === 'without-shadow-transition') check.singleVariableControl = await page.evaluate(() => window.tunnelFocusFixture.disableShadowTransition())
       for (let cycle = 0; cycle < 3; cycle++) {
         await page.getByRole('button', { name: '离开输入框', exact: true }).click()
         const baseline = await page.evaluate(() => window.tunnelFocusFixture.arm())

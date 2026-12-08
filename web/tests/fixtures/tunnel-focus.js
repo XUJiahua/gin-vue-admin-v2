@@ -26,6 +26,12 @@ async function finishAnimations() {
   } finally { clearTimeout(timer) }
 }
 window.tunnelFocusFixture = {
+  disableShadowTransition() {
+    const property = getComputedStyle(wrapper()).transitionProperty
+    if (property !== 'box-shadow' && property !== 'none') throw Error('shadow control would alter unobserved transition properties')
+    wrapper().style.transitionProperty = 'none'
+    return { before: property, after: getComputedStyle(wrapper()).transitionProperty }
+  },
   async arm() {
     await finishAnimations()
     const baseline = snapshot('settled-unfocused')
