@@ -1,5 +1,5 @@
 <template>
-  <details ref="root" class="starter-tools-disclosure" :open="opened" @toggle="opened = $event.target.open" @keydown="onKeydown">
+  <details ref="root" class="starter-tools-disclosure" :open="opened" @toggle="opened = $event.target.open" @keydown="onKeydown" @focusout="onFocusout">
     <summary ref="trigger">{{ label }}</summary>
     <div class="starter-tools-content"><slot /></div>
   </details>
@@ -14,6 +14,7 @@ const wide = useWideViewport()
 watch(wide, value => { opened.value = value }, { immediate: true })
 useModalPause(computed(() => opened.value && !wide.value))
 function dismiss(event) { if (!wide.value && opened.value && !root.value?.contains(event.target)) opened.value = false }
+function onFocusout(event) { if (!wide.value && opened.value && event.relatedTarget && !root.value?.contains(event.relatedTarget)) opened.value = false }
 function onKeydown(event) {
   if (event.key === 'Escape' && !wide.value && !event.target.closest('dialog[open]')) { opened.value = false; trigger.value?.focus() }
 }

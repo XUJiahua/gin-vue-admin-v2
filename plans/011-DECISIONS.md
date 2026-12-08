@@ -4,7 +4,7 @@
 
 - 实际origin/main：`70c59cc97345eb4e1b2cfd01fcc42aaeb10cc2d0`。
 - 依赖PR25固定：`94b690db3cdfca6c89cbbdddba4e80a8873d829a`；本分支从main创建，正常no-ff merge，基线`1d890ea2b5b2e7af280d15edabea55fb70104767`。
-- 独立worktree `starter-shell-simplification` / branch `feat/starter-shell-simplification`；008分支、制品、预览和冻结证据不修改。后续PR先以PR25分支为base，仅审011增量，依赖未合并不宣称可独立合main。
+- 独立worktree `starter-shell-simplification` / branch `feat/starter-shell-simplification`；008分支、制品、预览和冻结证据不修改。PR25已由父合入main e255782；新011 PR以main为base，仅审011增量。依赖历史和原正常merge保留。
 - 精确父计划 `011-starter-shell-simplification.md` SHA256 `d26a032e67e8100a6d56e20907dc1074084a6a4f62d6ef43dc4e4e537b2860e8`，保持原文。
 - 用户最新协作规则来自父工作区 `aiDoc/memory/long-term/visible-progress-and-validation.md`：先可见、可点界面与前后图，再集中稳定候选门禁。明确planned/implemented/accepted/merged，界面预览附本环境专属演示账号密码。
 

@@ -49,7 +49,7 @@ async function about(page, close = 'escape') {
 for (const language of ['zh-CN', 'en-US']) test(`011 production shell keeps account and paged detail navigation in ${language}`, async ({ page, context }, info) => {
   await login(page)
   const english = language === 'en-US'
-  await page.locator('select').selectOption(language)
+  await page.locator('details.starter-tools-disclosure').getByRole('combobox', { name: /^(语言|Language)$/ }).selectOption(language)
   const token = await page.evaluate(() => localStorage.getItem('token'))
   for (let i = 0; i < 25; i++) expect((await page.request.post('/api/starter/tenants/alpha/projects', { headers: { 'x-token': token }, data: { title: `011 Shell ${String(i).padStart(2, '0')}` } })).status()).toBe(200)
   await page.goto('/#/starter/projects?tenant=alpha&q=011&sort=title&direction=asc&offset=0')
