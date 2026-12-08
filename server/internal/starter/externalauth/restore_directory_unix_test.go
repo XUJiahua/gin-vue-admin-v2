@@ -24,7 +24,12 @@ import (
 func TestRecoveryRegistrationDirectoryUnderPermissiveUmask(t *testing.T) {
 	if os.Getenv("STARTER_TEST_RESTORE_DIRECTORY_CHILD") != "1" {
 		child := exec.Command(os.Args[0], "-test.run=^TestRecoveryRegistrationDirectoryUnderPermissiveUmask$", "-test.v")
-		child.Env = append(os.Environ(), "STARTER_TEST_RESTORE_DIRECTORY_CHILD=1")
+		for _, value := range os.Environ() {
+			if !strings.HasPrefix(value, "STARTER_TEST_RESTORE_DIRECTORY_CHILD=") {
+				child.Env = append(child.Env, value)
+			}
+		}
+		child.Env = append(child.Env, "STARTER_TEST_RESTORE_DIRECTORY_CHILD=1")
 		raw, err := child.CombinedOutput()
 		if err != nil {
 			t.Fatal("isolated permissive-mask registration proof failed")
