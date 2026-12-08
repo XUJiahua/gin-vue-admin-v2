@@ -16,3 +16,8 @@
 原69身份、安全28+14、query12和生成receipt不改。旧失败及baseline生产浮条反例留在新私有
 state；断言替换不等于已经通过，执行结果由各次run/source/build单列。当前新增品牌单元4项
 单列于原状态测试之外；显示层新增case不稀释原安全分母。
+
+新增Logo回退项按实际声明生成两个有限标题：默认空Logo的live项与配置Logo实际404的
+fault-injected-live项互斥，分别有独立Source/caseID；不把无Logo声明伪作注入故障。
+长About的End读取等待原严格滚动底部条件。Firefox焦点完整几何条件保持，scroll-margin
+改变真实产品的原生焦点滚动，不把CSS/ARIA当200%文本或读屏验收。

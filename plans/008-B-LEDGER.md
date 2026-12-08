@@ -64,3 +64,28 @@ M4：固定新head完整本地适用门禁/CI/恢复/性能/加密roundtrip，18
   check。只把零请求测量区间止于关闭前，保留原modal pause/resume测试，不改产品轮询。
 - 增加独立prepare-branding-application.py，只在新的派生worktree改有限品牌声明与静态资产，
   在前/后逐字核九receipt，不手补生成页面；尚未声称其生产/原生验收通过。
+
+## M2/M3：默认成品通过与长品牌诊断
+
+- 固定8a Build0ce3b4d6，22/22 module-quality全pass、每项cleanup成功；离线replay在
+  npm_config_offline=true/GOPROXY=off下SHA256SUMS一致。新preview32442与14图供父早期查看，
+  非最终18AC签收。两次capture定位失败（随机ID不在首页、中文按钮实际为查找）保留，
+  第三次真实搜索再点链接，未重复provision或重放写入。
+- rich派生eb1eab218dfb451ea346bc4acf335919366010e7：独立28/28+14/14+query12/12、
+  plan/install与全部12项embedded真实通过，九文件原样。自定义品牌派生12c54e1a…同九receipt，
+  Build1df20f4e/artifact7211ef…，长名/两Logo/长About实测触发新边界。
+- 自定义320 About测试原立即读取End后的scrollTop为false；原生Firefox同一长内容实际等待
+  滚动条件后三档About均通过。测试改为等待同一严格底部条件，不改产品滚动/内容/字号。
+- 原生Firefox自定义Source的access实际按钮bottom725.299987/port720，焦点与中心命中true但
+  完整按钮被裁。独立新Dataset复验等待2秒仍为同坐标，排除动画未结束；最小原生probe保留
+  textZoom2/full1，baseline同样红，唯一注入scroll-margin-block:.75rem后所有按钮完整可见。
+  因果probe只作诊断，不称新制品通过；公共样式增加同一scroll-margin，后续新Build重验原严格
+  native全流程。没有增加底部占位、授权留白、focus JS或放宽边界。
+- 最小probe首轮遗漏ElementPlus关闭过渡，在logout前被残留overlay截获；原件保留，v2等待
+  真实dialog关闭后再测，baseline红/CSS seam绿/cleanup成功。未修改原native门禁或原失败。
+- 第一轮verify在app三项中1pass/2fail，trace有pending/-1 Vite模块请求；当时多个browser
+  family并发，尚不能把猜测当根因。改为串行原app3/3原ID全部通过（新Dataset/不重试写入）；
+  保留原失败。最终所有browser family统一串行，当前输出不是最终固定head verify通过。
+- 新Logo404展示case按配置能力命名：默认空Logo为live；独立定制Source真实404为
+  fault-injected-live，results仅补exact-title分类，不改runner schema/选择/fixture或安全分母。
+  010已明确无冲突。新public Pulse工具READY hash5adbf3b7…已核，仅工具就绪，Orca仍待实际跑。

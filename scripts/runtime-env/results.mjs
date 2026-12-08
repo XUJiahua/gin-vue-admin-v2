@@ -1,6 +1,7 @@
 // Reporting classification never changes test selection or assertions.
 const mockedProjects=new Set(['frontend-integration','presentation'])
 const injectedTitles=new Set([
+ '008-B fault-injected-live configured logo 404 falls back in both public consumers',
  'R1 SP2 fault-injected-live customers failed next page never relabels old records',
  'R1 SP2 fault-injected-live projects failed next page never relabels old records',
  'R1 SP2 fault-injected-live attachments failed next page never relabels old records',

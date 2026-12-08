@@ -62,7 +62,7 @@ for (const language of ['zh-CN', 'en-US']) for (const width of [1440, 1280, 390,
     await expect(dialog.getByRole('button', { name: english ? 'Close About this app' : '关闭关于应用', exact: true })).toBeFocused()
     const region = dialog.getByRole('region')
     await region.focus(); await page.keyboard.press('End')
-    expect(await region.evaluate(node => node.scrollTop + node.clientHeight >= node.scrollHeight - 2)).toBe(true)
+    await expect.poll(() => region.evaluate(node => node.scrollTop + node.clientHeight >= node.scrollHeight - 2)).toBe(true)
     await page.screenshot({ path: info.outputPath(theme + '-about.png'), fullPage: true, animations: 'disabled' })
     // Closing resumes the existing preview poll; measure About only while open.
     page.off('request', count); expect(requests).toBe(0)
@@ -97,7 +97,10 @@ test('008-B production local SVG sprite renders every original symbol through th
   await page.screenshot({ path: info.outputPath('production-svg-probe.png'), fullPage: true, animations: 'disabled' })
 })
 
-test('008-B logo defaults or actual 404 fall back to the same neutral mark in both public consumers', async ({ page }, info) => {
+const fallbackTitle = application.logo.light || application.logo.dark
+  ? '008-B fault-injected-live configured logo 404 falls back in both public consumers'
+  : '008-B empty logos use the neutral mark in both public consumers'
+test(fallbackTitle, async ({ page }, info) => {
   let failures = 0
   for (const path of new Set(Object.values(application.logo).filter(Boolean))) await page.route('**' + path, async route => { failures++; await route.fulfill({ status: 404, body: '' }) })
   await page.goto('/#/starter/projects')
