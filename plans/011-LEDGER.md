@@ -11,6 +11,7 @@
 | 原生/辅助技术 | 22b实际Firefox fullZoom1/textZoom2，caption12.25→24.5px，1440/1280/390/320账号/退出/About/回焦通过；新私有DBus上的实际AT-SPI账号名称、push button、focusable、expanded false→true均通过。不声称Orca语音重跑。四份早期helper/preflight失败与原日志分别保留。 |
 | 原生观察后的最小修复 | 320截图显示Tools曾保持打开，账号键盘打开时形成双面板。窄屏Tools只在焦点移出自身DOM时关闭；原About仍在自身DOM内，键盘/暂停规则不改。新增断言真实打开Tools→聚焦账号→Tools关闭；需新源复验。 |
 | 原生稳定图二次观察 | 835原生四宽全通过且双面板已关闭；320图仍见旧About hover提示残留。账号原生按钮现在在焦点进入时调用公共IconAction命名导出的dismissActionHints，保留原tooltip hover/Escape语义，防止非IconAction入口留下上一条提示；新增真实hover提示→账号键盘交接断言。最终源/Build将重新绑定。 |
+| 首次CI展示helper | 835 CI preview-manager integration失败；公开调用链发现旧helper仍用badge可见正文匹配完整Build，已改契约为小标记+status完整accessible name。仅同步三个展示断言，保留真实manager refresh、dirty聚焦草稿、无reload/无业务写/新版本提示全部断言；最终同头CI重新执行，旧失败不追认通过。 |
 | 依赖已合main | 父已合PR25，实际main e255782；只读fetch/merge-tree exit0且结果树与22b当前树相同，94已为main祖先。无额外主线merge/source变化或为指针移动重跑。新011 Draft PR base main，仍单独审011增量。 |
 
 本轮所有私有资料在新owner `~/.local/state/starter-shell-simplification-11my3o3u`（目录0700/文件0600），来源/命令/失败/Source/Build在各阶段JSON；不复制旧secret、persona、CA、DB或证据。只复用同一Worker自己所有的公开内容寻址缓存与4/8GiB既有capped路径，root5GiB guard不降。首版before/after与旧008预览/PG/证据/keys均保留。
