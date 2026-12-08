@@ -27,7 +27,7 @@ test('release frontend at root uses real API and private customer CRUD', async (
   const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'Release browser customer', exact: true }) })
   await expect(row).toBeVisible()
   await row.getByRole('button', { name: '删除', exact: true }).click()
-  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认/i }).click()
+  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认|保存/i }).click()
   await expect(row).toHaveCount(0)
   const files = await page.request.get('/api/starter/tenants/alpha/attachments', { headers: await headers(page) })
   const attachment = (await files.json()).data.find((item) => item.name === 'restore-ci.txt')

@@ -7,10 +7,10 @@
   <p role="status" data-testid="fixture-status">{{ status }}</p>
   <div class="instances">
     <section v-if="showFirst" data-testid="first-instance" aria-label="第一实例">
-      <GeneratedWorkorders :enum-labels="enumLabels" />
+      <GeneratedWorkorders />
     </section>
     <section v-if="showSecond" data-testid="second-instance" aria-label="第二实例">
-      <GeneratedWorkorders :enum-labels="enumLabels" />
+      <GeneratedWorkorders />
     </section>
   </div>
 </template>
@@ -21,7 +21,6 @@ import GeneratedWorkorders from '../../src/view/starter/generated/workorders.vue
 import { refreshContext } from '../../src/starter/context'
 
 const showFirst = ref(true), showSecond = ref(true), status = ref('上下文已确认')
-const enumLabels = { status: { open: '待处理', in_progress: '处理中', closed: '已关闭' } }
 async function refresh() {
   status.value = '正在刷新上下文'
   try { await refreshContext(); status.value = '上下文已刷新' }

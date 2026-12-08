@@ -46,7 +46,18 @@ class InstallationTest(unittest.TestCase):
             for name, h in sorted(receipt['files'].items()):
                 state.extend(name.encode() + b'\0' + h.encode() + b'\0')
             report = base / 'synthetic-report.json'
-            report.write_text(json.dumps(dict(status='passed', expected=28, passed=28, roleExpected=14, rolePassed=14, candidateSha256=installer.digest(state), baselineCommit=git('rev-parse', 'HEAD').decode().strip())))
+            report.write_text(json.dumps(dict(format='starter-verification/v2', moduleContract='starter-crud/v2', generator='startergen/v4', bundleFormat='starter-bundle/v4', module='qualitytasks', status='passed', expected=28, passed=28, roleExpected=14, rolePassed=14, queryExpected=12, queryPassed=12, checks=[dict(name=name,status='pass') for name in installer.CHECK_NAMES], roleChecks=[dict(name=name,status='pass') for name in installer.ROLE_CHECK_NAMES], queryChecks=[dict(name=name,status='pass') for name in installer.QUERY_CHECK_NAMES], candidateSha256=installer.digest(state), baselineCommit=git('rev-parse', 'HEAD').decode().strip())))
+            valid_report = report.read_bytes()
+            for mutation in ('old format', 'unknown field', 'missing check', 'skipped query', 'wrong module'):
+                invalid = json.loads(valid_report)
+                if mutation == 'old format': invalid['format'] = 'starter-verification/v1'
+                if mutation == 'unknown field': invalid['grantEverything'] = True
+                if mutation == 'missing check': invalid['checks'].pop()
+                if mutation == 'skipped query': invalid['queryChecks'][0]['status'] = 'skip'
+                if mutation == 'wrong module': invalid['module'] = 'other'
+                report.write_text(json.dumps(invalid))
+                with self.assertRaises(ValueError, msg=mutation): installer.candidate(candidate, report)
+            report.write_bytes(valid_report)
             args = SimpleNamespace(repo=str(repo), candidate=str(candidate), verification=str(report), out=str(base / 'plan-a'))
             before = installer.source(repo)
             installer.plan(args)

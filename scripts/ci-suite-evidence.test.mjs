@@ -9,6 +9,8 @@ import {suiteDirectory,suites as definitions} from './runtime-env/suites.mjs'
 import {caseResults} from './runtime-env/results.mjs'
 const source='a'.repeat(40),suite='module:stocktasks',buildId=randomUUID(),sourceHash='c'.repeat(64),artifactSHA256='d'.repeat(64),sha=s=>createHash('sha256').update(s).digest('hex')
 const full10={app:3,'frontend-integration':27,presentation:1,roles:4,workorders:5,'admin-boundary':4,members:4,attachments:4,provisioning:2,customers:4}
+// Current 008 producer adds safe-error mocks, administrative write faults and product experience.
+const full11={...full10,'frontend-integration':30,roles:5,members:5,'product-experience':13}
 async function fixture(request={[suite]:2}){
  const home=await fs.mkdtemp(join(tmpdir(),'ci-suite-')),records={}
  const write=async(p,v)=>{await fs.mkdir(join(p,'..'),{recursive:true});const bytes=JSON.stringify(v);await fs.writeFile(p,bytes);return sha(bytes)}
@@ -33,6 +35,7 @@ async function fixture(request={[suite]:2}){
 async function withFixture(fn,request){const f=await fixture(request);try{await fn(f)}finally{await f.close()}}
 test('legitimate artifact stocktasks explicit Build shape passes',()=>withFixture(async f=>{const r=await f.check({buildId,sourceHash,artifactSHA256});assert.equal(r.suites[0].caseCount,1)}, {[suite]:1}))
 test('legitimate complete full10 dev fixtures explicitly null Builds pass',()=>withFixture(async f=>{const r=await f.check();assert.equal(r.suites.length,10);assert.equal(r.suites.reduce((n,s)=>n+s.caseCount,0),58);assert.ok(r.suites.every(s=>s.attempts.every(a=>a.buildId===null&&a.artifactSHA256===null)))},full10))
+test('current full11 producer preserves all76 dev cases and explicit null Builds',()=>withFixture(async f=>{const r=await f.check();assert.equal(r.suites.length,11);assert.equal(r.suites.reduce((n,s)=>n+s.caseCount,0),76);assert.deepEqual(Object.fromEntries(r.suites.map(s=>[s.suite,s.caseCount])),full11);assert.ok(r.suites.every(s=>s.attempts.every(a=>a.buildId===null&&a.artifactSHA256===null)))},full11))
 test('legitimate OIDC5 dev fixture explicitly null Build passes',()=>withFixture(async f=>assert.equal((await f.check()).suites[0].caseCount,5),{oidc:5}))
 test('dev Source fingerprint can differ from embedded snapshot but remains required and bound',()=>withFixture(async f=>{
  for(const a of f.attempts){const p=join(a.path,'result.json'),r=await f.read(p);r.source.sourceHash='e'.repeat(64);await f.write(p,r)}
@@ -82,4 +85,22 @@ test('R2 run attempt and selected-case references cannot be absent or empty',()=
 
 test('R2 explicit expected anchors cannot silently disable comparisons with undefined or empty values',()=>withFixture(async f=>{
  for(const options of [{sourceHash:undefined},{sourceHash:''},{sourceHash:null},{buildId:undefined},{buildId:''},{artifactSHA256:undefined},{artifactSHA256:''}])await assert.rejects(f.check(options),/expected/)
+}))
+
+test('completed private starterverify log siblings coexist with full suite receipts',()=>withFixture(async f=>{
+ const root=join(f.home,'runs','independent-verifier-1234567890');await fs.mkdir(root,{mode:0o700})
+ await f.write(join(root,'context.json'),{report:join(f.home,'verifier-report.json'),baselineCommit:source,candidateSha256:'f'.repeat(64)})
+ await fs.chmod(join(root,'context.json'),0o600)
+ assert.equal((await f.check()).suites[0].caseCount,2)
+}))
+test('verifier-family exception refuses incomplete forged unsafe or run-index directories',()=>withFixture(async f=>{
+ const root=join(f.home,'runs','independent-verifier-123');await fs.mkdir(root,{mode:0o700})
+ await assert.rejects(f.check())
+ const context={report:join(f.home,'report.json'),baselineCommit:source,candidateSha256:'f'.repeat(64)},p=join(root,'context.json')
+ for(const change of [{baselineCommit:''},{candidateSha256:''},{report:'relative'},{extra:'unexpected'}]){await f.write(p,{...context,...change});await fs.chmod(p,0o600);await assert.rejects(f.check())}
+ await f.write(p,context);await fs.chmod(p,0o600);await f.write(join(root,'index.json'),f.index);await assert.rejects(f.check());await fs.unlink(join(root,'index.json'))
+ await fs.chmod(root,0o755);await assert.rejects(f.check());await fs.chmod(root,0o700)
+ await fs.chmod(p,0o644);await assert.rejects(f.check());await fs.unlink(p)
+ await fs.symlink(join(f.dir,'case-inventory.json'),p);await assert.rejects(f.check());await fs.unlink(p)
+ await fs.rm(root,{recursive:true});await fs.symlink(f.root,root);await assert.rejects(f.check())
 }))

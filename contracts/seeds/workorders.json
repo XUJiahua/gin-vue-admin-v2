@@ -1,5 +1,5 @@
 {
-  "contract": "starter-crud/v1",
+  "contract": "starter-crud/v2",
   "module": "workorders",
   "policy": "tenant-permissions-v1",
   "scope": "all-starter-modules",

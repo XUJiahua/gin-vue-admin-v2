@@ -2,9 +2,11 @@
   <span v-if="message" role="status" class="preview-version">{{ message }}</span>
 </template>
 <script setup>
-import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { t } from '@/starter/locale'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 const props = defineProps({ paused: Boolean })
-const message = ref('')
+const messageKey = ref('')
+const message = computed(() => messageKey.value ? t(messageKey.value, { version: shownBuild?.slice(0, 8) }) : '')
 const enabled = import.meta.env.VITE_STARTER_PREVIEW === '1'
 const shownBuild = import.meta.env.VITE_STARTER_BUILD_ID
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/
@@ -20,10 +22,10 @@ async function check() {
     const value = await response.json()
     if (!uuid.test(value.instanceId) || !uuid.test(value.buildId) || !/^[a-f0-9]{64}$/.test(value.sourceHash)) return
     if (disposed || props.paused) return
-    if (instance && instance !== value.instanceId) message.value = '预览环境已变更，请核对实例后刷新。'
+    if (instance && instance !== value.instanceId) messageKey.value = 'preview.changed'
     else {
       instance = value.instanceId
-      message.value = value.buildId === shownBuild ? `预览版本 ${shownBuild.slice(0, 8)}` : '已有新版本，请保存草稿后刷新浏览器。'
+      messageKey.value = value.buildId === shownBuild ? 'preview.version' : 'preview.newVersion'
     }
   } catch { /* Version status never changes authentication or clears a draft. */ }
   finally { clearTimeout(timeout); controller = undefined }

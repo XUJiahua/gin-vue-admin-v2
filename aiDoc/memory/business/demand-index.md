@@ -12,3 +12,5 @@
 ## Done
 
 - 暂无
+
+- [Starter 产品体验008](active/starter-product-experience.md)：实施/验证中；真实默认详情/查询/中英文及内置迁移，30AC待最终固定头验收。

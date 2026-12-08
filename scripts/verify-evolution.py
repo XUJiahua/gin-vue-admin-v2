@@ -103,6 +103,8 @@ def application(tmp, reports, generator, verifier, source_sha, foundation, targe
     manifest=json.loads((ROOT/('contracts/examples/inventory.json' if setup['shape']=='inventory' else 'contracts/modules/workorders.json')).read_text())
     seq=max(int(p.name[:4]) for p in (repo/'server/internal/starter/migrate/sql').glob('*.sql'))+ordinal*2+1
     manifest.update(name=module,label=name,migration=f'{seq:04d}_{module}')
+    manifest['locales']['zh-CN']['label']=name
+    manifest['locales']['en-US']['label']=name
     path=tmp/(name+'-manifest.json');path.write_text(json.dumps(manifest));candidate=tmp/(name+'-candidate')
     run([str(generator),'-manifest',str(path),'-out',str(candidate)])
     for file in (candidate/'files').rglob('*'):
@@ -113,7 +115,7 @@ def application(tmp, reports, generator, verifier, source_sha, foundation, targe
     install_frontend(repo,frontend_lock(repo))
     report_path=reports/(name+'-generated.json')
     run([str(verifier),'-repo',str(repo),'-candidate',str(candidate),'-report',str(report_path)])
-    verified=json.loads(report_path.read_text());assert verified['status']=='passed' and verified['passed']==28 and verified['rolePassed']==verified['roleExpected']==14,verified
+    verified=json.loads(report_path.read_text());assert verified['status']=='passed' and verified['passed']==28 and verified['rolePassed']==verified['roleExpected']==14 and verified['queryPassed']==verified['queryExpected']==12,verified
     db=tmp/(name+'.sqlite');env={**os.environ,'STARTER_DATABASE_DSN':str(db)};ctl=tmp/(name+'-ctl')
     def build_ctl():run(['go','build','-o',str(ctl),'./cmd/starterctl'],cwd=repo/'server')
     def op(*args):return run([str(ctl),*args,'-driver','sqlite'],env=env)

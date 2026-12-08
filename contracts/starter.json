@@ -1,7 +1,7 @@
 {
   "format": "starter-foundation/v3",
-  "compatibilityMajor": 3,
-  "moduleContract": "starter-crud/v1",
+  "compatibilityMajor": 4,
+  "moduleContract": "starter-crud/v2",
   "authorizationPolicy": "tenant-permissions-v1",
   "repository": "https://github.com/XUJiahua/gin-vue-admin-v2.git",
   "upstream": "https://github.com/flipped-aurora/gin-vue-admin.git",

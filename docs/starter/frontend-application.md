@@ -6,7 +6,7 @@
 entry只投影最终动作；不从membership scope、旧authority、manager提示或角色名字猜权限。
 零数据member仍可有管理入口，platform角色可无tenant；平台权限不会产生tenant数据入口。
 
-唯一当前生成格式是starter-bundle/v3、startergen/v3、tenant-permissions-v1；没有旧reader/receipt兼容。
+唯一当前生成格式是starter-bundle/v4、startergen/v4、tenant-permissions-v1；没有旧reader/receipt兼容。
 安装还需显式Go Catalog/registry/config、starterd模块列表与PG grant。权限不因生成或导航安装自动授予。
 当前各CRUD页面分别按read/create/update/delete最终范围控制，不把可更新等同可删除。
 角色编辑用逐key矩阵与完整holder预览，binding未改项保留，dormant重审批显式选择；行政profile只读。
@@ -28,4 +28,11 @@ session/controller是唯一凭据写入口；业务client独立于旧Axios singl
 
 生成表单与项目等公共消费者使用ElementPlus公开top label和viewport约束dialog。EntityId可用键盘展开完整ID并复制原字节，以status文本反馈；缺失显示明确回退，不调用跨租户用户目录。
 
-公共展示接口、原文迁移、图标/状态/表格与真实大字读屏的重放入口见[视觉系统维护](visual-system.md)。视觉层不读取token或重新加载membership；modal状态只暂停预览提示轮询，不改变导航/认证/权限guard。
+公共展示接口、应用品牌、图标/状态/表格与真实大字读屏的重放入口见[视觉系统维护](visual-system.md)。视觉层不读取token或重新加载membership；modal状态只暂停预览提示轮询，不改变导航/认证/权限guard。
+
+
+当前默认业务页（customers/projects/workorders/attachments）以真实 RouterLink 进入只读详情，保留 tenant 和查询/页位置。普通列表由服务端返回授权范围内 data+meta，显示真实行范围与hasMore；手机使用重要字段卡片和折叠查询工具，全部字段在详情可达。表单使用 FormActions/RowActions、分组帮助、字段定位、显式409版本对照和unknown写入锁。成员与角色页继续专用管理流程，两语言文本不改变提交值/账号/角色/权限。
+
+传送到 body 的表单弹窗在公开根 class 上按动态视口限制高度并内部滚动；008-B不接入常驻版权浮条，也没有专属品牌留白。语言切换在弹窗内可达且不清草稿；时间保持完整ISO/timezone可获取。
+
+应用品牌为普通源码 `web/application.json`，同时提供初始HTML与Vue当前名称/副标题/两主题Logo/About，详见[品牌维护](application-branding.md)。不存在运行时品牌API或管理后台。

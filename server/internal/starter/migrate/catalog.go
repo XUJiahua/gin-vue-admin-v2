@@ -51,7 +51,7 @@ func checkCatalog(db *gorm.DB) error {
 			}
 		}
 	}
-	indexes := map[string][]string{"starter_projects_tenant_owner": {"tenant_id", "owner_id", "id"}, "starter_access_subject": {"namespace", "subject", "enabled"}, "starter_access_role_names": {"namespace", "canonical_name"}}
+	indexes := map[string][]string{"starter_projects_tenant_owner": {"tenant_id", "owner_id", "id"}, "starter_customers_owner_name": {"tenant_id", "owner_id", "name", "id"}, "starter_customers_tenant_name": {"tenant_id", "name", "id"}, "starter_access_subject": {"namespace", "subject", "enabled"}, "starter_access_role_names": {"namespace", "canonical_name"}}
 	for name, columns := range indexes {
 		var definition string
 		if db.Dialector.Name() == "postgres" {
@@ -66,6 +66,9 @@ func checkCatalog(db *gorm.DB) error {
 		normalized := strings.NewReplacer(" ", "", "\n", "", "\t", "", "\"", "").Replace(strings.ToLower(definition))
 		if !strings.Contains(normalized, "("+strings.Join(columns, ",")+")") {
 			return fmt.Errorf("current schema drift: missing/changed index %s", name)
+		}
+		if strings.HasPrefix(name, "starter_customers_") && !strings.Contains(normalized, "deleted_atisnull") {
+			return fmt.Errorf("current schema drift: changed active customer query index %s", name)
 		}
 		if name == "starter_access_role_names" && (!strings.Contains(normalized, "uniqueindex") || !strings.Contains(normalized, "deleted=false")) {
 			return fmt.Errorf("current schema drift: changed role name uniqueness")

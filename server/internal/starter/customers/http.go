@@ -6,28 +6,28 @@ import (
 	authz "github.com/flipped-aurora/gin-vue-admin/server/internal/starter/access"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/httpinput"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identity"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/listquery"
 	"github.com/gin-gonic/gin"
 	"io"
 	"net/http"
-	"strconv"
+
 	"unicode/utf8"
 )
 
 func Register(group *gin.RouterGroup, s *Service) {
 	routes := group.Group("/tenants/:tenantID/customers")
 	routes.GET("", func(c *gin.Context) {
-		limit, e := strconv.Atoi(c.DefaultQuery("limit", "20"))
+		query, e := listquery.Parse(c.Request.URL.RawQuery, querySpec)
 		if e != nil {
 			send(c, nil, ErrInvalid)
 			return
 		}
-		offset, e := strconv.Atoi(c.DefaultQuery("offset", "0"))
+		rows, meta, e := s.Query(c.Request.Context(), c.Param("tenantID"), query)
 		if e != nil {
-			send(c, nil, ErrInvalid)
+			send(c, nil, e)
 			return
 		}
-		rows, e := s.List(c.Request.Context(), c.Param("tenantID"), limit, offset)
-		send(c, rows, e)
+		c.JSON(200, gin.H{"code": 0, "data": rows, "msg": "success", "meta": meta})
 	})
 	routes.GET("/:id", func(c *gin.Context) {
 		row, e := s.Get(c.Request.Context(), c.Param("tenantID"), c.Param("id"))
@@ -128,5 +128,12 @@ func send(c *gin.Context, data any, e error) {
 	default:
 		_ = c.Error(e)
 	}
-	c.JSON(status, gin.H{"code": status, "data": nil, "msg": message})
+	keys := map[int]string{400: "invalid_request", 401: "unauthenticated", 403: "forbidden", 404: "not_found", 409: "conflict", 500: "internal", 503: "unavailable"}
+	detail := gin.H{"key": keys[status]}
+	var field *FieldError
+	if errors.As(e, &field) {
+		detail["key"] = "invalid_field"
+		detail["field"] = field.Field
+	}
+	c.JSON(status, gin.H{"code": status, "data": nil, "msg": message, "error": detail})
 }

@@ -1,13 +1,17 @@
 <template>
-  <nav v-if="items.length" aria-label="已打开页面" class="application-tabs">
+  <nav v-if="items.length" :aria-label="t('nav.tabs')" class="application-tabs">
     <div v-for="item in items" :key="item.fullPath" class="application-tab">
-      <router-link :to="item.fullPath" custom v-slot="{ href, navigate }"><a :href="href" :aria-current="route.fullPath === item.fullPath ? 'page' : undefined" @click="navigate">{{ item.title }}</a></router-link>
-      <IconAction :icon="Close" :label="`关闭${item.title}`" @click="emit('close', item)" />
+      <router-link :to="item.fullPath" custom v-slot="{ href, navigate }"><a :href="href" :aria-current="route.fullPath === item.fullPath ? 'page' : undefined" @click="navigate">{{ tabTitle(item) }}</a></router-link>
+      <IconAction :icon="Close" :label="t('nav.closeTab', { title: tabTitle(item) })" @click="emit('close', item)" />
     </div>
   </nav>
 </template>
 <script setup>
-import { useRoute } from 'vue-router'
+import { t } from '@/starter/locale'
+import { useRoute, useRouter } from 'vue-router'
+import { routeTitle } from '@/starter/page-title'
+const router = useRouter()
+const tabTitle = item => routeTitle(router.resolve(item.fullPath))
 const route = useRoute()
 import IconAction from '@/components/starter/IconAction.vue'
 import { Close } from '@element-plus/icons-vue'

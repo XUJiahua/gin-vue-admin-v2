@@ -62,3 +62,25 @@ test('real YAML graph and exact gate inventory agree; original acceptance comman
 })
 
 test('unknown inventory format is rejected',()=>{const original=inventory.format;try{inventory.format='unknown';assert.throws(()=>requireAllNeeds({},'full'),/inventory/)}finally{inventory.format=original}})
+
+// 008/main integration: assert the real producer-to-independent-guard seam,
+// keeping original full10 fixture history separate from the current11/76.
+test('full verification guard and parallel shape jobs preserve current 008 acceptance',()=>{
+ const wf=readFileSync('.github/workflows/ci.yaml','utf8'),jobs=wf.split('\njobs:\n')[1]
+ const chunk=id=>jobs.split(`  ${id}:\n`)[1].split(/^  [\w-]+:/m)[0]
+ const required=['app','frontend-integration','presentation','product-experience','roles','workorders','admin-boundary','members','attachments','provisioning','customers']
+ const verify=readFileSync('scripts/verify.sh','utf8'),produced=['app',...[...verify.matchAll(/STARTER_E2E_SUITE=([\w-]+)/g)].map(m=>m[1])]
+ assert.deepEqual(produced,required)
+ assert.deepEqual(chunk('fresh-verify').match(/ci-suite-evidence\.mjs[^\n]*--suite ([\w,-]+)/)[1].split(','),required)
+ const frontend=chunk('frontend');assert.match(frontend,/STARTER_E2E_SUITE: 'product-experience'/)
+ const shapes=chunk('default-shape')
+ for(const command of ['python3 scripts/verify-default-experience.py --out "$RUNNER_TEMP/starter-default-product"','python3 scripts/verify-default-experience.py --module inventory --out "$RUNNER_TEMP/starter-noenum-product"','python3 scripts/verify-default-experience.py --columns-subset --out "$RUNNER_TEMP/starter-columns-subset-product"']){
+  assert.ok(shapes.includes(command),command);assert.equal(wf.split(command).length-1,1,'exactly one shape producer')
+ }
+ assert.equal((shapes.match(/bash scripts\/ci-step.sh <<'STARTER_CI_STAGE'/g)||[]).length,4,'three shapes and unchanged-source stage use private stdin-isolated runner')
+ for(const out of ['starter-default-product','starter-noenum-product','starter-columns-subset-product']){
+  assert.ok(shapes.includes('${{ runner.temp }}/'+out+'/report.json'))
+  assert.ok(shapes.includes('${{ runner.temp }}/'+out+'/independent-verification.json'))
+ }
+ assert.doesNotMatch(chunk('delivery'),/verify-default-experience|--suite module-quality/,'independent parallel jobs own these checks')
+})

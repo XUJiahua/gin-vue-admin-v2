@@ -1,12 +1,14 @@
 <template>
-  <PageContainer title="工作台" :description="`当前租户：${application.tenant || '尚无可用租户'}`">
-    <el-empty v-if="!available.length" description="当前租户尚无可用业务，请联系管理员。" />
+  <PageContainer :title="t('nav.home')" :description="t('home.tenant', { tenant: application.tenant || t('home.noTenant') })">
+    <el-empty v-if="!available.length" :description="t('home.empty')" />
     <ul v-else class="starter-home-links">
-      <li v-for="page in available" :key="page.name"><router-link :to="{ name: page.name, query: { tenant: application.tenant } }"><el-icon aria-hidden="true"><component :is="page.icon" /></el-icon><span>{{ page.title }}</span><ArrowRight aria-hidden="true" /></router-link></li>
+      <li v-for="page in available" :key="page.name"><router-link :to="{ name: page.name, query: { tenant: application.tenant } }"><el-icon aria-hidden="true"><component :is="page.icon" /></el-icon><span>{{ pageTitle(page) }}</span><ArrowRight aria-hidden="true" /></router-link></li>
     </ul>
   </PageContainer>
 </template>
 <script setup>
+import { t } from '@/starter/locale'
+import { pageTitle } from '@/starter/page-title'
 import { computed } from 'vue'
 import { ArrowRight } from '@element-plus/icons-vue'
 import PageContainer from '@/components/starter/PageContainer.vue'

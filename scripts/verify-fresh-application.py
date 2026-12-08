@@ -67,9 +67,9 @@ func(s *Service) Activate(ctx context.Context,tenant,id string,version int64)(Re
 }()'''))
     p=repo/'web/src/api/starter/generated/stocktasks.js';p.write_text(p.read_text()+"\nexport const activate = (tenant, row) => request({ url: path(tenant, row.id) + '/activate', method: 'post', data: { version: row.version } })\n")
     p=repo/'web/src/view/starter/generated/stocktasks.vue'
-    button='<el-button link :disabled="!available || (loading || !canWrite(row))" @click="open(row)">'
+    button='<el-button link :disabled="!available || loading || outcomeUnknown || !canWrite(row)" @click="open(row)">'
     assert p.read_text().count(button)==1, 'generated command insertion point changed'
-    command='<el-button link :disabled="!available || (loading || !canAct(\'stocktasks\', \'activate\', row))" @click="mutate(() => api.activate(tenant, row), tenant)">启用库存任务</el-button>\n            '
+    command='<el-button link :disabled="!available || loading || outcomeUnknown || !validRecordId(row.id) || !canAct(\'stocktasks\', \'activate\', row)" @click="mutate(() => api.activate(tenant, row), tenant)">启用库存任务</el-button>\n            '
     p.write_text(p.read_text().replace(button,command+button))
     p=repo/'web/src/starter/modules/stocktasks/index.js';p.write_text(p.read_text().replace("entry: 'dataAccessible'", "entry: 'dataReadable'"))
     # The module contributes its own tests and finite fixture, discovered without shared runner/auth/Layout edits.
@@ -89,6 +89,8 @@ def main():
     manifest=json.loads((ROOT/'contracts/examples/inventory.json').read_text())
     next_seq=max(int(p.name[:4]) for p in (repo/'server/internal/starter/migrate/sql').glob('*.sql'))+1
     manifest.update(name='stocktasks',label='库存任务',migration=f'{next_seq:04d}_stocktasks')
+    manifest['locales']['zh-CN']['label']='库存任务'
+    manifest['locales']['en-US']['label']='Stock tasks'
     plan=out/'stocktasks.json';plan.write_text(json.dumps(manifest))
     run(['go','run','./cmd/startergen','-manifest',str(plan),'-out',str(candidate)],cwd=ROOT/'server')
     install(repo,candidate)
