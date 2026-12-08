@@ -1301,3 +1301,57 @@ each must reject the exact injected error only after an actual context close eve
 This verifies actual callsite reachability/cleanup, with no fake authentication.
 The separate real operator login check supplies the positive identity/preferences
 proof at old runtime Source/Build; neither layer claims new-head role withdrawal.
+
+## 380 PR attribution and two bounded frontend schedules
+
+The 380 push's direct13 passes do not supersede its PR's11pass/2fail. Parent's
+private finite extraction identifies permissions' page-event wait and cold's exact
+New Project visibility wait; no trace/network archive exists. The sole reduced
+380/4a949 preview observation passed connector's single launch, then Alice timed
+out before a recorded launch click; that observation omitted hash and error stack.
+These are not established product causes. Both retained previews remain untouched.
+
+Before another candidate, change only the acceptance helper/tests and this task's
+design record. No schema, permission, authentication, product code, timeout, retry,
+resource or admission-budget change. Three falsifiable predictions:
+
+1. If URL/live-me readiness is weaker than committed navigation, holding actual
+   capabilities across callback/projects -> requested site can expose differing
+   hash and committed/rendered view, before any click/open/POST. Release on named
+   request/navigation events, not elapsed sleep; record whether it actually occurs.
+2. If the pre-click popup timer masks click failure, the real original launch call
+   must retain separately settled click and page-event results with original error
+   objects; no click implies neither synchronous open nor launch POST. Attach the
+   page promise's rejection handler immediately, keep its original10s and register
+   before the same single click. Do not add sequential waits or infer popup policy.
+3. If a required lazy module fails to load, a fresh document with that exact real
+   module returning429 will report actual router/import failure and lack the exact
+   target button, while its200 control commits/renders. This demonstrates the
+   missing-dependency mechanism only, not CI's admission occupancy or failed edge.
+
+Use one focused spec imported by existing application.spec.js, hence the existing
+frontend-integration runner, real index/main/router/navigation/context/session/
+application layout/site component and original TunnelBrowser.launch. API responses
+are finite synthetic fixtures, as in existing application tests; no real IdP claim.
+The existing dev-fixture lifecycle uses local backend/Vite, not Docker or a new
+preview. Select only the named schedules; existing cases retain their identities
+and new cases have their own denominator. No toy router, Fetch controller, new
+framework, second live1163 observation, old24/local13/capacity or full gate rerun.
+
+Acceptance annotations carry fixed case/page/phase/time, hash-route enums separate
+from observable committed/rendered view (unknown if unavailable), click/page/open
+and launch POST count/status. Page errors get timestamps and finite classes only.
+Keep raw original errors/stacks solely in private files; ordinary records expose
+whitelisted names and reviewed source locations, never URL/query/IDs/payload.
+HTTP observers, pending waits, page/context and existing Environment finally must
+join within original finite deadlines. If this actual seam requires substantial
+new harness, stop expansion and report the missing seam. Stop after the specified
+schedules if no mechanism reproduces; no speculative login/admission fix. A proven
+contract may receive a minimal helper fix and focused regression, followed by a
+single stable candidate/review/required CI, preserving all old red evidence.
+
+Development commands: node --check for changed mjs/JS; existing finite unit checks;
+web lint:starter; task Chrome149 and scripts/test-e2e.mjs --suite frontend-integration
+--source <local-clean-test-commit> --case <exact named schedule>. Record actual red,
+control and regression verdicts separately, never equate observer exit0 with a
+successful original action. No push/full CI before a real repair is justified.

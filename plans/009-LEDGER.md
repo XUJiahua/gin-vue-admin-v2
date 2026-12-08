@@ -2153,4 +2153,16 @@ this suite. No additional explicit tunnel constructors found by that scan. Inven
 SHA e6df01f47f1ec77dc3b114a8a4725057d9b4d185220adacff7d63ce536c59c67. No new topology/seed/material/business
 write/DB changes, no old24/13/capacity repeat. Old preview/lease retained. Actual new-
 head role/member revocation and whole13 remain newCI evidence, not setup proof.
+
+380 PR diagnostic design: parent committee consensus accepts attribution-first,
+then only held-capabilities and required-lazy429/200 named schedules at actual
+application frontend seam. No product cause proved. Source380 CI: push13pass;
+PR11pass/2fail/13cleanup. Single reduced live round17.90s/exit1: connector launch
+passed, Alice timed out before observed click/open/POST and never reached edge SSO;
+hash/catch-stack gap remains explicit. Both owned contexts recorded close events.
+No repeat live round is authorized. DECISIONS now fixes scope, three predictions,
+real callsite/ownership/sanitization, commands and stopping rule before helper code.
+No runtime/schema/permissions/budget changes; plans/README and all other task
+resources remain untouched. Raw and external metadata remain at their original
+Source/Build. This entry is a design action, not a new passing execution claim.
 /home/jiahua/.local/state/starter-tunnel-module-11my3o3u/integration-e255-development/remaining-locale-factory-fix.json SHA 02973602efac0eb2463518f369c78c36af7b9e80ef7703f956ef44ba7479588a.
