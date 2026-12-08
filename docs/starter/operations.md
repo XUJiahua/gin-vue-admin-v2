@@ -65,6 +65,12 @@ node scripts/test-e2e.mjs --suite app,frontend-integration,roles --source "$(git
 node scripts/test-e2e.mjs --suite oidc --source "$(git rev-parse HEAD)"
 ```
 
+缺镜像先用 `node scripts/preview-setup.mjs --suite oidc --json` 检查；只有明确准备时添加
+`--prepare-images`，仅拉所选suite依赖、每镜像一次且最多120秒，不改tag/proxy/trust。
+缺镜像与Docker权限/连接错误分别失败；准备原始日志留在私有state。十个普通dev suite不需要容器镜像。
+本地verify先复用setup、格式检查和现有preview/module-install，再前端state/lint及浏览器启动检查，
+之后才backend race、build和全suite。已知失败可用既有 `--case` 最小复现，selection会记录未覆盖；不能代替最终全suite。
+
 默认 app-only，完整门禁仍使用 `bash scripts/verify.sh`。每个 live case 独立 Dataset、
 persona 与进程，fixture 入口只在私有 snapshot 编译，监听端口/身份来自 descriptor；
 不自行启动另一套 Vite/Go supervisor、不复用未知服务、不传外部 issuer。

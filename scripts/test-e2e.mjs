@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { setup } from './preview-setup.mjs'
 import { timed } from './runtime-env/timing.mjs'
 import {datasetPrivate} from './runtime-env/state.mjs'
 import { parseArgs } from 'node:util'
@@ -15,7 +16,7 @@ import { caseResults,requireCompleteResult,escapeCaseTitle,requireCaseIdentity }
 import { publishServiceLogs,secretValues,secureEvidence } from './runtime-env/evidence.mjs'
 import { fingerprint,checkoutSource } from './runtime-env/source.mjs'
 import { probe } from './runtime-env/probe.mjs'
-installCancellation()
+const cancellation=installCancellation()
 async function main(){
  const {values}=parseArgs({options:{suite:{type:'string'},source:{type:'string'},artifact:{type:'string'},target:{type:'string'},case:{type:'string'}}})
  const selected=selectSuites(values.suite)
@@ -26,6 +27,7 @@ async function main(){
  if([values.source,values.artifact,values.target].filter(Boolean).length!==1)fail('exactly one source/artifact/target required')
  if(selected.includes('oidc-embedded')){
   if(selected.length!==1||!values.artifact||values.target||values.source)fail('oidc-embedded requires one explicit shared artifact target')
+  await timed('e2e-preflight','preparation',()=>setup({suite:values.suite,signal:cancellation}))
   const args=[resolve('scripts/verify-preview-tls.mjs'),'--artifact',resolve(values.artifact),...(values.case?['--case',values.case]:[])]
   try{process.stdout.write(await run(process.execPath,args))}catch(e){if(e.stdout?.length)process.stdout.write(e.stdout);process.exitCode=e.exitCode||1}return
  }
@@ -33,6 +35,7 @@ async function main(){
  const sourceCommit=values.source||artifact?.source.commit
  const definitions={...suites}
  if(!values.target){if(!/^[a-f0-9]{40}$/.test(sourceCommit))fail('source requires full immutable commit SHA');for(const suite of selected.filter(s=>s.startsWith('module:')))definitions[suite]=await moduleSuite(process.cwd(),sourceCommit,suite)}
+ await timed('e2e-preflight','preparation',()=>setup({suite:values.suite,signal:cancellation}))
  const manager=new Environment();await manager.init()
  if(values.target){
   if(selected.length!==1||selected[0]!=='smoke')fail('existing human preview permits only non-mutating smoke')

@@ -91,7 +91,7 @@ test('verify names all ten suites once, in the original order',async()=>{
 
 test('real multi-suite runner preserves inventories, isolated allocations and earlier failures despite later passes',async t=>{
  const root=await fs.mkdtemp(join(tmpdir(),'starter-multisuite-'));t.after(()=>fs.rm(root,{recursive:true,force:true}))
- for(const fault of ['none','case','inventory','cleanup']){
+ for(const fault of ['none','case','inventory','cleanup','preflight']){
   const state=join(root,fault);await fs.mkdir(state,{mode:0o700})
   const script=`
 import {mock} from 'node:test';import * as fs from 'node:fs/promises';import {writeFileSync} from 'node:fs';import {join} from 'node:path';
@@ -120,6 +120,7 @@ class Environment{
  async closeRun(id){const d=await this.select(id);d.state='destroyed';stats.closed.push(id);if(fault==='cleanup'&&id===stats.allocations[0].instanceId)throw Error('deliberate cleanup failure')}
  async releaseDevSource(r,runId){if(r!==ref||!runId||stats.allocations.some(x=>x.state!=='destroyed'))throw Error('live source release');stats.released=true}
 }
+mock.module(${JSON.stringify(new URL('./preview-setup.mjs',import.meta.url).href)},{namedExports:{setup:async()=>{if(fault==='preflight')throw Error('deliberate setup failure');return {status:'passed'}}}});
 mock.module(${JSON.stringify(new URL('./runtime-env/environment.mjs',import.meta.url).href)},{namedExports:{Environment,describe:d=>({instanceId:d.instanceId})}});
 process.env.STARTER_PREVIEW_HOME=state;delete process.env.STARTER_E2E_SUITE;
 process.argv=['node','--suite','app,frontend-integration,roles','--source','a'.repeat(40)];
@@ -129,6 +130,7 @@ await import(${JSON.stringify(new URL('./test-e2e.mjs',import.meta.url).href)});
   const result=spawnSync(process.execPath,['--experimental-test-module-mocks','--input-type=module','-e',script],{encoding:'utf8'})
   assert.equal(result.status,fault==='none'?0:1,result.stderr)
   const stats=JSON.parse(await fs.readFile(join(state,'stats.json'),'utf8'))
+  if(fault==='preflight'){assert.equal(stats.fresh,0);assert.deepEqual(stats.allocations,[]);assert.deepEqual(await fs.readdir(state),['stats.json']);continue}
   assert.equal(stats.fresh,1);assert.ok(stats.reused>=3);assert.equal(stats.released,true)
   assert.equal(new Set(stats.allocations.map(d=>d.dataset.datasetId)).size,stats.allocations.length)
   assert.ok(stats.allocations.every(d=>d.state==='destroyed'&&stats.closed.includes(d.instanceId)))
@@ -164,4 +166,34 @@ test('dev source reuse refuses foreign manager/run, changed registration, source
  await assert.rejects(startDev(manager,d,{...request,devSourceRef:{...ref,fixtureSHA256:'changed'}}),/registration/)
  await fs.writeFile(join(directory,'fixture'),'changed');await assert.rejects(startDev(manager,d,request),/binary mismatch/)
  await fs.writeFile(join(directory,'fixture'),'binary');await fs.writeFile(join(directory,'source/source'),'changed');await assert.rejects(startDev(manager,d,request),/source bytes changed/)
+})
+
+test('preflight requires only images for selected suites; missing images never pull implicitly and daemon errors never look absent',async()=>{
+ const {requiredImages,checkImages}=await import('./preview-setup.mjs')
+ assert.deepEqual(requiredImages('app,frontend-integration,presentation,roles,workorders,admin-boundary,members,attachments,provisioning,customers'),[])
+ assert.deepEqual(requiredImages('oidc'),['quay.io/keycloak/keycloak:26.8.2'])
+ assert.deepEqual(requiredImages('embedded,module:stocktasks'),['postgres:17'])
+ assert.deepEqual(requiredImages('oidc-embedded').slice(0,2),['postgres:17','quay.io/keycloak/keycloak:26.8.2'])
+ assert.throws(()=>requiredImages('tunnel'),/unknown/)
+ const calls=[],missing=image=>Object.assign(new Error('docker failed'),{exitCode:1,stdout:Buffer.from('[]'),cause:'Error: No such image: '+image})
+ const execute=async(name,args)=>{calls.push(args);throw missing(args.at(-1))}
+ await assert.rejects(checkImages('oidc',{execute}),/required image missing/);assert.equal(calls.length,1)
+ await assert.rejects(checkImages('oidc',{prepare:true,execute:async()=>{throw Object.assign(missing('quay.io/keycloak/keycloak:26.8.2'),{cause:'permission denied'})}}),/inspection failed/)
+ let present=false,pulls=0
+ const prepared=await checkImages('oidc',{prepare:true,execute:async(name,args,options)=>{
+  assert.ok(options.signal instanceof AbortSignal)
+  if(args[0]==='pull'){pulls++;present=true;return Buffer.from('')}
+  if(!present)throw missing(args.at(-1))
+  return Buffer.from(JSON.stringify([{Id:'sha256:exact-local-image'}]))
+ }})
+ assert.equal(pulls,1);assert.equal(prepared[0].imageId,'sha256:exact-local-image')
+ await assert.rejects(checkImages('oidc',{prepare:true,execute:async(name,args)=>{if(args[0]==='pull')throw Error('deliberate TLS timeout');throw missing(args.at(-1))}}),/bounded image preparation failed/)
+})
+
+test('unsafe standalone preflight fails before registry allocation or expensive tests',async t=>{
+ const root=await fs.mkdtemp(join(tmpdir(),'starter-preflight-'));t.after(()=>fs.rm(root,{recursive:true,force:true}))
+ const state=join(root,'state'),scratch=join(root,'scratch');await fs.mkdir(state,{mode:0o700});await fs.mkdir(scratch,{mode:0o755});await fs.chmod(scratch,0o755)
+ const result=spawnSync(process.execPath,['scripts/preview-setup.mjs','--suite','app,roles'],{cwd:new URL('../',import.meta.url),env:{...process.env,STARTER_PREVIEW_BUILD_MODE:'disk',STARTER_PREVIEW_HOME:state,STARTER_PREVIEW_BUILD_HOME:scratch},encoding:'utf8'})
+ assert.equal(result.status,1);assert.equal(JSON.parse(result.stderr).status,'environment-failed')
+ assert.deepEqual(await fs.readdir(state),[]);assert.equal((await fs.stat(scratch)).mode&0o777,0o755)
 })

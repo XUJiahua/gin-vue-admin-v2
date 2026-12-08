@@ -23,15 +23,19 @@ stage() {
   if [[ "${STARTER_PREVIEW_BUILD_MODE:-}" == disk ]]; then node "$setup_script" --budget-only >/dev/null; fi
   stage_end 0
 }
+stage environment preparation node "$setup_script" --suite app,frontend-integration,presentation,roles,workorders,admin-boundary,members,attachments,provisioning,customers
+stage backend-format test bash scripts/verify-backend.sh --format-only
+stage verification-tests test node --test scripts/local-verification.test.mjs
 stage preview-tests test node --test scripts/preview.test.mjs
 stage module-install test python3 scripts/module-install.test.py
-stage backend test bash scripts/verify-backend.sh
 (
   trap 'stage_end "$?"' EXIT
   cd web
   stage frontend-install preparation corepack pnpm install --frozen-lockfile
   stage test-state test corepack pnpm run test:state
   stage lint-starter test corepack pnpm run lint:starter
+  stage browser-check preparation corepack pnpm exec node --input-type=module -e 'import {chromium} from "@playwright/test"; const browser=await chromium.launch(); await browser.close()'
+  stage backend test bash ../scripts/verify-backend.sh
   stage build preparation corepack pnpm run build
   stage e2e-dev-suites test corepack pnpm run test:e2e --suite app,frontend-integration,presentation,roles,workorders,admin-boundary,members,attachments,provisioning,customers
 )

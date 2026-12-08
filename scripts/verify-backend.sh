@@ -7,6 +7,8 @@ if [[ -n "$files" ]]; then
   echo "$files"
   exit 1
 fi
+if [[ "${1:-}" == --format-only && $# == 1 ]]; then exit 0; fi
+if [[ $# != 0 ]]; then echo 'usage: verify-backend.sh [--format-only]' >&2; exit 2; fi
 go vet ./...
 go test -race -count=1 ./...
 # The real fixture entry is build-tagged; keep its connection-recycling and

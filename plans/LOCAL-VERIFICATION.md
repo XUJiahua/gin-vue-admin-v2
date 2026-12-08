@@ -50,3 +50,15 @@ SHA `13dd40137701e00f2484b42b05f81f0289433206`，disk配置同后续，exit0。�
 十个独立run全部passed，58 cases/32 attempts，Dataset32个，全部cleanup成功；suite inventory/selection/result/index原件在专属state的runs下。install10次18.003秒、fixture compile10次29.426秒；嵌套prepare187.912、readiness107.111、close10.523秒不可重复相加。不是production release build计数。
 原始stdout/stderr、环境、exit-code在state/baseline。现有全局依赖cache预热程度不可控，根worktree首次无node_modules；最终侧会更热，不能把总差异全部归因M2。生成workorders/inventory均28+14通过，3类policy mutants被拒；基线沿原默认临时report目录已被原脚本清理，stdout保留结论，最终将用既有report-dir参数保留原报告，此取证配置差异需注明。
 M2开始：合并为现有package/common runner单次逗号suite调用；保留原顺序、分类、分母和case独立资源。无业务/auth/schema变更。
+
+## M2 / M3 开发记录
+
+M2 `7152cd23`：8项回归通过，真实runner控制流以依赖mock注入case/inventory/cleanup失败，后suite通过不能掩盖汇总失败；检查每suite原始selection/inventory、唯一Dataset和释放。真实startDev拒绝外来manager/run、注册漂移、源字节及fixture二进制漂移。这里只证明行为分支，不冒充浏览器执行；最终仍跑58case。
+M3：现有setup复用到verify与独立runner；只检查实际suite镜像，默认不拉取；显式prepare-images单次120秒上限、详细私有日志，Docker错误不误判缺镜像，不改tag/proxy/trust。十dev suite无容器依赖，OIDC只Keycloak，artifact模块PG，strict另需既有browser镜像。格式/现有preview+module-install及本次回归、frontend state/lint/浏览器启动均在backend长测试前；未复制原测试，不加入tunnel。当前基线无业务失败，无需虚构已知失败单case；失败注入测试是控制流回归，不替代全量。
+
+M3开发检查10/10通过（含前置错误零分配），preview36/36通过；真实disk setup+OIDC镜像inspect、Chromium启动、backend format-only、语法及diff检查通过。未拉镜像。已有基线全部通过，无待复现业务失败。
+
+## 最终候选验证触发
+
+本次M1/M2/M3实现收敛，本提交冻结后仅运行一次优化后的 `bash scripts/verify.sh`；同disk根目录/工具链/58case，STARTER_VERIFICATION_REPORT_DIR指向私有optimized/generated保留原报告。私有optimized日志记录候选SHA、命令/exit-code、资源/缓存、环境身份；结果将进入同一任务/PR状态，不再为添加测量结果改写已冻结源码。
+完整verify之后顺序运行专属PG race+snapshot mutant和独立dev OIDC5case；PG17/Keycloak26.8.2固定现有tag，记录实际imageID，独立Dataset/persona/realm/资源，精确清理。无生产库/外部issuer/共享活服务。默认CI模式/工作流/inventory/lane/safety未改；本地通过后才能push分支并draft PR，父端另行安排独立只读review。
