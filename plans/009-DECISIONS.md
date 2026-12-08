@@ -1000,3 +1000,12 @@ Browser setup emits fixed phase/time markers (package_index/package_install/
 private_nss/nss_ready/chrome_start) before operations so a future environment
 timeout can be localized without raw logs or credentials. Existing apt retries0/
 HTTP10s/strict update-error and overall readiness limits remain unchanged.
+
+Tighten the restore oracle's execution order to match the production runbook:
+never start target deployment HTTP before both quarantine and the independently
+approved policy reconciliation. Remove the earlier test-only pre-quarantine
+target old-key HTTP200 negative control, and move target old-key401/new-key200
+default-off process checks after reconciliation. Source pre-backup HTTP200 still
+proves the original token is valid; actual target old-token rejection remains.
+Previous83/8b/12e results accurately retain their original deliberate negative
+control behavior, not rewritten as this tightened procedure. No product change.

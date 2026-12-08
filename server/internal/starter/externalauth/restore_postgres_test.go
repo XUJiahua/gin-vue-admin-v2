@@ -414,7 +414,8 @@ func TestDedicatedPostgresWholeRestoreQuarantinesTrust(t *testing.T) {
 	}
 	_, e = restored.AuthenticateAgent(ctx, credential.Secret)
 	restoreRequire(t, e, "stale backup reproduces machine trust")
-	restoreDefaultOff(t, c, c.Target, jwtOrigin, oldKey, map[string]int{oldJWT: 200})
+	// No restored deployment HTTP is started before quarantine and the
+	// independently approved policy reconciliation have both completed.
 	cmd := exec.Command(c.Starterctl, "tunnel-restore-reset", "-driver", "pgsql", "-ack-stopped")
 	cmd.Env = append(os.Environ(), "STARTER_DATABASE_DSN="+c.Target.OwnerDSN)
 	resetRaw, e := cmd.Output()
@@ -449,7 +450,7 @@ func TestDedicatedPostgresWholeRestoreQuarantinesTrust(t *testing.T) {
 	if _, e = restored.RegisterAgent(ctx, "alpha", second.ID, pendingAgent.ID, oldEnrollment.Token); e == nil {
 		t.Fatal("old pending enrollment accepted")
 	}
-	restoreDefaultOff(t, c, c.Target, jwtOrigin, newKey, map[string]int{oldJWT: 401, issue(newKey): 200})
+
 	// Quarantine deliberately leaves authorization untouched. Only this independent
 	// approved policy may reapply post-backup withdrawals, before starting HTTP.
 	for _, w := range policy {
@@ -460,6 +461,10 @@ func TestDedicatedPostgresWholeRestoreQuarantinesTrust(t *testing.T) {
 		}
 	}
 	reconcile(target)
+	// First restored deployment HTTP startup: quarantine, new JWT key and all
+	// independent withdrawals are already in place. The positive new-key token
+	// prevents a blanket authentication failure from satisfying the old-token test.
+	restoreDefaultOff(t, c, c.Target, jwtOrigin, newKey, map[string]int{oldJWT: 401, issue(newKey): 200})
 	for _, w := range policy {
 		switch w.Kind {
 		case "role", "membership":
