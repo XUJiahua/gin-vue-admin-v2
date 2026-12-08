@@ -986,3 +986,9 @@ credentials/material only private operator files, never screenshots or reports.
 Polling is limited readiness/diagnostic GETs, not business-write replay. Existing
 5s/10s security budgets and all capacity budgets remain unchanged. The new
 recovery case does not retroactively diagnose the old245 disconnect.
+
+The whole restore fixture explicitly installs the release's finite tunnel-grants
+on its source before dump, so pg_dump preserves that ACL. After quarantine and
+approved policy reconciliation, fresh OIDC writes, credential mutations and the
+enabled Module use the restored minimum app role (current_user asserted app),
+not the operator/owner used to install and reset. No grants are widened.

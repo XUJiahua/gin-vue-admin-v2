@@ -260,6 +260,9 @@ func TestDedicatedPostgresWholeRestoreQuarantinesTrust(t *testing.T) {
 	ctx := context.Background()
 	restoreRequire(t, migrate.Check(ctx, source), "source schema")
 	restoreRequire(t, migrate.Check(ctx, target), "empty target schema")
+	grants, e := os.ReadFile(filepath.Join(filepath.Dir(c.Starterctl), "tunnel-grants.sql"))
+	restoreRequire(t, e, "release finite tunnel grants")
+	restoreCommand(t, c, c.Source, "psql", grants, "-X", "-v", "ON_ERROR_STOP=1", "-v", "app_role=app")
 	f, withdrawnIDP := newIDP(t), newIDP(t)
 	uid := uuid.NewString()
 	p := identity.GVA(uid)
@@ -481,12 +484,24 @@ func TestDedicatedPostgresWholeRestoreQuarantinesTrust(t *testing.T) {
 	if retained.TargetURL != app.TargetURL || retained.PublicHost != app.PublicHost || retained.SiteID != site.ID {
 		t.Fatal("restore changed topology")
 	}
+	// pg_dump restored the explicitly installed finite app grants. The actual
+	// enabled runtime and new mutations now use the minimum app role, not owner.
+	appDataset := c.Target
+	appDataset.OwnerDSN = appDataset.AppDSN
+	appDB := restoreDB(t, appDataset)
+	restored = service(appDB)
+	restoredControl = auth(appDB, true, f)
+	var runtimeRole string
+	restoreRequire(t, appDB.Raw("SELECT current_user").Scan(&runtimeRole).Error, "minimum runtime role identity")
+	if runtimeRole != "app" {
+		t.Fatal("restored enabled runtime did not use app role")
+	}
 	freshCookie := login(t, restoredControl, f)
 	freshHandle, e := restoredControl.CaptureControlSession(ctx, requestWithCookie(freshCookie))
 	restoreRequire(t, e, "fresh control login")
 	freshReference := tunnel.SessionReference{Kind: "oidc", Reference: freshHandle.Hash, ExpiresAt: freshHandle.ExpiresAt}
 	cert, ca, roots := restoreCertificate(t)
-	module, e := tunnel.NewModule(ctx, target, tunnel.ModuleOptions{ConsoleURL: console, ApplicationHosts: []string{host}, Capture: func(context.Context, *http.Request) (tunnel.SessionReference, error) { return freshReference, nil }, Verify: func(ctx context.Context, ref tunnel.SessionReference) (identity.Principal, error) {
+	module, e := tunnel.NewModule(ctx, appDB, tunnel.ModuleOptions{ConsoleURL: console, ApplicationHosts: []string{host}, Capture: func(context.Context, *http.Request) (tunnel.SessionReference, error) { return freshReference, nil }, Verify: func(ctx context.Context, ref tunnel.SessionReference) (identity.Principal, error) {
 		return restoredControl.AuthenticateControlHandle(ctx, ref.Reference)
 	}})
 	restoreRequire(t, e, "restored module assembly")
@@ -573,7 +588,7 @@ func TestDedicatedPostgresWholeRestoreQuarantinesTrust(t *testing.T) {
 	if response.StatusCode != 200 || string(body) != "restored application" || response.Header.Get("X-Recovery-Proof") != "fresh-approved-WSS" {
 		t.Fatal("restored topology application not usable")
 	}
-	report := map[string]any{"format": "starter-tunnel-whole-restore/v1", "classification": "two independent PostgreSQL containers; real dump/restore and TLS/WSS; controlled signed OIDC, not Keycloak/isolation proof", "tables": len(before), "sourceRows": before, "restoredRows": after, "dumpSHA256": fmt.Sprintf("%x", sha256.Sum256(dump)), "policySHA256": hex.EncodeToString(policySHA[:]), "oldTrustRejected": []string{"standard session", "control session", "standard flow", "control flow", "control handle", "entry ticket", "gateway session", "machine credential", "pending enrollment", "JWT with new key"}, "approvedWithdrawals": []string{"role binding", "membership", "account", "exact external binding"}, "freshApprovedRegistrationWSSHTTP": true}
+	report := map[string]any{"format": "starter-tunnel-whole-restore/v1", "classification": "two independent PostgreSQL containers; real dump/restore and TLS/WSS; controlled signed OIDC, not Keycloak/isolation proof", "tables": len(before), "sourceRows": before, "restoredRows": after, "dumpSHA256": fmt.Sprintf("%x", sha256.Sum256(dump)), "policySHA256": hex.EncodeToString(policySHA[:]), "oldTrustRejected": []string{"standard session", "control session", "standard flow", "control flow", "control handle", "entry ticket", "gateway session", "machine credential", "pending enrollment", "JWT with new key"}, "approvedWithdrawals": []string{"role binding", "membership", "account", "exact external binding"}, "freshApprovedRegistrationWSSHTTP": true, "enabledRuntimeRole": "app"}
 	reportRaw, e := json.MarshalIndent(report, "", "  ")
 	restoreRequire(t, e, "structured recovery result")
 	restoreRequire(t, os.WriteFile(filepath.Join(c.Directory, "recovery.json"), reportRaw, 0600), "recovery evidence")
