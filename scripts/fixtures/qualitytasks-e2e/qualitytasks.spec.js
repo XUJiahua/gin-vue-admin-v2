@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+import { expectQualityDetailReady } from '../../helpers/quality-detail.js'
 const personas = JSON.parse(readFileSync(process.env.STARTER_E2E_PERSONAS, 'utf8'))
 const nameLabel = '任务的完整业务名称与编号说明（必填）'
 const statusLabel = '当前任务的处理状态与异常说明'
@@ -66,6 +67,7 @@ test('declared constructor enum key retains caption and neutral tone through rea
   await expect(dialog.getByText(caption, { exact: true })).toBeVisible()
   await dialog.getByRole('button', { name: '取消', exact: true }).click()
   await page.goto(`/#/starter/qualitytasks/detail/${record.id}?tenant=alpha`)
+  await expectQualityDetailReady(page, '质量任务编号 Q-006', caption)
   await expect(page.getByRole('main').getByText(caption, { exact: true })).toBeVisible()
   await expect(page.getByRole('main').locator('[data-tone]')).toHaveAttribute('data-tone', 'neutral')
   await page.screenshot({ path: info.outputPath('normal-constructor-neutral.png'), fullPage: true, animations: 'disabled' })
