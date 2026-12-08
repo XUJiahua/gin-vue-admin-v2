@@ -46,7 +46,7 @@ for (const fallback of [false, true]) test(`011 account disclosure preserves key
   await page.keyboard.press('Escape')
   await expect(trigger).toBeFocused(); await expect(logout).toBeHidden()
   await page.keyboard.press('Space'); await expect(logout).toBeVisible()
-  await page.getByRole('heading', { name: '项目管理', exact: true }).click()
+  await page.locator('.preview-version').click()
   await expect(logout).toBeHidden(); await expect(trigger).toHaveAttribute('aria-expanded', 'false')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
@@ -63,6 +63,7 @@ test('011 tenant header reflects only dirty-guard committed locations', async ({
   const original = page.url()
   await page.evaluate(() => { location.hash = '/starter/customers?tenant=beta&q=retained&offset=20' })
   await page.getByRole('button', { name: '继续编辑', exact: true }).click()
+  await expect(page.getByRole('button', { name: '继续编辑', exact: true })).toBeHidden()
   await expect(page.getByRole('textbox', { name: '客户名称', exact: true })).toHaveValue('011 unsaved')
   expect(page.url()).toBe(original)
   await expect(page.locator('.tenant-label')).toHaveText(/^租户\s*alpha$/)
@@ -83,9 +84,14 @@ test('011 tenant header reflects only dirty-guard committed locations', async ({
 
 test('011 page tabs stay real links with keyboard scrolling, close and current location', async ({ page }) => {
   await context(page); await page.setViewportSize({ width: 320, height: 900 })
-  for (const path of ['projects', 'customers', 'attachments', 'members', 'workorders']) {
-    await page.goto(`/#/starter/${path}?tenant=alpha`)
-    await expect(page.locator('#starter-main h1')).toBeVisible()
+  await page.goto('/#/starter/projects?tenant=alpha')
+  await expect(page.getByRole('heading', { name: '项目管理', exact: true })).toBeVisible()
+  for (const title of ['客户管理', '业务附件', '成员管理', '工单管理']) {
+    await page.getByRole('button', { name: '打开业务导航', exact: true }).click()
+    const drawer = page.getByRole('dialog', { name: '业务导航', exact: true })
+    await drawer.getByRole('link', { name: title, exact: true }).click()
+    await expect(drawer).toBeHidden()
+    await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
   }
   const tabs = page.getByRole('navigation', { name: '已打开页面', exact: true })
   await expect(tabs.getByRole('link')).toHaveCount(5)
