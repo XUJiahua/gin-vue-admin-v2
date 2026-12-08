@@ -73,3 +73,13 @@ verify browser inventory, and OIDC. They check Source/optional Build, every sele
 case, no missing/duplicate/failed/retried cases, cleanup and exactly one complete
 execution per declared suite. These guards consume the existing runner schema;
 no runner/business API, fixture or permission semantics changed.
+
+Formal review R1 (P2): the7f suite guard trusted selection/result self-report and
+could accept a jointly truncated discovery denominator or altered file/title/
+project with unchanged IDs. Bind the existing Playwright case-inventory through
+caseResults, full selection, index references, attempt identity and raw-result
+hash/identity. Reject missing/empty/duplicate inventory, partial selection, orphan/
+duplicate index references, raw/structured mismatches and Source/Build/cleanup/
+retry differences. This is a finite check of the existing test-e2e report contract,
+not a new runner, schema, identity or classification system. Raw bytes stay private;
+public evidence contains only case metadata, hashes and Source/Build references.
