@@ -2226,4 +2226,19 @@ and unchanged home commit; it is an expected-negative contract, not admission fi
 do not rerun it merely for source movement. New tiny attribution safety units
 join the existing finite CI tunnel-unit list. Syntax/units2/2/lint exit0; focused
 repair green and expected-negative execution still pending before this commit.
+
+13ab1ade first repaired held execution19ed9b60 exit1/23.59s/cleanup success,
+outerraw c9b60c5608c0f0718d4a47a29d756562f80242c0f0ed6a592edc9deadfe93eda.
+Actual helper callback fulfilled within single window; no premature site goto;
+after release router/application committed site, original click/page fulfilled,
+one synchronous open/POST200/owned page. Whole test remained red at subsequent
+synthetic destination navigation ERR_CONNECTION_CLOSED; no passing case claim.
+Report51af230186d1cee1f68552ba4dab1e8e2d05a4051a0029f4a5b382413bad5e83.
+Its synthetic context.route302 supplied no reachable destination service; official
+Playwright route docs warn redirect chains only invoke the first route handler.
+Fix only the synthetic target response to an owned200 document initiating a new
+navigation, then owned final200 document. Require exactly entry+destination once,
+unchanged actual site handler/URL validator/original launch wait/target heading/
+singlePOST. No TLS server/framework/toy main router or real gateway claim. Preserve
+the first failed green attempt and run this focused regression once after fix.
 /home/jiahua/.local/state/starter-tunnel-module-11my3o3u/integration-e255-development/remaining-locale-factory-fix.json SHA 02973602efac0eb2463518f369c78c36af7b9e80ef7703f956ef44ba7479588a.

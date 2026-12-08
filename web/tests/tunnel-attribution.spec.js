@@ -63,7 +63,14 @@ test('TN focused held capabilities across callback projects and original site la
     await route('**/api/starter/capabilities', async r => { held.resolve(); await release.promise; await r.fulfill({ json: envelope(caps) }) })
     let postCount = 0
     await route('**/api/starter/tenants/alpha/tunnel/applications/' + app.id + '/launch', r => { postCount++; return r.fulfill({ json: envelope({ entryURL: 'https://' + app.publicHost + '/_starter/entry' }) }) })
-    await context.route('https://' + app.publicHost + '/**', r => new URL(r.request().url()).pathname === '/_starter/entry' ? r.fulfill({ status: 302, headers: { location: '/' } }) : r.fulfill({ contentType: 'text/html', body: '<!doctype html><h1>合成边缘到达</h1>' }))
+    // A routed HTTP redirect only intercepts the first request in Playwright.
+    // Keep this synthetic destination fully owned without creating a TLS server.
+    const destinationRequests = []
+    await context.route('https://' + app.publicHost + '/**', r => {
+      const entry = new URL(r.request().url()).pathname === '/_starter/entry'
+      destinationRequests.push(entry ? 'entry' : 'destination')
+      return r.fulfill({ contentType: 'text/html; charset=utf-8', body: entry ? '<!doctype html><script>location.replace("/")</script>' : '<!doctype html><h1>合成边缘到达</h1>' })
+    })
     await page.goto(baseURL + '/#/starter/projects')
     await finite(held.promise)
     const liveMe = await page.evaluate(async () => (await fetch('/api/starter/me')).status)
@@ -85,6 +92,8 @@ test('TN focused held capabilities across callback projects and original site la
     expect(postCount).toBe(1)
     expect(siteNavigations).toBe(1)
     await expect(result.value.getByRole('heading', { name: '合成边缘到达', exact: true })).toBeVisible()
+    expect(destinationRequests).toEqual(['entry', 'destination'])
+    report.syntheticDestinationRequests = destinationRequests
     expect(report.observations.at(-1).routerCommitted).toBe('tunnel-site')
   })
 })
