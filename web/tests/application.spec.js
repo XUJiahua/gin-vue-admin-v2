@@ -1,5 +1,6 @@
 import { mkdir } from 'node:fs/promises'
 import { test, expect } from '@playwright/test'
+import { translate } from '../src/starter/locales/messages.js'
 const me = { principal: { subject: 'gva:alice' }, memberships: ['alpha', 'beta'].map((tenantId) => ({ tenantId, readScope: 'own', writeScope: 'own' })) }
 const effective = (tenantId, actions) => ({ namespace: { id: `tenant:${tenantId}`, kind: 'tenant', tenantId }, membership: { enabled: true, readScope: 'own', writeScope: 'own' }, permissions: {}, profiles: [], actions })
 const dataActions = Object.fromEntries(['projects', 'customers', 'attachments', 'workorders'].map((id) => [id, { read: 'own', create: 'own', update: 'own', delete: 'own' }]))
@@ -7,7 +8,7 @@ const caps = { format: 'starter-capabilities/v3', fingerprint: 'fixture-effectiv
 async function context(page) {
   await page.route('**/api/starter/me', (route) => route.fulfill({ json: { code: 0, data: me } }))
   await page.route('**/api/starter/capabilities', (route) => route.fulfill({ json: { code: 0, data: caps } }))
-  await page.route('**/api/starter/tenants/**', (route) => route.fulfill({ json: { code: 0, data: [] } }))
+  await page.route('**/api/starter/tenants/**', (route) => route.fulfill({ json: { code: 0, data: [], meta: { limit: 20, offset: 0, hasMore: false } } }))
 }
 async function customerDraft(page) {
   await context(page)
@@ -15,6 +16,57 @@ async function customerDraft(page) {
   await page.getByRole('button', { name: '新建客户' }).click()
   await page.getByRole('textbox', { name: '客户名称' }).fill('未保存客户')
 }
+
+for (const language of ['zh-CN', 'en-US']) test(`R1 ST1 captcha failures use safe localized messages in ${language}`, async ({ page }) => {
+  await context(page)
+  await page.addInitScript(language => localStorage.setItem('starter.locale', language), language)
+  let authentication = 0
+  let opened = false
+  page.on('request', request => { if (/\/auth\/logout|\/base\/login/.test(request.url())) authentication++ })
+  for (const failure of ['network', 'http', 'application', 'invalid-id', 'long-id']) {
+    await page.unroute('**/api/base/captcha')
+    const marker = `SYNTHETIC-CAPTCHA-DIAGNOSTIC-${failure}`
+    const id = failure === 'invalid-id' ? 'invalid/id' : failure === 'long-id' ? 'a'.repeat(101) : 'captcha-reference-123'
+    await page.route('**/api/base/captcha', route => failure === 'network' ? route.abort('failed') : route.fulfill({ status: failure === 'application' ? 200 : 500, headers: { 'x-request-id': id }, json: { code: 7, msg: marker } }))
+    if (opened) await page.reload()
+    else { await page.goto('/#/login'); opened = true }
+    await expect(page.locator('html')).toHaveAttribute('lang', language)
+    const safeId = !['network', 'invalid-id', 'long-id'].includes(failure)
+    const message = translate(language, failure === 'network' ? 'error.unknown' : 'error.internal') + (safeId ? ' ' + translate(language, 'error.reference', { id }) : '')
+    await expect(page.getByRole('alert').filter({ hasText: message })).toBeVisible()
+    await expect(page.getByText(marker, { exact: false })).toHaveCount(0)
+    if (!safeId) await expect(page.getByText(id, { exact: false })).toHaveCount(0)
+  }
+  expect(authentication).toBe(0)
+})
+
+test('R1 ST1 superseded and old-session captcha failures remain silent', async ({ page }) => {
+  await context(page)
+  let first, latest, calls = 0, authentication = 0
+  page.on('request', request => { if (/\/auth\/logout|\/base\/login/.test(request.url())) authentication++ })
+  await page.route('**/api/base/captcha', route => {
+    if (++calls === 1) return route.fulfill({ json: { code: 0, data: { openCaptcha: true, captchaId: 'r1-synthetic', captchaLength: 6, picPath: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="90" height="44"></svg>' } } })
+    if (calls === 2) first = route
+    else latest = route
+  })
+  await page.goto('/#/login')
+  const image = page.getByRole('img', { name: '请输入验证码', exact: true })
+  await image.click()
+  await expect.poll(() => Boolean(first)).toBe(true)
+  await image.click()
+  await expect.poll(() => Boolean(latest)).toBe(true)
+  await latest.fulfill({ json: { code: 0, data: { openCaptcha: false } } })
+  await first.fulfill({ status: 500, json: { code: 7, msg: 'SYNTHETIC-SUPERSEDED-CAPTCHA' } })
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await page.reload()
+  await expect.poll(() => calls).toBe(4)
+  const pending = latest
+  await page.evaluate(async () => { const { session } = await import('/src/starter/session/index.js'); await session.authenticate(async () => ({ token: 'r1-synthetic-replacement' })) })
+  await pending.fulfill({ status: 500, headers: { 'new-token': 'r1-synthetic-obsolete' }, json: { code: 7, msg: 'SYNTHETIC-OLD-SESSION-CAPTCHA' } })
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  expect(await page.evaluate(() => localStorage.getItem('token'))).toBe('r1-synthetic-replacement')
+  expect(authentication).toBe(0)
+})
 test('one declaration supplies navigation, home, title and deep links without admin menus', async ({ page }) => {
   const admin = []; page.on('request', (req) => { if (new URL(req.url()).pathname.startsWith('/api/') && /getMenu|getUserInfo|asyncMenu|sysError/.test(req.url())) admin.push(req.url()) })
   await context(page); await page.goto('/#/starter')
@@ -44,7 +96,7 @@ test('focus refresh retains dirty form and 503 preserves draft while locking sub
   await page.route('**/api/starter/capabilities', (route) => route.fulfill({ status: 503, json: { code: 503, msg: '身份服务暂不可用' } }))
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(page.getByRole('textbox', { name: '客户名称' })).toHaveValue('未保存客户')
-  await expect(page.getByRole('alert').filter({ hasText: '503' })).toBeVisible()
+  await expect(page.getByRole('dialog').getByRole('alert').filter({ hasText: '上下文暂不可用' })).toBeVisible()
   expect(await page.getByRole('dialog').locator('form').evaluate((form) => form.inert)).toBe(true)
 })
 test('write-only projects create without issuing a list GET', async ({ page }) => {
@@ -55,7 +107,7 @@ test('write-only projects create without issuing a list GET', async ({ page }) =
   await page.route('**/api/starter/tenants/**', (route) => { if (route.request().method() === 'GET') lists++; return route.fulfill({ json: { code: 0, data: { id: 'created' } } }) })
   await page.goto('/#/starter/projects'); await page.getByRole('button', { name: '新建项目' }).click()
   await page.getByRole('dialog').getByRole('textbox').fill('只写创建')
-  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认/ }).click()
+  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认|保存/ }).click()
   await expect(page.getByRole('dialog')).toBeHidden(); expect(lists).toBe(0)
   await expect(page.getByRole('status').filter({ hasText: '操作成功。' })).toBeVisible()
 })
@@ -110,7 +162,7 @@ test('A B A rejects first A payload even with identical tenant string', async ({
   await context(page); let first; let count = 0
   await page.route('**/api/starter/tenants/alpha/projects*', (route) => {
     if (++count === 1) { first = route; return }
-    return route.fulfill({ json: { code: 0, data: [{ id: 'new', title: '最新A', ownerId: 'gva:alice' }] } })
+    return route.fulfill({ json: { code: 0, data: [{ id: '00000000-0000-0000-0000-000000000001', title: '最新A', ownerId: 'gva:alice', tenantId: 'alpha', version: 1 }], meta: { limit: 20, offset: 0, hasMore: false } } })
   })
   await page.goto('/#/starter/projects'); await expect.poll(() => Boolean(first)).toBe(true)
   for (const tenant of ['beta', 'alpha']) {
@@ -119,14 +171,16 @@ test('A B A rejects first A payload even with identical tenant string', async ({
     await expect(page).toHaveURL(new RegExp(`tenant=${tenant}`))
   }
   await expect(page.getByRole('cell', { name: '最新A', exact: true })).toBeVisible()
-  await first.fulfill({ json: { code: 0, data: [{ title: '过时A', ownerId: 'gva:alice' }] } })
+  await first.fulfill({ json: { code: 0, data: [{ title: '过时A', ownerId: 'gva:alice', tenantId: 'alpha', version: 1 }] } })
   await expect(page.getByRole('cell', { name: '最新A', exact: true })).toBeVisible()
   await expect(page.getByText('过时A')).toHaveCount(0)
 })
 
 test('320px with 200 percent text and dark theme retains task access', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 900 }); await context(page); await page.goto('/#/starter')
+  // Historical CSS stress case; native Firefox textZoom is verified separately.
   await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
+  await page.locator('details.starter-tools-disclosure > summary').click()
   await page.getByRole('button', { name: '切换主题：使用深色' }).click()
   await expect(page.locator('html')).toHaveClass(/dark/)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
@@ -181,14 +235,15 @@ test('ambiguous mutation response preserves input without automatic replay', asy
   await customerDraft(page); let mutations = 0
   await page.route('**/api/starter/tenants/alpha/customers', (route) => {
     if (route.request().method() === 'POST') { mutations++; return route.abort('failed') }
-    return route.fulfill({ json: { code: 0, data: [] } })
+    return route.fulfill({ json: { code: 0, data: [], meta: { limit: 20, offset: 0, hasMore: false } } })
   })
   await page.getByRole('dialog').getByRole('button', { name: '保存', exact: true }).click()
   await expect(page.getByRole('textbox', { name: '客户名称' })).toHaveValue('未保存客户')
   await expect(page.getByRole('dialog').getByRole('button', { name: '保存', exact: true })).toBeDisabled()
   await expect(page.getByText('请求结果未知，请刷新确认；系统不会自动重试写入。')).toBeVisible()
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await expect(page.getByRole('dialog').getByRole('button', { name: '保存', exact: true })).toBeEnabled()
+  await expect(page.getByRole('dialog').getByRole('button', { name: '保存', exact: true })).toBeDisabled()
+  await page.getByRole('dialog').locator('form').evaluate(form => form.requestSubmit())
   expect(mutations).toBe(1)
 })
 
@@ -253,7 +308,7 @@ test('320px business form remains usable with 200 percent text', async ({ page }
   await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
   await page.getByRole('button', { name: '新建项目' }).click()
   await page.getByRole('dialog').getByRole('textbox', { name: '项目名称' }).fill('移动端项目')
-  await page.getByRole('dialog').getByRole('button', { name: '确定' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '保存' }).click()
   await expect(page.getByRole('dialog')).toBeHidden()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
@@ -300,7 +355,7 @@ test('known logout stays committed when a replacement password is rejected', asy
   await page.getByPlaceholder('请输入用户名').fill('alice')
   await page.getByPlaceholder('请输入密码', { exact: true }).fill('password')
   await page.getByRole('button', { name: /^登\s*录$/ }).click()
-  await expect(page.getByText('bad password', { exact: true })).toBeVisible()
+  await expect(page.getByText('用户名、密码或验证码不正确，请检查后重试。', { exact: true })).toBeVisible()
   expect(await page.evaluate(() => localStorage.getItem('token') || '')).toBe('')
   await page.getByRole('button', { name: /^登\s*录$/ }).click()
   await expect(page).toHaveURL(/#\/starter/)
@@ -312,7 +367,7 @@ test('leaving a confirmed-action view cannot start its old mutation', async ({ p
   await context(page); let deletes = 0
   await page.route('**/api/starter/tenants/**', (route) => {
     if (route.request().method() === 'DELETE') deletes++
-    return route.fulfill({ json: { code: 0, data: [{ id: 'old-row', title: '旧视图项目', ownerId: 'gva:alice', version: 1 }] } })
+    return route.fulfill({ json: { code: 0, data: [{ id: '00000000-0000-0000-0000-000000000002', title: '旧视图项目', ownerId: 'gva:alice', tenantId: 'alpha', version: 1 }], meta: { limit: 20, offset: 0, hasMore: false } } })
   })
   await page.goto('/#/starter/projects')
   await page.getByRole('button', { name: '删除', exact: true }).click()
@@ -375,7 +430,7 @@ for (const failure of ['logout', 'password']) test(`login UI recovers unknown ${
 
   // Recovery failure stays locked for both a lost response and a known HTTP refusal.
   await retry.click()
-  await expect(page.getByText(failure === 'logout' ? 'Network Error' : 'Request failed with status code 503', { exact: true }).last()).toBeVisible()
+  await expect(page.getByText(failure === 'logout' ? '请求结果未知，请刷新确认；系统不会自动重试写入。' : '服务暂不可用，请稍后重试读取。输入已保留。', { exact: true }).last()).toBeVisible()
   await expect(retry).toBeEnabled()
   await expect(login).toBeDisabled(); await expect(sso).toBeDisabled()
   expect(calls).toEqual([...initial, 'logout-2'])

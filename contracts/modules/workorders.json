@@ -1,5 +1,5 @@
 {
-  "contract": "starter-crud/v1",
+  "contract": "starter-crud/v2",
   "name": "workorders",
   "version": 1,
   "label": "工单",
@@ -47,6 +47,103 @@
     }
   ],
   "displayField": "title",
+  "locales": {
+    "en-US": {
+      "label": "Work orders",
+      "fields": {
+        "priority": {
+          "label": "Priority",
+          "help": "Enter the business quantity or level for this record."
+        },
+        "status": {
+          "label": "Status",
+          "help": "Choose the state that matches the business progress.",
+          "enumLabels": {
+            "closed": "Closed",
+            "in_progress": "In progress",
+            "open": "Open and awaiting review"
+          }
+        },
+        "title": {
+          "label": "Title",
+          "help": "Use a clear business name so people can find this record."
+        },
+        "urgent": {
+          "label": "Urgent",
+          "help": "Indicate whether this property applies to the record."
+        }
+      },
+      "groups": {
+        "details": "Details"
+      }
+    },
+    "zh-CN": {
+      "label": "工单",
+      "fields": {
+        "priority": {
+          "label": "优先级",
+          "help": "填写本条记录的业务数量或级别。"
+        },
+        "status": {
+          "label": "状态",
+          "help": "选择符合当前业务进度的状态。",
+          "enumLabels": {
+            "closed": "已关闭",
+            "in_progress": "处理中",
+            "open": "待处理"
+          }
+        },
+        "title": {
+          "label": "标题",
+          "help": "填写清晰的业务名称，便于查找。"
+        },
+        "urgent": {
+          "label": "紧急",
+          "help": "明确本条记录是否具备此属性。"
+        }
+      },
+      "groups": {
+        "details": "基本信息"
+      }
+    }
+  },
+  "query": {
+    "search": [
+      "title"
+    ],
+    "filters": [
+      "status",
+      "urgent"
+    ],
+    "sort": [
+      "id",
+      "title",
+      "status",
+      "priority",
+      "urgent",
+      "createdAt",
+      "updatedAt"
+    ]
+  },
+  "presentation": {
+    "columns": [
+      "title",
+      "status",
+      "priority",
+      "urgent"
+    ],
+    "groups": [
+      {
+        "key": "details",
+        "fields": [
+          "title",
+          "status",
+          "priority",
+          "urgent"
+        ]
+      }
+    ]
+  },
   "acceptance": {
     "create": {
       "title": "检查备份",

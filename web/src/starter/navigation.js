@@ -1,3 +1,4 @@
+import { t } from './locale'
 import { session } from './session'
 import { ElMessageBox } from 'element-plus'
 import { application, chooseTenant, commitNavigation, refreshContext } from './context'
@@ -13,7 +14,7 @@ function confirmNavigation() {
   if (confirmation) return confirmation
   const release = pauseForModal()
   const pending = Promise.race([
-    ElMessageBox.confirm('尚有未保存修改，离开将丢失输入。', '离开页面', { customClass: 'starter-application starter-confirmation', confirmButtonText: '离开', cancelButtonText: '继续编辑', closeOnHashChange: false, type: 'warning' }),
+    ElMessageBox.confirm(t('nav.unsaved'), t('nav.leaveTitle'), { customClass: 'starter-application starter-confirmation', confirmButtonText: t('nav.leave'), cancelButtonText: t('nav.continue'), closeOnHashChange: false, type: 'warning' }),
     new Promise((_, reject) => { cancelConfirmation = () => reject(new Error('视图已失效')) })
   ]).finally(() => { release(); if (confirmation === pending) { confirmation = null; cancelConfirmation = null } })
   confirmation = pending
@@ -55,9 +56,9 @@ export function installApplicationNavigation(router) {
 }
 export function pageStatus(route) {
   const page = pages.find((p) => p.name === route.name)
-  if (!page) return route.name === 'StarterHome' ? '' : '404：页面不存在'
-  if (!application.context?.capabilities.enabledModules.includes(page.module)) return '此模块尚未启用'
-  return canEnter(page, application.context, application.tenant) ? '' : '403：没有此租户的页面访问权限'
+  if (!page) return route.name === 'StarterHome' ? '' : t('nav.notFound')
+  if (!application.context?.capabilities.enabledModules.includes(page.module)) return t('nav.disabled')
+  return canEnter(page, application.context, application.tenant) ? '' : t('nav.forbidden')
 }
 
 export async function closeApplicationTab(router, tab) {

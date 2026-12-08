@@ -1,0 +1,9 @@
+{
+  "format": "starter-application/v1",
+  "name": { "zh-CN": "企业应用", "en-US": "Enterprise App" },
+  "subtitle": { "zh-CN": "清晰、安全地管理日常业务。", "en-US": "Manage everyday business clearly and securely." },
+  "logo": { "light": "", "dark": "" },
+  "favicon": "/application-mark.svg",
+  "about": { "zh-CN": "用于日常业务管理与团队协作。可用功能由当前账号的实际权限决定。", "en-US": "An application for everyday business and teamwork. Available features follow your account permissions." },
+  "links": []
+}

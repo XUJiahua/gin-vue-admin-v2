@@ -39,7 +39,17 @@ export async function requireSuiteEvidence(home,source,suites,options={}){
  const runs=join(home,'runs'),entries=await fs.readdir(runs,{withFileTypes:true}),found=new Map(suites.map(s=>[s,[]]))
  for(const entry of entries){
   if(!entry.isDirectory()||entry.isSymbolicLink())throw Error('ordinary run directory required')
-  const root=join(runs,entry.name),indexFile=await receipt(join(root,'index.json')),index=indexFile.value
+  const root=join(runs,entry.name)
+  // starterverify retains its completed diagnostics alongside browser UUID runs.
+  // It is not a browser receipt and can never satisfy any requested suite.
+  if(/^independent-verifier-[0-9]+$/.test(entry.name)){
+   const contextPath=join(root,'context.json'),directory=await fs.lstat(root),contextStat=await fs.lstat(contextPath)
+   if(directory.uid!==process.getuid()||(directory.mode&0o777)!==0o700||contextStat.uid!==process.getuid()||(contextStat.mode&0o777)!==0o600||(await fs.readdir(root)).includes('index.json'))throw Error('unsafe independent verifier family')
+   const {value:context}=await receipt(contextPath)
+   if(!same(Object.keys(context).sort(),['baselineCommit','candidateSha256','report'])||!/^[a-f0-9]{40}$/.test(context.baselineCommit)||!digest(context.candidateSha256)||typeof context.report!=='string'||resolve(context.report)!==context.report)throw Error('incomplete independent verifier context')
+   continue
+  }
+  const indexFile=await receipt(join(root,'index.json')),index=indexFile.value
   if(index.format!=='starter-test-index/v1'||typeof index.sourceCommit!=='string'||!/^[a-f0-9]{40}$/.test(index.sourceCommit)||!uuid(index.runId)||index.runId!==entry.name||!Array.isArray(index.results)||!index.results.length)throw Error('invalid run index')
   if(index.sourceCommit!==source)continue
   for(const suite of suites){

@@ -1,7 +1,7 @@
 # 离线模块生成与独立验收
 
 生产只编译普通Go/Vue源码，不读取manifest、不运行生成器。离线startergen/starterverify使用
-starter-crud/v1 manifest、tenant-permissions-v1、startergen/v3与starter-bundle/v3；只读写一种当前格式。
+starter-crud/v2 manifest、tenant-permissions-v1、startergen/v4与starter-bundle/v4；只读写一种当前格式。
 支持1–12个必填受限string/enum/integer/boolean字段；指针DTO区分null/缺失和0/false，未知/重复/尾随JSON拒绝。
 
 每候选生成9个普通文件：Go service.go/http.go/permissions.go、追加SQL、Vue API/view/静态module descriptor、规范manifest、显式seed计划。
@@ -44,7 +44,7 @@ PG另外运行两连接barrier混合快照反例和split-key mutant，无sleep�
 
 ## 默认展示声明与安装预检
 
-当前manifest中每个enum必须声明完整 `enumLabels` 映射（1–60字符普通文本；禁止控制符、HTML/模板分隔符）；额外/缺失key拒绝。稳定key继续用于API、DTO与SQL，caption只静态生成进Vue文本。未知回包保留原值并提示，不能默认为合法值。可选 `displayField` 只允许引用已声明非enum string；展示顺序优先该字段，未声明保持字段顺序及明确ID。无需wrapper或调用端props。当前格式仍为starter-crud/v1、bundle/v3，不提供旧缺caption输入的兼容reader。
+当前manifest中每个enum必须声明完整 `enumLabels` 映射（1–60字符普通文本；禁止控制符、HTML/模板分隔符）；额外/缺失key拒绝。稳定key继续用于API、DTO与SQL，caption只静态生成进Vue文本。未知回包保留原值并提示，不能默认为合法值。可选 `displayField` 只允许引用已声明非enum string；展示顺序优先该字段，未声明保持字段顺序及明确ID。无需wrapper或调用端props。当前格式仍为starter-crud/v2、bundle/v4，不提供旧缺caption输入的兼容reader。
 
 新模块独立verify通过后，从干净下游生成只读安装计划（输出目录必须不存在且在源码/候选外）：
 
@@ -57,6 +57,14 @@ git -C /absolute/downstream apply /absolute/new-plan/installation.patch
 python3 scripts/module-install.py doctor --repo /absolute/downstream --plan /absolute/new-plan/plan.json
 ```
 
-plan核对受验候选完整hash、28+14通过、相同source commit、所有tracked source hash、当前有限公共接线形状、迁移追加及文件冲突；未知结构要求人工审阅。plan/doctor都不连接DB、执行SQL/seed/role或改变源文件。patch仅新增候选九文件与五处明确接线；本工具没有apply引擎，git apply前应核source commit/hash并审阅。doctor检查完整allowlist/source hash，并从计划原commit重算受支持五处接线的预期hash，拒绝空清单、其他模块路径与伪造接线hash；缺项/漂移返回非零。`generated`、`installed`、`authorized`是三个独立状态：安装通过仍将DB/授权标unknown。显式迁移、PG权限和业务角色/profile审批及live验证仍属operator；membership与Catalog不构成授权。
+plan核对受验候选完整hash、28+14+12查询项通过、相同source commit、所有tracked source hash、当前有限公共接线形状、迁移追加及文件冲突；未知结构要求人工审阅。plan/doctor都不连接DB、执行SQL/seed/role或改变源文件。patch仅新增候选九文件与五处明确接线；本工具没有apply引擎，git apply前应核source commit/hash并审阅。doctor检查完整allowlist/source hash，并从计划原commit重算受支持五处接线的预期hash，拒绝空清单、其他模块路径与伪造接线hash；缺项/漂移返回非零。`generated`、`installed`、`authorized`是三个独立状态：安装通过仍将DB/授权标unknown。显式迁移、PG权限和业务角色/profile审批及live验证仍属operator；membership与Catalog不构成授权。
 
 可选 `fields[].enumTones` 只把真实enum key映射到 `neutral|info|success|warning|danger`；允许部分声明，缺项统一neutral，非enum连空map也拒绝。不接受颜色/CSS/class/HTML/表达式，不影响值验证、存储、排序或权限。生成页直接消费公共StatusBadge、PageContainer、IconAction及Starter作用域tokens；未知值仍显示原值且不会选成合法项。示例workorders/qualitytasks显式声明色调，inventory保持无枚举的第二种形状。
+
+
+当前 v2 展示/查询声明要求 `locales.zh-CN/en-US` 完整提供模块/字段/分组普通文本、每个 enum 的 caption；中文标签与原静态字段声明一致。`query.search` 仅允许普通 string，`query.filters` 仅 enum/boolean，`query.sort` 为字段或 id/createdAt/updatedAt 的有限白名单且含 id。`presentation.columns` 为有序字段子集，`groups` 精确覆盖所有字段一次（1–4组）。字段帮助由业务说明和编译的类型/长度/范围约束组成；缺键、重复引用、未知字段或非法资源均拒绝。API 与数据库值不随语言变化。
+
+生成页直接提供列表链接、隐藏只读详情、显式返回、真实服务端查询和分页 metadata、分组表单、字段定位、版本冲突对照与未知写入锁。无 enum 形状同样提供详情和 boolean 过滤；未知 enum 保留原值、阻止非法提交，服务端继续独立校验。生成后不需要补写详情 fixture。当前 `starter-verification/v2` 报告绑定模块格式/generator/bundle、来源提交与候选 hash，必须固定28、独立role14和新增query12全部通过；安装器拒绝旧报告及遗漏/skip检查。
+
+
+`starterverify -report /private/report.json` 为每次执行创建独立日志目录（0700）：配置Environment时位于 `STARTER_PREVIEW_HOME/runs/independent-verifier-*` 的加密出口family；独立CLI没有该环境时使用同级 `/private/report.json.private/`，完整Go JSONL/编译日志0600保留，普通报告仅记录固定检查与安全失败摘要；失败与清理不删除原始命令输出。日志目录已存在则拒绝覆盖。默认产品下游脚本同样将各命令完整输出留在其新私有out/commands，不把截断摘要当完整raw。

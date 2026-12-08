@@ -1,9 +1,9 @@
 import { fmtTitle } from '@/utils/fmtRouterTitle'
-import config from '@/core/config'
+import { applicationTitle } from '@/starter/branding'
 export default function getPageTitle(pageTitle, route) {
   if (pageTitle) {
     const title = fmtTitle(pageTitle, route)
-    return `${title} - ${config.appName}`
+    return applicationTitle(title)
   }
-  return `${config.appName}`
+  return applicationTitle('')
 }

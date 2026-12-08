@@ -7,7 +7,7 @@ async function signIn(page, username) {
   await page.getByPlaceholder('请输入密码', { exact: true }).fill((process.env.STARTER_E2E_PASSWORD || 'starter-e2e-password'))
   await page.getByRole('button', { name: /登\s*录/ }).click()
   await expect(page.getByRole('heading', { name: '项目管理' })).toBeVisible()
-  await expect(page.getByText('暂无可访问的项目')).toBeVisible()
+  await expect(page.getByText('暂无记录')).toBeVisible()
 }
 
 test('authenticated owner CRUD and tenant switch', async ({ page }) => {
@@ -16,15 +16,15 @@ test('authenticated owner CRUD and tenant switch', async ({ page }) => {
   await expect(page.getByText('Beta confidential')).toHaveCount(0)
   await page.getByRole('button', { name: '新建项目' }).click()
   await page.getByRole('dialog').getByRole('textbox').fill('Browser project')
-  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认/i }).click()
+  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认|保存/i }).click()
   await expect(page.getByRole('cell', { name: 'Browser project', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '编辑', exact: true }).click()
   await page.getByRole('dialog').getByRole('textbox').fill('Browser revised')
-  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认/i }).click()
+  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认|保存/i }).click()
   await expect(page.getByRole('cell', { name: 'Browser revised', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '删除', exact: true }).click()
-  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认/i }).click()
-  await expect(page.getByText('暂无可访问的项目')).toBeVisible()
+  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认|保存/i }).click()
+  await expect(page.getByText('暂无记录')).toBeVisible()
   await expect(page.getByRole('dialog')).not.toBeVisible()
   await page.getByRole('combobox', { name: '当前租户' }).press('Enter')
   await page.getByRole('option', { name: 'beta', exact: true }).click()

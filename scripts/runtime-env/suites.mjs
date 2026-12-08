@@ -6,6 +6,7 @@ export const suites = Object.freeze({
  roles:{file:'roles',layer:'live-e2e',kind:'dev-fixture'},
  members:{file:'members',layer:'live-e2e',kind:'dev-fixture'},
  attachments:{file:'attachments',layer:'live-e2e',kind:'dev-fixture'},
+ 'product-experience':{file:'product-experience',layer:'live-e2e',kind:'dev-fixture'},
  customers:{file:'customers',layer:'live-e2e',kind:'dev-fixture'},
  provisioning:{file:'provisioning',layer:'live-e2e',kind:'dev-fixture'},
  workorders:{file:'generated',layer:'live-e2e',kind:'dev-fixture'},

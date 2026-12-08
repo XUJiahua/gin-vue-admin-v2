@@ -1,21 +1,14 @@
-import { viteLogo } from './src/core/config'
-import Banner from 'vite-plugin-banner'
 import * as path from 'path'
 import { loadEnv } from 'vite'
 import vuePlugin from '@vitejs/plugin-vue'
 import vueDevTools from 'vite-plugin-vue-devtools'
-import { svgBuilder } from 'gva-vite-svg'
-import vueRootValidator from 'vite-check-multiple-dom'
-import { AddSecret } from './vitePlugin/secret'
+import { applicationHead } from './vitePlugin/application/index.mjs'
+import { localSvgSprite } from './vitePlugin/staticSvg/index.mjs'
 import UnoCSS from '@unocss/vite'
 
 // @see https://cn.vitejs.dev/config/
 export default ({ mode }) => {
-  AddSecret('')
   const env = loadEnv(mode, process.cwd())
-  viteLogo(env)
-
-  const timestamp = process.env.SOURCE_DATE_EPOCH ? Number(process.env.SOURCE_DATE_EPOCH) * 1000 : Date.now()
 
   const alias = {
     '@': path.resolve(import.meta.dirname, './src'),
@@ -42,7 +35,7 @@ export default ({ mode }) => {
     },
     server: {
       // 如果使用docker-compose开发模式，设置为false
-      open: true,
+      open: false,
       port: Number(env.VITE_CLI_PORT),
       proxy: {
         // 把key的路径代理到target位置
@@ -74,10 +67,9 @@ export default ({ mode }) => {
       env.VITE_POSITION === 'open' &&
       vueDevTools({ launchEditor: env.VITE_EDITOR }),
       vuePlugin(),
-      svgBuilder(['./src/assets/icons/'], base, outDir, 'assets', mode),
-      [Banner(`\n Build based on gin-vue-admin \n Time : ${timestamp}`)],
-      UnoCSS(),
-      vueRootValidator()
+      applicationHead(),
+      localSvgSprite(),
+      UnoCSS()
     ]
   }
   return config

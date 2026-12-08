@@ -4,6 +4,7 @@ const icons = new Set(['Folder', 'Tickets', 'User', 'Paperclip', 'UserFilled', '
 export function defineModule(module) {
   if (!/^[a-z][a-z0-9]*$/.test(module.id) || !Array.isArray(module.pages)) throw Error('非法模块声明')
   for (const page of module.pages) {
+    if (page.titles !== undefined && (!page.titles || typeof page.titles !== 'object' || Object.keys(page.titles).sort().join(',') !== 'en-US,zh-CN' || Object.values(page.titles).some(value => typeof value !== 'string' || !value.trim() || value.length > 120))) throw Error('页面标题翻译不完整')
     if (!validPath(page.path) || (page.hidden !== undefined && typeof page.hidden !== 'boolean') || !/^Starter[A-Za-z][A-Za-z0-9]*$/.test(page.name) || !page.title || !entries.has(page.entry) || !icons.has(page.icon) || typeof page.component !== 'function') throw Error('非法页面声明')
   }
   const names = new Set(); const paths = new Set()

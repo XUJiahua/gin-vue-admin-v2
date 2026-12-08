@@ -92,6 +92,7 @@ func TestDisplayDeclarations(t *testing.T) {
 	}
 	m := example(t)
 	m.Fields[1].EnumLabels["open"] = `待处理 & "复核"`
+	m.Locales["zh-CN"].Fields["status"].EnumLabels["open"] = m.Fields[1].EnumLabels["open"]
 	if err := m.Validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -116,5 +117,35 @@ func TestEnumTonesAreOptionalFinitePresentation(t *testing.T) {
 	m.Fields[1].EnumTones = nil
 	if err := m.Validate(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestProductMetadataRejectsIncompleteAndUnsafeDeclarations(t *testing.T) {
+	for name, change := range map[string]func(*Manifest){
+		"old input":             func(m *Manifest) { m.Locales = nil },
+		"missing query":         func(m *Manifest) { m.Query = nil },
+		"unknown search":        func(m *Manifest) { m.Query.Search = []string{"owner_id"} },
+		"enum search":           func(m *Manifest) { m.Query.Search = []string{"status"} },
+		"string filter":         func(m *Manifest) { m.Query.Filters = []string{"title"} },
+		"sort expression":       func(m *Manifest) { m.Query.Sort = []string{"name DESC"} },
+		"duplicate columns":     func(m *Manifest) { m.Presentation.Columns = []string{"title", "title"} },
+		"missing group field":   func(m *Manifest) { m.Presentation.Groups[0].Fields = []string{"title"} },
+		"duplicate group field": func(m *Manifest) { m.Presentation.Groups[0].Fields = append(m.Presentation.Groups[0].Fields, "title") },
+		"missing English field": func(m *Manifest) { delete(m.Locales["en-US"].Fields, "title") },
+		"missing English enum":  func(m *Manifest) { delete(m.Locales["en-US"].Fields["status"].EnumLabels, "open") },
+		"caption drift":         func(m *Manifest) { m.Fields[0].Label = "漂移" },
+		"unsafe help": func(m *Manifest) {
+			f := m.Locales["en-US"].Fields["title"]
+			f.Help = "<script>"
+			m.Locales["en-US"].Fields["title"] = f
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := example(t)
+			change(&m)
+			if m.Validate() == nil {
+				t.Fatal("unsafe metadata accepted")
+			}
+		})
 	}
 }

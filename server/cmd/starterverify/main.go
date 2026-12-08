@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -54,7 +55,26 @@ func main() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	result := verifier.Verify(ctx, source, bundle)
+	// Environment jobs retain raw diagnostics in their encrypted-export family.
+	// Standalone invocations use a private sibling outside source/candidate.
+	logs := report + ".private"
+	if home := os.Getenv("STARTER_PREVIEW_HOME"); home != "" {
+		logs, err = environmentLogs(home)
+	} else {
+		err = os.Mkdir(logs, 0700)
+	}
+	if err != nil {
+		file.Close()
+		fmt.Fprintln(os.Stderr, "cannot create private evidence directory")
+		os.Exit(2)
+	}
+	result := verifier.VerifyWithLogs(ctx, source, bundle, logs)
+	metadata, _ := json.Marshal(map[string]string{"report": report, "baselineCommit": result.BaselineCommit, "candidateSha256": result.CandidateSHA256})
+	if err = os.WriteFile(filepath.Join(logs, "context.json"), metadata, 0600); err != nil {
+		file.Close()
+		fmt.Fprintln(os.Stderr, "cannot retain private verification context")
+		os.Exit(1)
+	}
 	encoder := json.NewEncoder(file)
 	encoder.SetIndent("", "  ")
 	err = encoder.Encode(result)
@@ -63,9 +83,40 @@ func main() {
 		fmt.Fprintln(os.Stderr, "cannot write report")
 		os.Exit(1)
 	}
-	fmt.Printf("%s: %d/%d; roles %d/%d; report %s\n", result.Status, result.Passed, result.Expected, result.RolePassed, result.RoleExpected, report)
+	fmt.Printf("%s: %d/%d; roles %d/%d; query %d/%d; report %s\n", result.Status, result.Passed, result.Expected, result.RolePassed, result.RoleExpected, result.QueryPassed, result.QueryExpected, report)
 	if result.Status != "passed" {
 		fmt.Fprintln(os.Stderr, result.Error)
 		os.Exit(1)
 	}
+}
+
+// A fresh environment has no runs yet. Create only the owned private child;
+// never repair permissions or follow an existing symlink supplied as state.
+func environmentLogs(home string) (string, error) {
+	resolved, err := filepath.EvalSymlinks(home)
+	if err != nil || !filepath.IsAbs(home) || resolved != filepath.Clean(home) {
+		return "", fmt.Errorf("private evidence path must be absolute without symlinks")
+	}
+	privateDirectory := func(path string) error {
+		info, err := os.Lstat(path)
+		if err != nil {
+			return err
+		}
+		owner, ok := info.Sys().(*syscall.Stat_t)
+		if !info.IsDir() || info.Mode().Perm() != 0700 || !ok || owner.Uid != uint32(os.Getuid()) {
+			return fmt.Errorf("unsafe private evidence directory")
+		}
+		return nil
+	}
+	if err := privateDirectory(home); err != nil {
+		return "", err
+	}
+	runs := filepath.Join(home, "runs")
+	if err := os.Mkdir(runs, 0700); err != nil && !os.IsExist(err) {
+		return "", err
+	}
+	if err := privateDirectory(runs); err != nil {
+		return "", err
+	}
+	return os.MkdirTemp(runs, "independent-verifier-")
 }

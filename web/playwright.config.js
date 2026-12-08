@@ -20,7 +20,7 @@ export default defineConfig({
   testDir: './tests',
   projects: [{ name: suite, testMatch: `**/${spec.file}.spec.js` }],
   fullyParallel: false, workers: 1, retries: 0,
-  use: {
+  use: { locale: 'zh-CN',
     baseURL: target.origins.local, headless: true,
     launchOptions: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } : {},
     trace: 'retain-on-failure'

@@ -7,9 +7,11 @@ import (
 	"errors"
 	authz "github.com/flipped-aurora/gin-vue-admin/server/internal/starter/access"
 	starteraudit "github.com/flipped-aurora/gin-vue-admin/server/internal/starter/audit"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/listquery"
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identity"
@@ -83,23 +85,34 @@ func (s *Service) Memberships(ctx context.Context) ([]Membership, error) {
 	return rows, err
 }
 
+type Query = listquery.Query
+type PageMeta = listquery.Meta
+
+var querySpec = listquery.Spec{Search: []string{"title"}, Sort: map[string]string{"id": "id", "title": "title", "createdAt": "created_at", "updatedAt": "updated_at"}}
+
 func (s *Service) List(ctx context.Context, tenant string, limit, offset int) ([]Project, error) {
+	rows, _, err := s.Query(ctx, tenant, Query{Limit: limit, Offset: offset})
+	return rows, err
+}
+func (s *Service) Query(ctx context.Context, tenant string, query Query) ([]Project, PageMeta, error) {
 	p, scope, err := access(ctx, s.db, tenant, "read")
 	if err != nil {
-		return nil, err
+		return nil, PageMeta{}, err
 	}
-	if limit < 1 || limit > 100 || offset < 0 || offset > 100000 {
-		return nil, ErrInvalid
+	rows, meta, err := listquery.Page[Project](scoped(s.db.WithContext(ctx).Model(&Project{}), tenant, p, scope), query, querySpec)
+	if errors.Is(err, listquery.ErrInvalid) {
+		err = ErrInvalid
 	}
-	rows := []Project{}
-	err = scoped(s.db.WithContext(ctx), tenant, p, scope).Order("id").Limit(limit).Offset(offset).Find(&rows).Error
-	return rows, err
+	return rows, meta, err
 }
 
 func (s *Service) Get(ctx context.Context, tenant, id string) (Project, error) {
 	p, scope, err := access(ctx, s.db, tenant, "read")
 	if err != nil {
 		return Project{}, err
+	}
+	if !validID(id) {
+		return Project{}, ErrInvalid
 	}
 	var row Project
 	err = scoped(s.db.WithContext(ctx), tenant, p, scope).Where("id = ?", id).Take(&row).Error
@@ -109,10 +122,20 @@ func (s *Service) Get(ctx context.Context, tenant, id string) (Project, error) {
 	return row, err
 }
 
+type FieldError struct{ Field string }
+
+func (e *FieldError) Error() string { return "invalid project field" }
+func (e *FieldError) Unwrap() error { return ErrInvalid }
+
 func titleValue(title string) (string, error) {
 	title = strings.TrimSpace(title)
 	if !utf8.ValidString(title) || utf8.RuneCountInString(title) < 1 || utf8.RuneCountInString(title) > 200 {
-		return "", ErrInvalid
+		return "", &FieldError{Field: "title"}
+	}
+	for _, r := range title {
+		if unicode.IsControl(r) {
+			return "", &FieldError{Field: "title"}
+		}
 	}
 	return title, nil
 }
