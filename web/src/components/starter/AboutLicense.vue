@@ -6,7 +6,7 @@
       <div class="starter-about-content" role="region" :aria-label="t('about.region')" tabindex="0">
         <h2>{{ applicationName }}</h2>
         <p v-if="applicationAbout">{{ applicationAbout }}</p>
-        <dl><dt>{{ t('about.version') }}</dt><dd>{{ packageInfo.version }}</dd></dl>
+        <dl><dt>{{ t('about.version') }}</dt><dd>{{ packageInfo.version }}</dd><dt>{{ t('about.build') }}</dt><dd>{{ buildId || t('about.development') }}</dd></dl>
         <nav v-if="applicationLinks.length" :aria-label="t('about.resources')" class="starter-resource-links">
           <a v-for="link in applicationLinks" :key="link.href" :href="link.href" rel="noreferrer">{{ link.label }}</a>
         </nav>
@@ -23,6 +23,7 @@ import IconAction from './IconAction.vue'
 import { applicationName, applicationAbout, applicationLinks } from '@/starter/branding'
 import packageInfo from '../../../package.json'
 import { useModalPause } from '@/starter/presentation'
+const buildId = import.meta.env.VITE_STARTER_BUILD_ID
 const dialog = ref(), opened = ref(false), heading = useId()
 useModalPause(opened)
 async function show() { opened.value = true; await nextTick(); dialog.value.showModal() }
@@ -40,7 +41,7 @@ h2 { margin-block: 0 .5rem; font-size: 1.0625rem; font-weight: 650; overflow-wra
 .starter-about-content { min-block-size: 0; overflow: auto; padding: 1rem; line-height: 1.6; overscroll-behavior: contain; }
 p { margin-block: .75rem; }
 dl { display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
-dd { margin: 0; }
+dd { margin: 0; min-inline-size: 0; overflow-wrap: anywhere; }
 a { color: var(--starter-accent); text-decoration: underline; text-underline-offset: .2em; overflow-wrap: anywhere; }
 .starter-resource-links { display: flex; flex-wrap: wrap; gap: 1rem; }
 footer { justify-content: flex-end; border-block-start: 1px solid var(--starter-border); }

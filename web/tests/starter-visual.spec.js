@@ -1,7 +1,9 @@
+import { openAccount } from './helpers/account.js'
 // Product presentation acceptance on the real embedded artifact, separate from 28+14.
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 const personas = JSON.parse(readFileSync(process.env.STARTER_E2E_PERSONAS, 'utf8'))
+const target = JSON.parse(readFileSync(process.env.STARTER_E2E_TARGET, 'utf8'))
 const application = JSON.parse(readFileSync(new URL('../application.json', import.meta.url), 'utf8'))
 async function openTools(page) {
   const disclosure = page.locator('details.starter-tools-disclosure')
@@ -43,6 +45,53 @@ async function about(page, close = 'escape') {
   await expect(dialog).not.toBeVisible(); await expect(button).toBeFocused()
   await expect(page.getByRole('tooltip', { name: '关闭关于应用' })).toHaveCount(0)
 }
+
+for (const language of ['zh-CN', 'en-US']) test(`011 production shell keeps account and paged detail navigation in ${language}`, async ({ page, context }, info) => {
+  await login(page)
+  const english = language === 'en-US'
+  await page.locator('details.starter-tools-disclosure').getByRole('combobox', { name: /^(语言|Language)$/ }).selectOption(language)
+  const token = await page.evaluate(() => localStorage.getItem('token'))
+  for (let i = 0; i < 25; i++) expect((await page.request.post('/api/starter/tenants/alpha/projects', { headers: { 'x-token': token }, data: { title: `011 Shell ${String(i).padStart(2, '0')}` } })).status()).toBe(200)
+  await page.goto('/#/starter/projects?tenant=alpha&q=011&sort=title&direction=asc&offset=0')
+  await page.getByRole('button', { name: english ? 'Next' : '下一页', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: '21–25' })).toBeVisible()
+  const listURL = page.url()
+  const detail = page.getByRole('link', { name: '011 Shell 20', exact: true }).filter({ visible: true })
+  const href = await detail.getAttribute('href')
+  await detail.click()
+  await expect(page.getByRole('heading', { name: english ? 'Projects details' : '项目详情', exact: true })).toBeVisible()
+  const other = await context.newPage()
+  await other.goto(href)
+  await expect(other.getByRole('heading', { name: english ? 'Projects details' : '项目详情', exact: true })).toBeVisible()
+  await other.close()
+  await page.getByRole('link', { name: english ? 'Back to Projects' : '返回项目列表', exact: true }).click()
+  await expect(page).toHaveURL(listURL)
+  await expect(page.getByRole('link', { name: '011 Shell 20', exact: true }).filter({ visible: true })).toBeVisible()
+  const tabs = page.getByRole('navigation', { name: english ? 'Open pages' : '已打开页面', exact: true })
+  await expect(tabs.getByRole('link', { name: english ? 'Projects' : '项目管理', exact: true })).toHaveCount(1)
+  await expect(tabs.locator('a[aria-current=page]')).toHaveAttribute('href', /offset=20/)
+  for (const width of [1440, 1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(page.locator('.application-context')).toHaveCount(0)
+    await expect(page.getByRole('combobox', { name: english ? 'Current tenant' : '当前租户', exact: true })).toBeVisible()
+    await expect(page.locator('.tenant-label')).toContainText('alpha')
+    const trigger = page.getByRole('button', { name: /^(账号 |Account )/ })
+    await trigger.focus(); await page.keyboard.press('Enter')
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('button', { name: english ? 'Sign out' : '退出登录', exact: true })).toBeFocused()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({ path: info.outputPath(`shell-account-${language}-${width}.png`), fullPage: true, animations: 'disabled' })
+    await page.keyboard.press('Escape'); await expect(trigger).toBeFocused()
+    await openTools(page)
+    const aboutButton = page.getByRole('button', { name: english ? 'About this app' : '关于应用', exact: true })
+    await aboutButton.click()
+    const dialog = page.getByRole('dialog', { name: english ? 'About this app' : '关于应用', exact: true })
+    await expect(dialog.getByText(target.build.buildId, { exact: true })).toBeVisible()
+    await page.keyboard.press('Escape'); await expect(aboutButton).toBeFocused()
+    await closeTools(page)
+    await page.screenshot({ path: info.outputPath(`shell-list-${language}-${width}.png`), fullPage: true, animations: 'disabled' })
+  }
+})
 for (const width of [1440, 390, 320]) test(`real chrome, icons and about preserve context at ${width}`, async ({ page }, info) => {
   await page.setViewportSize({ width, height: 900 }); await login(page)
   await expect(page.getByRole('button', { name: '打开业务导航' })).toHaveCount(width < 800 ? 1 : 0)
@@ -58,7 +107,7 @@ for (const width of [1440, 390, 320]) test(`real chrome, icons and about preserv
     await expect(trigger).toHaveAttribute('aria-label', '打开业务导航')
   }
   const url = page.url(), tenant = await page.locator('.tenant-label').textContent()
-  for (const label of ['关于应用', '刷新权限', '退出登录']) {
+  for (const label of ['关于应用', '刷新权限']) {
     await openTools(page)
     const button = page.getByRole('button', { name: label, exact: true })
     const box = await button.boundingBox(); expect(box.width).toBeGreaterThanOrEqual(44); expect(box.height).toBeGreaterThanOrEqual(44)
@@ -67,9 +116,18 @@ for (const width of [1440, 390, 320]) test(`real chrome, icons and about preserv
     await button.hover(); await hint.hover(); await expect(hint).toBeVisible()
     await page.keyboard.press('Escape'); await expect(hint).toBeHidden()
   }
+  // 011: logout is a labeled action in the account disclosure, rather than
+  // an icon tooltip. Preserve its target/keyboard reachability explicitly.
+  const accountPanel = await openAccount(page)
+  const signOut = accountPanel.getByRole('button', { name: '退出登录', exact: true })
+  const signOutBox = await signOut.boundingBox()
+  expect(signOutBox.width).toBeGreaterThanOrEqual(44); expect(signOutBox.height).toBeGreaterThanOrEqual(44)
+  await signOut.focus(); await expect(signOut).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: /^账号 / })).toBeFocused()
   await openTools(page)
   if (width === 1440) {
-    await expect(page.getByRole('status').filter({ hasText: '预览版本' })).toBeVisible()
+    await expect(page.getByRole('status', { name: /^预览版本/ })).toBeVisible()
     await page.clock.install()
     let polls = 0; page.on('request', (request) => { if (new URL(request.url()).pathname === '/__starter/preview') polls++ })
     await page.getByRole('button', { name: '关于应用', exact: true }).click()

@@ -9,6 +9,7 @@
 <script>
 // One active hint: moving focus to another action dismisses the previous hint.
 let dismissActiveHint
+export function dismissActionHints() { dismissActiveHint?.() }
 </script>
 <script setup>
 import { computed, onUnmounted, ref, watch } from 'vue'

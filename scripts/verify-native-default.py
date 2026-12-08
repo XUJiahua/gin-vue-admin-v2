@@ -51,7 +51,10 @@ try:
   call('POST',prefix+'/element/'+node+'/value',{'text':text})
   assert js('return document.querySelector(arguments[0]).value===arguments[1]',selector,text), 'native input replacement failed'
  def click_text(text,activate=True):
-  if text in ['关于应用','退出登录']:
+  if text=='退出登录':
+   js('document.querySelector(".account-trigger").focus()')
+   if js('return document.querySelector(".account-trigger").getAttribute("aria-expanded")!=="true"'): native_key('Return')
+  if text=='关于应用':
    js('const d=document.querySelector("details.starter-tools-disclosure");if(d && !d.open){d.querySelector("summary").focus()}')
    if js('const d=document.querySelector("details.starter-tools-disclosure");return d && !d.open'): native_key('Return')
   wait('return [...document.querySelectorAll("button")].some(b=>(b.textContent.trim()==='+json.dumps(text)+' || b.getAttribute("aria-label")==='+json.dumps(text)+') && !b.disabled && b.getAttribute("aria-disabled")!=="true" && b.getClientRects().length)')

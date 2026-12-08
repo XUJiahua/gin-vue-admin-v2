@@ -83,7 +83,7 @@ try{
  const owner=page.getByRole('navigation',{name:'业务导航'}).getByRole('link',{name:'产品质量任务管理',exact:true})
  if(await owner.getAttribute('aria-current')!=='location')throw Error('hidden detail navigation ownership missing')
  const navigationStart=(await fs.readFile(debug,'utf8')).length;await owner.focus();await speech('产品质量任务管理',navigationStart);await page.waitForTimeout(3500)
- await page.getByRole('navigation',{name:'面包屑'}).getByRole('link',{name:'产品质量任务管理'}).focus();await page.keyboard.press('Tab')
+ await page.getByRole('main').getByRole('link',{name:'返回产品质量任务列表',exact:true}).focus();await page.keyboard.press('Tab')
  await page.locator('.entity-id details').first().locator('summary').focus();await page.keyboard.press('Enter')
  const copy=page.getByRole('button',{name:'复制标识 '+record.id});await copy.focus();await page.keyboard.press('Enter')
  await expect(page.getByRole('status').filter({hasText:'已复制完整标识'})).toBeVisible()
@@ -104,7 +104,7 @@ try{
  const completedAudio=await capturedSpeechEnd(join(out,'orca-speech.wav'),brandAudioStart)
  await fs.writeFile(join(out,'application-name-audio-end.json'),JSON.stringify(completedAudio,null,2),{mode:0o600})
  status='passed'
- await fs.writeFile(join(out,'assertions.json'),JSON.stringify({status:'ui-tasks-completed-speech-proof-pending',source:target.source,build:target.build,checks:['real Orca form label speech','native keyboard cancel returns focus','real CRUD','hidden owner location and breadcrumb traversal','real Orca copy status speech','exact original clipboard bytes','real application-name speech followed by captured PCM completion']},null,2),{mode:0o600})
+ await fs.writeFile(join(out,'assertions.json'),JSON.stringify({status:'ui-tasks-completed-speech-proof-pending',source:target.source,build:target.build,checks:['real Orca form label speech','native keyboard cancel returns focus','real CRUD','hidden owner location and detail return traversal','real Orca copy status speech','exact original clipboard bytes','real application-name speech followed by captured PCM completion']},null,2),{mode:0o600})
 }finally{
  if(browser)try{await browser.close()}catch(e){status='failed';await fs.writeFile(join(out,'browser-cleanup-failure.log'),String(e.stack),{mode:0o600})}
  for(const p of processes.reverse())if(p.exitCode===null&&p.signalCode===null){p.kill('SIGTERM');await Promise.race([new Promise(r=>p.once('exit',r)),new Promise(r=>setTimeout(r,3000))]);if(p.exitCode===null&&p.signalCode===null){p.kill('SIGKILL');await new Promise(r=>p.once('exit',r))}}

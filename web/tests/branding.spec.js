@@ -1,3 +1,4 @@
+import { signOut } from './helpers/account.js'
 // 008-B live production presentation cases; separate from the fixed business/security denominator.
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
@@ -113,7 +114,7 @@ for (const language of ['zh-CN', 'en-US']) for (const width of [1440, 1280, 390,
   await expect(page.getByRole('heading', { name: english ? 'Customers' : '客户管理', exact: true })).toBeVisible()
   await noNotice(page)
   await tools(page)
-  await page.getByRole('button', { name: english ? 'Sign out' : '退出登录', exact: true }).click()
+  await signOut(page, english)
   await expect(page.getByPlaceholder(english ? 'Enter your username' : '请输入用户名')).toBeVisible()
   await noNotice(page)
 })
