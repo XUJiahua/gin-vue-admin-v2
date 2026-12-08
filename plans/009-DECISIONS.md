@@ -1383,3 +1383,39 @@ commit to projects. Keep the original10s render wait and preserve its rejection.
 The independent200 control must still render. This negative becoming a successful
 test does not repair admission; original formal cold success/no-unexpected-events
 assertions stay unchanged. The prior intentionally red test/raw/Source remain.
+
+## Selected A: single production CSS asset, unchanged JS splitting
+
+Parent selects only build.cssCodeSplit=false as a limited resource-delivery
+mitigation. Exact380 PR output has13JS+11CSS in the callback route-preload union
+per origin,48 resource identities for two origins; actual rejected set includes
+the Projects component and8 direct imports. This supports reducing lawful asset
+fanout, not a claim to know the old CI's unique queue/network cause. The31<=32
+asset-envelope estimate excludes unknown timing/HTML/API/residency details and is
+not a hard upper bound on all requests.
+
+Baseline is fixed006e893791c7c56257d391cf3866a3cf83a65ab7 (completed helper repair
+and finite attribution cleanup). A differs only in this one Vite build setting
+and necessary009 docs. No JS source/chunking/evaluation, production routing/auth/
+admission/TLS, frontend fixture protocol/traffic, cache/retry, workload or budgets
+change. Vite8.0.10 documents one project CSS file when splitting is disabled;
+actual build graph is the check. Generated JS bytes/hashes can change due to CSS
+references and source/build metadata; do not call emitted JS byte-identical.
+
+Build both immutable artifacts with the existing builder; bind source/build/
+manifest/binaries and inspect entry CSS count/total bytes, surviving dynamic JS
+imports and absence of route-CSS preload waves before any browser. Run the
+original formal cold case once on baseline, then once on A, serially/fresh/retry0
+with exact allocation cleanup between them. Original H2,32MiB streaming upload,
+independent two-end OIDC, four WS/SSE,10s, business POST, subject and no-unexpected-
+events assertions all remain. Baseline green is non-reproduction, never a reason
+to loop for red. A red stops; no automatic JS-bundle fallback or replay.
+
+If A cold passes, run exactly the existing full formal UI/material case once on
+that same A artifact, fresh. Earlier/global CSS arrival/order affects applicable
+normal/forced focus, shadow-none/outline/44px and other original UI assertions;
+do not replace the case with fewer steps or reuse old visual green. UI red stops
+for its own finite facts. These at most three original case executions are not a
+local full13/capacity/24 rerun. Both old previews/leases and all red/control
+evidence remain. No intermediate push/fullCI. After these bounded results,
+concentrate the candidate for parent incremental Standards/Spec and required CI.

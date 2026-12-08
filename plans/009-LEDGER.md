@@ -2281,4 +2281,14 @@ f3498731f72bbe7d389a80b36b3ef14f315cdf589583bbd79bd49a354ac39120.
 No admission occupancy/root-cause proof or fix. Parent requests only bounded static
 fanout/envelope comparison of at most two remedies next; no bundler/admission/TLS
 or fixture-traffic change, new controller, load experiment or push is authorized yet.
+
+Parent now explicitly selects A only: production CSS splitting disabled, no JS
+bundle/chunk/logic, auth/admission/TLS/fixture/H2/cache/retry/budget changes.
+Selection/design recorded before editing the flag. Existing builder has begun
+an immutable006e baseline release; its detached source stays006e while primary
+records the candidate. Record implementationHeadAtEnd separately if it advances.
+Actual build graph verification precedes baseline/A original-cold once each,
+serial fresh cleanup; A success permits exactly one original full UI/material
+case on the same artifact. No looping on a green baseline/new A red; no automatic
+fallback, full13/capacity/24 or intermediate push. Details/limits in DECISIONS.
 /home/jiahua/.local/state/starter-tunnel-module-11my3o3u/integration-e255-development/remaining-locale-factory-fix.json SHA 02973602efac0eb2463518f369c78c36af7b9e80ef7703f956ef44ba7479588a.
