@@ -140,3 +140,8 @@ HTTPS noble-updates/security main 和固定公开镜像的原 Ubuntu keyring 建
 `node scripts/verify-browser-apt-install.mjs` 分别检查篡改反例，以及实际 network-none
 安装/NSS数据库和篡改后包数据库未变。缓存仅两种固定 NSS 包和签名元数据，不是
 模块插件或通用 package hook。现有27/28+14/新13分母不变。
+
+`node scripts/verify-dataset-intent-cleanup.mjs` independently checks real exact
+Docker absence for saved private pre-creation Dataset intents, plus mismatched
+identity, initialized/nonempty data and daemon-response negatives. It creates no
+containers or networks and does not substitute for normal Dataset lifecycle gates.

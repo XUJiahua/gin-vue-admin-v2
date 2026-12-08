@@ -3,7 +3,7 @@ import {fixtureHash} from './fixture-action.mjs'
 import {releasePath} from './artifact.mjs'
 import {saveState,saveDataset,datasetPrivate} from './state.mjs'
 import * as fs from 'node:fs/promises'
-import { join } from 'node:path'
+import { join,basename,dirname,isAbsolute } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { uuid, run, json, write, fail, hash, exists } from './core.mjs'
 import {verifyFixtureImage,fixtureImageSource} from './tunnel-images.mjs'
@@ -29,12 +29,13 @@ export async function createDataset(instance, build, fixture, {empty=false}={}) 
  if(build.manifest.fixtureStorage==='private-dataset/v1'){d.privatePath=join(path,'private');await fs.mkdir(d.privatePath,{mode:0o700})}
  // Record allocation intent before contacting Docker; random exact name and labels enable crash diagnosis.
  d.containerName='starter-dataset-'+datasetId
+ d.creationPhase='intent';d.dataDirectory=join(path,'pgdata')
  await saveDataset(d); instance.dataset=d; await saveState(instance)
- d.dataDirectory=join(path,'pgdata');await fs.mkdir(d.dataDirectory,{mode:0o700})
+ await fs.mkdir(d.dataDirectory,{mode:0o700})
  const env={...process.env,POSTGRES_PASSWORD:d.passwords.operator}
- d.imageProof=await verifyFixtureImage(fixtureImageSource,'postgres');await saveDataset(d)
+ d.imageProof=await verifyFixtureImage(fixtureImageSource,'postgres');d.creationPhase='create-requested';await saveDataset(d)
  d.containerId=(await run('docker',['run','-d','--name',d.containerName,'--label','task='+d.task,'--label','purpose=baseline-dataset','--label','starter.manager='+d.managerId,'--label','starter.dataset='+datasetId,'--label','starter.allocation='+d.allocationId,'--memory=512m','--cpus=1','--pids-limit=128','--user',`${process.getuid()}:${process.getgid()}`,'-v',d.dataDirectory+':/var/lib/postgresql/data','-p','127.0.0.1::5432','-e','POSTGRES_PASSWORD','-e','POSTGRES_USER=operator',d.imageProof.reference,'postgres','-c','max_wal_size=128MB','-c','min_wal_size=32MB','-c','checkpoint_timeout=30s'],{env})).toString().trim()
- await saveDataset(d); instance.dataset=d; await saveState(instance)
+ d.creationPhase='created';await saveDataset(d); instance.dataset=d; await saveState(instance)
  for(let n=0;n<90;n++) { try {await run('docker',['exec',d.containerId,'pg_isready','-h','127.0.0.1','-U','operator','-d','postgres']);await sql(d,'SELECT 1;'); break} catch(e) {if(n===89)throw e; await new Promise(r=>setTimeout(r,500))} }
  const c=await inspectDataset(d), port=c.NetworkSettings.Ports['5432/tcp'][0].HostPort
  const dsn=(role,password)=>`postgres://${role}:${password}@127.0.0.1:${port}/business?sslmode=disable`
@@ -71,11 +72,36 @@ export async function checkDataset(d,build) {
  if(JSON.stringify(d.migrations)!==JSON.stringify(build.manifest.migrations)||d.grantsHash!==build.manifest.files['runtime-grants.sql'])fail('needs-migration: explicit reviewed offline action required; old build preserved')
  await run(releasePath(build,'starterctl'),['check'],{env:{...process.env,STARTER_DATABASE_DSN:d.ownerDSN}})
 }
+// A recorded pre-create failure has no container ID or initialized cluster to
+// prove. Its private intent and exact daemon absence are separate evidence.
+async function inspectUncreatedDataset(d){
+ const uuidPattern=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/
+ if(d.format!=='starter-dataset/v1'||!['test','preview'].includes(d.mode)||![d.datasetId,d.managerId,d.allocationId].every(x=>uuidPattern.test(x))||!uuidPattern.test(basename(dirname(dirname(d.path))))||!isAbsolute(d.path)||basename(d.path)!==d.datasetId||basename(dirname(d.path))!=='datasets'||d.containerName!=='starter-dataset-'+d.datasetId||!/^[-a-zA-Z0-9_]{1,100}$/.test(d.task)||d.containerId||!['intent','create-requested'].includes(d.creationPhase)||d.clusterSystemIdentifier||d.objectIdentity||d.schemaReady||d.ownerDSN||d.appDSN||d.migrations||d.grantsHash||d.dataDirectory!==join(d.path,'pgdata')||d.privatePath&&d.privatePath!==join(d.path,'private'))fail('uncreated Dataset intent identity mismatch')
+ for(const directory of [dirname(dirname(d.path)),dirname(d.path),d.path,...(d.privatePath?[d.privatePath]:[])]){const stat=await fs.lstat(directory);if(!stat.isDirectory()||stat.isSymbolicLink()||stat.uid!==process.getuid()||stat.mode&0o077||await fs.realpath(directory)!==directory)fail('uncreated Dataset directory is not private')}
+ const file=datasetPrivate(d),stat=await fs.lstat(file)
+ if(!stat.isFile()||stat.isSymbolicLink()||stat.uid!==process.getuid()||stat.mode&0o077)fail('uncreated Dataset intent file is not private')
+ const saved=await json(file)
+ for(const key of ['format','mode','datasetId','managerId','allocationId','task','path','privatePath','containerName','creationPhase','dataDirectory','containerId','clusterSystemIdentifier','objectIdentity','schemaReady','ownerDSN','appDSN','migrations','grantsHash'])if(JSON.stringify(saved[key])!==JSON.stringify(d[key]))fail('uncreated Dataset differs from saved intent')
+ try{
+  await run('docker',['inspect',d.containerName])
+ }catch(error){
+  if(!absentInspect(error,d.containerName))throw error
+  if(await exists(d.dataDirectory)){
+   const stat=await fs.lstat(d.dataDirectory)
+   if(!stat.isDirectory()||stat.isSymbolicLink()||stat.uid!==process.getuid()||stat.mode&0o077||await fs.realpath(d.dataDirectory)!==d.dataDirectory||(await fs.readdir(d.dataDirectory)).length)fail('uncreated Dataset data is not an owned empty directory')
+  }
+  d.cleanupProof={kind:'exact-uncreated-intent',datasetId:d.datasetId,containerName:d.containerName,managerId:d.managerId,allocationId:d.allocationId,task:d.task,creationPhase:d.creationPhase,checkedAt:new Date().toISOString()};await saveDataset(d);return null
+ }
+ if(!d.imageProof)fail('unverified container exists for Dataset intent')
+ return inspectDataset(d)
+}
+
 export async function prepareDatasetDestruction(d) {
  if(!d.cleanupProof){const latest=await json(await exists(datasetPrivate(d))?datasetPrivate(d):join(d.path,'dataset.json'));if(latest.cleanupProof&&latest.datasetId===d.datasetId&&latest.containerId===d.containerId&&latest.objectIdentity===d.objectIdentity&&latest.managerId===d.managerId&&latest.allocationId===d.allocationId)d.cleanupProof=latest.cleanupProof}
- const present=await inspectDataset(d,{allowAbsent:Boolean(d.cleanupProof)})
+ const uncreated=!d.containerId&&['intent','create-requested'].includes(d.creationPhase)
+ const present=uncreated?await inspectUncreatedDataset(d):await inspectDataset(d,{allowAbsent:Boolean(d.cleanupProof)})
  if(!present){
-  if(d.cleanupProof?.containerId!==d.containerId||d.cleanupProof?.objectIdentity!==d.objectIdentity)fail('absent Dataset lacks exact completed ownership proof')
+  if(!uncreated&&(d.cleanupProof?.containerId!==d.containerId||d.cleanupProof?.objectIdentity!==d.objectIdentity))fail('absent Dataset lacks exact completed ownership proof')
   return null
  }
  await validateDataMount(d,present)
