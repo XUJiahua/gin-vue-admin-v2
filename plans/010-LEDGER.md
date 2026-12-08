@@ -124,3 +124,21 @@ is retained: downstream4 includes3live+1fault; current module-quality emits10
 (8live+2fault), default qualitytasks9 emits7live+2fault. Earlier9 shorthand came
 from maintenance prose; observed current-source denominators take precedence.
 No spec/fixture bytes were changed or test removed by010.
+
+Formal R1/maximum2 from parent: Standards found P2 in7f guard; Spec APPROVE did
+not override the independently reproduced counterexample. Parent safe proof
+315b7a426e2be59f15f7f7243c585d9b17de3c298a9ee53d39d34cc9f72b90d2.
+A: discovery2 but selection/result jointly1 accepted. B: same IDs with unrelated
+file/title/project accepted. Preserve7f run facts; no final acceptance/performance
+claim under this incomplete guard. Stdin fix remains confirmed.
+
+R1 repair uses the existing discovery parser and raw report contract. It verifies
+inventory identities/unique complete denominator, selection equality, index/run/
+attempt references, each raw SHA and actual case identity, Source/Build/artifact/
+Dataset references, no retries/failures, and cleanup. It does not change
+results.mjs or any case identity/classification. Generic JSON parse failures are
+bounded to avoid printing raw content. Actual fixed7f module run against the two
+new real-shaped tests is RED (exit1); repaired actual module is GREEN (exit0).
+Additional finite negatives cover missing/empty/duplicate/wrong-project inventory,
+partial/index/Source/Build/hash/Dataset/reference differences and missing raw data.
+New fixed head still requires parent R1 incremental review and complete real CI.
