@@ -1,4 +1,4 @@
-import {verifyFrozen} from './source.mjs'
+import {verifyTunnelSource} from './tunnel-source.mjs'
 // The finite009 Environment/Dataset/Process adapter. No host network path.
 import * as fs from 'node:fs/promises'
 import {join} from 'node:path'
@@ -75,7 +75,7 @@ export async function startTunnel(manager,d,request){
  await fs.mkdir(privateRoot,{recursive:true,mode:0o700})
  if(!d.build){await fs.mkdir(join(d.root,'builds'),{mode:0o700});d.build=await buildArtifact(manager.root,d.worktree,join(d.root,'builds'),{clean:true})}
  const b=await loadArtifact(releasePath(d.build,'manifest.json'))
- await verifyFrozen(d.worktree,b.source)
+ d.tunnel.fixtureSource=await verifyTunnelSource(d.worktree,b.source)
  if(!b.manifest.files['tunnel-fixture']||!b.source.files.some(file=>file.path==='server/internal/starter/e2e/tunnel/main.go'))fail('pinned release needs source-built tunnel acceptance fixture')
  d.build={...d.build,...b};d.source={commit:b.source.commit,sourceHash:b.source.sourceHash,dirty:false};d.dataset={datasetId:uuid(),fixtureVersion:'tunnel/v1',path:join(d.root,'datasets')};await manager.save(d)
  const images={};for(const name of ['postgres','keycloak','browser'])images[name]=await verifyTunnelImage(d.worktree,name)

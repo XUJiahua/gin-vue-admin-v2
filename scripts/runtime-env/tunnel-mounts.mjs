@@ -62,7 +62,7 @@ export class TunnelMounts {
   }
   if(kind==='source'){
    const sourcePath={'source:fetch-trusted':'scripts/runtime-env/fetch-trusted.mjs','source:browser-apt-verify':'scripts/runtime-env/browser-apt-verify.cjs'}[id],expected=this.d.build.source.files.find(file=>file.path===sourcePath)
-   if(!sourcePath||path!==join(this.d.worktree,sourcePath)||!expected||hash(bytes)!==expected.sha256)fail('browser helper is not pinned source')
+   if(!sourcePath||path!==join(this.d.worktree,sourcePath)||!expected||(s.mode&0o777)!==expected.mode||hash(bytes)!==expected.sha256)fail('browser helper is not pinned source')
   }
   const material={id,owner,kind,path,sha256:hash(bytes),bytes:bytes.length,mode:s.mode&0o777}
   if(privateKinds.has(kind))for(const other of this.materials.values())if(privateKinds.has(other.kind)&&other.sha256===material.sha256&&other.owner!==owner)fail('private material reused across owners')
