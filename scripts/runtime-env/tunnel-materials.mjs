@@ -26,6 +26,7 @@ export class TunnelMaterials {
   }
   const helper=join(this.d.build.directory,'source/scripts/runtime-env/fetch-trusted.mjs')
   await this.boundary.origin('source:fetch-trusted','public','source',helper)
+  const aptVerifier=join(this.d.build.directory,'source/scripts/runtime-env/browser-apt-verify.cjs');await this.boundary.origin('source:browser-apt-verify','public','source',aptVerifier);await this.stage('browser','browser-apt-verify.cjs','source:browser-apt-verify')
   for(const [path,id]of [['tls/front-ca.crt','ca:front'],['tls/idp-ca.crt','ca:idp'],['tls/ca.crt','bundle:browser'],['fetch-trusted.mjs','source:fetch-trusted']])await this.stage('browser',path,id)
   for(const key of ['control','a','b']){
    await this.stage('starter-'+key,'tls/ca.crt','ca:pg-'+key);await this.stage('starter-'+key,'idp-ca.crt','ca:idp')
@@ -52,6 +53,7 @@ export class TunnelMaterials {
  environment(component,values,resourceIds){return this.boundary.environment(component,values,resourceIds)}
  async plan(component,environment){
   const bindings=[{type:'bind',source:this.directory(component),target:'/fixture',rw:false}]
+  if(component==='browser')bindings.push({type:'bind',source:this.d.tunnel.publicAPT.directory,target:'/public-apt',rw:false})
   const binaries=component==='browser'||component==='idp'||component==='front'||component.startsWith('edge-tls-')||component.startsWith('echo-')?['tunnel-fixture']:component.startsWith('agent-')?['starteredge','tunnel-fixture']:component.startsWith('pg-')?['starterctl','tunnel-fixture']:['starterd','tunnel-fixture']
   for(const name of binaries)bindings.push({type:'bind',source:join(this.d.build.releaseDirectory,name),target:'/release/'+name,rw:false})
   if(component==='idp')bindings.push({type:'bind',source:join(this.directory(component),'realm.json'),target:'/opt/keycloak/data/import/realm.json',rw:false})

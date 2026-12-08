@@ -17,7 +17,7 @@ export class TunnelResources {
  constructor(manager,d){this.manager=manager;this.d=d}
  async save(){await this.manager.save(this.d)}
  async network(key,{internal=true}={}){
-  if(!['public','control','edge-a','edge-b','egress-a','egress-b','browser-setup'].includes(key)||internal!==!['public','browser-setup'].includes(key))fail('unreviewed tunnel network')
+  if(!['public','control','edge-a','edge-b','egress-a','egress-b','browser-setup'].includes(key)||internal!==(key!=='public'))fail('unreviewed tunnel network')
   const d=this.d,subnetProof=await chooseTunnelSubnet(d.allocationId),ref={subnetProof,key,name:'starter-tn-'+d.allocationId.slice(0,8)+'-'+key,internal,creationAttempted:true}
   d.tunnel.networks.push(ref);await this.save()
   const raw=await run('docker',['network','create','--driver','bridge','--subnet',subnetProof.subnet,'--internal='+internal,'--ipv6=false','--label','task='+d.task,'--label','purpose='+tunnelPurpose,'--label','starter.manager='+d.managerId,'--label','starter.allocation='+d.allocationId,'--label','starter.instance='+d.instanceId,ref.name])

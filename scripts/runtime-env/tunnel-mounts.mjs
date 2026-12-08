@@ -1,16 +1,18 @@
 // Finite acceptance-fixture compartments, not a general secret manager/hook API.
 // The caller records original operator-generated material BEFORE staging copies.
 import * as fs from 'node:fs/promises'
-import {join,relative,resolve} from 'node:path'
+import {join,relative,resolve,dirname} from 'node:path'
+import {isDeepStrictEqual} from 'node:util'
 import {X509Certificate} from 'node:crypto'
 import {hash,fail,write} from './core.mjs'
+import {checkedBrowserAPT} from './browser-apt.mjs'
 
 const inside=(parent,path)=>path===parent||path.startsWith(parent+'/')
 const privateKinds=new Set(['leaf-key','realm','enrollment','operator','secret'])
 const componentKeys=new Set(['browser','idp','starter-control','starter-a','starter-b','pg-control','pg-a','pg-b','agent-a','agent-b','front','edge-tls-a','edge-tls-b','echo-a','echo-b'])
 function policies(){
  const policies={
-  browser:{'tls/front-ca.crt':'ca:front','tls/idp-ca.crt':'ca:idp','tls/ca.crt':'bundle:browser','fetch-trusted.mjs':'source:fetch-trusted','cdp.json':'config:browser-cdp'},
+  browser:{'tls/front-ca.crt':'ca:front','tls/idp-ca.crt':'ca:idp','tls/ca.crt':'bundle:browser','fetch-trusted.mjs':'source:fetch-trusted','browser-apt-verify.cjs':'source:browser-apt-verify','cdp.json':'config:browser-cdp'},
   idp:{'realm.json':'realm:idp','tls/server.crt':'leaf:idp','tls/server.key':'leaf-key:idp'},
   front:{'front.json':'config:front','tls/server.crt':'leaf:front','tls/server.key':'leaf-key:front'},
   'starter-control':{'oidc.json':'config:oidc-control','idp-ca.crt':'ca:idp','tls/ca.crt':'ca:pg-control','tunnel.json':'config:control','upstream-ca.crt':'bundle:upstream'}
@@ -59,8 +61,8 @@ export class TunnelMounts {
    for(const block of blocks){const cert=new X509Certificate(block);if(cert.ca===id.startsWith('leaf:'))fail('wrong certificate class')}
   }
   if(kind==='source'){
-   const expected=this.d.build.source.files.find(file=>file.path==='scripts/runtime-env/fetch-trusted.mjs')
-   if(id!=='source:fetch-trusted'||path!==join(this.d.build.directory,'source/scripts/runtime-env/fetch-trusted.mjs')||!expected||hash(bytes)!==expected.sha256)fail('browser helper is not pinned source')
+   const sourcePath={'source:fetch-trusted':'scripts/runtime-env/fetch-trusted.mjs','source:browser-apt-verify':'scripts/runtime-env/browser-apt-verify.cjs'}[id],expected=this.d.build.source.files.find(file=>file.path===sourcePath)
+   if(!sourcePath||path!==join(this.d.build.directory,'source',sourcePath)||!expected||hash(bytes)!==expected.sha256)fail('browser helper is not pinned source')
   }
   const material={id,owner,kind,path,sha256:hash(bytes),bytes:bytes.length,mode:s.mode&0o777}
   if(privateKinds.has(kind))for(const other of this.materials.values())if(privateKinds.has(other.kind)&&other.sha256===material.sha256&&other.owner!==owner)fail('private material reused across owners')
@@ -116,6 +118,7 @@ export class TunnelMounts {
   const directory=this.directory(component),release=this.d.build.releaseDirectory
   const binaries=component==='browser'||component==='idp'||component==='front'||component.startsWith('edge-tls-')||component.startsWith('echo-')?['tunnel-fixture']:component.startsWith('agent-')?['starteredge','tunnel-fixture']:component.startsWith('pg-')?['starterctl','tunnel-fixture']:['starterd','tunnel-fixture']
   if(binding.source===directory&&binding.target==='/fixture'&&!binding.rw)return
+  if(component==='browser'&&this.d.tunnel?.publicAPT&&binding.source===this.d.tunnel.publicAPT.directory&&binding.target==='/public-apt'&&!binding.rw){const actual=await checkedBrowserAPT(dirname(dirname(this.d.root)));if(!isDeepStrictEqual(actual.files,this.d.tunnel.publicAPT.files))fail('public package provenance changed');for(const name of Object.keys(actual.files)){const bytes=await fs.readFile(join(actual.directory,name));for(const material of this.materials.values())if(privateKinds.has(material.kind)&&hash(bytes)===material.sha256)fail('foreign private material in public package cache');for(const secret of this.secrets.values())if(bytes.includes(Buffer.from(secret.value)))fail('foreign secret in public package cache')}return}
   if(component==='idp'&&binding.source===join(directory,'realm.json')&&binding.target==='/opt/keycloak/data/import/realm.json'&&!binding.rw)return
   for(const name of binaries)if(binding.source===join(release,name)&&binding.target==='/release/'+name&&!binding.rw){const s=await fs.lstat(binding.source);if(!s.isFile()||s.isSymbolicLink()||hash(await fs.readFile(binding.source))!==this.d.build.manifest.files[name])fail('public executable bytes differ from Build');return}
   const mutable=component==='browser'?{source:join(this.d.root,'browser-artifacts'),target:join(this.d.root,'browser-artifacts')}:component.startsWith('agent-')?{source:join(this.d.root,'private/tunnel-data',component),target:'/agent-state'}:component.startsWith('pg-')?{source:join(this.d.root,'private/tunnel-data',component),target:'/var/lib/postgresql/data'}:null

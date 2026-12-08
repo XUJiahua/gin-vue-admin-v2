@@ -9,6 +9,7 @@ import {releasePath,loadArtifact} from './artifact.mjs'
 import {verifyTunnelImage} from './tunnel-images.mjs'
 import {TunnelResources} from './tunnel-resources.mjs'
 import {TunnelMaterials} from './tunnel-materials.mjs'
+import {checkedBrowserAPT} from './browser-apt.mjs'
 import {operatorIdPRequest} from './tunnel-idp-operator.mjs'
 import {verifyMountNegatives} from './tunnel-mount-negatives.mjs'
 
@@ -76,8 +77,8 @@ export async function startTunnel(manager,d,request){
  if(!b.manifest.files['tunnel-fixture']||!b.source.files.some(file=>file.path==='server/internal/starter/e2e/tunnel/main.go'))fail('pinned release needs source-built tunnel acceptance fixture')
  d.build={...d.build,...b};d.source={commit:b.source.commit,sourceHash:b.source.sourceHash,dirty:false};d.dataset={datasetId:uuid(),fixtureVersion:'tunnel/v1',path:join(d.root,'datasets')};await manager.save(d)
  const images={};for(const name of ['postgres','keycloak','browser'])images[name]=await verifyTunnelImage(join(b.directory,'source'),name)
- d.tunnel.images=images;d.tunnel.phase='networks';await manager.save(d)
- const networks={};for(const key of ['public','control','edge-a','edge-b','egress-a','egress-b','browser-setup'])networks[key]=await resources.network(key,{internal:!['public','browser-setup'].includes(key)})
+ d.tunnel.publicAPT=await checkedBrowserAPT(manager.root);d.tunnel.images=images;d.tunnel.phase='networks';await manager.save(d)
+ const networks={};for(const key of ['public','control','edge-a','edge-b','egress-a','egress-b','browser-setup'])networks[key]=await resources.network(key,{internal:key!=='public'})
  const materials=new TunnelMaterials(d);resources.materials=materials
  await materials.initialize({front:hostNames,idp:['idp.tunnel.test'],'edge-a':['app-a.internal'],'edge-b':['app-b.internal'],'pg-control':['pg-control','localhost','127.0.0.1'],'pg-a':['pg-a','localhost','127.0.0.1'],'pg-b':['pg-b','localhost','127.0.0.1']})
  const people={};for(const name of ['alice','reader','manager','connector','foreignowner','operator','nomember','unbound'])people[name]={sub:uuid(),username:'tunnel-'+name,password:random()}
@@ -125,11 +126,10 @@ export async function startTunnel(manager,d,request){
  const browserArtifacts=join(d.root,'browser-artifacts');d.tunnel.browserArtifacts=browserArtifacts
  const setup=`set -eu
 setup_phase() { node -e 'console.log(JSON.stringify({status:"browser_setup",phase:process.argv[1],at:Date.now()}))' "$1"; }
-setup_phase package_index
+setup_phase public_package_verification
 unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
-apt-get -o APT::Sandbox::User=root -o APT::Update::Error-Mode=any -o Acquire::http::Proxy=false -o Acquire::https::Proxy=false -o Acquire::Retries=0 -o Acquire::http::Timeout=10 -o Acquire::https::Timeout=10 update -qq
-setup_phase package_install
-apt-get -o APT::Sandbox::User=root -o Acquire::http::Proxy=false -o Acquire::https::Proxy=false --no-install-recommends install -y -qq libnss3-tools util-linux
+node /fixture/browser-apt-verify.cjs /public-apt --install
+setup_phase public_packages_installed
 setup_phase private_nss
 export HOME=/tmp/tunnel-browser
 mkdir -p "$HOME/.pki/nssdb"

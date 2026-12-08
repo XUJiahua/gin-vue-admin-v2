@@ -127,3 +127,16 @@ node scripts/verify-native-default.mjs --orca --artifact /absolute/qualitytasks-
 minimum PG grants。starter-gate 要求该 job 成功。裸日志、DOM、注册材料和密码仅留私有
 state，通过既有证据流程加密；公开 artifact 只含明确选择的结构化报告，不上传原始隧道日志。
 本地运行不需要 IdP 外部凭据；CI 的私有证据 recipient 公钥沿用既有环境流程，不传私钥。
+
+### 有限浏览器 NSS 公开依赖
+
+TLS/隧道 fixture 分配前显式执行 `node scripts/prepare-browser-apt.mjs`，从官方
+HTTPS noble-updates/security main 和固定公开镜像的原 Ubuntu keyring 建立任务
+私有只读数据缓存。已有 operator 提供的签名公开 bundle 可用 `--from /absolute/bundle`
+导入，目录里的脚本不会执行或挂载。缺失、改动、未知路径/文件、签名或包版本
+不符均拒绝；不得改成 trusted=yes、跳 CA/签名、强制安装或提高 readiness。
+
+`node --test scripts/browser-apt.test.mjs` 与
+`node scripts/verify-browser-apt-install.mjs` 分别检查篡改反例，以及实际 network-none
+安装/NSS数据库和篡改后包数据库未变。缓存仅两种固定 NSS 包和签名元数据，不是
+模块插件或通用 package hook。现有27/28+14/新13分母不变。

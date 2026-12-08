@@ -21,6 +21,7 @@ async function fixture(t){
  }
  const bundle=join(operator,'bundle.crt');await fs.writeFile(bundle,Buffer.concat(await Promise.all(['front','idp'].map(name=>fs.readFile(join(operator,name+'.crt'))))),{mode:0o644});await materials.origin('bundle:browser','public','public',bundle)
  const code=join(root,'source/scripts/runtime-env');await fs.mkdir(code,{recursive:true,mode:0o700});await fs.writeFile(join(code,'fetch-trusted.mjs'),'/* immutable test helper */',{mode:0o644});d.build.source.files.push({path:'scripts/runtime-env/fetch-trusted.mjs',sha256:hash('/* immutable test helper */')});await materials.origin('source:fetch-trusted','public','source',join(code,'fetch-trusted.mjs'))
+ const aptCode='/* source-owned finite public package verifier */';await fs.writeFile(join(code,'browser-apt-verify.cjs'),aptCode,{mode:0o644});d.build.source.files.push({path:'scripts/runtime-env/browser-apt-verify.cjs',sha256:hash(aptCode)});await materials.origin('source:browser-apt-verify','public','source',join(code,'browser-apt-verify.cjs'));await materials.stage('browser','browser-apt-verify.cjs','source:browser-apt-verify')
  const config=join(operator,'cdp.json');await fs.writeFile(config,JSON.stringify({mode:'cdp',listen:'0.0.0.0:9223',hosts:['127.0.0.1:32160']}),{mode:0o600});await materials.origin('config:browser-cdp','browser','config',config)
  for(const [name,id]of [['tls/front-ca.crt','ca:front'],['tls/idp-ca.crt','ca:idp'],['tls/ca.crt','bundle:browser'],['fetch-trusted.mjs','source:fetch-trusted'],['cdp.json','config:browser-cdp']])await materials.stage('browser',name,id)
  const environment=materials.environment('browser',{NO_PROXY:'*'}),bindings=[{type:'bind',source:materials.directory('browser'),target:'/fixture',rw:false},{type:'bind',source:join(release,'tunnel-fixture'),target:'/release/tunnel-fixture',rw:false}]
@@ -28,7 +29,7 @@ async function fixture(t){
  const actual={Id:'test-container',State:{Running:false},Config:{Env:['NO_PROXY=*']},Mounts:bindings.map(b=>({Type:b.type,Source:b.source,Destination:b.target,RW:b.rw}))}
  return {root,operator,materials,actual}
 }
-test('mount compartment preflight accepts exact public browser sources before start',async t=>{const f=await fixture(t);const p=await f.materials.assert('browser',f.actual);assert.equal(p.status,'passed-before-start');assert.equal(p.files.length,5)})
+test('mount compartment preflight accepts exact public browser sources before start',async t=>{const f=await fixture(t);const p=await f.materials.assert('browser',f.actual);assert.equal(p.status,'passed-before-start');assert.equal(p.files.length,6)})
 test('readonly whole-private ancestor bind is rejected',async t=>{const f=await fixture(t);f.actual.Mounts[0].Source=f.root;await assert.rejects(f.materials.assert('browser',f.actual),/mount differs/)})
 test('correct readonly directory with a copied foreign private key is rejected by fingerprint',async t=>{
  const f=await fixture(t),privateKey=generateKeyPairSync('ec',{namedCurve:'prime256v1',privateKeyEncoding:{type:'pkcs8',format:'pem'},publicKeyEncoding:{type:'spki',format:'pem'}}).privateKey,path=join(f.operator,'edge.key');await fs.writeFile(path,privateKey,{mode:0o600});await f.materials.origin('leaf-key:edge-a','edge-tls-a','leaf-key',path)
