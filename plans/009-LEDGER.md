@@ -2165,4 +2165,19 @@ real callsite/ownership/sanitization, commands and stopping rule before helper c
 No runtime/schema/permissions/budget changes; plans/README and all other task
 resources remain untouched. Raw and external metadata remain at their original
 Source/Build. This entry is a design action, not a new passing execution claim.
+
+Attribution development: node --check helper/browser/focused spec exit0; finite
+error/route redaction and immediate dual-rejection identity units2/2 exit0.
+Initial lint rejected a redundant browser-global declaration in the focused spec;
+remove that declaration, preserving existing ESLint policy. These are development
+checks, not runtime/CI acceptance. The bounded experiment commit intentionally
+retains the original exact New Project successful-render assertion in the429
+schedule: record its real command/test exit separately from200 control. Do not
+push this diagnostic experiment as an accepted candidate. Existing application
+entry imports one focused spec with three explicitly named selections (held
+capabilities, required module429, module200); no original case identity changes.
+Only these selections run through the existing dev-fixture owner/lifecycle, with
+task149, no Docker/new preview/live1163/old24/local13/capacity. Held responses are
+released and joined in finally before owned context close; normal runner closes
+its original backend/Vite. Temporary open wrapper is restored by identity.
 /home/jiahua/.local/state/starter-tunnel-module-11my3o3u/integration-e255-development/remaining-locale-factory-fix.json SHA 02973602efac0eb2463518f369c78c36af7b9e80ef7703f956ef44ba7479588a.

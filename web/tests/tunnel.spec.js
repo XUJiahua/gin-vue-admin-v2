@@ -6,6 +6,7 @@ const target=JSON.parse(readFileSync(process.env.STARTER_E2E_TARGET,'utf8'))
 
 test('tunnel isolated dual Keycloak cold bootstrap with existing WS SSE and32MiB upload',async({playwright},testInfo)=>{
  const harness=await TunnelBrowser.connect(target,playwright.chromium,dirname(process.env.STARTER_E2E_TARGET))
+ harness.caseKey='cold'
  let status='failed'
  try{await harness.login();await harness.seedEdges();await harness.isolation();await harness.coldBootstrap();status='passed'}
  finally{await harness.report(status);await harness.close()}
@@ -15,6 +16,7 @@ test('tunnel isolated dual Keycloak cold bootstrap with existing WS SSE and32MiB
 
 test('tunnel readonly independent connect and no membership or platform bypass',async({playwright})=>{
  const harness=await TunnelBrowser.connect(target,playwright.chromium,dirname(process.env.STARTER_E2E_TARGET))
+ harness.caseKey='permissions'
  let status='failed'
  try{await harness.login();await harness.seedEdges();await harness.permissions();status='passed'}
  finally{await harness.report(status);await harness.close()}
