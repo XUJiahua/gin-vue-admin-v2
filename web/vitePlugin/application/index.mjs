@@ -13,11 +13,10 @@ export function applicationHead() {
         if (resolve(context.filename) !== resolve(root, 'index.html')) return html
         const application = await readApplication(root)
         const values = { __APPLICATION_NAME__: application.name['zh-CN'], __APPLICATION_FAVICON__: application.favicon || '/application-mark.svg', __APPLICATION_SUBTITLE__: application.subtitle['zh-CN'] }
-        for (const [token, value] of Object.entries(values)) {
+        for (const token of Object.keys(values)) {
           if (!html.includes(token)) throw Error('Missing application HTML token: ' + token)
-          html = html.replaceAll(token, escapeHTML(value))
         }
-        return html
+        return html.replace(/__APPLICATION_(?:NAME|FAVICON|SUBTITLE)__/gu, token => escapeHTML(values[token]))
       }
     }
   }

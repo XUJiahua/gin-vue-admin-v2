@@ -54,6 +54,44 @@ test('initial HTML shares the static application declaration and escapes literal
     await assert.rejects(readApplication(root), /public static file/)
   } finally { await rm(root, { recursive: true }) }
 })
+test('initial HTML keeps replacement metacharacters and application token text literal', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'starter-brand-literal-'))
+  try {
+    await mkdir(join(root, 'public'))
+    await writeFile(join(root, 'public/application-mark.svg'), '<svg/>')
+    const plugin = applicationHead(); plugin.configResolved({ root })
+    const source = '<title>__APPLICATION_NAME__</title><link rel="icon" href="__APPLICATION_FAVICON__"><meta name="description" content="__APPLICATION_SUBTITLE__">'
+    const examples = [
+      ['Orion $& Operations', 'Orion $&amp; Operations'],
+      ["Orion $$ $` $' $1 $<name> Operations", 'Orion $$ $` $&#39; $1 $&lt;name&gt; Operations'],
+      ['Orion __APPLICATION_FAVICON__ Operations', 'Orion __APPLICATION_FAVICON__ Operations'],
+      ['Orion __APPLICATION_SUBTITLE__ Operations', 'Orion __APPLICATION_SUBTITLE__ Operations'],
+      ['Orion __APPLICATION_NAME__ Operations', 'Orion __APPLICATION_NAME__ Operations']
+    ]
+    const actual = []
+    for (const [name] of examples) {
+      const value = structuredClone(declaration)
+      value.name['zh-CN'] = name
+      value.subtitle['zh-CN'] = 'Literal "__APPLICATION_NAME__" $& <team> & \'safe\''
+      await writeFile(join(root, 'application.json'), JSON.stringify(value))
+      actual.push(await plugin.transformIndexHtml.handler(source, { filename: join(root, 'index.html') }))
+    }
+    assert.deepEqual(actual, examples.map(([, title]) => '<title>' + title + '</title><link rel="icon" href="/application-mark.svg"><meta name="description" content="Literal &quot;__APPLICATION_NAME__&quot; $&amp; &lt;team&gt; &amp; &#39;safe&#39;">'))
+  } finally { await rm(root, { recursive: true }) }
+})
+test('main HTML requires original tokens even when brand text contains a missing token', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'starter-brand-required-'))
+  try {
+    await mkdir(join(root, 'public'))
+    await writeFile(join(root, 'public/application-mark.svg'), '<svg/>')
+    const value = structuredClone(declaration)
+    value.name['zh-CN'] = 'Orion __APPLICATION_SUBTITLE__ Operations'
+    await writeFile(join(root, 'application.json'), JSON.stringify(value))
+    const plugin = applicationHead(); plugin.configResolved({ root })
+    const source = '<title>__APPLICATION_NAME__</title><link rel="icon" href="__APPLICATION_FAVICON__">'
+    await assert.rejects(plugin.transformIndexHtml.handler(source, { filename: join(root, 'index.html') }), /Missing application HTML token: __APPLICATION_SUBTITLE__/)
+  } finally { await rm(root, { recursive: true }) }
+})
 test('application head leaves the real auxiliary Vue entry untouched while requiring main entry tokens', async () => {
   const root = await mkdtemp(join(tmpdir(), 'starter-brand-entry-'))
   try {

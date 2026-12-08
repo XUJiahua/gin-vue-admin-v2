@@ -16,6 +16,41 @@ async function noNotice(page) {
   const shape = await page.locator('.starter-viewport').evaluate(node => ({ bottom: node.getBoundingClientRect().bottom, height: innerHeight, padding: getComputedStyle(node).paddingBottom, overflow: document.documentElement.scrollWidth > innerWidth }))
   expect(shape.bottom).toBeCloseTo(shape.height, 0); expect(shape.padding).toBe('0px'); expect(shape.overflow).toBe(false)
 }
+test('008-B production initial HTML and routed brand keep special text literal', async ({ browser, page, baseURL }, info) => {
+  const initialContext = await browser.newContext({ javaScriptEnabled: false, locale: 'zh-CN' })
+  try {
+    const initialPage = await initialContext.newPage()
+    const response = await initialPage.goto(new URL('/#/login', baseURL).href)
+    expect(response.status()).toBe(200)
+    await expect(initialPage).toHaveTitle(application.name['zh-CN'])
+    const description = initialPage.locator('meta[name=description]')
+    await expect(description).toHaveAttribute('content', application.subtitle['zh-CN'])
+    expect(await description.evaluate(node => [...node.attributes].map(attribute => attribute.name).sort())).toEqual(['content', 'name'])
+    await expect(initialPage.locator('link[rel=icon]')).toHaveAttribute('href', application.favicon || '/application-mark.svg')
+    await info.attach('initial-production-brand', { body: JSON.stringify({ javascriptEnabled: false, title: await initialPage.title(), description: await description.getAttribute('content'), name: application.name }), contentType: 'application/json' })
+  } finally { await initialContext.close() }
+  await page.goto('/#/login')
+  for (const language of ['en-US', 'zh-CN']) {
+    await tools(page)
+    await page.locator('select').selectOption(language)
+    await expect(page.locator('.starter-login-brand')).toHaveText(application.name[language])
+    if (application.subtitle[language]) await expect(page.locator('.starter-login-description')).toHaveText(application.subtitle[language])
+    await expect(page).toHaveTitle((language === 'en-US' ? 'Sign in' : '登录') + ' · ' + application.name[language])
+  }
+  await page.getByPlaceholder('请输入用户名').fill(personas.usernames.alice)
+  await page.getByPlaceholder('请输入密码', { exact: true }).fill(personas.password)
+  await page.getByRole('button', { name: /登\s*录/, exact: true }).click()
+  await expect(page.getByRole('heading', { name: '项目管理', exact: true })).toBeVisible()
+  for (const language of ['zh-CN', 'en-US']) {
+    await tools(page)
+    await page.locator('select').selectOption(language)
+    const name = application.name[language], heading = language === 'en-US' ? 'Projects' : '项目管理'
+    await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible()
+    await expect(page.getByRole('link', { name, exact: true })).toBeVisible()
+    await expect(page).toHaveTitle(heading + ' · ' + name)
+    await page.screenshot({ path: info.outputPath('literal-brand-' + language + '.png'), fullPage: true, animations: 'disabled' })
+  }
+})
 for (const language of ['zh-CN', 'en-US']) for (const width of [1440, 1280, 390, 320]) test(`008-B production brand and unreserved viewport ${language} at ${width}`, async ({ page }, info) => {
   await page.setViewportSize({ width, height: 900 })
   const english = language === 'en-US', name = application.name[language]
