@@ -1198,6 +1198,7 @@ func TestStarterConcurrentDialPreservesActualConnectWireOrder(t *testing.T) {
 	observed := &connectWireObservation{wsConn: agent.conn, ids: make(chan int64, MaxSessionStreams)}
 	agent.conn = observed
 	root, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	agentDone := make(chan error, 1)
 	go func() { _, e := agent.Serve(root); agentDone <- e }()
 	var sender *Session
@@ -1207,12 +1208,17 @@ func TestStarterConcurrentDialPreservesActualConnectWireOrder(t *testing.T) {
 		t.Fatal("owned server session unavailable")
 	}
 	var release sync.Once
+	agentJoined := false
 	defer func() {
 		release.Do(func() { close(barrier.release) })
 		cancel()
 		agent.Close()
 		sender.Close()
-		for _, done := range []chan error{agentDone, serverDone} {
+		pending := []chan error{serverDone}
+		if !agentJoined {
+			pending = append(pending, agentDone)
+		}
+		for _, done := range pending {
 			select {
 			case <-done:
 			case <-time.After(time.Second):
@@ -1288,6 +1294,13 @@ func TestStarterConcurrentDialPreservesActualConnectWireOrder(t *testing.T) {
 		}
 	}
 	if !(ids[0] < ids[1] && ids[1] < ids[2]) {
+		select {
+		case err := <-agentDone:
+			agentJoined = true
+			t.Logf("finite_connect_order peerProtocol=%t rootContextActive=%t", errors.Is(err, ErrProtocol), root.Err() == nil)
+		case <-ctx.Done():
+			t.Fatal("reversed CONNECT observed without peer termination receipt")
+		}
 		t.Fatalf("legal concurrent CONNECT wire order reversed: %v", ids)
 	}
 	exchange(sibling)

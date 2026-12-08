@@ -61,7 +61,7 @@
     {
       "path": "starter_bounds_test.go",
       "beforeSHA256": null,
-      "afterSHA256": "8f529da514fddef46a7a429523c0ac1cf6f747ac37b5e0ca07a008b0c6a3291f",
+      "afterSHA256": "ce738eda68e18c51bdb8c7e033159dff9abb9f3e451b37bfc41596f7ef3f2529",
       "reason": "Real WSS malformed/partial/slow-stream/32MiB/cancel/capacity and deadline/queue regressions. Actual WSS concurrent legal Dial submission-order barrier; test-only observation, no manufactured IDs."
     },
     {
