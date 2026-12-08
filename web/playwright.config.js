@@ -18,7 +18,7 @@ if (target.format !== 'starter-environment/v1' || target.mode !== 'test' || targ
 if (String(target.slot) !== process.env.STARTER_E2E_WEB_PORT || String(target.backendPort) !== process.env.STARTER_E2E_BACKEND_PORT) throw new Error('fixture port/descriptor mismatch')
 export default defineConfig({
   testDir: './tests',
-  projects: [{ name: suite, testMatch: `**/${spec.file}.spec.js` }],
+  projects: [{ name: suite, testMatch: suite === 'frontend-integration' ? ['**/application.spec.js', '**/tunnel-attribution.spec.js'] : `**/${spec.file}.spec.js` }],
   fullyParallel: false, workers: 1, retries: 0,
   use: { locale: 'zh-CN',
     baseURL: target.origins.local, headless: true,

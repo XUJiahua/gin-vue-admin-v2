@@ -2180,4 +2180,18 @@ Only these selections run through the existing dev-fixture owner/lifecycle, with
 task149, no Docker/new preview/live1163/old24/local13/capacity. Held responses are
 released and joined in finally before owned context close; normal runner closes
 its original backend/Vite. Temporary open wrapper is restored by identity.
+
+6e2934 focused launch attempt: first invocation mistakenly used short Source,
+pre-allocation exit1/0case; correct full Source attempt ab9dcc13 also exit1/16.14s,
+cleanup success, but actual reporter suites/cases empty with No tests found.
+Inventory found the imported focused cases; --case then passed their actual file
+name while original frontend-integration testMatch only allowed application.spec.
+This is test input selection, not a navigation/red mechanism. Outer raw
+a43c992d08bbd341917d65c9bf34c6ac17d437f7252669e42fba01a8278d917b;
+actual empty reporter raw d29582cfadfcccfe2221c189b36db5b657ee2139015014ed848a7f78fc4db217.
+Fix only that finite existing project testMatch to original application plus this
+one focused spec, remove cross-spec import. Other suites, original test sources/
+identities, runner lifecycle/source guard unchanged. New three selections remain
+independent. No new controller/framework/preview/Docker; no runtime mechanism yet
+executed and no new acceptance claim. Continue only predeclared selected schedules.
 /home/jiahua/.local/state/starter-tunnel-module-11my3o3u/integration-e255-development/remaining-locale-factory-fix.json SHA 02973602efac0eb2463518f369c78c36af7b9e80ef7703f956ef44ba7479588a.

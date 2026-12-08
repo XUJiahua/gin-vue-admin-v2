@@ -3,7 +3,6 @@ import { mkdir } from 'node:fs/promises'
 import { test, expect } from '@playwright/test'
 import { openPageTabs } from './helpers/shell.js'
 import { translate } from '../src/starter/locales/messages.js'
-import './tunnel-attribution.spec.js'
 const me = { account: { id: '11111111-1111-4111-8111-111111111111', displayName: 'Alice' }, authenticationMode: 'mixed' }
 const effective = (tenantId, actions) => ({ kind: 'tenant', tenantId, displayName: tenantId, permissions: {}, actions })
 const dataActions = Object.fromEntries(['projects', 'customers', 'attachments', 'workorders'].map((id) => [id, { read: 'own', create: 'own', update: 'own', delete: 'own' }]))
