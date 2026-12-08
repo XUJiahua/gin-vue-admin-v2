@@ -77,3 +77,10 @@ The gate adds no worker; root/caller cancellation wakes waiting callers before
 allocation, and Close never waits for this gate. Real WSS ordering/sibling/target
 regression, canceled-waiter no-allocation checks and malicious duplicate/replay
 negatives complement the existing lifecycle/race/upload/budget regressions.
+
+Ordinary-log privacy counterexamples use a real accepted TLS/WSS close frame and
+an isolated legacy-environment child. The first captures the logger in test
+memory and emits only a boolean; the second separately reports flag activation,
+not an unobserved payload dump. No buffer, peer text, canary or real credentials
+are emitted. These are test-only until their red/green and any minimal server
+log/environment overlay repair are recorded in the task ledger.

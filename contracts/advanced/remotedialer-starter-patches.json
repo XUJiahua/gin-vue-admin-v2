@@ -7,7 +7,7 @@
     {
       "path": "PATCHES-starter.md",
       "beforeSHA256": null,
-      "afterSHA256": "19bd2196325ae098d897b7230f482bbf6561675b18401cc6de54429dfd57a157",
+      "afterSHA256": "c42a84f14f72b3b77ff8cf1269be85664c1d56ead8df9196f54160cc429ebdce",
       "reason": "Separate source-preserving local patch description and limitations."
     },
     {
@@ -61,8 +61,8 @@
     {
       "path": "starter_bounds_test.go",
       "beforeSHA256": null,
-      "afterSHA256": "9fb7a4f2d02aa5784db32b870812659322b0b9f99a5574c7358fce7225a912d2",
-      "reason": "Real WSS malformed/partial/slow-stream/32MiB/cancel/capacity and deadline/queue regressions. Actual WSS concurrent legal Dial submission-order barrier; test-only observation, no manufactured IDs."
+      "afterSHA256": "97d58d6b281e69909c221f1cdd592e42ce8c41f41fe923ce016b2bf2861665e6",
+      "reason": "Real WSS malformed/partial/slow-stream/32MiB/cancel/capacity and deadline/queue regressions. Actual WSS concurrent legal Dial submission-order barrier; test-only observation, no manufactured IDs. Finite actual WSS ordinary-log canary and separate legacy-env flag counterexamples; no payload output."
     },
     {
       "path": "starter_limits.go",

@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"runtime"
 	"strings"
 	"sync"
@@ -21,6 +22,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/sirupsen/logrus"
 )
 
 type zeroStream struct{}
@@ -1401,5 +1403,59 @@ func TestStarterActualWSSStillRejectsDuplicateAndClosedConnectReplay(t *testing.
 			}
 			waitUntil(t, func() bool { return h.agent.ctx.Err() != nil && !h.broker.HasSession("bounded-test") })
 		})
+	}
+}
+
+func TestStarterPeerCloseTextNeverEntersOrdinaryLog(t *testing.T) {
+	// Deliberately invalid, synthetic canary; no device token or app data. Never
+	// print the logger buffer, canary, close text or raw error, including on red.
+	canary := "SYNTHETIC private close text (not a credential)"
+	var capture bytes.Buffer
+	previousOutput, previousLevel := logrus.StandardLogger().Out, logrus.GetLevel()
+	logrus.SetOutput(&capture)
+	logrus.SetLevel(logrus.InfoLevel)
+	t.Cleanup(func() { logrus.SetOutput(previousOutput); logrus.SetLevel(previousLevel) })
+	broker, server, dialer := testBroker(t)
+	c, response, e := dialer.Dial("wss"+strings.TrimPrefix(server.URL, "https"), http.Header{ProtocolHeader: []string{ProtocolVersion}})
+	if e != nil {
+		t.Fatal("accepted real WSS privacy fixture unavailable")
+	}
+	response.Body.Close()
+	defer c.Close()
+	waitUntil(t, func() bool { return broker.HasSession("bounded-test") })
+	if e = c.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, canary), time.Now().Add(time.Second)); e != nil {
+		t.Fatal("controlled close frame did not reach wire")
+	}
+	waitUntil(t, func() bool { return !broker.HasSession("bounded-test") })
+	leaked := strings.Contains(capture.String(), canary)
+	t.Logf("finite_peer_close_text_in_ordinary_log=%t", leaked)
+	if leaked {
+		t.Fatal("peer-controlled text reached ordinary transport log")
+	}
+}
+func TestStarterLegacyEnvironmentCannotEnablePayloadDump(t *testing.T) {
+	const marker = "STARTER_PAYLOAD_ENV_CHILD"
+	if os.Getenv(marker) == "1" {
+		fmt.Printf("finite_legacy_environment_payload_flag=%t\n", PrintTunnelData)
+		if PrintTunnelData {
+			t.Fatal("legacy environment enabled payload flag")
+		}
+		return
+	}
+	child := exec.Command(os.Args[0], "-test.run=^TestStarterLegacyEnvironmentCannotEnablePayloadDump$")
+	for _, item := range os.Environ() {
+		if !strings.HasPrefix(item, marker+"=") && !strings.HasPrefix(item, "CATTLE_TUNNEL_DATA_DEBUG=") {
+			child.Env = append(child.Env, item)
+		}
+	}
+	child.Env = append(child.Env, marker+"=1", "CATTLE_TUNNEL_DATA_DEBUG=true")
+	out, e := child.CombinedOutput()
+	if e != nil {
+		enabled := bytes.Contains(out, []byte("finite_legacy_environment_payload_flag=true"))
+		t.Logf("finite_legacy_environment_enabled_payload_flag=%t", enabled)
+		if enabled {
+			t.Fatal("legacy environment activated payload flag in isolated child")
+		}
+		t.Fatal("isolated legacy environment check failed before a flag verdict")
 	}
 }
