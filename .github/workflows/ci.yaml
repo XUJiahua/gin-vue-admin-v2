@@ -31,7 +31,7 @@ jobs:
         run: node scripts/ci-lanes.mjs
       - name: TEST ONLY DO NOT MERGE — deliberate active-job failure
         run: exit 73
-      - run: node --test scripts/ci-lanes.test.mjs
+      - run: node --test scripts/ci-lanes.test.mjs scripts/ci-suite-evidence.test.mjs
 
   docs:
     needs: changes
@@ -1135,6 +1135,8 @@ jobs:
           python3 scripts/verify-fresh-runtime.py --fixture "$RUNNER_TEMP/starter-fresh"
           (cd "$RUNNER_TEMP/starter-fresh/application" && node scripts/test-e2e.mjs --suite module:stocktasks --artifact "$RUNNER_TEMP/starter-fresh/release/manifest.json")
           STARTER_CI_STAGE
+      - name: Independently require complete declared suite receipts
+        run: node scripts/ci-suite-evidence.mjs --fixture "$RUNNER_TEMP/starter-fresh/report.json" --suite module:stocktasks --require-runtime --match-build --out "$RUNNER_TEMP/ci-suite-evidence.json"
       - name: Verify reviewed sources are unchanged by delivery verification
         run: |
           bash scripts/ci-step.sh <<'STARTER_CI_STAGE'
@@ -1153,6 +1155,7 @@ jobs:
           retention-days: 7
           path: |
             ${{ runner.temp }}/starter-fresh/report.json
+            ${{ runner.temp }}/ci-suite-evidence.json
             ${{ runner.temp }}/starter-fresh-dependencies
             ${{ runner.temp }}/starter-fresh-verification
             ${{ runner.temp }}/starter-fresh-ui
@@ -1219,6 +1222,8 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 python3 scripts/verification-context.py
           STARTER_VERIFICATION_REPORT_DIR="$RUNNER_TEMP/starter-fresh-verification" STARTER_UI_EVIDENCE_DIR="$RUNNER_TEMP/starter-fresh-ui" bash scripts/verify.sh
           STARTER_CI_STAGE
+      - name: Independently require complete declared suite receipts
+        run: node scripts/ci-suite-evidence.mjs --fixture "$RUNNER_TEMP/starter-fresh/report.json" --suite app,frontend-integration,presentation,roles,workorders,admin-boundary,members,attachments,provisioning,customers --out "$RUNNER_TEMP/ci-suite-evidence.json"
       - name: Verify reviewed sources are unchanged by delivery verification
         run: |
           bash scripts/ci-step.sh <<'STARTER_CI_STAGE'
@@ -1237,6 +1242,7 @@ jobs:
           retention-days: 7
           path: |
             ${{ runner.temp }}/starter-fresh/report.json
+            ${{ runner.temp }}/ci-suite-evidence.json
             ${{ runner.temp }}/starter-fresh-dependencies
             ${{ runner.temp }}/starter-fresh-verification
             ${{ runner.temp }}/starter-fresh-ui
@@ -1479,6 +1485,8 @@ jobs:
           cd "$RUNNER_TEMP/starter-fresh/application/web"
           STARTER_E2E_SUITE=oidc pnpm run test:e2e
           STARTER_CI_STAGE
+      - name: Independently require complete declared suite receipts
+        run: node scripts/ci-suite-evidence.mjs --fixture "$RUNNER_TEMP/starter-fresh/report.json" --suite oidc --out "$RUNNER_TEMP/ci-suite-evidence.json"
       - name: Verify reviewed sources are unchanged by delivery verification
         run: |
           bash scripts/ci-step.sh <<'STARTER_CI_STAGE'
@@ -1497,6 +1505,7 @@ jobs:
           retention-days: 7
           path: |
             ${{ runner.temp }}/starter-fresh/report.json
+            ${{ runner.temp }}/ci-suite-evidence.json
             ${{ runner.temp }}/starter-fresh-dependencies
             ${{ runner.temp }}/starter-fresh-verification
             ${{ runner.temp }}/starter-fresh-ui
