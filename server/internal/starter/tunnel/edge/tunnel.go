@@ -58,5 +58,12 @@ func connectTunnel(ctx context.Context, target string, headers http.Header, dial
 		<-done
 	}
 	session.Close() // Serve can no longer race startPings with stopPings.
+	// An intentional owner stop can make both select arms ready: Serve may
+	// already have returned the socket-close error caused by that same stop.
+	// Normalize only after all owned work joins, and only after handshake.
+	// Active-root peer/protocol/TLS failures retain their original result.
+	if ctx.Err() != nil {
+		return nil
+	}
 	return err
 }
