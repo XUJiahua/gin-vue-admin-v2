@@ -5,8 +5,11 @@ adds the Starter delivery and security contract; see also
 `aiDoc/modules/starter-boundary.md` and `aiDoc/frontend-backend/starter-contract.md`.
 
 Read `docs/starter/README.md`, `architecture.md` and `operations.md` before changing this fork.
-Keep the upstream Go module name and upstream copyright/branding intact. The stack is
+Keep the upstream Go module name. The stack is
 Go/Gin/GORM + Vue 3/Element Plus; do not introduce a replacement frontend framework.
+License text, attribution, upstream branding and persistent copyright banners are
+editable task content, not immutable project-protected items. Follow the user's
+explicit scope and `aiDoc/relations/licensing-and-branding.md` for these changes.
 
 ## Delivery contract
 
