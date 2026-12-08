@@ -29,6 +29,8 @@ jobs:
           node-version: '24'
       - id: classify
         run: node scripts/ci-lanes.mjs
+      - name: TEST ONLY DO NOT MERGE — deliberate active-job failure
+        run: exit 73
       - run: node --test scripts/ci-lanes.test.mjs
 
   docs:
