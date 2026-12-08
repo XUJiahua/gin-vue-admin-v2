@@ -18,10 +18,12 @@ for(const negative of [false,true]){
  try{
   const script=negative?`set -eu
 before=$(sha256sum /var/lib/dpkg/status)
-if node /tools/verify.cjs /public-apt --install; then exit 99; fi
+verifier_exit=0
+node /tools/verify.cjs /public-apt --install || verifier_exit=$?
+test "$verifier_exit" -eq 1
 after=$(sha256sum /var/lib/dpkg/status)
 test "$before" = "$after"
-printf '{"negativeRejected":true,"packageDatabaseUnchanged":true}\\n'`:`set -eu
+printf '{"negativeRejected":true,"verifierExit":1,"packageDatabaseUnchanged":true}\\n'`:`set -eu
 node /tools/verify.cjs /public-apt --install
 mkdir -p /tmp/proof-nss
 certutil -N -d sql:/tmp/proof-nss --empty-password

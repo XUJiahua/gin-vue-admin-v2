@@ -1842,3 +1842,7 @@ Read provided operator APT READY and manifest and recomputed both hashes exactly
 as recorded in DECISIONS; source-owned adoption follows docs-first. Operator
 positive/negative offline tests remain parent's dependency proofs, not this
 Worker's product tests. No edits to operator bundle or other-task caches.
+
+619ca6c9 public APT import exit0/1.33s raw58819fda26d795ee013e3c1b45217f24563e11aa03c990a695562f6cafed0677; units exit0/9.13s raw6323844aee29b090f7c4405d310e4188152c7a54fb3b05377f7d77bba6c5eccf. Real offline install proof exit0/10.72s raw1169ae2658ccaf42b14c6baae7370a055dec5c2bc905135602f0027fdb297d41; positive1691ms, tamper shell968ms/package DB unchanged, both exact containers removed. Negative shell originally accepted any verifier nonzero; tighten to explicit verifier exit1 in next Source.
+Official-fetch path prepare-0de46c30-67d9-4713-9072-3cb33dbbf8df records prepared/verified eight public files and extractor08dbab7e1c19bc176bb6284ba9ec889a1b426fb0f431c5c141dd91bd912a62d5 removed. Initial outer shell did not preserve isolated Node exit; this is recorded phase evidence, not an asserted command exit.
+619 reconnect rune326f531-537b-482f-a5dc-b31f1a515f09 exited1/95.59s before inventory/cases: exact loopback publication mismatch on internal browser-setup. Buildd4bf1305-21ba-42ef-be43-5f5240aaa25a completed; no reconnect/SSO pass. Exact instance6a1bc506-0f30-425d-a55f-9aabfa3cdd28/allocation7eafc2d7-6b82-401e-8c1c-7a60ca32987e destroyed. Preserve original failure raw SHA6674f56544a97873561ca8291545f7149bdde2ef975c67d1be48f22c85fe8ac7.

@@ -157,9 +157,11 @@ exec setpriv --reuid=1000 --regid=1000 --clear-groups --bounding-set=-all sh -c 
  exit "$code"
 '`
  const browser=await resources.container('browser',{image:images.browser.reference,network:networks['browser-setup'],offset:8,args:['--user','0:0','--cap-drop=ALL','--cap-add=CHOWN','--cap-add=FOWNER','--cap-add=DAC_OVERRIDE','--cap-add=SETUID','--cap-add=SETGID','--cap-add=SETPCAP','--security-opt=no-new-privileges','--memory=1g','--cpus=1','--pids-limit=512','--shm-size=256m','--tmpfs','/tmp:rw,size=256m,mode=1777','-p',`127.0.0.1:${cdp}:9223`,'--entrypoint','sh'],command:['-c',setup]})
- await resources.published(browser,'9223/tcp',cdp)
  await readiness(resources,browser,async()=>{await resources.exec(browser,['test','-e','/tmp/nss-ready']);return true},240)
  await resources.disconnect(browser,networks['browser-setup']);await resources.connect(browser,networks.public,8)
+ // Validate actual publication after leaving the offline internal network,
+ // before opening Chrome or accepting a browser connection.
+ await resources.published(browser,'9223/tcp',cdp)
  await resources.exec(browser,['touch','/tmp/start-browser'])
  await readiness(resources,browser,async()=>{const response=await fetch(`http://127.0.0.1:${cdp}/json/version`,{signal:AbortSignal.timeout(1000)});return response.status===200},60)
  d.tunnel.browserEndpoint=`http://127.0.0.1:${cdp}`

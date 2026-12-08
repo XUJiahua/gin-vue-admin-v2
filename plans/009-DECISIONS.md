@@ -1054,3 +1054,5 @@ Prepare explicitly once in the CI preview-manager/strict-tls/tunnel jobs before
 TLS/tunnel allocations; default-off product has no new package/network demand.
 Add negative cache/deb/mount tests and a real fresh source-controlled offline
 install proof before claiming the new reconnect or full suite passed.
+
+The browser public-port check belongs after the internal offline-install NIC is removed and the public NIC attached, before the Chrome gate opens. Keep the exact actual NetworkSettings.Ports single-array/loopback/port checks and final ready checks; do not treat Docker null mappings as publication. The619 environment failure exposed the prior check ordering after browser-setup became internal. No network mode, browser readiness or product budget change. Explicitly require verifier exit1 in the tampered package proof, separately from its successful rejection-oracle shell exit0.
