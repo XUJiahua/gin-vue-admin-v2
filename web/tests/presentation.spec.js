@@ -184,3 +184,36 @@ test('011 R1 native successful logout hands focus over before original authentic
   await logout.fulfill({ json: { code: 0 } })
   await expect(page).toHaveURL(/#\/login/); await expect(page.getByPlaceholder('请输入用户名')).toBeVisible(); expect(logouts).toBe(1)
 })
+
+for (const fallback of [false, true]) test(`011 R2 rapid ${fallback ? 'fallback' : 'native'} menu handoff follows actual details state`, async ({ page }, info) => {
+  await page.addInitScript(fallback => { localStorage.setItem('starter.locale', 'en-US'); if (fallback) delete HTMLElement.prototype.popover }, fallback)
+  await context(page); await page.setViewportSize({ width: 320, height: 900 })
+  await page.goto('/#/starter/projects?tenant=alpha')
+  await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeVisible()
+  await page.evaluate(() => {
+    const details = document.querySelector('details.starter-tools-disclosure')
+    window.r2MenuEvents = []
+    for (const type of ['toggle', 'focusout']) details.addEventListener(type, event => window.r2MenuEvents.push({ type, time: performance.now(), open: details.open, relatedTag: event.relatedTarget?.tagName || null }), { capture: true, passive: true })
+  })
+  const details = page.locator('details.starter-tools-disclosure'), trigger = page.getByRole('button', { name: 'Account gva:alice', exact: true })
+  await details.locator('summary').focus(); await page.keyboard.press('Enter')
+  await expect(details).toHaveAttribute('open', '')
+  // Preserve the real rapid path: no evaluate, hover, sleep or toggle wait
+  // between observing native open and five consecutive public Tab actions.
+  for (let i = 0; i < 5; i++) await page.keyboard.press('Tab')
+  await expect(trigger).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.locator('.account-panel')).toBeVisible()
+  await expect(details).not.toHaveAttribute('open', '')
+  await expect(page.locator('.starter-tools-content')).toBeHidden()
+  // Only after the full handoff, observe the queued native toggle itself. Its
+  // actual target.open must be closed, so the Vue handler cannot reopen it.
+  await expect.poll(() => page.evaluate(() => window.r2MenuEvents.some(event => event.type === 'toggle' && !event.open))).toBe(true)
+  await expect(details).toHaveJSProperty('open', false)
+  await info.attach('r2-native-menu-events', { body: JSON.stringify(await page.evaluate(() => window.r2MenuEvents)), contentType: 'application/json' })
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeFocused()
+  await page.keyboard.press('Escape'); await expect(trigger).toBeFocused()
+  await expect(page.locator('.account-panel')).toBeHidden(); await expect(details).toHaveJSProperty('open', false)
+})

@@ -14,7 +14,13 @@ const wide = useWideViewport()
 watch(wide, value => { opened.value = value }, { immediate: true })
 useModalPause(computed(() => opened.value && !wide.value))
 function dismiss(event) { if (!wide.value && opened.value && !root.value?.contains(event.target)) opened.value = false }
-function onFocusout(event) { if (!wide.value && opened.value && event.relatedTarget && !root.value?.contains(event.relatedTarget)) opened.value = false }
+function onFocusout(event) {
+  const details = root.value
+  if (!wide.value && details?.open && event.relatedTarget && !details.contains(event.relatedTarget)) {
+    details.open = false
+    opened.value = false
+  }
+}
 function onKeydown(event) {
   if (event.key === 'Escape' && !wide.value && !event.target.closest('dialog[open]')) { opened.value = false; trigger.value?.focus() }
 }
