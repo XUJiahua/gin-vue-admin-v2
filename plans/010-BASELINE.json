@@ -1,0 +1,3776 @@
+{
+  "base": "a11b8f8c02fdd50be93b2b35e789a72e34faf85e",
+  "jobs": [
+    "pull_request",
+    "push",
+    "workflow_dispatch",
+    "release",
+    "preview-manager",
+    "strict-tls",
+    "backend",
+    "postgres",
+    "frontend",
+    "keycloak",
+    "generated",
+    "admin-boundary",
+    "members",
+    "attachments",
+    "provisioning",
+    "customers",
+    "delivery",
+    "evolution",
+    "dependencies",
+    "starter-gate"
+  ],
+  "needs": {
+    "preview-manager": [
+      "release"
+    ],
+    "strict-tls": [
+      "release"
+    ],
+    "delivery": [
+      "release"
+    ],
+    "starter-gate": [
+      "pull_request",
+      "push",
+      "workflow_dispatch",
+      "release",
+      "preview-manager",
+      "strict-tls",
+      "backend",
+      "postgres",
+      "frontend",
+      "keycloak",
+      "generated",
+      "admin-boundary",
+      "members",
+      "attachments",
+      "provisioning",
+      "customers",
+      "delivery",
+      "evolution",
+      "dependencies"
+    ]
+  },
+  "frozenFiles": {
+    ".github/workflows/ci.yaml": "c78701f91c6b1153e7293ec737745c38ef366c615d49d1ecedf55bfc64596ea0",
+    "scripts/verify.sh": "502201034553db85ac060ba9b5c60b147a94c58a0c63d780f1a2b29b1f28a3be",
+    "scripts/verify-generated.sh": "bc50c51d182dfc7ca3ff55ba2907418ab3eab7d919067e539e43d384e60593bd",
+    "plans/PREVIEW-CASE-MAP.json": "0e0af0b1b3be9387692f5fe5568ef5109d6e4bac43d60770f27e0b2579e26744",
+    "web/tests/admin-boundary.spec.js": "0554016afb98858f8e9e40ff63ea34919dd60728ce15fdf5192ea8cfc095afdf",
+    "web/tests/application.spec.js": "c6bceec0a513d4f65652502798edf1812977fedbfd86270c75b01f3f62f0d284",
+    "web/tests/attachments.spec.js": "34f0e2300572cd49b684959a4f59ec2ba72627c39761e6902a14bd4e711db132",
+    "web/tests/customers.spec.js": "bfe1c066052f12db21ec88400866d034066e65922da94937acecd7f29f7bb62d",
+    "web/tests/delivery.spec.js": "23e7213fcfe83733b6237c6476f421a03ffb3660988fe0b003350139c467e8d2",
+    "web/tests/fresh-application.spec.js": "059085276acbab5468f3daceb3d4517d157094570a43e977d1c828a3eda0c03a",
+    "web/tests/generated.spec.js": "4531b0a783483d3ad286ed878411b68b8f91f30c0de98ca408a3ac31f39c3174",
+    "web/tests/members.spec.js": "eaa02d7252d74524eaeed6e5b6fdc46b44b9583e81758878257e33dd5ab0ba9d",
+    "web/tests/module-quality.spec.js": "e5e6d6c6c03be7960f3804287ef1605e3646ff29365feae89c28597d94669468",
+    "web/tests/oidc.spec.js": "3f201eed63eb1a60d5ce34acb433d2f97d545801ebdb476f187b8d830fb25ce9",
+    "web/tests/presentation.spec.js": "2ab7dcc0e509f125e03673d09cdc8672532c3290683cf6b7b642431b0040eef1",
+    "web/tests/provisioning.spec.js": "fadc3b2175ee60d0634fdc74f604aac7916a9eddeb33e3191c2036619aab2fd7",
+    "web/tests/roles.spec.js": "6d7b49eb87cbf51539dad1c413f00c45d0a1f0ce6394ae6970b887246fc461d2",
+    "web/tests/starter-visual.spec.js": "3d743ab26e9b22684306495c5c73d9bb26785f2b226932929f19e7edbc3db9a8",
+    "web/tests/starter.spec.js": "8e79d4a9f8b9a72f307443246b0a9690cf78e60f046e07a7b96e615d234ec6b8"
+  },
+  "cases": {
+    "format": "starter-case-migration/v1",
+    "status": "passed",
+    "scope": "discovery-only; no live test PASS implied",
+    "baseline": "b1fe4e6f28c833450c38dcab9b7f9512b0cf4eaa",
+    "source": "6ebda4251288a96449d3935c1d075f4f428054e6",
+    "oldInventorySHA256": "1571a58b79ba7d6f5e04074509aa4c487c0b2375b464eaf577dcc63e9e42c40a",
+    "newInventorySHA256": "f04b04a84dae96a81538be797d7d72c069c79e85aec7317d98a0825761e2a0b1",
+    "denominator": 69,
+    "rows": [
+      {
+        "file": "admin-boundary.spec.js",
+        "title": "retired management routes are absent for business users",
+        "oldCaseId": "0a828ba413503b8fd8b5-255e91e6daffd40139b9",
+        "newCaseId": "0a828ba413503b8fd8b5-0b69be6ee711e525c352",
+        "project": "admin-boundary",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "admin-boundary.spec.js",
+        "title": "retired management routes stay absent for operator identities and ambient cookies",
+        "oldCaseId": "0a828ba413503b8fd8b5-78263d880442db344564",
+        "newCaseId": "0a828ba413503b8fd8b5-bfe8d236a88e19105d9b",
+        "project": "admin-boundary",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "admin-boundary.spec.js",
+        "title": "retired public management endpoints are absent anonymously",
+        "oldCaseId": "0a828ba413503b8fd8b5-23ae234da2651f52c079",
+        "newCaseId": "0a828ba413503b8fd8b5-60a2270dd62af3e44723",
+        "project": "admin-boundary",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "admin-boundary.spec.js",
+        "title": "production-style management keeps legacy data tools absent even for a platform operator",
+        "oldCaseId": "0a828ba413503b8fd8b5-3c829d5c0a22d70f9789",
+        "newCaseId": "0a828ba413503b8fd8b5-446f2dd34bd87ea26f4e",
+        "project": "admin-boundary",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "application.spec.js",
+        "title": "one declaration supplies navigation, home, title and deep links without admin menus",
+        "oldCaseId": "e0ab9b13fedd8b36ca3f-c3b02ff0b226b123163b",
+        "newCaseId": "e0ab9b13fedd8b36ca3f-c6ca55fc7000b8772cfe",
+        "project": "frontend-integration",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "application.spec.js",
+        "title": "tenant and same-route query navigation cancel atomically with dirty input",
+        "oldCaseId": "e0ab9b13fedd8b36ca3f-05434bab50cd5a52bfa6",
+        "newCaseId": "e0ab9b13fedd8b36ca3f-e8822b45375b3c6c3b1d",
+        "project": "frontend-integration",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "application.spec.js",
+        "title": "focus refresh retains dirty form and 503 preserves draft while locking submit",
+        "oldCaseId": "e0ab9b13fedd8b36ca3f-23cebf8ae59efc3256a5",
+        "newCaseId": "e0ab9b13fedd8b36ca3f-ad911994f42bada45e3b",
+        "project": "frontend-integration",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "application.spec.js",
+        "title": "write-only projects create without issuing a list GET",
+        "oldCaseId": "e0ab9b13fedd8b36ca3f-9cf514a82e60291c22ec",
+        "newCaseId": "e0ab9b13fedd8b36ca3f-e69042d0440cf3fada7f",
+        "project": "frontend-integration",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "application.spec.js",
+        "title": "navigation reachable at 1440px",
+        "oldCaseId": "e0ab9b13fedd8b36ca3f-1731cbfeb59de74d0769",
+        "newCaseId": "e0ab9b13fedd8b36ca3f-874009c4907e9c0e1dbf",
+        "project": "frontend-integration",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "application.spec.js",
+        "title": "navigation reachable at 1280px",
+        "oldCaseId": "e0ab9b13fedd8b36ca3f-db3b120ddd0ecc7d7c6b",
+        "newCaseId": "e0ab9b13fedd8b36ca3f-a1f28acc0d7b1f0b3e3e",
+        "project": "frontend-integration",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "application.spec.js",
+        "title": "navigation reachable at 390px",
+        "oldCaseId": "e0ab9b13fedd8b36ca3f-548d2610a496f58ab7b6",
+        "newCaseId": "e0ab9b13fedd8b36ca3f-1d93e3cc52bbbed51ec7",
+        "project": "frontend-integration",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "application.spec.js",
+        "title": "navigation reachable at 320px",
+        "oldCaseId": "e0ab9b13fedd8b36ca3f-ed44bf22cdd488f1d32f",
+        "newCaseId": "e0ab9b13fedd8b36ca3f-da45bfb2791d7beb7fe2",
+        "project": "frontend-integration",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "application.spec.js",
+        "title": "late old-view 401 invalidates the same session after tenant navigation",
+        "oldCaseId": "e0ab9b13fedd8b36ca3f-b2ac9064fb29c28ba5d2",
+        "newCaseId": "e0ab9b13fedd8b36ca3f-317e08518b87a2eb7ae3",
+        "project": "frontend-integration",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "application.spec.js",
+        "title": "old-session token and 401 cannot mutate replacement login",
+        "oldCaseId": "e0ab9b13fedd8b36ca3f-8d804fb43deb73cf7b82",
+        "newCaseId": "e0ab9b13fedd8b36ca3f-35083c179effec761b77",
+        "project": "frontend-integration",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "application.spec.js",
+        "title": "A B A rejects first A payload even with identical tenant string",
+        "oldCaseId": "e0ab9b13fedd8b36ca3f-eb760b614ce6cb4ef876",
+        "newCaseId": "e0ab9b13fedd8b36ca3f-2255fd09a00db716e518",
+        "project": "frontend-integration",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "application.spec.js",
+        "title": "320px with 200 percent text and dark theme retains task access",
+        "oldCaseId": "e0ab9b13fedd8b36ca3f-970063f17436d7acd9aa",
+        "newCaseId": "e0ab9b13fedd8b36ca3f-9f3c17acf5c096b71ac4",
+        "project": "frontend-integration",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "application.spec.js",
+        "title": "browser Back and closing current tab keep dirty navigation atomic",
+        "oldCaseId": "e0ab9b13fedd8b36ca3f-ba75f84ca276e635aadf",
+        "newCaseId": "e0ab9b13fedd8b36ca3f-976087812a80e84fa079",
+        "project": "frontend-integration",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "application.spec.js",
+        "title": "confirmed role reduction removes draft with unchanged membership; management grants no projects",
+        "oldCaseId": "e0ab9b13fedd8b36ca3f-ad12c54ff4f77f57eb82",
+        "newCaseId": "e0ab9b13fedd8b36ca3f-363f8b146fe355a92cb9",
+        "project": "frontend-integration",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "application.spec.js",
+        "title": "ambiguous mutation response preserves input without automatic replay",
+        "oldCaseId": "e0ab9b13fedd8b36ca3f-8e373731e9f371bcc92b",
+        "newCaseId": "e0ab9b13fedd8b36ca3f-28e919845beb57be00fa",
+        "project": "frontend-integration",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "application.spec.js",
+        "title": "delayed logout completes before replacement password or SSO authentication",
+        "oldCaseId": "e0ab9b13fedd8b36ca3f-60a3dd67b894d50aea9e",
+        "newCaseId": "e0ab9b13fedd8b36ca3f-b531670cbc246242130d",
+        "project": "frontend-integration",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "application.spec.js",
+        "title": "failed logout locks business requests until explicit successful retry",
+        "oldCaseId": "e0ab9b13fedd8b36ca3f-c9bb693fa768a1fd7b04",
+        "newCaseId": "e0ab9b13fedd8b36ca3f-a12fea8d8cefdc911580",
+        "project": "frontend-integration",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "application.spec.js",
+        "title": "old bootstrap promise cannot overwrite a replacement login context",
+        "oldCaseId": "e0ab9b13fedd8b36ca3f-a9ac85e31f3dcc701894",
+        "newCaseId": "e0ab9b13fedd8b36ca3f-3c3c86d1b3f7920cc379",
+        "project": "frontend-integration",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "application.spec.js",
+        "title": "320px business form remains usable with 200 percent text",
+        "oldCaseId": "e0ab9b13fedd8b36ca3f-83579c07d7a61859d114",
+        "newCaseId": "e0ab9b13fedd8b36ca3f-bf53e70ab2d42bcffaa0",
+        "project": "frontend-integration",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "application.spec.js",
+        "title": "foreign URL tenant hint is canonicalized without a foreign data request",
+        "oldCaseId": "e0ab9b13fedd8b36ca3f-22747086120945eb99ff",
+        "newCaseId": "e0ab9b13fedd8b36ca3f-b5d9187d6ce6610d8ae7",
+        "project": "frontend-integration",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "application.spec.js",
+        "title": "incompatible capabilities never commit a partial application context",
+        "oldCaseId": "e0ab9b13fedd8b36ca3f-abd4b093f696ae8f07de",
+        "newCaseId": "e0ab9b13fedd8b36ca3f-f8818bdee199407d7532",
+        "project": "frontend-integration",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "application.spec.js",
+        "title": "forced session invalidation dismisses an outstanding dirty confirmation",
+        "oldCaseId": "e0ab9b13fedd8b36ca3f-0a3367160625e89fe09b",
+        "newCaseId": "e0ab9b13fedd8b36ca3f-6f94881d7f5bc7391179",
+        "project": "frontend-integration",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "application.spec.js",
+        "title": "known logout stays committed when a replacement password is rejected",
+        "oldCaseId": "e0ab9b13fedd8b36ca3f-96f795c6dd3d4bcb6201",
+        "newCaseId": "e0ab9b13fedd8b36ca3f-8fb8b77f8c7798256257",
+        "project": "frontend-integration",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "application.spec.js",
+        "title": "leaving a confirmed-action view cannot start its old mutation",
+        "oldCaseId": "e0ab9b13fedd8b36ca3f-6c717e1790b6c3a0a4f6",
+        "newCaseId": "e0ab9b13fedd8b36ca3f-727f88e23987d7d03913",
+        "project": "frontend-integration",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "application.spec.js",
+        "title": "late captcha success and token header do not affect the replacement session",
+        "oldCaseId": "e0ab9b13fedd8b36ca3f-56eb5fb9738a90ace3ac",
+        "newCaseId": "e0ab9b13fedd8b36ca3f-aff6c3f0a6410445edcd",
+        "project": "frontend-integration",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "application.spec.js",
+        "title": "login UI recovers unknown logout without replay or concurrent authentication",
+        "oldCaseId": "e0ab9b13fedd8b36ca3f-15799cd203030a4bbc50",
+        "newCaseId": "e0ab9b13fedd8b36ca3f-5d2ec623892b6cc27f9d",
+        "project": "frontend-integration",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "application.spec.js",
+        "title": "login UI recovers unknown password without replay or concurrent authentication",
+        "oldCaseId": "e0ab9b13fedd8b36ca3f-dfddc3b9d1ead459b2f2",
+        "newCaseId": "e0ab9b13fedd8b36ca3f-68a39c60ead9a7fcfce9",
+        "project": "frontend-integration",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "attachments.spec.js",
+        "title": "mapped legacy bytes stay private; owner uploads, downloads, renames, revokes and switches tenant",
+        "oldCaseId": "d352b7cb41f927daf80d-501ddcbdca6d29b3abc3",
+        "newCaseId": "d352b7cb41f927daf80d-07cf016f11fc5b2bdffd",
+        "project": "attachments",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "attachments.spec.js",
+        "title": "tenant reader downloads but cannot upload, rename or revoke",
+        "oldCaseId": "d352b7cb41f927daf80d-1f445e4215ad16b71413",
+        "newCaseId": "d352b7cb41f927daf80d-54754712d17b2d64b3d0",
+        "project": "attachments",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "attachments.spec.js",
+        "title": "platform operator receives no implicit business attachment access",
+        "oldCaseId": "d352b7cb41f927daf80d-f065c54d7675ccc0f4de",
+        "newCaseId": "d352b7cb41f927daf80d-cc02b34f074d63e19eb5",
+        "project": "attachments",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "attachments.spec.js",
+        "title": "stale attachment editor refreshes without overwriting the newer version",
+        "oldCaseId": "d352b7cb41f927daf80d-5dbce2f0571b1df288ac",
+        "newCaseId": "d352b7cb41f927daf80d-be01cceca28dadfac6cc",
+        "project": "attachments",
+        "networkMode": "fault-injected-live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "customers.spec.js",
+        "title": "mapped legacy customer stays private; owner CRUD and tenant switch",
+        "oldCaseId": "7ab72d16adb42747d672-131c55046c126d91ceb5",
+        "newCaseId": "7ab72d16adb42747d672-ccc8cf3298216753126f",
+        "project": "customers",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "customers.spec.js",
+        "title": "tenant reader can read contacts but cannot mutate",
+        "oldCaseId": "7ab72d16adb42747d672-dfe35cf61e4f7e13c0ba",
+        "newCaseId": "7ab72d16adb42747d672-a9b68ab2bba63945657d",
+        "project": "customers",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "customers.spec.js",
+        "title": "platform operator has no implicit customer data access",
+        "oldCaseId": "7ab72d16adb42747d672-9ab6c7a8e0d70eefa9a2",
+        "newCaseId": "7ab72d16adb42747d672-2e216931ecadfb9ff90a",
+        "project": "customers",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "customers.spec.js",
+        "title": "stale customer editor refreshes without overwriting contact changes",
+        "oldCaseId": "7ab72d16adb42747d672-b4df3a02047f4eca58fe",
+        "newCaseId": "7ab72d16adb42747d672-0c196ea5c1f3a5f375ef",
+        "project": "customers",
+        "networkMode": "fault-injected-live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "delivery.spec.js",
+        "title": "release frontend at root uses real API and private customer CRUD",
+        "oldCaseId": "fccb473ea2b85817dddc-08f5b8f62fee2e7f2fd3",
+        "newCaseId": "fccb473ea2b85817dddc-13e1aa5919dacdc1585b",
+        "project": "embedded",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "delivery.spec.js",
+        "title": "runtime grants preserve read-only membership and no implicit access",
+        "oldCaseId": "fccb473ea2b85817dddc-d91a9faafbdebfaadc2a",
+        "newCaseId": "fccb473ea2b85817dddc-fb201e8d73b3706b5a3d",
+        "project": "embedded",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "delivery.spec.js",
+        "title": "ungranted account stays empty and local logout revokes the old token",
+        "oldCaseId": "fccb473ea2b85817dddc-884068e44699512ba54e",
+        "newCaseId": "fccb473ea2b85817dddc-1b58928bd23fe8d9a3d2",
+        "project": "embedded",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "fresh-application.spec.js",
+        "title": "fresh embedded application discovers generated module and performs domain command",
+        "oldCaseId": "6e3028dd13e215fe5975-ef1775dcb5636e7ae3a7",
+        "newCaseId": "6e3028dd13e215fe5975-58cd0a353a8dfd65eb0d",
+        "project": "downstream",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "fresh-application.spec.js",
+        "title": "fresh read-only account sees disabled mutation controls",
+        "oldCaseId": "6e3028dd13e215fe5975-e8844a716c5a47ce58b3",
+        "newCaseId": "6e3028dd13e215fe5975-5c0f6b277082b95fbb28",
+        "project": "downstream",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "fresh-application.spec.js",
+        "title": "fresh write-only account can create project without list request",
+        "oldCaseId": "6e3028dd13e215fe5975-a17db3238444fdf3300a",
+        "newCaseId": "6e3028dd13e215fe5975-1092dfd7080a6348bff9",
+        "project": "downstream",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "fresh-application.spec.js",
+        "title": "fresh embedded workorder page uses Chinese captions and identifiable unknown status",
+        "oldCaseId": "6e3028dd13e215fe5975-3553b2b07546edcfe4ad",
+        "newCaseId": "6e3028dd13e215fe5975-f6b8f708e7146701d77c",
+        "project": "downstream",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "generated.spec.js",
+        "title": "generated typed form CRUD, ownership and tenant switch",
+        "oldCaseId": "25ae2800da0c0e09b437-ff3f9d5d69cd53964280",
+        "newCaseId": "25ae2800da0c0e09b437-834f561f3e6015b222bf",
+        "project": "workorders",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "generated.spec.js",
+        "title": "generated read-only page and denied API writes",
+        "oldCaseId": "25ae2800da0c0e09b437-472996960386fa500443",
+        "newCaseId": "25ae2800da0c0e09b437-2d0cdb90a011a257921c",
+        "project": "workorders",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "generated.spec.js",
+        "title": "anonymous generated route requires login",
+        "oldCaseId": "25ae2800da0c0e09b437-d0ca404a5cb6fedf1fe1",
+        "newCaseId": "25ae2800da0c0e09b437-c63edcf494e5c6eda90b",
+        "project": "workorders",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "generated.spec.js",
+        "title": "workorder captions and unknown fallback preserve actual API enum values",
+        "oldCaseId": "25ae2800da0c0e09b437-b5629e65f1816c2083a3",
+        "newCaseId": "25ae2800da0c0e09b437-40299d3888a05fca97ef",
+        "project": "workorders",
+        "networkMode": "fault-injected-live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "generated.spec.js",
+        "title": "two generated instances in one Vue app isolate description IDs through lifecycle changes",
+        "oldCaseId": "25ae2800da0c0e09b437-81d1c0622ae1dd64307e",
+        "newCaseId": "25ae2800da0c0e09b437-a4a4510dbbd7a29eaaa7",
+        "project": "workorders",
+        "networkMode": "fault-injected-live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "members.spec.js",
+        "title": "manager creates and re-enables membership; only explicit current-generation roles allow business access",
+        "oldCaseId": "29cd503141fdfb524b01-b3eeb3243a0cdabd7357",
+        "newCaseId": "29cd503141fdfb524b01-d6ef14355ef746c20e4c",
+        "project": "members",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "members.spec.js",
+        "title": "reader has no implicit member-manager capability",
+        "oldCaseId": "29cd503141fdfb524b01-e6a3d228349d69226fc5",
+        "newCaseId": "29cd503141fdfb524b01-2fc446efec98f7bdedcf",
+        "project": "members",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "members.spec.js",
+        "title": "operator has no implicit member-manager capability",
+        "oldCaseId": "29cd503141fdfb524b01-8749d7799e2a5aa2bee8",
+        "newCaseId": "29cd503141fdfb524b01-bf9bf479ba027d0ebee8",
+        "project": "members",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "members.spec.js",
+        "title": "stale member editor refreshes and never overwrites a newer grant",
+        "oldCaseId": "29cd503141fdfb524b01-8adf3dfeb6c727b1fe64",
+        "newCaseId": "29cd503141fdfb524b01-ba13e420d4e6975bb6b0",
+        "project": "members",
+        "networkMode": "fault-injected-live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "oidc.spec.js",
+        "title": "external-only Keycloak browser login, scoped CRUD, CSRF rejection and logout",
+        "oldCaseId": "c8fddf54a522eae590db-88d343a488a4374b6c47",
+        "newCaseId": "c8fddf54a522eae590db-e675db33f6513c91876f",
+        "project": "oidc",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "oidc.spec.js",
+        "title": "external realm-admin with matching email is not automatically bound",
+        "oldCaseId": "c8fddf54a522eae590db-63158811d8974314fb63",
+        "newCaseId": "c8fddf54a522eae590db-b7ebba5ad4cf54afc170",
+        "project": "oidc",
+        "networkMode": "live",
+        "coverageNote": "Historical title. Real same-username local password positive plus unbound SSO refusal. No local email column/collision evidence; separate Go email-claim exclusion assertion."
+      },
+      {
+        "file": "oidc.spec.js",
+        "title": "disabling the Keycloak account rejects its next business request",
+        "oldCaseId": "c8fddf54a522eae590db-c292497a349a52b62dbc",
+        "newCaseId": "c8fddf54a522eae590db-3a7c9138a5ffd860ceb4",
+        "project": "oidc",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "oidc.spec.js",
+        "title": "Keycloak cookie session uploads and downloads private attachments with Origin enforcement",
+        "oldCaseId": "c8fddf54a522eae590db-de5e83dc9d895439eabd",
+        "newCaseId": "c8fddf54a522eae590db-11a425f7d53fe5675111",
+        "project": "oidc",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "oidc.spec.js",
+        "title": "password and Keycloak share local role management; external roles grant nothing and local revocation is immediate",
+        "oldCaseId": "c8fddf54a522eae590db-74c6234a66053a4a290e",
+        "newCaseId": "c8fddf54a522eae590db-89d5a056d957a09399d8",
+        "project": "oidc",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "provisioning.spec.js",
+        "title": "fresh production account: reviewed CLI plan, no grants, explicit grant, browser CRUD and safe replay",
+        "oldCaseId": "ed908899f68c5eac16a8-9b11a9e8131af4db887d",
+        "newCaseId": "ed908899f68c5eac16a8-86b5adf2e8860460dd09",
+        "project": "provisioning",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "provisioning.spec.js",
+        "title": "external-only provisioning creates no local password or implicit business access",
+        "oldCaseId": "ed908899f68c5eac16a8-9d85ca4200fb4671a086",
+        "newCaseId": "ed908899f68c5eac16a8-50410b4c88fbfa5ac585",
+        "project": "provisioning",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "roles.spec.js",
+        "title": "real role matrix, first member, explicit binding and immediate revocation constrain business APIs",
+        "oldCaseId": "dbb20e29a0cb03417b33-92f483d5669f824e6bde",
+        "newCaseId": "dbb20e29a0cb03417b33-730a15d3595b4ab66180",
+        "project": "roles",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "roles.spec.js",
+        "title": "platform management works without a tenant, fixed profiles are read-only and self assignment is denied",
+        "oldCaseId": "dbb20e29a0cb03417b33-d28b663d42fe79d2dfa4",
+        "newCaseId": "dbb20e29a0cb03417b33-7e04197853dd9d0aa3bd",
+        "project": "roles",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "roles.spec.js",
+        "title": "stale preview retains editor; matrix remains keyboard accessible at a narrow viewport",
+        "oldCaseId": "dbb20e29a0cb03417b33-9621e2613a47a8592baa",
+        "newCaseId": "dbb20e29a0cb03417b33-5651432104ea35aca581",
+        "project": "roles",
+        "networkMode": "fault-injected-live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "roles.spec.js",
+        "title": "zero-data member can administer roles and members without receiving business actions",
+        "oldCaseId": "dbb20e29a0cb03417b33-8bf19a9bf8d73d5bd45a",
+        "newCaseId": "dbb20e29a0cb03417b33-c6e23444c5fe1977e4c9",
+        "project": "roles",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "starter.spec.js",
+        "title": "authenticated owner CRUD and tenant switch",
+        "oldCaseId": "cd6581764d7082f4741e-c7edb9a467f293d47971",
+        "newCaseId": "cd6581764d7082f4741e-cce6c460cd7d5464a73c",
+        "project": "app",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "starter.spec.js",
+        "title": "read-only tenant member cannot write",
+        "oldCaseId": "cd6581764d7082f4741e-0283dffef1750956471a",
+        "newCaseId": "cd6581764d7082f4741e-8258477514e711f01946",
+        "project": "app",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      },
+      {
+        "file": "starter.spec.js",
+        "title": "anonymous browser is sent to login",
+        "oldCaseId": "cd6581764d7082f4741e-0564b8bea93a8f2f57e0",
+        "newCaseId": "cd6581764d7082f4741e-9ec25d0afe2f6f5bf07d",
+        "project": "app",
+        "networkMode": "live",
+        "coverageNote": "Original assertions retained; fixture/lifecycle wiring changed."
+      }
+    ]
+  },
+  "run": {
+    "id": 47968099580,
+    "name": "Starter CI",
+    "node_id": "WFR_kwLOWHkwDs8AAAALKx8c_A",
+    "head_branch": "docs/ui-attribution-policy",
+    "head_sha": "dc96c2ca17e23a339f7fa201ff1e2cce635006cb",
+    "path": ".github/workflows/ci.yaml",
+    "display_title": "docs: remove immutable license and branding protections",
+    "run_number": 145,
+    "event": "pull_request",
+    "status": "completed",
+    "conclusion": "success",
+    "workflow_id": 441732043,
+    "check_suite_id": 129681878947,
+    "check_suite_node_id": "CS_kwDOWHkwDs8AAAAeMaRvow",
+    "url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580",
+    "html_url": "https://github.com/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580",
+    "pull_requests": [],
+    "created_at": "2026-12-08T02:06:27Z",
+    "updated_at": "2026-12-08T02:40:24Z",
+    "actor": {
+      "login": "XUJiahua",
+      "id": 1501598,
+      "node_id": "MDQ6VXNlcjE1MDE1OTg=",
+      "avatar_url": "https://avatars.githubusercontent.com/u/1501598?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/XUJiahua",
+      "html_url": "https://github.com/XUJiahua",
+      "followers_url": "https://api.github.com/users/XUJiahua/followers",
+      "following_url": "https://api.github.com/users/XUJiahua/following{/other_user}",
+      "gists_url": "https://api.github.com/users/XUJiahua/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/XUJiahua/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/XUJiahua/subscriptions",
+      "organizations_url": "https://api.github.com/users/XUJiahua/orgs",
+      "repos_url": "https://api.github.com/users/XUJiahua/repos",
+      "events_url": "https://api.github.com/users/XUJiahua/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/XUJiahua/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "run_attempt": 1,
+    "referenced_workflows": [],
+    "run_started_at": "2026-12-08T02:06:27Z",
+    "triggering_actor": {
+      "login": "XUJiahua",
+      "id": 1501598,
+      "node_id": "MDQ6VXNlcjE1MDE1OTg=",
+      "avatar_url": "https://avatars.githubusercontent.com/u/1501598?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/XUJiahua",
+      "html_url": "https://github.com/XUJiahua",
+      "followers_url": "https://api.github.com/users/XUJiahua/followers",
+      "following_url": "https://api.github.com/users/XUJiahua/following{/other_user}",
+      "gists_url": "https://api.github.com/users/XUJiahua/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/XUJiahua/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/XUJiahua/subscriptions",
+      "organizations_url": "https://api.github.com/users/XUJiahua/orgs",
+      "repos_url": "https://api.github.com/users/XUJiahua/repos",
+      "events_url": "https://api.github.com/users/XUJiahua/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/XUJiahua/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "jobs_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580/jobs",
+    "logs_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580/logs",
+    "check_suite_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/check-suites/129681878947",
+    "artifacts_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580/artifacts",
+    "cancel_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580/cancel",
+    "rerun_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580/rerun",
+    "previous_attempt_url": null,
+    "workflow_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/workflows/441732043",
+    "head_commit": {
+      "id": "dc96c2ca17e23a339f7fa201ff1e2cce635006cb",
+      "tree_id": "78a9bfe8cf19b7c556ac41146e0e36bc2d8e0f8a",
+      "message": "docs: align current guides with editable branding policy",
+      "timestamp": "2026-12-08T02:05:39Z",
+      "author": {
+        "name": "jiahua",
+        "email": "littleguner@gmail.com"
+      },
+      "committer": {
+        "name": "jiahua",
+        "email": "littleguner@gmail.com"
+      }
+    },
+    "repository": {
+      "id": 1484337166,
+      "node_id": "R_kgDOWHkwDg",
+      "name": "gin-vue-admin-v2",
+      "full_name": "XUJiahua/gin-vue-admin-v2",
+      "private": false,
+      "owner": {
+        "login": "XUJiahua",
+        "id": 1501598,
+        "node_id": "MDQ6VXNlcjE1MDE1OTg=",
+        "avatar_url": "https://avatars.githubusercontent.com/u/1501598?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/XUJiahua",
+        "html_url": "https://github.com/XUJiahua",
+        "followers_url": "https://api.github.com/users/XUJiahua/followers",
+        "following_url": "https://api.github.com/users/XUJiahua/following{/other_user}",
+        "gists_url": "https://api.github.com/users/XUJiahua/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/XUJiahua/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/XUJiahua/subscriptions",
+        "organizations_url": "https://api.github.com/users/XUJiahua/orgs",
+        "repos_url": "https://api.github.com/users/XUJiahua/repos",
+        "events_url": "https://api.github.com/users/XUJiahua/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/XUJiahua/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "html_url": "https://github.com/XUJiahua/gin-vue-admin-v2",
+      "description": "\ud83d\ude80Vite+Vue3+Gin\u62e5\u6709AI\u8f85\u52a9\u7684\u57fa\u7840\u5f00\u53d1\u5e73\u53f0\uff0c\u4f01\u4e1a\u7ea7\u4e1a\u52a1AI+\u5f00\u53d1\u89e3\u51b3\u65b9\u6848\uff0c\u5185\u7f6emcp\u8f85\u52a9\u670d\u52a1\uff0c\u5185\u7f6eskills\u7ba1\u7406\uff0c\u652f\u6301TS\u548cJS\u6df7\u7528\u3002\u5b83\u96c6\u6210\u4e86JWT\u9274\u6743\u3001\u6743\u9650\u7ba1\u7406\u3001\u52a8\u6001\u8def\u7531\u3001\u663e\u9690\u53ef\u63a7\u7ec4\u4ef6\u3001\u5206\u9875\u5c01\u88c5\u3001\u591a\u70b9\u767b\u5f55\u62e6\u622a\u3001\u8d44\u6e90\u6743\u9650\u3001\u4e0a\u4f20\u4e0b\u8f7d\u3001\u4ee3\u7801\u751f\u6210\u5668\u3001\u8868\u5355\u751f\u6210\u5668\u548c\u53ef\u914d\u7f6e\u7684\u5bfc\u5165\u5bfc\u51fa\u7b49\u5f00\u53d1\u5fc5\u5907\u529f\u80fd\u3002",
+      "fork": true,
+      "url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2",
+      "forks_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/forks",
+      "keys_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/keys{/key_id}",
+      "collaborators_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/collaborators{/collaborator}",
+      "teams_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/teams",
+      "hooks_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/hooks",
+      "issue_events_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/issues/events{/number}",
+      "events_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/events",
+      "assignees_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/assignees{/user}",
+      "branches_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/branches{/branch}",
+      "tags_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/tags",
+      "blobs_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/git/blobs{/sha}",
+      "git_tags_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/git/tags{/sha}",
+      "git_refs_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/git/refs{/sha}",
+      "trees_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/git/trees{/sha}",
+      "statuses_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/statuses/{sha}",
+      "languages_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/languages",
+      "stargazers_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/stargazers",
+      "contributors_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/contributors",
+      "subscribers_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/subscribers",
+      "subscription_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/subscription",
+      "commits_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/commits{/sha}",
+      "git_commits_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/git/commits{/sha}",
+      "comments_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/comments{/number}",
+      "issue_comment_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/issues/comments{/number}",
+      "contents_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/contents/{+path}",
+      "compare_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/compare/{base}...{head}",
+      "merges_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/merges",
+      "archive_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/{archive_format}{/ref}",
+      "downloads_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/downloads",
+      "issues_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/issues{/number}",
+      "pulls_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/pulls{/number}",
+      "milestones_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/milestones{/number}",
+      "notifications_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/notifications{?since,all,participating}",
+      "labels_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/labels{/name}",
+      "releases_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/releases{/id}",
+      "deployments_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/deployments"
+    },
+    "head_repository": {
+      "id": 1484337166,
+      "node_id": "R_kgDOWHkwDg",
+      "name": "gin-vue-admin-v2",
+      "full_name": "XUJiahua/gin-vue-admin-v2",
+      "private": false,
+      "owner": {
+        "login": "XUJiahua",
+        "id": 1501598,
+        "node_id": "MDQ6VXNlcjE1MDE1OTg=",
+        "avatar_url": "https://avatars.githubusercontent.com/u/1501598?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/XUJiahua",
+        "html_url": "https://github.com/XUJiahua",
+        "followers_url": "https://api.github.com/users/XUJiahua/followers",
+        "following_url": "https://api.github.com/users/XUJiahua/following{/other_user}",
+        "gists_url": "https://api.github.com/users/XUJiahua/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/XUJiahua/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/XUJiahua/subscriptions",
+        "organizations_url": "https://api.github.com/users/XUJiahua/orgs",
+        "repos_url": "https://api.github.com/users/XUJiahua/repos",
+        "events_url": "https://api.github.com/users/XUJiahua/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/XUJiahua/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "html_url": "https://github.com/XUJiahua/gin-vue-admin-v2",
+      "description": "\ud83d\ude80Vite+Vue3+Gin\u62e5\u6709AI\u8f85\u52a9\u7684\u57fa\u7840\u5f00\u53d1\u5e73\u53f0\uff0c\u4f01\u4e1a\u7ea7\u4e1a\u52a1AI+\u5f00\u53d1\u89e3\u51b3\u65b9\u6848\uff0c\u5185\u7f6emcp\u8f85\u52a9\u670d\u52a1\uff0c\u5185\u7f6eskills\u7ba1\u7406\uff0c\u652f\u6301TS\u548cJS\u6df7\u7528\u3002\u5b83\u96c6\u6210\u4e86JWT\u9274\u6743\u3001\u6743\u9650\u7ba1\u7406\u3001\u52a8\u6001\u8def\u7531\u3001\u663e\u9690\u53ef\u63a7\u7ec4\u4ef6\u3001\u5206\u9875\u5c01\u88c5\u3001\u591a\u70b9\u767b\u5f55\u62e6\u622a\u3001\u8d44\u6e90\u6743\u9650\u3001\u4e0a\u4f20\u4e0b\u8f7d\u3001\u4ee3\u7801\u751f\u6210\u5668\u3001\u8868\u5355\u751f\u6210\u5668\u548c\u53ef\u914d\u7f6e\u7684\u5bfc\u5165\u5bfc\u51fa\u7b49\u5f00\u53d1\u5fc5\u5907\u529f\u80fd\u3002",
+      "fork": true,
+      "url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2",
+      "forks_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/forks",
+      "keys_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/keys{/key_id}",
+      "collaborators_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/collaborators{/collaborator}",
+      "teams_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/teams",
+      "hooks_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/hooks",
+      "issue_events_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/issues/events{/number}",
+      "events_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/events",
+      "assignees_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/assignees{/user}",
+      "branches_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/branches{/branch}",
+      "tags_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/tags",
+      "blobs_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/git/blobs{/sha}",
+      "git_tags_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/git/tags{/sha}",
+      "git_refs_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/git/refs{/sha}",
+      "trees_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/git/trees{/sha}",
+      "statuses_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/statuses/{sha}",
+      "languages_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/languages",
+      "stargazers_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/stargazers",
+      "contributors_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/contributors",
+      "subscribers_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/subscribers",
+      "subscription_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/subscription",
+      "commits_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/commits{/sha}",
+      "git_commits_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/git/commits{/sha}",
+      "comments_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/comments{/number}",
+      "issue_comment_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/issues/comments{/number}",
+      "contents_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/contents/{+path}",
+      "compare_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/compare/{base}...{head}",
+      "merges_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/merges",
+      "archive_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/{archive_format}{/ref}",
+      "downloads_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/downloads",
+      "issues_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/issues{/number}",
+      "pulls_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/pulls{/number}",
+      "milestones_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/milestones{/number}",
+      "notifications_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/notifications{?since,all,participating}",
+      "labels_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/labels{/name}",
+      "releases_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/releases{/id}",
+      "deployments_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/deployments"
+    }
+  },
+  "jobTimings": {
+    "total_count": 17,
+    "jobs": [
+      {
+        "id": 147146897819,
+        "run_id": 47968099580,
+        "workflow_name": "Starter CI",
+        "head_branch": "docs/ui-attribution-policy",
+        "run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580",
+        "run_attempt": 1,
+        "node_id": "CR_kwDOWHkwDs8AAAAiQqN5mw",
+        "head_sha": "dc96c2ca17e23a339f7fa201ff1e2cce635006cb",
+        "url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/jobs/147146897819",
+        "html_url": "https://github.com/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580/job/147146897819",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-08T02:06:28Z",
+        "started_at": "2026-12-08T02:06:52Z",
+        "completed_at": "2026-12-08T02:09:33Z",
+        "name": "backend",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1,
+            "started_at": "2026-12-08T02:06:53Z",
+            "completed_at": "2026-12-08T02:06:54Z"
+          },
+          {
+            "name": "Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2,
+            "started_at": "2026-12-08T02:06:54Z",
+            "completed_at": "2026-12-08T02:06:56Z"
+          },
+          {
+            "name": "Run actions/setup-go@v5",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3,
+            "started_at": "2026-12-08T02:06:56Z",
+            "completed_at": "2026-12-08T02:07:07Z"
+          },
+          {
+            "name": "Run bash scripts/verify-backend.sh",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4,
+            "started_at": "2026-12-08T02:07:07Z",
+            "completed_at": "2026-12-08T02:09:29Z"
+          },
+          {
+            "name": "Verify tests did not change tracked files",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5,
+            "started_at": "2026-12-08T02:09:29Z",
+            "completed_at": "2026-12-08T02:09:29Z"
+          },
+          {
+            "name": "Post Run actions/setup-go@v5",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 9,
+            "started_at": "2026-12-08T02:09:29Z",
+            "completed_at": "2026-12-08T02:09:29Z"
+          },
+          {
+            "name": "Post Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 10,
+            "started_at": "2026-12-08T02:09:29Z",
+            "completed_at": "2026-12-08T02:09:29Z"
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 11,
+            "started_at": "2026-12-08T02:09:29Z",
+            "completed_at": "2026-12-08T02:09:29Z"
+          }
+        ],
+        "check_run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/check-runs/147146897819",
+        "labels": [
+          "ubuntu-latest"
+        ],
+        "runner_id": 1000005846,
+        "runner_name": "GitHub Actions 1000005846",
+        "runner_group_id": 0,
+        "runner_group_name": "GitHub Actions"
+      },
+      {
+        "id": 147146898035,
+        "run_id": 47968099580,
+        "workflow_name": "Starter CI",
+        "head_branch": "docs/ui-attribution-policy",
+        "run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580",
+        "run_attempt": 1,
+        "node_id": "CR_kwDOWHkwDs8AAAAiQqN6cw",
+        "head_sha": "dc96c2ca17e23a339f7fa201ff1e2cce635006cb",
+        "url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/jobs/147146898035",
+        "html_url": "https://github.com/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580/job/147146898035",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-08T02:06:28Z",
+        "started_at": "2026-12-08T02:07:44Z",
+        "completed_at": "2026-12-08T02:09:01Z",
+        "name": "admin-boundary",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1,
+            "started_at": "2026-12-08T02:07:45Z",
+            "completed_at": "2026-12-08T02:07:46Z"
+          },
+          {
+            "name": "Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2,
+            "started_at": "2026-12-08T02:07:46Z",
+            "completed_at": "2026-12-08T02:07:47Z"
+          },
+          {
+            "name": "Run actions/setup-go@v5",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3,
+            "started_at": "2026-12-08T02:07:47Z",
+            "completed_at": "2026-12-08T02:07:57Z"
+          },
+          {
+            "name": "Run pnpm/action-setup@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4,
+            "started_at": "2026-12-08T02:07:57Z",
+            "completed_at": "2026-12-08T02:07:58Z"
+          },
+          {
+            "name": "Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5,
+            "started_at": "2026-12-08T02:07:58Z",
+            "completed_at": "2026-12-08T02:08:01Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-setup",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6,
+            "started_at": "2026-12-08T02:08:01Z",
+            "completed_at": "2026-12-08T02:08:02Z"
+          },
+          {
+            "name": "Run pnpm install --frozen-lockfile",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7,
+            "started_at": "2026-12-08T02:08:02Z",
+            "completed_at": "2026-12-08T02:08:04Z"
+          },
+          {
+            "name": "Run pnpm exec playwright install --with-deps chromium",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 8,
+            "started_at": "2026-12-08T02:08:04Z",
+            "completed_at": "2026-12-08T02:08:23Z"
+          },
+          {
+            "name": "Run pnpm run test:e2e",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 9,
+            "started_at": "2026-12-08T02:08:23Z",
+            "completed_at": "2026-12-08T02:08:54Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-cleanup",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 10,
+            "started_at": "2026-12-08T02:08:54Z",
+            "completed_at": "2026-12-08T02:08:54Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-evidence",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 11,
+            "started_at": "2026-12-08T02:08:54Z",
+            "completed_at": "2026-12-08T02:08:56Z"
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "skipped",
+            "number": 12,
+            "started_at": "2026-12-08T02:08:56Z",
+            "completed_at": "2026-12-08T02:08:56Z"
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13,
+            "started_at": "2026-12-08T02:08:56Z",
+            "completed_at": "2026-12-08T02:08:57Z"
+          },
+          {
+            "name": "Post Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 23,
+            "started_at": "2026-12-08T02:08:57Z",
+            "completed_at": "2026-12-08T02:08:57Z"
+          },
+          {
+            "name": "Post Run pnpm/action-setup@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 24,
+            "started_at": "2026-12-08T02:08:57Z",
+            "completed_at": "2026-12-08T02:08:57Z"
+          },
+          {
+            "name": "Post Run actions/setup-go@v5",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 25,
+            "started_at": "2026-12-08T02:08:57Z",
+            "completed_at": "2026-12-08T02:08:57Z"
+          },
+          {
+            "name": "Post Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 26,
+            "started_at": "2026-12-08T02:08:57Z",
+            "completed_at": "2026-12-08T02:08:57Z"
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 27,
+            "started_at": "2026-12-08T02:08:57Z",
+            "completed_at": "2026-12-08T02:08:57Z"
+          }
+        ],
+        "check_run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/check-runs/147146898035",
+        "labels": [
+          "ubuntu-latest"
+        ],
+        "runner_id": 1000005852,
+        "runner_name": "GitHub Actions 1000005852",
+        "runner_group_id": 0,
+        "runner_group_name": "GitHub Actions"
+      },
+      {
+        "id": 147146898088,
+        "run_id": 47968099580,
+        "workflow_name": "Starter CI",
+        "head_branch": "docs/ui-attribution-policy",
+        "run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580",
+        "run_attempt": 1,
+        "node_id": "CR_kwDOWHkwDs8AAAAiQqN6qA",
+        "head_sha": "dc96c2ca17e23a339f7fa201ff1e2cce635006cb",
+        "url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/jobs/147146898088",
+        "html_url": "https://github.com/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580/job/147146898088",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-08T02:06:28Z",
+        "started_at": "2026-12-08T02:09:23Z",
+        "completed_at": "2026-12-08T02:14:19Z",
+        "name": "keycloak",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1,
+            "started_at": "2026-12-08T02:09:24Z",
+            "completed_at": "2026-12-08T02:09:25Z"
+          },
+          {
+            "name": "Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2,
+            "started_at": "2026-12-08T02:09:25Z",
+            "completed_at": "2026-12-08T02:09:27Z"
+          },
+          {
+            "name": "Run actions/setup-go@v5",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3,
+            "started_at": "2026-12-08T02:09:27Z",
+            "completed_at": "2026-12-08T02:09:40Z"
+          },
+          {
+            "name": "Run pnpm/action-setup@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4,
+            "started_at": "2026-12-08T02:09:40Z",
+            "completed_at": "2026-12-08T02:09:41Z"
+          },
+          {
+            "name": "Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5,
+            "started_at": "2026-12-08T02:09:41Z",
+            "completed_at": "2026-12-08T02:09:48Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-setup",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6,
+            "started_at": "2026-12-08T02:09:48Z",
+            "completed_at": "2026-12-08T02:09:50Z"
+          },
+          {
+            "name": "Run pnpm install --frozen-lockfile",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7,
+            "started_at": "2026-12-08T02:09:50Z",
+            "completed_at": "2026-12-08T02:09:51Z"
+          },
+          {
+            "name": "Run pnpm exec playwright install --with-deps chromium",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 8,
+            "started_at": "2026-12-08T02:09:51Z",
+            "completed_at": "2026-12-08T02:10:11Z"
+          },
+          {
+            "name": "Run pnpm run test:e2e",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 9,
+            "started_at": "2026-12-08T02:10:11Z",
+            "completed_at": "2026-12-08T02:14:11Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-cleanup",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 10,
+            "started_at": "2026-12-08T02:14:11Z",
+            "completed_at": "2026-12-08T02:14:11Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-evidence",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 11,
+            "started_at": "2026-12-08T02:14:11Z",
+            "completed_at": "2026-12-08T02:14:13Z"
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "skipped",
+            "number": 12,
+            "started_at": "2026-12-08T02:14:13Z",
+            "completed_at": "2026-12-08T02:14:13Z"
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13,
+            "started_at": "2026-12-08T02:14:13Z",
+            "completed_at": "2026-12-08T02:14:15Z"
+          },
+          {
+            "name": "Post Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 23,
+            "started_at": "2026-12-08T02:14:15Z",
+            "completed_at": "2026-12-08T02:14:15Z"
+          },
+          {
+            "name": "Post Run pnpm/action-setup@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 24,
+            "started_at": "2026-12-08T02:14:15Z",
+            "completed_at": "2026-12-08T02:14:15Z"
+          },
+          {
+            "name": "Post Run actions/setup-go@v5",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 25,
+            "started_at": "2026-12-08T02:14:15Z",
+            "completed_at": "2026-12-08T02:14:15Z"
+          },
+          {
+            "name": "Post Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 26,
+            "started_at": "2026-12-08T02:14:15Z",
+            "completed_at": "2026-12-08T02:14:16Z"
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 27,
+            "started_at": "2026-12-08T02:14:16Z",
+            "completed_at": "2026-12-08T02:14:16Z"
+          }
+        ],
+        "check_run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/check-runs/147146898088",
+        "labels": [
+          "ubuntu-latest"
+        ],
+        "runner_id": 1000005858,
+        "runner_name": "GitHub Actions 1000005858",
+        "runner_group_id": 0,
+        "runner_group_name": "GitHub Actions"
+      },
+      {
+        "id": 147146898147,
+        "run_id": 47968099580,
+        "workflow_name": "Starter CI",
+        "head_branch": "docs/ui-attribution-policy",
+        "run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580",
+        "run_attempt": 1,
+        "node_id": "CR_kwDOWHkwDs8AAAAiQqN64w",
+        "head_sha": "dc96c2ca17e23a339f7fa201ff1e2cce635006cb",
+        "url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/jobs/147146898147",
+        "html_url": "https://github.com/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580/job/147146898147",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-08T02:06:28Z",
+        "started_at": "2026-12-08T02:08:32Z",
+        "completed_at": "2026-12-08T02:12:26Z",
+        "name": "generated",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1,
+            "started_at": "2026-12-08T02:08:33Z",
+            "completed_at": "2026-12-08T02:08:35Z"
+          },
+          {
+            "name": "Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2,
+            "started_at": "2026-12-08T02:08:35Z",
+            "completed_at": "2026-12-08T02:08:37Z"
+          },
+          {
+            "name": "Run actions/setup-go@v5",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3,
+            "started_at": "2026-12-08T02:08:37Z",
+            "completed_at": "2026-12-08T02:08:44Z"
+          },
+          {
+            "name": "Run pnpm/action-setup@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4,
+            "started_at": "2026-12-08T02:08:44Z",
+            "completed_at": "2026-12-08T02:08:45Z"
+          },
+          {
+            "name": "Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5,
+            "started_at": "2026-12-08T02:08:45Z",
+            "completed_at": "2026-12-08T02:08:47Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-setup",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6,
+            "started_at": "2026-12-08T02:08:47Z",
+            "completed_at": "2026-12-08T02:08:50Z"
+          },
+          {
+            "name": "Run pnpm install --frozen-lockfile",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7,
+            "started_at": "2026-12-08T02:08:50Z",
+            "completed_at": "2026-12-08T02:08:51Z"
+          },
+          {
+            "name": "Run bash scripts/verify-generated.sh",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 8,
+            "started_at": "2026-12-08T02:08:51Z",
+            "completed_at": "2026-12-08T02:11:05Z"
+          },
+          {
+            "name": "Run pnpm exec playwright install --with-deps chromium",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 9,
+            "started_at": "2026-12-08T02:11:05Z",
+            "completed_at": "2026-12-08T02:11:39Z"
+          },
+          {
+            "name": "Run pnpm run test:e2e",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 10,
+            "started_at": "2026-12-08T02:11:39Z",
+            "completed_at": "2026-12-08T02:12:21Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-cleanup",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 11,
+            "started_at": "2026-12-08T02:12:21Z",
+            "completed_at": "2026-12-08T02:12:21Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-evidence",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12,
+            "started_at": "2026-12-08T02:12:21Z",
+            "completed_at": "2026-12-08T02:12:22Z"
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13,
+            "started_at": "2026-12-08T02:12:22Z",
+            "completed_at": "2026-12-08T02:12:23Z"
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14,
+            "started_at": "2026-12-08T02:12:23Z",
+            "completed_at": "2026-12-08T02:12:24Z"
+          },
+          {
+            "name": "Post Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 25,
+            "started_at": "2026-12-08T02:12:24Z",
+            "completed_at": "2026-12-08T02:12:24Z"
+          },
+          {
+            "name": "Post Run pnpm/action-setup@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 26,
+            "started_at": "2026-12-08T02:12:24Z",
+            "completed_at": "2026-12-08T02:12:24Z"
+          },
+          {
+            "name": "Post Run actions/setup-go@v5",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 27,
+            "started_at": "2026-12-08T02:12:24Z",
+            "completed_at": "2026-12-08T02:12:24Z"
+          },
+          {
+            "name": "Post Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 28,
+            "started_at": "2026-12-08T02:12:24Z",
+            "completed_at": "2026-12-08T02:12:25Z"
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 29,
+            "started_at": "2026-12-08T02:12:25Z",
+            "completed_at": "2026-12-08T02:12:25Z"
+          }
+        ],
+        "check_run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/check-runs/147146898147",
+        "labels": [
+          "ubuntu-latest"
+        ],
+        "runner_id": 1000005853,
+        "runner_name": "GitHub Actions 1000005853",
+        "runner_group_id": 0,
+        "runner_group_name": "GitHub Actions"
+      },
+      {
+        "id": 147146898209,
+        "run_id": 47968099580,
+        "workflow_name": "Starter CI",
+        "head_branch": "docs/ui-attribution-policy",
+        "run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580",
+        "run_attempt": 1,
+        "node_id": "CR_kwDOWHkwDs8AAAAiQqN7IQ",
+        "head_sha": "dc96c2ca17e23a339f7fa201ff1e2cce635006cb",
+        "url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/jobs/147146898209",
+        "html_url": "https://github.com/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580/job/147146898209",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-08T02:06:28Z",
+        "started_at": "2026-12-08T02:09:34Z",
+        "completed_at": "2026-12-08T02:10:55Z",
+        "name": "release",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1,
+            "started_at": "2026-12-08T02:09:35Z",
+            "completed_at": "2026-12-08T02:09:37Z"
+          },
+          {
+            "name": "Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2,
+            "started_at": "2026-12-08T02:09:37Z",
+            "completed_at": "2026-12-08T02:09:38Z"
+          },
+          {
+            "name": "Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3,
+            "started_at": "2026-12-08T02:09:38Z",
+            "completed_at": "2026-12-08T02:09:44Z"
+          },
+          {
+            "name": "Run actions/setup-go@v5",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4,
+            "started_at": "2026-12-08T02:09:44Z",
+            "completed_at": "2026-12-08T02:09:54Z"
+          },
+          {
+            "name": "Run pnpm/action-setup@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5,
+            "started_at": "2026-12-08T02:09:54Z",
+            "completed_at": "2026-12-08T02:09:55Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-setup",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6,
+            "started_at": "2026-12-08T02:09:55Z",
+            "completed_at": "2026-12-08T02:09:57Z"
+          },
+          {
+            "name": "Freeze exact source and build one shared embedded artifact",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7,
+            "started_at": "2026-12-08T02:09:57Z",
+            "completed_at": "2026-12-08T02:10:38Z"
+          },
+          {
+            "name": "Replay identical frozen source and build metadata",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 8,
+            "started_at": "2026-12-08T02:10:38Z",
+            "completed_at": "2026-12-08T02:10:46Z"
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 9,
+            "started_at": "2026-12-08T02:10:46Z",
+            "completed_at": "2026-12-08T02:10:48Z"
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 10,
+            "started_at": "2026-12-08T02:10:48Z",
+            "completed_at": "2026-12-08T02:10:50Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-cleanup",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 11,
+            "started_at": "2026-12-08T02:10:50Z",
+            "completed_at": "2026-12-08T02:10:50Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-evidence",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12,
+            "started_at": "2026-12-08T02:10:50Z",
+            "completed_at": "2026-12-08T02:10:52Z"
+          },
+          {
+            "name": "Post Run pnpm/action-setup@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 21,
+            "started_at": "2026-12-08T02:10:52Z",
+            "completed_at": "2026-12-08T02:10:52Z"
+          },
+          {
+            "name": "Post Run actions/setup-go@v5",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 22,
+            "started_at": "2026-12-08T02:10:52Z",
+            "completed_at": "2026-12-08T02:10:52Z"
+          },
+          {
+            "name": "Post Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 23,
+            "started_at": "2026-12-08T02:10:52Z",
+            "completed_at": "2026-12-08T02:10:52Z"
+          },
+          {
+            "name": "Post Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 24,
+            "started_at": "2026-12-08T02:10:52Z",
+            "completed_at": "2026-12-08T02:10:52Z"
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 25,
+            "started_at": "2026-12-08T02:10:52Z",
+            "completed_at": "2026-12-08T02:10:52Z"
+          }
+        ],
+        "check_run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/check-runs/147146898209",
+        "labels": [
+          "ubuntu-latest"
+        ],
+        "runner_id": 1000005859,
+        "runner_name": "GitHub Actions 1000005859",
+        "runner_group_id": 0,
+        "runner_group_name": "GitHub Actions"
+      },
+      {
+        "id": 147146898257,
+        "run_id": 47968099580,
+        "workflow_name": "Starter CI",
+        "head_branch": "docs/ui-attribution-policy",
+        "run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580",
+        "run_attempt": 1,
+        "node_id": "CR_kwDOWHkwDs8AAAAiQqN7UQ",
+        "head_sha": "dc96c2ca17e23a339f7fa201ff1e2cce635006cb",
+        "url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/jobs/147146898257",
+        "html_url": "https://github.com/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580/job/147146898257",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-08T02:06:28Z",
+        "started_at": "2026-12-08T02:10:32Z",
+        "completed_at": "2026-12-08T02:13:46Z",
+        "name": "frontend",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1,
+            "started_at": "2026-12-08T02:10:32Z",
+            "completed_at": "2026-12-08T02:10:34Z"
+          },
+          {
+            "name": "Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2,
+            "started_at": "2026-12-08T02:10:34Z",
+            "completed_at": "2026-12-08T02:10:35Z"
+          },
+          {
+            "name": "Run pnpm/action-setup@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3,
+            "started_at": "2026-12-08T02:10:35Z",
+            "completed_at": "2026-12-08T02:10:36Z"
+          },
+          {
+            "name": "Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4,
+            "started_at": "2026-12-08T02:10:36Z",
+            "completed_at": "2026-12-08T02:10:38Z"
+          },
+          {
+            "name": "Run actions/setup-go@v5",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5,
+            "started_at": "2026-12-08T02:10:38Z",
+            "completed_at": "2026-12-08T02:10:48Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-setup",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6,
+            "started_at": "2026-12-08T02:10:48Z",
+            "completed_at": "2026-12-08T02:10:50Z"
+          },
+          {
+            "name": "Run pnpm install --frozen-lockfile",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7,
+            "started_at": "2026-12-08T02:10:50Z",
+            "completed_at": "2026-12-08T02:10:51Z"
+          },
+          {
+            "name": "Run pnpm run test:state",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 8,
+            "started_at": "2026-12-08T02:10:51Z",
+            "completed_at": "2026-12-08T02:10:51Z"
+          },
+          {
+            "name": "Run pnpm run lint:starter",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 9,
+            "started_at": "2026-12-08T02:10:51Z",
+            "completed_at": "2026-12-08T02:10:53Z"
+          },
+          {
+            "name": "Run pnpm run build",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 10,
+            "started_at": "2026-12-08T02:10:53Z",
+            "completed_at": "2026-12-08T02:10:55Z"
+          },
+          {
+            "name": "Replay README setup in a fresh copy",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 11,
+            "started_at": "2026-12-08T02:10:55Z",
+            "completed_at": "2026-12-08T02:11:06Z"
+          },
+          {
+            "name": "Run pnpm exec playwright install --with-deps chromium",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12,
+            "started_at": "2026-12-08T02:11:06Z",
+            "completed_at": "2026-12-08T02:11:25Z"
+          },
+          {
+            "name": "Run pnpm run test:e2e",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13,
+            "started_at": "2026-12-08T02:11:25Z",
+            "completed_at": "2026-12-08T02:11:52Z"
+          },
+          {
+            "name": "Run pnpm run test:e2e",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14,
+            "started_at": "2026-12-08T02:11:52Z",
+            "completed_at": "2026-12-08T02:12:52Z"
+          },
+          {
+            "name": "Additional presentation integration outside the frozen original inventory",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 15,
+            "started_at": "2026-12-08T02:12:52Z",
+            "completed_at": "2026-12-08T02:13:03Z"
+          },
+          {
+            "name": "Real local role administration browser checks",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 16,
+            "started_at": "2026-12-08T02:13:03Z",
+            "completed_at": "2026-12-08T02:13:38Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-cleanup",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 17,
+            "started_at": "2026-12-08T02:13:38Z",
+            "completed_at": "2026-12-08T02:13:38Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-evidence",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 18,
+            "started_at": "2026-12-08T02:13:38Z",
+            "completed_at": "2026-12-08T02:13:40Z"
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 19,
+            "started_at": "2026-12-08T02:13:40Z",
+            "completed_at": "2026-12-08T02:13:41Z"
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 20,
+            "started_at": "2026-12-08T02:13:41Z",
+            "completed_at": "2026-12-08T02:13:42Z"
+          },
+          {
+            "name": "Post Run actions/setup-go@v5",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 37,
+            "started_at": "2026-12-08T02:13:42Z",
+            "completed_at": "2026-12-08T02:13:42Z"
+          },
+          {
+            "name": "Post Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 38,
+            "started_at": "2026-12-08T02:13:42Z",
+            "completed_at": "2026-12-08T02:13:43Z"
+          },
+          {
+            "name": "Post Run pnpm/action-setup@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 39,
+            "started_at": "2026-12-08T02:13:43Z",
+            "completed_at": "2026-12-08T02:13:43Z"
+          },
+          {
+            "name": "Post Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 40,
+            "started_at": "2026-12-08T02:13:43Z",
+            "completed_at": "2026-12-08T02:13:43Z"
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 41,
+            "started_at": "2026-12-08T02:13:43Z",
+            "completed_at": "2026-12-08T02:13:43Z"
+          }
+        ],
+        "check_run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/check-runs/147146898257",
+        "labels": [
+          "ubuntu-latest"
+        ],
+        "runner_id": 1000005862,
+        "runner_name": "GitHub Actions 1000005862",
+        "runner_group_id": 0,
+        "runner_group_name": "GitHub Actions"
+      },
+      {
+        "id": 147146898278,
+        "run_id": 47968099580,
+        "workflow_name": "Starter CI",
+        "head_branch": "docs/ui-attribution-policy",
+        "run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580",
+        "run_attempt": 1,
+        "node_id": "CR_kwDOWHkwDs8AAAAiQqN7Zg",
+        "head_sha": "dc96c2ca17e23a339f7fa201ff1e2cce635006cb",
+        "url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/jobs/147146898278",
+        "html_url": "https://github.com/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580/job/147146898278",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-08T02:06:28Z",
+        "started_at": "2026-12-08T02:10:29Z",
+        "completed_at": "2026-12-08T02:11:58Z",
+        "name": "attachments",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1,
+            "started_at": "2026-12-08T02:10:30Z",
+            "completed_at": "2026-12-08T02:10:32Z"
+          },
+          {
+            "name": "Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2,
+            "started_at": "2026-12-08T02:10:32Z",
+            "completed_at": "2026-12-08T02:10:34Z"
+          },
+          {
+            "name": "Run actions/setup-go@v5",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3,
+            "started_at": "2026-12-08T02:10:34Z",
+            "completed_at": "2026-12-08T02:10:47Z"
+          },
+          {
+            "name": "Run pnpm/action-setup@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4,
+            "started_at": "2026-12-08T02:10:47Z",
+            "completed_at": "2026-12-08T02:10:48Z"
+          },
+          {
+            "name": "Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5,
+            "started_at": "2026-12-08T02:10:48Z",
+            "completed_at": "2026-12-08T02:10:51Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-setup",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6,
+            "started_at": "2026-12-08T02:10:51Z",
+            "completed_at": "2026-12-08T02:10:52Z"
+          },
+          {
+            "name": "Run pnpm install --frozen-lockfile",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7,
+            "started_at": "2026-12-08T02:10:52Z",
+            "completed_at": "2026-12-08T02:10:53Z"
+          },
+          {
+            "name": "Run pnpm exec playwright install --with-deps chromium",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 8,
+            "started_at": "2026-12-08T02:10:53Z",
+            "completed_at": "2026-12-08T02:11:13Z"
+          },
+          {
+            "name": "Run pnpm run test:e2e",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 9,
+            "started_at": "2026-12-08T02:11:13Z",
+            "completed_at": "2026-12-08T02:11:49Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-cleanup",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 10,
+            "started_at": "2026-12-08T02:11:49Z",
+            "completed_at": "2026-12-08T02:11:49Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-evidence",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 11,
+            "started_at": "2026-12-08T02:11:49Z",
+            "completed_at": "2026-12-08T02:11:51Z"
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "skipped",
+            "number": 12,
+            "started_at": "2026-12-08T02:11:51Z",
+            "completed_at": "2026-12-08T02:11:51Z"
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13,
+            "started_at": "2026-12-08T02:11:51Z",
+            "completed_at": "2026-12-08T02:11:53Z"
+          },
+          {
+            "name": "Post Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 23,
+            "started_at": "2026-12-08T02:11:53Z",
+            "completed_at": "2026-12-08T02:11:53Z"
+          },
+          {
+            "name": "Post Run pnpm/action-setup@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 24,
+            "started_at": "2026-12-08T02:11:53Z",
+            "completed_at": "2026-12-08T02:11:53Z"
+          },
+          {
+            "name": "Post Run actions/setup-go@v5",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 25,
+            "started_at": "2026-12-08T02:11:53Z",
+            "completed_at": "2026-12-08T02:11:53Z"
+          },
+          {
+            "name": "Post Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 26,
+            "started_at": "2026-12-08T02:11:53Z",
+            "completed_at": "2026-12-08T02:11:53Z"
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 27,
+            "started_at": "2026-12-08T02:11:53Z",
+            "completed_at": "2026-12-08T02:11:53Z"
+          }
+        ],
+        "check_run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/check-runs/147146898278",
+        "labels": [
+          "ubuntu-latest"
+        ],
+        "runner_id": 1000005861,
+        "runner_name": "GitHub Actions 1000005861",
+        "runner_group_id": 0,
+        "runner_group_name": "GitHub Actions"
+      },
+      {
+        "id": 147146898289,
+        "run_id": 47968099580,
+        "workflow_name": "Starter CI",
+        "head_branch": "docs/ui-attribution-policy",
+        "run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580",
+        "run_attempt": 1,
+        "node_id": "CR_kwDOWHkwDs8AAAAiQqN7cQ",
+        "head_sha": "dc96c2ca17e23a339f7fa201ff1e2cce635006cb",
+        "url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/jobs/147146898289",
+        "html_url": "https://github.com/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580/job/147146898289",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-08T02:06:28Z",
+        "started_at": "2026-12-08T02:10:12Z",
+        "completed_at": "2026-12-08T02:16:01Z",
+        "name": "evolution",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1,
+            "started_at": "2026-12-08T02:10:12Z",
+            "completed_at": "2026-12-08T02:10:14Z"
+          },
+          {
+            "name": "Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2,
+            "started_at": "2026-12-08T02:10:14Z",
+            "completed_at": "2026-12-08T02:10:16Z"
+          },
+          {
+            "name": "Run actions/setup-go@v5",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3,
+            "started_at": "2026-12-08T02:10:16Z",
+            "completed_at": "2026-12-08T02:10:26Z"
+          },
+          {
+            "name": "Run pnpm/action-setup@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4,
+            "started_at": "2026-12-08T02:10:26Z",
+            "completed_at": "2026-12-08T02:10:28Z"
+          },
+          {
+            "name": "Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5,
+            "started_at": "2026-12-08T02:10:28Z",
+            "completed_at": "2026-12-08T02:10:33Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-setup",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6,
+            "started_at": "2026-12-08T02:10:33Z",
+            "completed_at": "2026-12-08T02:10:35Z"
+          },
+          {
+            "name": "Run pnpm install --frozen-lockfile",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7,
+            "started_at": "2026-12-08T02:10:35Z",
+            "completed_at": "2026-12-08T02:10:37Z"
+          },
+          {
+            "name": "Run python3 -m unittest discover -s scripts/tests -v",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 8,
+            "started_at": "2026-12-08T02:10:37Z",
+            "completed_at": "2026-12-08T02:10:40Z"
+          },
+          {
+            "name": "Generate two current applications and verify explicit business/permission/schema iteration",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 9,
+            "started_at": "2026-12-08T02:10:40Z",
+            "completed_at": "2026-12-08T02:15:54Z"
+          },
+          {
+            "name": "Run git diff --exit-code",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 10,
+            "started_at": "2026-12-08T02:15:54Z",
+            "completed_at": "2026-12-08T02:15:54Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-cleanup",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 11,
+            "started_at": "2026-12-08T02:15:54Z",
+            "completed_at": "2026-12-08T02:15:54Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-evidence",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12,
+            "started_at": "2026-12-08T02:15:54Z",
+            "completed_at": "2026-12-08T02:15:55Z"
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13,
+            "started_at": "2026-12-08T02:15:55Z",
+            "completed_at": "2026-12-08T02:15:56Z"
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14,
+            "started_at": "2026-12-08T02:15:56Z",
+            "completed_at": "2026-12-08T02:15:57Z"
+          },
+          {
+            "name": "Post Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 25,
+            "started_at": "2026-12-08T02:15:57Z",
+            "completed_at": "2026-12-08T02:15:57Z"
+          },
+          {
+            "name": "Post Run pnpm/action-setup@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 26,
+            "started_at": "2026-12-08T02:15:57Z",
+            "completed_at": "2026-12-08T02:15:58Z"
+          },
+          {
+            "name": "Post Run actions/setup-go@v5",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 27,
+            "started_at": "2026-12-08T02:15:58Z",
+            "completed_at": "2026-12-08T02:15:58Z"
+          },
+          {
+            "name": "Post Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 28,
+            "started_at": "2026-12-08T02:15:58Z",
+            "completed_at": "2026-12-08T02:15:58Z"
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 29,
+            "started_at": "2026-12-08T02:15:58Z",
+            "completed_at": "2026-12-08T02:15:58Z"
+          }
+        ],
+        "check_run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/check-runs/147146898289",
+        "labels": [
+          "ubuntu-latest"
+        ],
+        "runner_id": 1000005860,
+        "runner_name": "GitHub Actions 1000005860",
+        "runner_group_id": 0,
+        "runner_group_name": "GitHub Actions"
+      },
+      {
+        "id": 147146898307,
+        "run_id": 47968099580,
+        "workflow_name": "Starter CI",
+        "head_branch": "docs/ui-attribution-policy",
+        "run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580",
+        "run_attempt": 1,
+        "node_id": "CR_kwDOWHkwDs8AAAAiQqN7gw",
+        "head_sha": "dc96c2ca17e23a339f7fa201ff1e2cce635006cb",
+        "url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/jobs/147146898307",
+        "html_url": "https://github.com/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580/job/147146898307",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-08T02:06:28Z",
+        "started_at": "2026-12-08T02:10:33Z",
+        "completed_at": "2026-12-08T02:12:15Z",
+        "name": "provisioning",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1,
+            "started_at": "2026-12-08T02:10:34Z",
+            "completed_at": "2026-12-08T02:10:37Z"
+          },
+          {
+            "name": "Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2,
+            "started_at": "2026-12-08T02:10:37Z",
+            "completed_at": "2026-12-08T02:10:42Z"
+          },
+          {
+            "name": "Run actions/setup-go@v5",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3,
+            "started_at": "2026-12-08T02:10:42Z",
+            "completed_at": "2026-12-08T02:10:54Z"
+          },
+          {
+            "name": "Run pnpm/action-setup@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4,
+            "started_at": "2026-12-08T02:10:54Z",
+            "completed_at": "2026-12-08T02:10:55Z"
+          },
+          {
+            "name": "Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5,
+            "started_at": "2026-12-08T02:10:55Z",
+            "completed_at": "2026-12-08T02:11:03Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-setup",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6,
+            "started_at": "2026-12-08T02:11:03Z",
+            "completed_at": "2026-12-08T02:11:07Z"
+          },
+          {
+            "name": "Run pnpm install --frozen-lockfile",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7,
+            "started_at": "2026-12-08T02:11:07Z",
+            "completed_at": "2026-12-08T02:11:08Z"
+          },
+          {
+            "name": "Run pnpm exec playwright install --with-deps chromium",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 8,
+            "started_at": "2026-12-08T02:11:08Z",
+            "completed_at": "2026-12-08T02:11:46Z"
+          },
+          {
+            "name": "Run pnpm run test:e2e",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 9,
+            "started_at": "2026-12-08T02:11:46Z",
+            "completed_at": "2026-12-08T02:12:07Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-cleanup",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 10,
+            "started_at": "2026-12-08T02:12:07Z",
+            "completed_at": "2026-12-08T02:12:07Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-evidence",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 11,
+            "started_at": "2026-12-08T02:12:07Z",
+            "completed_at": "2026-12-08T02:12:09Z"
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "skipped",
+            "number": 12,
+            "started_at": "2026-12-08T02:12:09Z",
+            "completed_at": "2026-12-08T02:12:09Z"
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13,
+            "started_at": "2026-12-08T02:12:09Z",
+            "completed_at": "2026-12-08T02:12:11Z"
+          },
+          {
+            "name": "Post Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 23,
+            "started_at": "2026-12-08T02:12:11Z",
+            "completed_at": "2026-12-08T02:12:11Z"
+          },
+          {
+            "name": "Post Run pnpm/action-setup@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 24,
+            "started_at": "2026-12-08T02:12:11Z",
+            "completed_at": "2026-12-08T02:12:11Z"
+          },
+          {
+            "name": "Post Run actions/setup-go@v5",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 25,
+            "started_at": "2026-12-08T02:12:11Z",
+            "completed_at": "2026-12-08T02:12:11Z"
+          },
+          {
+            "name": "Post Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 26,
+            "started_at": "2026-12-08T02:12:11Z",
+            "completed_at": "2026-12-08T02:12:11Z"
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 27,
+            "started_at": "2026-12-08T02:12:11Z",
+            "completed_at": "2026-12-08T02:12:11Z"
+          }
+        ],
+        "check_run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/check-runs/147146898307",
+        "labels": [
+          "ubuntu-latest"
+        ],
+        "runner_id": 1000005863,
+        "runner_name": "GitHub Actions 1000005863",
+        "runner_group_id": 0,
+        "runner_group_name": "GitHub Actions"
+      },
+      {
+        "id": 147146898336,
+        "run_id": 47968099580,
+        "workflow_name": "Starter CI",
+        "head_branch": "docs/ui-attribution-policy",
+        "run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580",
+        "run_attempt": 1,
+        "node_id": "CR_kwDOWHkwDs8AAAAiQqN7oA",
+        "head_sha": "dc96c2ca17e23a339f7fa201ff1e2cce635006cb",
+        "url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/jobs/147146898336",
+        "html_url": "https://github.com/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580/job/147146898336",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-08T02:06:28Z",
+        "started_at": "2026-12-08T02:10:57Z",
+        "completed_at": "2026-12-08T02:13:16Z",
+        "name": "postgres",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1,
+            "started_at": "2026-12-08T02:10:57Z",
+            "completed_at": "2026-12-08T02:10:59Z"
+          },
+          {
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2,
+            "started_at": "2026-12-08T02:10:59Z",
+            "completed_at": "2026-12-08T02:11:14Z"
+          },
+          {
+            "name": "Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3,
+            "started_at": "2026-12-08T02:11:14Z",
+            "completed_at": "2026-12-08T02:11:15Z"
+          },
+          {
+            "name": "Run actions/setup-go@v5",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4,
+            "started_at": "2026-12-08T02:11:15Z",
+            "completed_at": "2026-12-08T02:11:26Z"
+          },
+          {
+            "name": "Run go test -race -count=1 ./internal/starter/... ./cmd/starterctl ./cmd/starterd ./cmd/starterdev",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5,
+            "started_at": "2026-12-08T02:11:26Z",
+            "completed_at": "2026-12-08T02:13:06Z"
+          },
+          {
+            "name": "Reject a split-snapshot Guard mutant with real PostgreSQL barriers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6,
+            "started_at": "2026-12-08T02:13:06Z",
+            "completed_at": "2026-12-08T02:13:11Z"
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7,
+            "started_at": "2026-12-08T02:13:11Z",
+            "completed_at": "2026-12-08T02:13:12Z"
+          },
+          {
+            "name": "Post Run actions/setup-go@v5",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12,
+            "started_at": "2026-12-08T02:13:12Z",
+            "completed_at": "2026-12-08T02:13:12Z"
+          },
+          {
+            "name": "Post Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13,
+            "started_at": "2026-12-08T02:13:12Z",
+            "completed_at": "2026-12-08T02:13:12Z"
+          },
+          {
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14,
+            "started_at": "2026-12-08T02:13:12Z",
+            "completed_at": "2026-12-08T02:13:12Z"
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 15,
+            "started_at": "2026-12-08T02:13:12Z",
+            "completed_at": "2026-12-08T02:13:12Z"
+          }
+        ],
+        "check_run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/check-runs/147146898336",
+        "labels": [
+          "ubuntu-latest"
+        ],
+        "runner_id": 1000005864,
+        "runner_name": "GitHub Actions 1000005864",
+        "runner_group_id": 0,
+        "runner_group_name": "GitHub Actions"
+      },
+      {
+        "id": 147146898339,
+        "run_id": 47968099580,
+        "workflow_name": "Starter CI",
+        "head_branch": "docs/ui-attribution-policy",
+        "run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580",
+        "run_attempt": 1,
+        "node_id": "CR_kwDOWHkwDs8AAAAiQqN7ow",
+        "head_sha": "dc96c2ca17e23a339f7fa201ff1e2cce635006cb",
+        "url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/jobs/147146898339",
+        "html_url": "https://github.com/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580/job/147146898339",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-08T02:06:28Z",
+        "started_at": "2026-12-08T02:11:25Z",
+        "completed_at": "2026-12-08T02:13:11Z",
+        "name": "customers",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1,
+            "started_at": "2026-12-08T02:11:26Z",
+            "completed_at": "2026-12-08T02:11:28Z"
+          },
+          {
+            "name": "Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2,
+            "started_at": "2026-12-08T02:11:28Z",
+            "completed_at": "2026-12-08T02:11:29Z"
+          },
+          {
+            "name": "Run actions/setup-go@v5",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3,
+            "started_at": "2026-12-08T02:11:29Z",
+            "completed_at": "2026-12-08T02:11:42Z"
+          },
+          {
+            "name": "Run pnpm/action-setup@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4,
+            "started_at": "2026-12-08T02:11:42Z",
+            "completed_at": "2026-12-08T02:11:44Z"
+          },
+          {
+            "name": "Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5,
+            "started_at": "2026-12-08T02:11:44Z",
+            "completed_at": "2026-12-08T02:11:50Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-setup",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6,
+            "started_at": "2026-12-08T02:11:50Z",
+            "completed_at": "2026-12-08T02:11:52Z"
+          },
+          {
+            "name": "Run pnpm install --frozen-lockfile",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7,
+            "started_at": "2026-12-08T02:11:52Z",
+            "completed_at": "2026-12-08T02:11:54Z"
+          },
+          {
+            "name": "Run pnpm exec playwright install --with-deps chromium",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 8,
+            "started_at": "2026-12-08T02:11:54Z",
+            "completed_at": "2026-12-08T02:12:17Z"
+          },
+          {
+            "name": "Run pnpm run test:e2e",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 9,
+            "started_at": "2026-12-08T02:12:17Z",
+            "completed_at": "2026-12-08T02:13:02Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-cleanup",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 10,
+            "started_at": "2026-12-08T02:13:02Z",
+            "completed_at": "2026-12-08T02:13:03Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-evidence",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 11,
+            "started_at": "2026-12-08T02:13:03Z",
+            "completed_at": "2026-12-08T02:13:05Z"
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "skipped",
+            "number": 12,
+            "started_at": "2026-12-08T02:13:05Z",
+            "completed_at": "2026-12-08T02:13:05Z"
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13,
+            "started_at": "2026-12-08T02:13:05Z",
+            "completed_at": "2026-12-08T02:13:07Z"
+          },
+          {
+            "name": "Post Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 23,
+            "started_at": "2026-12-08T02:13:07Z",
+            "completed_at": "2026-12-08T02:13:07Z"
+          },
+          {
+            "name": "Post Run pnpm/action-setup@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 24,
+            "started_at": "2026-12-08T02:13:07Z",
+            "completed_at": "2026-12-08T02:13:07Z"
+          },
+          {
+            "name": "Post Run actions/setup-go@v5",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 25,
+            "started_at": "2026-12-08T02:13:07Z",
+            "completed_at": "2026-12-08T02:13:07Z"
+          },
+          {
+            "name": "Post Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 26,
+            "started_at": "2026-12-08T02:13:07Z",
+            "completed_at": "2026-12-08T02:13:08Z"
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 27,
+            "started_at": "2026-12-08T02:13:08Z",
+            "completed_at": "2026-12-08T02:13:08Z"
+          }
+        ],
+        "check_run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/check-runs/147146898339",
+        "labels": [
+          "ubuntu-latest"
+        ],
+        "runner_id": 1000005867,
+        "runner_name": "GitHub Actions 1000005867",
+        "runner_group_id": 0,
+        "runner_group_name": "GitHub Actions"
+      },
+      {
+        "id": 147146898386,
+        "run_id": 47968099580,
+        "workflow_name": "Starter CI",
+        "head_branch": "docs/ui-attribution-policy",
+        "run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580",
+        "run_attempt": 1,
+        "node_id": "CR_kwDOWHkwDs8AAAAiQqN70g",
+        "head_sha": "dc96c2ca17e23a339f7fa201ff1e2cce635006cb",
+        "url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/jobs/147146898386",
+        "html_url": "https://github.com/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580/job/147146898386",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-08T02:06:28Z",
+        "started_at": "2026-12-08T02:10:58Z",
+        "completed_at": "2026-12-08T02:11:13Z",
+        "name": "dependencies",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1,
+            "started_at": "2026-12-08T02:10:59Z",
+            "completed_at": "2026-12-08T02:11:00Z"
+          },
+          {
+            "name": "Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2,
+            "started_at": "2026-12-08T02:11:00Z",
+            "completed_at": "2026-12-08T02:11:01Z"
+          },
+          {
+            "name": "Run pnpm/action-setup@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3,
+            "started_at": "2026-12-08T02:11:01Z",
+            "completed_at": "2026-12-08T02:11:02Z"
+          },
+          {
+            "name": "Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4,
+            "started_at": "2026-12-08T02:11:02Z",
+            "completed_at": "2026-12-08T02:11:05Z"
+          },
+          {
+            "name": "Run pnpm install --frozen-lockfile",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5,
+            "started_at": "2026-12-08T02:11:05Z",
+            "completed_at": "2026-12-08T02:11:07Z"
+          },
+          {
+            "name": "Require zero production high or critical advisories",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6,
+            "started_at": "2026-12-08T02:11:07Z",
+            "completed_at": "2026-12-08T02:11:08Z"
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7,
+            "started_at": "2026-12-08T02:11:08Z",
+            "completed_at": "2026-12-08T02:11:10Z"
+          },
+          {
+            "name": "Post Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12,
+            "started_at": "2026-12-08T02:11:10Z",
+            "completed_at": "2026-12-08T02:11:10Z"
+          },
+          {
+            "name": "Post Run pnpm/action-setup@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13,
+            "started_at": "2026-12-08T02:11:10Z",
+            "completed_at": "2026-12-08T02:11:10Z"
+          },
+          {
+            "name": "Post Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14,
+            "started_at": "2026-12-08T02:11:10Z",
+            "completed_at": "2026-12-08T02:11:10Z"
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 15,
+            "started_at": "2026-12-08T02:11:10Z",
+            "completed_at": "2026-12-08T02:11:10Z"
+          }
+        ],
+        "check_run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/check-runs/147146898386",
+        "labels": [
+          "ubuntu-latest"
+        ],
+        "runner_id": 1000005865,
+        "runner_name": "GitHub Actions 1000005865",
+        "runner_group_id": 0,
+        "runner_group_name": "GitHub Actions"
+      },
+      {
+        "id": 147146898424,
+        "run_id": 47968099580,
+        "workflow_name": "Starter CI",
+        "head_branch": "docs/ui-attribution-policy",
+        "run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580",
+        "run_attempt": 1,
+        "node_id": "CR_kwDOWHkwDs8AAAAiQqN7-A",
+        "head_sha": "dc96c2ca17e23a339f7fa201ff1e2cce635006cb",
+        "url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/jobs/147146898424",
+        "html_url": "https://github.com/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580/job/147146898424",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-08T02:06:28Z",
+        "started_at": "2026-12-08T02:11:15Z",
+        "completed_at": "2026-12-08T02:13:19Z",
+        "name": "members",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1,
+            "started_at": "2026-12-08T02:11:16Z",
+            "completed_at": "2026-12-08T02:11:20Z"
+          },
+          {
+            "name": "Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2,
+            "started_at": "2026-12-08T02:11:20Z",
+            "completed_at": "2026-12-08T02:11:25Z"
+          },
+          {
+            "name": "Run actions/setup-go@v5",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3,
+            "started_at": "2026-12-08T02:11:25Z",
+            "completed_at": "2026-12-08T02:11:35Z"
+          },
+          {
+            "name": "Run pnpm/action-setup@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4,
+            "started_at": "2026-12-08T02:11:35Z",
+            "completed_at": "2026-12-08T02:11:35Z"
+          },
+          {
+            "name": "Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5,
+            "started_at": "2026-12-08T02:11:35Z",
+            "completed_at": "2026-12-08T02:11:43Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-setup",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6,
+            "started_at": "2026-12-08T02:11:43Z",
+            "completed_at": "2026-12-08T02:11:47Z"
+          },
+          {
+            "name": "Run pnpm install --frozen-lockfile",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7,
+            "started_at": "2026-12-08T02:11:47Z",
+            "completed_at": "2026-12-08T02:11:47Z"
+          },
+          {
+            "name": "Run pnpm exec playwright install --with-deps chromium",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 8,
+            "started_at": "2026-12-08T02:11:47Z",
+            "completed_at": "2026-12-08T02:12:32Z"
+          },
+          {
+            "name": "Run pnpm run test:e2e",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 9,
+            "started_at": "2026-12-08T02:12:32Z",
+            "completed_at": "2026-12-08T02:13:11Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-cleanup",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 10,
+            "started_at": "2026-12-08T02:13:11Z",
+            "completed_at": "2026-12-08T02:13:11Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-evidence",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 11,
+            "started_at": "2026-12-08T02:13:11Z",
+            "completed_at": "2026-12-08T02:13:13Z"
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "skipped",
+            "number": 12,
+            "started_at": "2026-12-08T02:13:13Z",
+            "completed_at": "2026-12-08T02:13:13Z"
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13,
+            "started_at": "2026-12-08T02:13:13Z",
+            "completed_at": "2026-12-08T02:13:15Z"
+          },
+          {
+            "name": "Post Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 23,
+            "started_at": "2026-12-08T02:13:15Z",
+            "completed_at": "2026-12-08T02:13:15Z"
+          },
+          {
+            "name": "Post Run pnpm/action-setup@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 24,
+            "started_at": "2026-12-08T02:13:15Z",
+            "completed_at": "2026-12-08T02:13:15Z"
+          },
+          {
+            "name": "Post Run actions/setup-go@v5",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 25,
+            "started_at": "2026-12-08T02:13:15Z",
+            "completed_at": "2026-12-08T02:13:15Z"
+          },
+          {
+            "name": "Post Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 26,
+            "started_at": "2026-12-08T02:13:15Z",
+            "completed_at": "2026-12-08T02:13:15Z"
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 27,
+            "started_at": "2026-12-08T02:13:15Z",
+            "completed_at": "2026-12-08T02:13:15Z"
+          }
+        ],
+        "check_run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/check-runs/147146898424",
+        "labels": [
+          "ubuntu-latest"
+        ],
+        "runner_id": 1000005866,
+        "runner_name": "GitHub Actions 1000005866",
+        "runner_group_id": 0,
+        "runner_group_name": "GitHub Actions"
+      },
+      {
+        "id": 147148955013,
+        "run_id": 47968099580,
+        "workflow_name": "Starter CI",
+        "head_branch": "docs/ui-attribution-policy",
+        "run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580",
+        "run_attempt": 1,
+        "node_id": "CR_kwDOWHkwDs8AAAAiQsLdhQ",
+        "head_sha": "dc96c2ca17e23a339f7fa201ff1e2cce635006cb",
+        "url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/jobs/147148955013",
+        "html_url": "https://github.com/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580/job/147148955013",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-08T02:10:55Z",
+        "started_at": "2026-12-08T02:12:28Z",
+        "completed_at": "2026-12-08T02:40:14Z",
+        "name": "delivery",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1,
+            "started_at": "2026-12-08T02:12:29Z",
+            "completed_at": "2026-12-08T02:12:31Z"
+          },
+          {
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2,
+            "started_at": "2026-12-08T02:12:31Z",
+            "completed_at": "2026-12-08T02:12:43Z"
+          },
+          {
+            "name": "Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3,
+            "started_at": "2026-12-08T02:12:43Z",
+            "completed_at": "2026-12-08T02:12:44Z"
+          },
+          {
+            "name": "Run actions/setup-go@v5",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4,
+            "started_at": "2026-12-08T02:12:44Z",
+            "completed_at": "2026-12-08T02:12:56Z"
+          },
+          {
+            "name": "Run pnpm/action-setup@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5,
+            "started_at": "2026-12-08T02:12:56Z",
+            "completed_at": "2026-12-08T02:12:57Z"
+          },
+          {
+            "name": "Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6,
+            "started_at": "2026-12-08T02:12:57Z",
+            "completed_at": "2026-12-08T02:13:03Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-setup",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7,
+            "started_at": "2026-12-08T02:13:03Z",
+            "completed_at": "2026-12-08T02:13:04Z"
+          },
+          {
+            "name": "Run pnpm install --frozen-lockfile",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 8,
+            "started_at": "2026-12-08T02:13:04Z",
+            "completed_at": "2026-12-08T02:13:06Z"
+          },
+          {
+            "name": "Run pnpm exec playwright install --with-deps chromium",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 9,
+            "started_at": "2026-12-08T02:13:06Z",
+            "completed_at": "2026-12-08T02:13:26Z"
+          },
+          {
+            "name": "Run actions/download-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 10,
+            "started_at": "2026-12-08T02:13:26Z",
+            "completed_at": "2026-12-08T02:13:29Z"
+          },
+          {
+            "name": "Run node scripts/verify-artifact.mjs --restore-modes \"$RUNNER_TEMP/shared-release/manifest.json\"",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 11,
+            "started_at": "2026-12-08T02:13:29Z",
+            "completed_at": "2026-12-08T02:13:29Z"
+          },
+          {
+            "name": "Run echo \"STARTER_RELEASE_DIR=$RUNNER_TEMP/shared-release\" >> \"$GITHUB_ENV\"",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12,
+            "started_at": "2026-12-08T02:13:29Z",
+            "completed_at": "2026-12-08T02:13:29Z"
+          },
+          {
+            "name": "Default generated product quality (separate from fixed policy denominator)",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13,
+            "started_at": "2026-12-08T02:13:29Z",
+            "completed_at": "2026-12-08T02:15:45Z"
+          },
+          {
+            "name": "Fresh default product and hidden detail installation acceptance",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14,
+            "started_at": "2026-12-08T02:15:45Z",
+            "completed_at": "2026-12-08T02:19:54Z"
+          },
+          {
+            "name": "Real production container, runtime role and backup restore drill",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 15,
+            "started_at": "2026-12-08T02:19:54Z",
+            "completed_at": "2026-12-08T02:20:50Z"
+          },
+          {
+            "name": "Fresh downstream static module and embedded minimum-privilege acceptance",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 16,
+            "started_at": "2026-12-08T02:20:50Z",
+            "completed_at": "2026-12-08T02:39:19Z"
+          },
+          {
+            "name": "Real fresh browser failure retains private diagnostics after cleanup",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 17,
+            "started_at": "2026-12-08T02:39:19Z",
+            "completed_at": "2026-12-08T02:39:58Z"
+          },
+          {
+            "name": "Verify reviewed sources are unchanged by delivery verification",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 18,
+            "started_at": "2026-12-08T02:39:58Z",
+            "completed_at": "2026-12-08T02:39:58Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-cleanup",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 19,
+            "started_at": "2026-12-08T02:39:58Z",
+            "completed_at": "2026-12-08T02:39:58Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-evidence",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 20,
+            "started_at": "2026-12-08T02:39:58Z",
+            "completed_at": "2026-12-08T02:40:02Z"
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 21,
+            "started_at": "2026-12-08T02:40:02Z",
+            "completed_at": "2026-12-08T02:40:06Z"
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 22,
+            "started_at": "2026-12-08T02:40:06Z",
+            "completed_at": "2026-12-08T02:40:08Z"
+          },
+          {
+            "name": "Post Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 40,
+            "started_at": "2026-12-08T02:40:08Z",
+            "completed_at": "2026-12-08T02:40:08Z"
+          },
+          {
+            "name": "Post Run pnpm/action-setup@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 41,
+            "started_at": "2026-12-08T02:40:08Z",
+            "completed_at": "2026-12-08T02:40:09Z"
+          },
+          {
+            "name": "Post Run actions/setup-go@v5",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 42,
+            "started_at": "2026-12-08T02:40:09Z",
+            "completed_at": "2026-12-08T02:40:09Z"
+          },
+          {
+            "name": "Post Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 43,
+            "started_at": "2026-12-08T02:40:09Z",
+            "completed_at": "2026-12-08T02:40:09Z"
+          },
+          {
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 44,
+            "started_at": "2026-12-08T02:40:09Z",
+            "completed_at": "2026-12-08T02:40:09Z"
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 45,
+            "started_at": "2026-12-08T02:40:09Z",
+            "completed_at": "2026-12-08T02:40:09Z"
+          }
+        ],
+        "check_run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/check-runs/147148955013",
+        "labels": [
+          "ubuntu-latest"
+        ],
+        "runner_id": 1000005872,
+        "runner_name": "GitHub Actions 1000005872",
+        "runner_group_id": 0,
+        "runner_group_name": "GitHub Actions"
+      },
+      {
+        "id": 147148955064,
+        "run_id": 47968099580,
+        "workflow_name": "Starter CI",
+        "head_branch": "docs/ui-attribution-policy",
+        "run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580",
+        "run_attempt": 1,
+        "node_id": "CR_kwDOWHkwDs8AAAAiQsLduA",
+        "head_sha": "dc96c2ca17e23a339f7fa201ff1e2cce635006cb",
+        "url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/jobs/147148955064",
+        "html_url": "https://github.com/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580/job/147148955064",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-08T02:10:55Z",
+        "started_at": "2026-12-08T02:12:31Z",
+        "completed_at": "2026-12-08T02:19:18Z",
+        "name": "strict-tls",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1,
+            "started_at": "2026-12-08T02:12:32Z",
+            "completed_at": "2026-12-08T02:12:33Z"
+          },
+          {
+            "name": "Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2,
+            "started_at": "2026-12-08T02:12:33Z",
+            "completed_at": "2026-12-08T02:12:35Z"
+          },
+          {
+            "name": "Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3,
+            "started_at": "2026-12-08T02:12:35Z",
+            "completed_at": "2026-12-08T02:12:35Z"
+          },
+          {
+            "name": "Run actions/setup-go@v5",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4,
+            "started_at": "2026-12-08T02:12:35Z",
+            "completed_at": "2026-12-08T02:12:47Z"
+          },
+          {
+            "name": "Run pnpm/action-setup@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5,
+            "started_at": "2026-12-08T02:12:47Z",
+            "completed_at": "2026-12-08T02:12:48Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-setup",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6,
+            "started_at": "2026-12-08T02:12:48Z",
+            "completed_at": "2026-12-08T02:12:49Z"
+          },
+          {
+            "name": "Run actions/download-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7,
+            "started_at": "2026-12-08T02:12:49Z",
+            "completed_at": "2026-12-08T02:12:51Z"
+          },
+          {
+            "name": "Run node scripts/verify-artifact.mjs --restore-modes \"$RUNNER_TEMP/shared-release/manifest.json\"",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 8,
+            "started_at": "2026-12-08T02:12:51Z",
+            "completed_at": "2026-12-08T02:12:52Z"
+          },
+          {
+            "name": "Original OIDC cases against the same production artifact with normal local TLS",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 9,
+            "started_at": "2026-12-08T02:12:52Z",
+            "completed_at": "2026-12-08T02:19:08Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-cleanup",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 10,
+            "started_at": "2026-12-08T02:19:08Z",
+            "completed_at": "2026-12-08T02:19:09Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-evidence",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 11,
+            "started_at": "2026-12-08T02:19:09Z",
+            "completed_at": "2026-12-08T02:19:11Z"
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12,
+            "started_at": "2026-12-08T02:19:11Z",
+            "completed_at": "2026-12-08T02:19:13Z"
+          },
+          {
+            "name": "Post Run pnpm/action-setup@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 21,
+            "started_at": "2026-12-08T02:19:13Z",
+            "completed_at": "2026-12-08T02:19:13Z"
+          },
+          {
+            "name": "Post Run actions/setup-go@v5",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 22,
+            "started_at": "2026-12-08T02:19:13Z",
+            "completed_at": "2026-12-08T02:19:13Z"
+          },
+          {
+            "name": "Post Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 23,
+            "started_at": "2026-12-08T02:19:13Z",
+            "completed_at": "2026-12-08T02:19:14Z"
+          },
+          {
+            "name": "Post Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 24,
+            "started_at": "2026-12-08T02:19:14Z",
+            "completed_at": "2026-12-08T02:19:14Z"
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 25,
+            "started_at": "2026-12-08T02:19:14Z",
+            "completed_at": "2026-12-08T02:19:14Z"
+          }
+        ],
+        "check_run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/check-runs/147148955064",
+        "labels": [
+          "ubuntu-latest"
+        ],
+        "runner_id": 1000005873,
+        "runner_name": "GitHub Actions 1000005873",
+        "runner_group_id": 0,
+        "runner_group_name": "GitHub Actions"
+      },
+      {
+        "id": 147148955209,
+        "run_id": 47968099580,
+        "workflow_name": "Starter CI",
+        "head_branch": "docs/ui-attribution-policy",
+        "run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580",
+        "run_attempt": 1,
+        "node_id": "CR_kwDOWHkwDs8AAAAiQsLeSQ",
+        "head_sha": "dc96c2ca17e23a339f7fa201ff1e2cce635006cb",
+        "url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/jobs/147148955209",
+        "html_url": "https://github.com/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580/job/147148955209",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-08T02:10:55Z",
+        "started_at": "2026-12-08T02:12:35Z",
+        "completed_at": "2026-12-08T02:21:50Z",
+        "name": "preview-manager",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1,
+            "started_at": "2026-12-08T02:12:36Z",
+            "completed_at": "2026-12-08T02:12:38Z"
+          },
+          {
+            "name": "Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2,
+            "started_at": "2026-12-08T02:12:38Z",
+            "completed_at": "2026-12-08T02:12:39Z"
+          },
+          {
+            "name": "Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3,
+            "started_at": "2026-12-08T02:12:39Z",
+            "completed_at": "2026-12-08T02:12:40Z"
+          },
+          {
+            "name": "Run actions/setup-go@v5",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4,
+            "started_at": "2026-12-08T02:12:40Z",
+            "completed_at": "2026-12-08T02:12:52Z"
+          },
+          {
+            "name": "Run pnpm/action-setup@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5,
+            "started_at": "2026-12-08T02:12:52Z",
+            "completed_at": "2026-12-08T02:12:54Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-setup",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6,
+            "started_at": "2026-12-08T02:12:54Z",
+            "completed_at": "2026-12-08T02:12:55Z"
+          },
+          {
+            "name": "Run actions/download-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7,
+            "started_at": "2026-12-08T02:12:55Z",
+            "completed_at": "2026-12-08T02:12:58Z"
+          },
+          {
+            "name": "Run node scripts/verify-artifact.mjs --restore-modes \"$RUNNER_TEMP/shared-release/manifest.json\"",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 8,
+            "started_at": "2026-12-08T02:12:58Z",
+            "completed_at": "2026-12-08T02:12:58Z"
+          },
+          {
+            "name": "Fetch the exact reviewed original-case baseline",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 9,
+            "started_at": "2026-12-08T02:12:58Z",
+            "completed_at": "2026-12-08T02:12:59Z"
+          },
+          {
+            "name": "Install the pinned manager browser runtime",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 10,
+            "started_at": "2026-12-08T02:12:59Z",
+            "completed_at": "2026-12-08T02:13:23Z"
+          },
+          {
+            "name": "Run node --test scripts/preview.test.mjs",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 11,
+            "started_at": "2026-12-08T02:13:23Z",
+            "completed_at": "2026-12-08T02:13:31Z"
+          },
+          {
+            "name": "Run node scripts/preview-case-map.mjs",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12,
+            "started_at": "2026-12-08T02:13:31Z",
+            "completed_at": "2026-12-08T02:13:42Z"
+          },
+          {
+            "name": "Run node scripts/preview.integration.mjs --artifact \"$RUNNER_TEMP/shared-release/manifest.json\"",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13,
+            "started_at": "2026-12-08T02:13:42Z",
+            "completed_at": "2026-12-08T02:16:21Z"
+          },
+          {
+            "name": "Run node scripts/preview-chaos.mjs --artifact \"$RUNNER_TEMP/shared-release/manifest.json\"",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14,
+            "started_at": "2026-12-08T02:16:21Z",
+            "completed_at": "2026-12-08T02:16:41Z"
+          },
+          {
+            "name": "Run node scripts/preview-tls-lifecycle.mjs --artifact \"$RUNNER_TEMP/shared-release/manifest.json\"",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 15,
+            "started_at": "2026-12-08T02:16:41Z",
+            "completed_at": "2026-12-08T02:18:56Z"
+          },
+          {
+            "name": "Run node scripts/preview-migrations.mjs --artifact \"$RUNNER_TEMP/shared-release/manifest.json\"",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 16,
+            "started_at": "2026-12-08T02:18:56Z",
+            "completed_at": "2026-12-08T02:20:49Z"
+          },
+          {
+            "name": "Run node scripts/verify-preview-retention.mjs",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 17,
+            "started_at": "2026-12-08T02:20:49Z",
+            "completed_at": "2026-12-08T02:21:39Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-cleanup",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 18,
+            "started_at": "2026-12-08T02:21:39Z",
+            "completed_at": "2026-12-08T02:21:40Z"
+          },
+          {
+            "name": "Run ./.github/actions/preview-evidence",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 19,
+            "started_at": "2026-12-08T02:21:40Z",
+            "completed_at": "2026-12-08T02:21:43Z"
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 20,
+            "started_at": "2026-12-08T02:21:43Z",
+            "completed_at": "2026-12-08T02:21:45Z"
+          },
+          {
+            "name": "Post Run pnpm/action-setup@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 37,
+            "started_at": "2026-12-08T02:21:45Z",
+            "completed_at": "2026-12-08T02:21:45Z"
+          },
+          {
+            "name": "Post Run actions/setup-go@v5",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 38,
+            "started_at": "2026-12-08T02:21:45Z",
+            "completed_at": "2026-12-08T02:21:45Z"
+          },
+          {
+            "name": "Post Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 39,
+            "started_at": "2026-12-08T02:21:45Z",
+            "completed_at": "2026-12-08T02:21:45Z"
+          },
+          {
+            "name": "Post Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 40,
+            "started_at": "2026-12-08T02:21:45Z",
+            "completed_at": "2026-12-08T02:21:45Z"
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 41,
+            "started_at": "2026-12-08T02:21:45Z",
+            "completed_at": "2026-12-08T02:21:45Z"
+          }
+        ],
+        "check_run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/check-runs/147148955209",
+        "labels": [
+          "ubuntu-latest"
+        ],
+        "runner_id": 1000005874,
+        "runner_name": "GitHub Actions 1000005874",
+        "runner_group_id": 0,
+        "runner_group_name": "GitHub Actions"
+      },
+      {
+        "id": 147162457498,
+        "run_id": 47968099580,
+        "workflow_name": "Starter CI",
+        "head_branch": "docs/ui-attribution-policy",
+        "run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580",
+        "run_attempt": 1,
+        "node_id": "CR_kwDOWHkwDs8AAAAiQ5Dlmg",
+        "head_sha": "dc96c2ca17e23a339f7fa201ff1e2cce635006cb",
+        "url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/actions/jobs/147162457498",
+        "html_url": "https://github.com/XUJiahua/gin-vue-admin-v2/actions/runs/47968099580/job/147162457498",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-08T02:40:15Z",
+        "started_at": "2026-12-08T02:40:16Z",
+        "completed_at": "2026-12-08T02:40:23Z",
+        "name": "starter-gate",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1,
+            "started_at": "2026-12-08T02:40:17Z",
+            "completed_at": "2026-12-08T02:40:18Z"
+          },
+          {
+            "name": "Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2,
+            "started_at": "2026-12-08T02:40:18Z",
+            "completed_at": "2026-12-08T02:40:19Z"
+          },
+          {
+            "name": "Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3,
+            "started_at": "2026-12-08T02:40:19Z",
+            "completed_at": "2026-12-08T02:40:19Z"
+          },
+          {
+            "name": "Require all declared jobs including release and strict TLS",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4,
+            "started_at": "2026-12-08T02:40:19Z",
+            "completed_at": "2026-12-08T02:40:20Z"
+          },
+          {
+            "name": "Post Run actions/setup-node@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7,
+            "started_at": "2026-12-08T02:40:20Z",
+            "completed_at": "2026-12-08T02:40:20Z"
+          },
+          {
+            "name": "Post Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 8,
+            "started_at": "2026-12-08T02:40:20Z",
+            "completed_at": "2026-12-08T02:40:20Z"
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 9,
+            "started_at": "2026-12-08T02:40:20Z",
+            "completed_at": "2026-12-08T02:40:20Z"
+          }
+        ],
+        "check_run_url": "https://api.github.com/repos/XUJiahua/gin-vue-admin-v2/check-runs/147162457498",
+        "labels": [
+          "ubuntu-latest"
+        ],
+        "runner_id": 1000005912,
+        "runner_name": "GitHub Actions 1000005912",
+        "runner_group_id": 0,
+        "runner_group_name": "GitHub Actions"
+      }
+    ]
+  }
+}
