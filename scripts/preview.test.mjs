@@ -186,6 +186,20 @@ test('exact Docker absence never swallows daemon, permission, network or differe
  assert.equal(absentInspect({...error('error: no such object: '+selector),stdout:Buffer.from('network partial response')},selector),false)
 })
 
+test('cold fixed official PostgreSQL image accepts only its exact Docker familiar-name absence',async()=>{
+ const {fixtureImageMissing}=await import('./runtime-env/tunnel-images.mjs')
+ const pin='58b1ad1807d86ca43d0e37fded9f0a899a7ab8763fa9576a63059a52de223e1b',reference='docker.io/library/postgres@sha256:'+pin
+ const error=cause=>({exitCode:1,stdout:Buffer.from('[]\n'),cause})
+ const absent='Error response from daemon: No such image: postgres@sha256:'+pin
+ assert.equal(fixtureImageMissing(error(absent),reference),true)
+ assert.equal(fixtureImageMissing(error('Error response from daemon: No such image: '+reference),reference),true)
+ for(const cause of [absent+'0',absent+'\ndaemon disconnected',absent.replace(pin,'0'.repeat(64)),'permission denied','network failure: '+absent])assert.equal(fixtureImageMissing(error(cause),reference),false)
+ assert.equal(fixtureImageMissing({...error(absent),stdout:Buffer.from('null')},reference),false)
+ assert.equal(fixtureImageMissing({...error(absent),exitCode:125},reference),false)
+ assert.equal(fixtureImageMissing(error(absent),'quay.io/keycloak/keycloak@sha256:'+pin),false)
+ assert.equal(fixtureImageMissing(error(absent),'docker.io/library/postgres@sha256:'+'0'.repeat(64)),false)
+})
+
 test('private case checkout reproduces artifact modes without changing the secret umask',async t=>{
  const {checkoutSource}=await import('./runtime-env/source.mjs'),p=await temp(t),repo=join(p,'repo');await fs.mkdir(repo)
  for(const args of [['init','-q'],['config','user.email','preview@example.invalid'],['config','user.name','Preview']])await run('git',args,{cwd:repo})

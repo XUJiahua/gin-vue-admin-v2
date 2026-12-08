@@ -16,6 +16,13 @@ const definitions=Object.freeze({
  keycloak:{repository:'quay.io/keycloak/keycloak',directory:'keycloak26',index:'b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43',child:'410dba713cf9941eb26caf66ab3e382d7a5600b478906f476345503432cfaa51',config:'606f606a94c0183c056f491c1c29c14295d5d852fc83160d5f86df39c8594971'},
  browser:{repository:'mcr.microsoft.com/playwright',directory:'playwright161',index:'5b8f294aff9041b7191c34a4bab3ac270157a28774d4b0660e9743297b697e48',child:'cf0daee9b994042e011bc29f20cdff1a9f682a039b43fcd738f7d8a9d3bcd9d6',config:'89924b46ec81c1c0eb0055a7d72790b8067a16a5d0d0512e8117a01aa4a5d7ee',executeChild:true}
 })
+// Docker reports the official library image using its familiar name even when
+// inspect received the fully qualified reference. Accept only this fixed pin's
+// exact equivalent selector; daemon failures and other selectors remain errors.
+export function fixtureImageMissing(error,reference){
+ const postgres='docker.io/library/postgres@sha256:'+definitions.postgres.index
+ return absentInspect(error,reference,'image')||reference===postgres&&absentInspect(error,reference.slice('docker.io/library/'.length),'image')
+}
 export async function verifyFixtureImage(source,name){
  const d=definitions[name];if(!d)fail('unknown tunnel fixture image')
  const directory=join(source,'contracts/advanced',d.directory),raw={}
@@ -35,7 +42,7 @@ export async function verifyFixtureImage(source,name){
  const reference=d.repository+'@sha256:'+(d.executeChild?d.child:d.index)
  let local
  try{local=JSON.parse(await run('docker',['image','inspect',reference]))[0]}catch(e){
-  if(!absentInspect(e,reference,'image'))throw e
+  if(!fixtureImageMissing(e,reference))throw e
   await run('docker',['pull','--platform','linux/amd64',reference])
   local=JSON.parse(await run('docker',['image','inspect',reference]))[0]
  }
