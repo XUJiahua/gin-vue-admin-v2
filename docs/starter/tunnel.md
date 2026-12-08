@@ -123,3 +123,23 @@ starterctl tunnel-restore-reset -driver pgsql -ack-stopped
 credential 权限的用户读取新版本、显式轮换并用新私有路径注册，清理旧材料。
 停用模块保留业务表/拓扑；重新启用仍需显式配置、离线 grants 和正常 CA/SNI。
 `-ack-stopped` 是停机事实声明，不是进程发现或网络与数据库原子性的保证。
+
+### 独立恢复演练门禁
+
+```sh
+node scripts/verify-tunnel-restore.mjs --artifact /absolute/release/manifest.json
+```
+
+此门禁沿用 Environment 的原 Dataset 分配、身份核验和 finally 清理，创建两个
+全新且独立的 PostgreSQL 容器；不使用 race/minimum 库。先逐表核整库摘要和
+迁移 checksum，再执行实际 release `starterctl tunnel-restore-reset`。
+恢复 oracle 使用受控签名 OIDC provider 检验标准/中控两种 session、flow 与
+可信 handle 的旧值拒绝；它不是新增真实 Keycloak 验收。实际 release starterd
+另验证旧 JWT 在新 signing key 下401、新 JWT200、默认关闭无机器入口且数据
+保留；显式重新批准后真 TLS/WSS 注册与 HTTP 访问仍可运行。真实 Keycloak、
+两个隔离边缘、容量及完整 required CI 分别报告，不能互相替代。
+
+原始 dump、私有 context、批准清单与日志只留在任务私有目录；普通 CI 制品只
+包含白名单结构化摘要。`testExit`、产品断言和逐资源 cleanup 状态独立，不用
+清理成功掩盖产品失败。CI 同时保留 push 与 PR 两个事件的必需运行，不主动
+取消尚未完成的旧运行。

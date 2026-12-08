@@ -1733,3 +1733,22 @@ strict source validation rejected before any case/allocation (exit1/0.09s,
 rawfc46f8f3815cea6c652afcd67a4b1e1486deb285f2a5b0745ad2435aab008003).
 Corrected invocation obtains exact full HEAD from git rev-parse and selects only
 the separate reconnect case. No product pass claimed by either failure.
+
+### 83bf dedicated whole PostgreSQL recovery passed
+
+Source83bf1eecae31d5ba864b765411bff5256bd2420d/Build9db86244-18eb-426f-a109-cc65af7d53c3,
+artifacta1a38d6f72999b368ae7c546338b2a67af112f27bfd92f25fbded3bc46fb56cb.
+Dedicated oracle9a26430d-e53b-48f3-b239-548503d02e51 testExit0, both exact
+independent Dataset allocations cleanup success, source checkout removed.
+Runner0/54.79s raw1e2184e3e059a646b1a86d3c38689f7be60c92cb5be5ae0d07f742bb6e232b2b;
+Go raw9481f6ff310017404b2dfe6a99d5776b53956e96fd1eb14bed49c5e03c3ce79a;
+structured recovery74bc4e03504f002546a6e3fcd00a636c2b56f93cf7c091500e525a6b8fb77f3e.
+29 whole stores exact before/after digests, real pg_dump/pg_restore, actual
+release CLI reset,10 old trust forms rejected, independent approved4 withdrawals
+reapplied, topology retained/new approved HTTPS registration+WSS+HTTP200 pass.
+Actual release starterd old JWT before/stale restore200, rotated key old401/new200,
+default-off machine404 and joined SIGTERM exit0. Controlled signed IdP only;
+real Keycloak/isolation remain separate. Execution HEAD unchanged but docs/CI
+were edited during its immutable checkout run; sourceStillClean=false is honest,
+not a new HEAD/full gate. Add actual process metadata/binary hash check on top
+of loadArtifact hash/checkout validation in the next fixed-source run.

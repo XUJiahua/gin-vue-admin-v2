@@ -52,8 +52,9 @@ type restoreDataset struct {
 	Passwords                                                               struct{ Owner string }
 }
 type restoreContext struct {
-	Source, Target        restoreDataset
-	Directory, Starterctl string
+	Source, Target                                    restoreDataset
+	Directory, Starterctl                             string
+	SourceCommit, BuildID, SourceHash, StarterdSHA256 string
 }
 
 func restoreRequire(t *testing.T, err error, phase string) {
@@ -164,7 +165,13 @@ func restoreDefaultOff(t *testing.T, c restoreContext, d restoreDataset, origin,
 	log, e := os.OpenFile(filepath.Join(c.Directory, "default-off-"+uuid.NewString()+".log"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	restoreRequire(t, e, "private default-off log")
 	defer log.Close()
-	cmd := exec.Command(filepath.Join(filepath.Dir(c.Starterctl), "starterd"))
+	binary := filepath.Join(filepath.Dir(c.Starterctl), "starterd")
+	bytes, e := os.ReadFile(binary)
+	restoreRequire(t, e, "release starterd hash")
+	if fmt.Sprintf("%x", sha256.Sum256(bytes)) != c.StarterdSHA256 {
+		t.Fatal("actual starterd differs from immutable manifest")
+	}
+	cmd := exec.Command(binary)
 	env := []string{}
 	for _, value := range os.Environ() {
 		if !strings.HasPrefix(value, "STARTER_") {
@@ -211,6 +218,20 @@ func restoreDefaultOff(t *testing.T, c restoreContext, d restoreDataset, origin,
 		response.Body.Close()
 		if response.StatusCode != want {
 			t.Fatal("default-off JWT status differs from expected")
+		}
+		if want == 200 {
+			metadataRequest, e := http.NewRequest("GET", origin+"/__starter/preview", nil)
+			restoreRequire(t, e, "actual metadata request")
+			metadataRequest.Header.Set("x-token", token)
+			metadataResponse, e := client.Do(metadataRequest)
+			restoreRequire(t, e, "actual process metadata")
+			var metadata struct{ Revision, BuildID, SourceHash string }
+			decode := json.NewDecoder(metadataResponse.Body).Decode(&metadata)
+			metadataResponse.Body.Close()
+			restoreRequire(t, decode, "process metadata JSON")
+			if metadataResponse.StatusCode != 200 || metadata.Revision != c.SourceCommit || metadata.BuildID != c.BuildID || metadata.SourceHash != c.SourceHash {
+				t.Fatal("actual recovery process Source/Build mismatch")
+			}
 		}
 	}
 	response, e := client.Get(origin + "/api/starter/tunnel/agent/connect")

@@ -10,8 +10,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: starter-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: starter-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -909,6 +909,8 @@ jobs:
           go vet ./...
       - name: Independent PostgreSQL minimum tunnel grants
         run: python3 scripts/verify-tunnel-grants.py --out "$STARTER_PREVIEW_HOME/tunnel-minimum"
+      - name: Independent whole PostgreSQL restore and offline trust quarantine
+        run: node scripts/verify-tunnel-restore.mjs --artifact "$RUNNER_TEMP/shared-release/manifest.json"
       - name: Real isolated tunnel and independent Keycloak browser suite
         run: node scripts/test-e2e.mjs --suite tunnel --artifact "$RUNNER_TEMP/shared-release/manifest.json"
       - uses: ./.github/actions/preview-cleanup
@@ -930,6 +932,8 @@ jobs:
             ${{ runner.temp }}/starter-preview-state/runs/**/tunnel-capacity-*.json
             ${{ runner.temp }}/starter-preview-state/runs/**/ordinary-ui-source-*.png
             ${{ runner.temp }}/starter-preview-state/tunnel-minimum/summary.json
+            ${{ runner.temp }}/starter-preview-state/oracles/tunnel-restore-*/summary.json
+            ${{ runner.temp }}/starter-preview-state/oracles/tunnel-restore-*/recovery.json
             ${{ runner.temp }}/starter-preview-state/ci-cleanup-result.json
 
   starter-gate:
