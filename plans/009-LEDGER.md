@@ -1752,3 +1752,15 @@ real Keycloak/isolation remain separate. Execution HEAD unchanged but docs/CI
 were edited during its immutable checkout run; sourceStillClean=false is honest,
 not a new HEAD/full gate. Add actual process metadata/binary hash check on top
 of loadArtifact hash/checkout validation in the next fixed-source run.
+
+add7 reconnect first case run42a6ea2a-5e15-4c2b-a3d2-b57756056d23 failed,
+cleanup success, Buildaca60a47-aa8d-4132-98ba-8ae18606ea5b,
+raw5d9a5eb51d2f2a1e367aaeaafb8b531f3694e58b90d1c42c5bf2cd206ce32e28.
+Actual initial WSS, one POST/no replay, NIC isolation and restored GET passed;
+then Agent readiness timed out. Fixture root cause: Docker restarts recreate
+its /tmp tmpfs, losing the existing startup gate marker. The fixed shell stayed
+waiting; not an Agent reconnection product failure. Explicitly release the SAME
+owned finite gate after restart, with /proc PID1 argv checks before/after proving
+the actual release binary ran. No readiness/security deadline increase.
+New recovery metadata check also needs its explicit existing instance ID to
+register buildmeta; add this identity from the owned descriptor, not user input.

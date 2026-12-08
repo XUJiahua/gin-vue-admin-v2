@@ -48,8 +48,8 @@ import (
 )
 
 type restoreDataset struct {
-	ContainerID, DatasetID, AllocationID, ManagerID, Task, OwnerDSN, AppDSN string
-	Passwords                                                               struct{ Owner string }
+	ContainerID, DatasetID, AllocationID, ManagerID, Task, OwnerDSN, AppDSN, InstanceID string
+	Passwords                                                                           struct{ Owner string }
 }
 type restoreContext struct {
 	Source, Target                                    restoreDataset
@@ -178,7 +178,7 @@ func restoreDefaultOff(t *testing.T, c restoreContext, d restoreDataset, origin,
 			env = append(env, value)
 		}
 	}
-	cmd.Env = append(env, "STARTER_LISTEN="+address, "STARTER_PUBLIC_URL="+origin, "STARTER_DATABASE_DSN="+d.AppDSN, "STARTER_JWT_KEY="+key, "STARTER_OBSERVE_TOKEN="+random(), "STARTER_LOOPBACK_TEST=1")
+	cmd.Env = append(env, "STARTER_LISTEN="+address, "STARTER_PUBLIC_URL="+origin, "STARTER_DATABASE_DSN="+d.AppDSN, "STARTER_JWT_KEY="+key, "STARTER_OBSERVE_TOKEN="+random(), "STARTER_LOOPBACK_TEST=1", "STARTER_PREVIEW_INSTANCE="+d.InstanceID)
 	cmd.Stdout = log
 	cmd.Stderr = log
 	restoreRequire(t, cmd.Start(), "default-off starterd start")
@@ -225,11 +225,11 @@ func restoreDefaultOff(t *testing.T, c restoreContext, d restoreDataset, origin,
 			metadataRequest.Header.Set("x-token", token)
 			metadataResponse, e := client.Do(metadataRequest)
 			restoreRequire(t, e, "actual process metadata")
-			var metadata struct{ Revision, BuildID, SourceHash string }
+			var metadata struct{ Revision, BuildID, SourceHash, InstanceID string }
 			decode := json.NewDecoder(metadataResponse.Body).Decode(&metadata)
 			metadataResponse.Body.Close()
 			restoreRequire(t, decode, "process metadata JSON")
-			if metadataResponse.StatusCode != 200 || metadata.Revision != c.SourceCommit || metadata.BuildID != c.BuildID || metadata.SourceHash != c.SourceHash {
+			if metadataResponse.StatusCode != 200 || metadata.Revision != c.SourceCommit || metadata.BuildID != c.BuildID || metadata.SourceHash != c.SourceHash || metadata.InstanceID != d.InstanceID {
 				t.Fatal("actual recovery process Source/Build mismatch")
 			}
 		}

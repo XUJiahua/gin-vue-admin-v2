@@ -32,7 +32,7 @@ try{
  const [source,target]=targets
  if(source.dataset.containerId===target.dataset.containerId||source.dataset.datasetId===target.dataset.datasetId)fail('independent restore targets required')
  const context=join(directory,'private-context.json')
- await write(context,{source:source.dataset,target:target.dataset,directory,starterctl:releasePath(artifact,'starterctl'),sourceCommit:artifact.source.commit,buildId:artifact.buildId,sourceHash:artifact.source.sourceHash,starterdSHA256:artifact.manifest.files.starterd})
+ await write(context,{source:{...source.dataset,instanceId:source.instanceId},target:{...target.dataset,instanceId:target.instanceId},directory,starterctl:releasePath(artifact,'starterctl'),sourceCommit:artifact.source.commit,buildId:artifact.buildId,sourceHash:artifact.source.sourceHash,starterdSHA256:artifact.manifest.files.starterd})
  await verifyFrozen(worktree,artifact.source)
  try{
   const result=await run('go',['test','-json','-race','-count=1','./internal/starter/externalauth','-run','^TestDedicatedPostgresWholeRestoreQuarantinesTrust$'],{cwd:join(worktree,'server'),env:{...process.env,STARTER_TEST_POSTGRES_DSN:'',STARTER_TEST_TUNNEL_RESTORE_CONTEXT:context}})

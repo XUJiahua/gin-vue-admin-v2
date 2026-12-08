@@ -15,8 +15,10 @@ async function online(h,key,expected=true){
 async function read(page,path='/one-kib'){return page.evaluate(async path=>{const response=await fetch(path,{cache:'no-store'});const bytes=await response.arrayBuffer();return {status:response.status,bytes:bytes.byteLength,code:response.headers.get('x-starter-tunnel-error')}},path)}
 async function restart(h,key){
  const ref=h.d.tunnel.containers.find(r=>r.key===key),before=await h.resources.inspectContainer(ref);assert.equal(before.State.Running,true)
+ const expected=key==='starter-control'?'/release/starterd':'/release/starteredge';assert.equal((await fs.readFile('/proc/'+before.State.Pid+'/cmdline')).toString().split('\0')[0],expected)
  const started=Date.now();await run('docker',['stop','--time','10',ref.id]);const stopped=await h.resources.inspectContainer(ref);assert.equal(stopped.State.Running,false);assert.equal(stopped.State.ExitCode,0);assert.equal(stopped.State.OOMKilled,false)
- await run('docker',['start',ref.id]);const after=await h.resources.inspectContainer(ref);assert.equal(after.State.Running,true);assert.notEqual(after.State.StartedAt,before.State.StartedAt);assert.ok(after.State.Pid>0)
+ await run('docker',['start',ref.id]);await h.resources.exec(ref,['touch',key==='starter-control'?'/tmp/start-app':'/tmp/start-agent']);const after=await h.resources.inspectContainer(ref);
+ for(const deadline=Date.now()+2000;;){if((await fs.readFile('/proc/'+after.State.Pid+'/cmdline')).toString().split('\0')[0]===expected)break;if(Date.now()>=deadline)assert.fail('owned startup gate did not exec expected release process');await wait(50)}assert.equal(after.State.Running,true);assert.notEqual(after.State.StartedAt,before.State.StartedAt);assert.ok(after.State.Pid>0)
  h.steps.push({step:'exact owned process stop/start '+key,passed:true,containerId:ref.id,before:{pid:before.State.Pid,startedAt:before.State.StartedAt},after:{pid:after.State.Pid,startedAt:after.State.StartedAt},stopExit:stopped.State.ExitCode,milliseconds:Date.now()-started})
 }
 async function readyControl(h){
