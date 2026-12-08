@@ -1,6 +1,6 @@
 # 011 实施范围与验收
 
-状态：M0已冻结；首批共享组件已实现，待真实浏览器预览/键盘联调，尚未验收。唯一Worker延续008，无新Agent。
+状态：M0已冻结；首批共享组件已实现，首个真实开发预览和键盘联调已完成，正式生产/完整验收继续，尚未验收。唯一Worker延续008，无新Agent。
 
 - 实际origin/main：`70c59cc97345eb4e1b2cfd01fcc42aaeb10cc2d0`。
 - 依赖PR25固定：`94b690db3cdfca6c89cbbdddba4e80a8873d829a`；本分支从main创建，正常no-ff merge，基线`1d890ea2b5b2e7af280d15edabea55fb70104767`。
@@ -44,3 +44,9 @@
 移除context横栏；租户短标签并入顶栏且值常显；原logout逻辑不变，入口收入原生button+popover账号披露面板（不支持时有限手动fallback）；About新增完整Build；tabs保留真实router links、44px目标与横向滚动，激活时仅滚动自身，不自动导航或滚动页面。
 
 Modern Web Guidance已先focused search/retrieve `navbar`、`css-layout`、`accessibility`、`tabs`。实际采用原生popover与受支持检测/定位fallback；页面导航不用ARIA tablist（tabs指南明确禁止用于page navigation）；min-inline-size:0、wrap与auto overflow保持原文和焦点可达，不遮挡/硬裁。npm安装客户端挂起已有限收尾；同一官方无依赖CLI tarball以registry integrity验证后直接执行，无全局安装/代理/trust修改。原37 state检查与lint已通过，不等同于布局/交互验收。
+
+## 首个可操作增量与原断言迁移
+
+Source `2caa53dd`真实开发预览已提供before32540/after32541和专属新demo账号密码。Worker逐张查看1440/390/320六张图，内容起点分别上移59.5/33/33px，document无横溢出；账号Enter/Space/Tab/Escape回焦、About完整开发版本与回焦实际通过。证据在本owner `first-visible-comparison.json`，Build/artifact为null，不称生产通过。
+
+测试入口旧→新：header直接logout→账号披露后相同logout；常显account文本→打开账号面板核相同principal（不删旧会话/竞态断言）；tenant显示“当前租户”→短标“租户”，combobox accessible name仍“当前租户”；preview正文完整版本→小标记且status accessible name保留完整版本，About核完整Build；logout icon tooltip→有明确文字的44px操作及账号键盘返回，不声称旧tooltip仍存在。原69和frontend30标题/身份保留；新增011四项presentation场景另列（原presentation1→5），mocked明确分类。原生旧harness只同步公开账号入口，不套未运行结果。

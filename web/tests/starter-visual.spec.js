@@ -1,3 +1,4 @@
+import { openAccount } from './helpers/account.js'
 // Product presentation acceptance on the real embedded artifact, separate from 28+14.
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
@@ -58,7 +59,7 @@ for (const width of [1440, 390, 320]) test(`real chrome, icons and about preserv
     await expect(trigger).toHaveAttribute('aria-label', '打开业务导航')
   }
   const url = page.url(), tenant = await page.locator('.tenant-label').textContent()
-  for (const label of ['关于应用', '刷新权限', '退出登录']) {
+  for (const label of ['关于应用', '刷新权限']) {
     await openTools(page)
     const button = page.getByRole('button', { name: label, exact: true })
     const box = await button.boundingBox(); expect(box.width).toBeGreaterThanOrEqual(44); expect(box.height).toBeGreaterThanOrEqual(44)
@@ -67,9 +68,18 @@ for (const width of [1440, 390, 320]) test(`real chrome, icons and about preserv
     await button.hover(); await hint.hover(); await expect(hint).toBeVisible()
     await page.keyboard.press('Escape'); await expect(hint).toBeHidden()
   }
+  // 011: logout is a labeled action in the account disclosure, rather than
+  // an icon tooltip. Preserve its target/keyboard reachability explicitly.
+  const accountPanel = await openAccount(page)
+  const signOut = accountPanel.getByRole('button', { name: '退出登录', exact: true })
+  const signOutBox = await signOut.boundingBox()
+  expect(signOutBox.width).toBeGreaterThanOrEqual(44); expect(signOutBox.height).toBeGreaterThanOrEqual(44)
+  await signOut.focus(); await expect(signOut).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: /^账号 / })).toBeFocused()
   await openTools(page)
   if (width === 1440) {
-    await expect(page.getByRole('status').filter({ hasText: '预览版本' })).toBeVisible()
+    await expect(page.getByRole('status', { name: /^预览版本/ })).toBeVisible()
     await page.clock.install()
     let polls = 0; page.on('request', (request) => { if (new URL(request.url()).pathname === '/__starter/preview') polls++ })
     await page.getByRole('button', { name: '关于应用', exact: true }).click()

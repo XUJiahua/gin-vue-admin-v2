@@ -1,3 +1,4 @@
+import { signOut } from './helpers/account.js'
 import { test, expect } from './support/owned-browser.js'
 import { changeLiveAccount as accountState } from '../../scripts/runtime-env/account-state.mjs'
 const cookieName = process.env.STARTER_E2E_STRICT_TLS === '1' ? '__Host-starter_session' : 'starter_session'
@@ -89,7 +90,7 @@ test('external-only Keycloak browser login, scoped CRUD, CSRF rejection and logo
   await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认|保存/i }).click()
   await expect(page.getByText('暂无记录')).toBeVisible()
   await expect(page.getByRole('dialog')).not.toBeVisible()
-  await page.getByRole('button', { name: '退出登录' }).click()
+  await signOut(page)
   await expect(page).toHaveURL(/#\/login/)
   const old = await page.request.get('/api/starter/me', { headers: { Cookie: `${cookieName}=${session.value}` } })
   expect(old.status()).toBe(401)

@@ -1,3 +1,4 @@
+import { signOut, openAccount } from './helpers/account.js'
 import { mkdir } from 'node:fs/promises'
 import { test, expect } from '@playwright/test'
 import { translate } from '../src/starter/locales/messages.js'
@@ -114,7 +115,8 @@ test('write-only projects create without issuing a list GET', async ({ page }) =
 for (const width of [1440, 1280, 390, 320]) test(`navigation reachable at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 }); await context(page); await page.goto('/#/starter')
   await expect(page.getByRole('heading', { name: '工作台', exact: true })).toBeVisible()
-  await expect(page.getByText('当前账号：gva:alice', { exact: true })).toBeVisible()
+  await expect((await openAccount(page)).getByText('gva:alice', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
   if (width < 800) {
     const button = page.getByRole('button', { name: '打开业务导航' })
     await button.click(); await expect(page.getByRole('dialog', { name: '业务导航' })).toBeVisible()
@@ -144,7 +146,8 @@ test('late old-view 401 invalidates the same session after tenant navigation', a
 })
 test('old-session token and 401 cannot mutate replacement login', async ({ page }) => {
   await context(page); await page.goto('/#/starter')
-  await expect(page.getByText('当前账号：gva:alice', { exact: true })).toBeVisible()
+  await expect((await openAccount(page)).getByText('gva:alice', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
   let late
   await page.route('**/api/late-response', (route) => { late = route })
   await page.evaluate(async () => {
@@ -270,7 +273,7 @@ test('failed logout locks business requests until explicit successful retry', as
   await context(page); await page.goto('/#/starter/projects')
   let attempts = 0
   await page.route('**/api/starter/auth/logout', (route) => ++attempts === 1 ? route.abort('failed') : route.fulfill({ json: { code: 0 } }))
-  await page.getByRole('button', { name: '退出登录' }).click()
+  await signOut(page)
   await expect(page.getByText('退出结果未知，已锁定操作，请重试退出。')).toBeVisible()
   let business = 0
   await page.route('**/api/should-not-run', (route) => { business++; return route.fulfill({ json: { code: 0 } }) })
@@ -279,7 +282,7 @@ test('failed logout locks business requests until explicit successful retry', as
     try { await request({ url: '/should-not-run', method: 'post' }); return 'accepted' } catch { return 'locked' }
   })
   expect(result).toBe('locked'); expect(business).toBe(0)
-  await page.getByRole('button', { name: '退出登录' }).click()
+  await signOut(page)
   await expect(page).toHaveURL(/#\/login/)
 })
 
@@ -298,7 +301,8 @@ test('old bootstrap promise cannot overwrite a replacement login context', async
   })
   await expect(page.getByRole('heading', { name: '项目管理' })).toBeVisible()
   await oldMe.fulfill({ json: { code: 0, data: { ...me, principal: { subject: 'gva:obsolete-account' } } } })
-  await expect(page.getByText('当前账号：gva:alice', { exact: true })).toBeVisible()
+  await expect((await openAccount(page)).getByText('gva:alice', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
   await expect(page.getByText(/obsolete-account/)).toHaveCount(0)
   expect(await page.evaluate(() => localStorage.getItem('token'))).toBe('new-login')
 })
@@ -392,7 +396,8 @@ test('late captcha success and token header do not affect the replacement sessio
   await page.getByRole('button', { name: /^登\s*录$/ }).click()
   await expect(page).toHaveURL(/#\/starter/)
   await captcha.fulfill({ headers: { 'new-token': 'obsolete-captcha-token' }, json: { code: 0, data: { openCaptcha: true, captchaId: 'obsolete' } } })
-  await expect(page.getByText('当前账号：gva:alice', { exact: true })).toBeVisible()
+  await expect((await openAccount(page)).getByText('gva:alice', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
   expect(await page.evaluate(() => localStorage.getItem('token'))).toBe('latest-login')
   expect(errors).toEqual([]); expect(admin).toEqual([])
 })
