@@ -1,6 +1,6 @@
 # 011 实施范围与验收
 
-状态：已授权实施；M0记录完成，尚未实现UI。唯一Worker延续008，无新Agent。
+状态：M0已冻结；首批共享组件已实现，待真实浏览器预览/键盘联调，尚未验收。唯一Worker延续008，无新Agent。
 
 - 实际origin/main：`70c59cc97345eb4e1b2cfd01fcc42aaeb10cc2d0`。
 - 依赖PR25固定：`94b690db3cdfca6c89cbbdddba4e80a8873d829a`；本分支从main创建，正常no-ff merge，基线`1d890ea2b5b2e7af280d15edabea55fb70104767`。
@@ -38,3 +38,9 @@
 3. logout入口变化只同步测试的公开账号菜单操作helper，不改原标题、请求/锁写/安全断言；新壳层case另列。
 4. 收敛后固定候选、真实production build/原生text200布局检查和最终适用完整CI；Go/PG/strict/OIDC实现不变以显式字节等同性引用008证据，不机械重跑本地全集。独立审查由父安排，自动返修最多2轮，不自审APPROVE/Ready/merge/deploy。
 5. 环境故障有限诊断，不盲整套重跑。公开缓存可复用，新owner state `starter-shell-simplification-11my3o3u`0700、日志/凭据0600；端口使用前bind登记，旧服务不kill、不占他人端口。
+
+## 首批可见实现
+
+移除context横栏；租户短标签并入顶栏且值常显；原logout逻辑不变，入口收入原生button+popover账号披露面板（不支持时有限手动fallback）；About新增完整Build；tabs保留真实router links、44px目标与横向滚动，激活时仅滚动自身，不自动导航或滚动页面。
+
+Modern Web Guidance已先focused search/retrieve `navbar`、`css-layout`、`accessibility`、`tabs`。实际采用原生popover与受支持检测/定位fallback；页面导航不用ARIA tablist（tabs指南明确禁止用于page navigation）；min-inline-size:0、wrap与auto overflow保持原文和焦点可达，不遮挡/硬裁。npm安装客户端挂起已有限收尾；同一官方无依赖CLI tarball以registry integrity验证后直接执行，无全局安装/代理/trust修改。原37 state检查与lint已通过，不等同于布局/交互验收。
