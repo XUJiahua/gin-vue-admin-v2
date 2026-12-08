@@ -18,6 +18,7 @@ class Preparation(unittest.TestCase):
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory(prefix='ci-preparation-');self.addCleanup(self.tmp.cleanup);self.dir=Path(self.tmp.name)
   self.root=self.dir/'root';self.root.mkdir();self.git('init','-q');self.git('config','user.name','CI fixture');self.git('config','user.email','fixture@example.invalid')
+  (self.root/'base').write_text('public predecessor');self.git('add','.');self.git('commit','-qm','predecessor')
   (self.root/'base').write_text('public foundation');self.git('add','.');self.git('commit','-qm','foundation');self.base=self.git('rev-parse','HEAD')
   self.fixture=self.dir/'fixture';self.fixture.mkdir();self.repo=self.fixture/'application'
   subprocess.run(['git','clone','-q',str(self.root),str(self.repo)],check=True)
@@ -46,10 +47,21 @@ class Preparation(unittest.TestCase):
   self.assertEqual(self.git('rev-parse','HEAD',cwd=target/'application'),self.head)
   self.assertEqual((target/'release/starterd').stat().st_mode&0o777,0o755)
   self.assertEqual(json.loads((target/'report.json').read_text())['foundationCommit'],self.base)
+ def test_shallow_preparation_rejected_before_publication(self):
+  (self.repo/'.git/shallow').write_text(self.base+'\n');shutil.rmtree(self.out)
+  unsafe=self.dir/'shallow.bundle';self.git('bundle','create',str(unsafe),'HEAD',cwd=self.repo)
+  target=self.dir/'unsafe-clone';subprocess.run(['git','clone','--no-checkout',str(unsafe),str(target)],check=True,capture_output=True)
+  self.git('checkout','--detach',self.head,cwd=target)
+  rejected=subprocess.run(['git','merge-base','--is-ancestor',self.base,self.head],cwd=target,capture_output=True)
+  self.assertNotEqual(rejected.returncode,0,'original shallow bundle must fail foundation ancestry (Git versions differ in exit1/128)')
+  with self.assertRaisesRegex(ValueError,'complete Git ancestry'):self.invoke('pack',self.fixture)
+  self.assertFalse(self.out.exists())
  def test_corrupt_missing_extra_symlink_source_and_mode_rejected(self):
   original=(self.out/'release/starterd').read_bytes()
   (self.out/'release/starterd').write_bytes(b'corrupt')
   with self.assertRaises(AssertionError):self.invoke('unpack',self.dir/'bad1')
+  (self.out/'release/starterd').unlink()
+  with self.assertRaises(AssertionError):self.invoke('unpack',self.dir/'missing')
   (self.out/'release/starterd').write_bytes(original);(self.out/'unexpected').write_text('secret')
   with self.assertRaises(AssertionError):self.invoke('unpack',self.dir/'bad2')
   (self.out/'unexpected').unlink();(self.out/'release/starterd').unlink();(self.out/'release/starterd').symlink_to(self.release/'starterd')
@@ -66,4 +78,7 @@ class StageLogging(unittest.TestCase):
    self.assertEqual(result.returncode,7);self.assertNotIn(b'PRIVATE_FIXTURE_VALUE',result.stdout+result.stderr)
    logs=list(state.glob('oracles/ci-stage-*/stage.log'));self.assertEqual(len(logs),1)
    self.assertIn(b'PRIVATE_FIXTURE_VALUE',logs[0].read_bytes());self.assertEqual(logs[0].stat().st_mode&0o777,0o600)
+   stopped=subprocess.run(['bash','scripts/ci-step.sh'],input=b'false; echo MUST_NOT_EXECUTE\n',cwd=SOURCE,env={**os.environ,'STARTER_PREVIEW_HOME':directory},capture_output=True)
+   self.assertEqual(stopped.returncode,1)
+   self.assertTrue(all(b'MUST_NOT_EXECUTE' not in p.read_bytes() for p in state.glob('oracles/ci-stage-*/stage.log')))
 if __name__=='__main__':unittest.main()
