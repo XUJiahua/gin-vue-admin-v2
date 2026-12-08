@@ -11,11 +11,11 @@
 
 ## 验收
 
-1. AP01：AGENT.MD、AGENTS.md和协作规则都移除许可证/署名/上游品牌的不可改、必须展示默认保护，无一处保留相反的现行禁令。
+1. AP01：AGENT.MD、AGENTS.md、协作规则及当前维护说明都移除许可证/署名/上游品牌的不可改、必须展示默认保护，无一处保留相反的现行禁令。
 2. AP02：不因请求涉及这些内容而自动判高风险、默认拒绝、要求再次确认或口头授权取证；按用户明确任务范围正常维护。项目规则不冒充法律结论。
 3. AP03：上游Go module名称、Go/Gin/GORM+Vue3/Element Plus技术栈、认证/租户/owner/版本/事务审计、追加迁移和原有验证交付约束保持。
 4. AP04：历史SQL/checksum与旧证据完整保留；改当前代码使用新commit与新验证，不能伪造历史。
-5. AP05：仅4个规则/任务文档变更，git diff --check通过，LICENSE/openDocument/BottomInfo/Go module/历史SQL实际字节无diff。
+5. AP05：仅规则、任务和当前说明文档变更，git diff --check通过，LICENSE/openDocument/BottomInfo/Go module/历史SQL实际字节无diff。
 6. AP06：独立Reviewer检查完整规则diff，现有必需CI实际通过，精确head匹配后普通merge；不强推main、不越过失败检查，不顺带合并PR25。
 7. AP07：规则合并后更新008后续需求，覆盖无常驻版权浮条、应用自定义品牌/中性默认、去除旧展示存在性锁定及真实新制品验收；旧30AC记录保留。
 
