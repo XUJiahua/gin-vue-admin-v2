@@ -3,6 +3,8 @@ package edge
 
 import (
 	"context"
+	"encoding/binary"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -35,6 +37,34 @@ func TestTunnelImmediateCancellationAfterHandshake(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestTunnelActiveRootRetainsPeerFailures(t *testing.T) {
+	for _, malformed := range []bool{false, true} {
+		t.Run(map[bool]string{false: "peer-close", true: "protocol"}[malformed], func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				c, e := (&websocket.Upgrader{}).Upgrade(w, r, http.Header{remotedialer.ProtocolHeader: []string{remotedialer.ProtocolVersion}})
+				if e != nil {
+					return
+				}
+				defer c.Close()
+				if malformed {
+					wire := binary.AppendVarint(nil, 1)
+					wire = binary.AppendVarint(wire, 2)
+					wire = binary.AppendVarint(wire, 99)
+					c.WriteMessage(websocket.BinaryMessage, wire)
+					c.ReadMessage()
+				}
+			}))
+			defer server.Close()
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			e := connectTunnel(ctx, "ws"+strings.TrimPrefix(server.URL, "http"), nil, websocket.DefaultDialer, nil, func() {})
+			if ctx.Err() != nil || e == nil || malformed && !errors.Is(e, remotedialer.ErrProtocol) {
+				t.Fatal("active owner peer failure was normalized or missed")
+			}
+		})
 	}
 }
 
