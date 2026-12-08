@@ -1442,7 +1442,9 @@ func TestStarterLegacyEnvironmentCannotEnablePayloadDump(t *testing.T) {
 		}
 		return
 	}
-	child := exec.Command(os.Args[0], "-test.run=^TestStarterLegacyEnvironmentCannotEnablePayloadDump$")
+	childCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	child := exec.CommandContext(childCtx, os.Args[0], "-test.run=^TestStarterLegacyEnvironmentCannotEnablePayloadDump$")
 	for _, item := range os.Environ() {
 		if !strings.HasPrefix(item, marker+"=") && !strings.HasPrefix(item, "CATTLE_TUNNEL_DATA_DEBUG=") {
 			child.Env = append(child.Env, item)
@@ -1451,6 +1453,9 @@ func TestStarterLegacyEnvironmentCannotEnablePayloadDump(t *testing.T) {
 	child.Env = append(child.Env, marker+"=1", "CATTLE_TUNNEL_DATA_DEBUG=true")
 	out, e := child.CombinedOutput()
 	if e != nil {
+		if childCtx.Err() != nil {
+			t.Fatal("isolated legacy environment check timed out before a flag verdict")
+		}
 		enabled := bytes.Contains(out, []byte("finite_legacy_environment_payload_flag=true"))
 		t.Logf("finite_legacy_environment_enabled_payload_flag=%t", enabled)
 		if enabled {
@@ -1458,4 +1463,8 @@ func TestStarterLegacyEnvironmentCannotEnablePayloadDump(t *testing.T) {
 		}
 		t.Fatal("isolated legacy environment check failed before a flag verdict")
 	}
+	if !bytes.Contains(out, []byte("finite_legacy_environment_payload_flag=false")) {
+		t.Fatal("isolated child did not record the disabled flag")
+	}
+	t.Log("finite_legacy_environment_enabled_payload_flag=false")
 }
