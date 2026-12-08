@@ -4,7 +4,7 @@
     <p>仅本次显示，有效至 {{ material?.expiresAt }}。妥善保存到私有文件后，使用 starteredge register 注册。下载文件包含敏感令牌。</p>
     <p>关闭或丢失响应后不能重新读取。请重新轮换材料；旧代次将立即失效。</p>
     <dl class="tunnel-summary"><dt>设备</dt><dd>{{ material?.agentId }}</dd><dt>凭据代次</dt><dd>{{ material?.generation }}</dd></dl>
-    <div class="tunnel-field"><label :for="`${id}-token`">注册令牌</label><el-input :id="`${id}-token`" ref="tokenInput" :model-value="material?.token || ''" :type="revealed ? 'text' : 'password'" readonly autocomplete="off" /></div>
+    <div class="tunnel-field"><label :for="`${id}-token`">注册令牌</label><el-input :id="`${id}-token`" :key="displayGeneration" ref="tokenInput" :model-value="material?.token || ''" :type="revealed ? 'text' : 'password'" readonly autocomplete="off" /></div>
     <p v-if="message" role="status">{{ message }}</p>
     <div class="tunnel-actions">
       <el-button @click="revealed = !revealed">{{ revealed ? '隐藏令牌' : '显示令牌' }}</el-button>
@@ -21,6 +21,7 @@ import { useModalPause } from '@/starter/presentation'
 import { epochs } from '@/starter/session'
 const emit = defineEmits(['cleared'])
 const id = useId(), dialog = ref(null), tokenInput = ref(null), material = ref(null), revealed = ref(false), message = ref('')
+const displayGeneration = ref(0)
 const { tenant, available, capabilities } = usePageContext()
 const open = ref(false)
 useModalPause(open)
@@ -41,6 +42,7 @@ function closed() { if (!dialog.value?.open) clear(); if (dialog.value) dialog.v
 watch([tenant, available, capabilities, () => epochs.sessionEpoch, () => epochs.viewEpoch], close, { flush: 'sync' })
 onBeforeUnmount(close)
 function show(value, invoker) {
+  displayGeneration.value++ // A new native input even when a batched reopen has the same value.
   material.value = value; revealed.value = false; message.value = ''
   if (invoker?.isConnected) invoker.focus()
   dialog.value.showModal(); open.value = true
