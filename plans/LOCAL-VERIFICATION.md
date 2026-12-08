@@ -68,3 +68,9 @@ M3开发检查10/10通过（含前置错误零分配），preview36/36通过；�
 独立Reviewer对aacb059d请求修改：实际root覆盖env时预算可能检查错state；工具探测可能隐式下载。父端确认后，在改源码前核实并仅SIGTERM owned runner PID1509340（cwd/argv/SHA/进程identity核验，cancellation.json保留）。旧optimized exit1/index failed，已分配attempt全部cleanup success，registry无undestroyed，scratch仅build.lock；PG/snapshot/OIDC尚未启动。该中断候选的耗时不用于成功性能比较，已有原始证据不覆盖。
 修复：budget显式stateRoot，setup解析后的root传到全部预算及execute/core.run子命令guard；同dir/双向嵌套拒绝，合法分离root可覆盖不同env home。探测仅GOTOOLCHAIN=local/GOPROXY=off且仅选择既有cached项目Go executable；Corepack网络/autoPin禁用，不改变正式build策略。冷Corepack会留下空cache/temp元目录，但无package文件/工具版本安装；不宣称完全零写入、不创建工具链管理器。operations无条件tmpfs文字已改为通用目录并链接显式disk方式。
 最小回归4/4（含实际multi-suite SIGTERM后的source释放、前置失败零分配）通过；完整local回归13/13、preview36/36及真实warm setup通过，语法/diff检查通过。冻结本次修复候选后请求父端R2增量只读review，与最终verify/PG/snapshot/OIDC并行。保留基线13dd4013作唯一成功前测；后测含此次修复与更热缓存，差异不能全部归因M2。旧optimized目录不复用，新候选使用optimized-r1保留独立证据。
+
+## 最后允许的第二轮：PATH pnpm 兼容
+
+R2已关闭原两阻断；新增单点兼容由父端/Reviewer确认：CI通过pnpm/action-setup安装PATH工具，Corepack缓存仍可能冷。按批准范围在旧f606运行刚进入首suite准备时精确SIGTERM owned runner PID1610736，保留optimized-r1/cancellation.json与exit1/index failed；所有已分配资源清理成功，registry无undestroyed，scratch仅build.lock。两次取消候选均不计成功性能样本，未启动专项。
+仅调整pnpm探测：web cwd、相同禁网/无autoPin env/signal，先PATH pnpm --version；正确10.34.8不调用Corepack；只有真实spawn pnpm ENOENT或成功但版本不符才一次离线Corepack回退。signal aborted优先；权限、guard ENOENT、命令失败、取消和timeout原样传播。pnpm命令纳入同一disk前后guard。冷缓存回归限定Corepack禁网错误原因且无包文件，允许其空元目录，避免任意启动/guard失败假通过。
+最小4/4、完整local15/15、preview36/36、真实disk setup、语法/diff通过。新候选冻结后只请求Reviewer核实这一兼容补丁关闭，不扩新功能；最终独立证据目录optimized-final。原成功基线仍为13dd4013，性能比较需明确最终含两轮修复/更多预热，任何超出两轮的新阻断报告父端，不自动第三轮。

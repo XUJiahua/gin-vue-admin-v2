@@ -17,7 +17,7 @@ export const uuid = randomUUID
 export function fail(message) { throw new Error(message) }
 export async function run(command, args = [], options = {}) {
   if((options.signal||(operationContext.getStore()?.cleanup?undefined:taskSignal))?.aborted)fail('task cancelled; no new process started')
-  const guard=process.env.STARTER_PREVIEW_BUILD_MODE==='disk'&&!operationContext.getStore()?.cleanup&&['go','corepack','bash'].includes(command)
+  const guard=process.env.STARTER_PREVIEW_BUILD_MODE==='disk'&&!operationContext.getStore()?.cleanup&&['go','corepack','pnpm','bash'].includes(command)
   const check=async()=>{const {budget,stateBudget}=await import('./build.mjs');const stateRoot=options.stateRoot||home();await budget(buildHome(),{stateRoot});await stateBudget(stateRoot)}
   if(guard)await check()
   let primaryError

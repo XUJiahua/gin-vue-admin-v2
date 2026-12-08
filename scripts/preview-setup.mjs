@@ -39,6 +39,7 @@ export async function checkImages(raw,{prepare=false,execute=run,signal,log,chec
 const validGo=go=>/^go version go1\.(2[7-9]|[3-9][0-9])\./.test(go)||/^go version go1\.26\.(1[0-9]|[2-9][0-9])\b/.test(go)
 // Probe only installed executables. Keep build-time toolchain selection unchanged.
 export async function probeToolchains({execute=run,signal}={}){
+ signal?.throwIfAborted()
  const env={...process.env,GOTOOLCHAIN:'local',GOPROXY:'off',GOSUMDB:'off',COREPACK_ENABLE_NETWORK:'0',COREPACK_ENABLE_AUTO_PIN:'0',COREPACK_ENABLE_DOWNLOAD_PROMPT:'0'}
  const server=new URL('../server/',import.meta.url),options={env,signal,cwd:server}
  let go=(await execute('go',['version'],options)).toString().trim()
@@ -50,7 +51,12 @@ export async function probeToolchains({execute=run,signal}={}){
   try{await fs.access(executable,fs.constants.X_OK)}catch{throw new Error('project Go toolchain not installed locally; prepare it explicitly before verification (probe will not install/download)')}
   go=(await execute('go',['version'],{...options,env:{...env,PATH:dirname(executable)+delimiter+env.PATH}})).toString().trim()
  }
- const pnpm=(await execute('corepack',['pnpm','--version'],{env,signal,cwd:new URL('../web/',import.meta.url)})).toString().trim()
+ const pnpmOptions={env,signal,cwd:new URL('../web/',import.meta.url)}
+ let pnpm
+ try{pnpm=(await execute('pnpm',['--version'],pnpmOptions)).toString().trim()}
+ catch(error){signal?.throwIfAborted();if(error.code!=='ENOENT'||error.syscall!=='spawn pnpm')throw error}
+ if(pnpm!=='10.34.8'){signal?.throwIfAborted();pnpm=(await execute('corepack',['pnpm','--version'],pnpmOptions)).toString().trim()}
+ signal?.throwIfAborted()
  if(!/^v24\./.test(process.version)||pnpm!=='10.34.8'||!validGo(go))throw new Error('requires locally installed Node24, pnpm10.34.8 and Go1.26.10+; probe will not install/download')
  return {go,pnpm}
 }

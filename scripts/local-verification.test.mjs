@@ -215,6 +215,7 @@ test('actual --home/root overrides env in overlap checks and full setup child gu
  }
  for(const name of ['node','flock','docker','python3','tar','openssl','curl'])await fs.writeFile(join(bin,name),'#!/bin/sh\necho v24.22.0\n',{mode:0o700})
  await fs.writeFile(join(bin,'go'),'#!/bin/sh\n[ "$GOTOOLCHAIN" = local ] || exit 91\necho "go version go1.26.10 linux/amd64"\n',{mode:0o700})
+ await fs.writeFile(join(bin,'pnpm'),'#!/bin/sh\necho 11.0.0\n',{mode:0o700})
  await fs.writeFile(join(bin,'corepack'),'#!/bin/sh\n[ "$COREPACK_ENABLE_NETWORK" = 0 ] || exit 92\necho 10.34.8\n',{mode:0o700})
  process.env.PATH=bin+':'+saved.PATH;process.env.STARTER_PREVIEW_HOME=scratch
  assert.equal((await setup({root:state})).status,'passed')
@@ -242,8 +243,40 @@ test('tool probes never install: cold Go fails without writes, cached project Go
 test('real cold Corepack cache fails offline without installing package manager',async t=>{
  const {probeToolchains}=await import('./preview-setup.mjs'),{run}=await import('./runtime-env/core.mjs')
  const cache=await fs.mkdtemp(join(tmpdir(),'starter-offline-corepack-'));t.after(()=>fs.rm(cache,{recursive:true,force:true}))
- await assert.rejects(probeToolchains({execute:async(name,args,options)=>name==='go'?Buffer.from('go version go1.26.10 linux/amd64'):run(name,args,{...options,env:{...options.env,COREPACK_HOME:cache}})}))
+ await assert.rejects(probeToolchains({execute:async(name,args,options)=>{
+  if(name==='go')return Buffer.from('go version go1.26.10 linux/amd64')
+  if(name==='pnpm')throw Object.assign(new Error('missing executable'),{code:'ENOENT',syscall:'spawn pnpm'})
+  return run(name,args,{...options,env:{...options.env,COREPACK_HOME:cache}})
+ }}),error=>error.exitCode===1&&/Network access disabled/.test(String(error.cause)))
  const entries=await fs.readdir(cache,{recursive:true,withFileTypes:true});assert.ok(entries.every(entry=>entry.isDirectory())) // Corepack may leave empty cache/temp directories; zero package files are installed.
  const signal=AbortSignal.timeout(30)
  await assert.rejects(probeToolchains({signal,execute:async(name,args,options)=>run(process.execPath,['-e','setInterval(()=>{},1000)'],options)}),e=>e.exitCode===null||signal.aborted)
+})
+
+test('PATH pnpm offline probe accepts installed version before cold Corepack; fallback is limited to missing command or wrong version',async()=>{
+ const {probeToolchains}=await import('./preview-setup.mjs')
+ const missing=()=>Object.assign(new Error('pnpm missing'),{code:'ENOENT',syscall:'spawn pnpm'})
+ for(const pathVersion of ['10.34.8','11.0.0',null]){
+  const calls=[],execute=async(name,args,options)=>{
+   calls.push(name);assert.equal(options.env.COREPACK_ENABLE_NETWORK,'0');assert.equal(options.env.COREPACK_ENABLE_AUTO_PIN,'0')
+   if(name==='go')return Buffer.from('go version go1.26.10 linux/amd64')
+   assert.equal(options.cwd.href,new URL('../web/',import.meta.url).href)
+   if(name==='pnpm'){assert.deepEqual(args,['--version']);if(pathVersion===null)throw missing();return Buffer.from(pathVersion)}
+   if(pathVersion==='10.34.8')assert.fail('cold Corepack must not be invoked when PATH pnpm is correct')
+   assert.equal(name,'corepack');assert.deepEqual(args,['pnpm','--version']);return Buffer.from('10.34.8')
+  }
+  assert.equal((await probeToolchains({execute})).pnpm,'10.34.8');assert.equal(calls.filter(x=>x==='corepack').length,pathVersion==='10.34.8'?0:1)
+ }
+ const unavailable=Object.assign(new Error('offline Corepack has no cached package'),{exitCode:1})
+ await assert.rejects(probeToolchains({execute:async name=>{if(name==='go')return Buffer.from('go version go1.26.10 linux/amd64');if(name==='pnpm')throw missing();throw unavailable}}),e=>e===unavailable)
+})
+
+test('pnpm cancellation, timeout, permission and guard errors propagate without fallback',async()=>{
+ const {probeToolchains}=await import('./preview-setup.mjs')
+ const errors=[Object.assign(new Error('permission denied'),{code:'EACCES'}),Object.assign(new Error('guard path missing'),{code:'ENOENT',syscall:'lstat'}),Object.assign(new Error('command exit'),{exitCode:7}),new DOMException('deadline','TimeoutError')]
+ for(const error of errors){let fallback=0;await assert.rejects(probeToolchains({execute:async name=>{if(name==='go')return Buffer.from('go version go1.26.10 linux/amd64');if(name==='pnpm')throw error;fallback++;assert.fail('unexpected fallback')}}),e=>e===error);assert.equal(fallback,0)}
+ const controller=new AbortController(),reason=new Error('cancelled before probe');controller.abort(reason)
+ await assert.rejects(probeToolchains({signal:controller.signal,execute:async()=>assert.fail('started after abort')}),e=>e===reason)
+ const during=new AbortController(),cancelled=new Error('cancelled during pnpm')
+ await assert.rejects(probeToolchains({signal:during.signal,execute:async name=>{if(name==='go')return Buffer.from('go version go1.26.10 linux/amd64');if(name==='pnpm'){during.abort(cancelled);throw Object.assign(new Error('missing executable during cancellation'),{code:'ENOENT',syscall:'spawn pnpm'})}assert.fail('fallback after cancellation')}}),e=>e===cancelled)
 })
