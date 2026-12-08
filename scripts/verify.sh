@@ -10,7 +10,7 @@ bash scripts/verify-backend.sh
   corepack pnpm run test:state
   corepack pnpm run lint:starter
   corepack pnpm run build
-  node --test --test-concurrency=1 scripts/test-tunnel-material.mjs scripts/test-quality-navigation.mjs scripts/test-native-browser-temp.mjs scripts/native-browser-process.test.mjs
+  node --test --test-concurrency=1 scripts/test-tunnel-material.mjs scripts/test-quality-navigation.mjs scripts/test-native-browser-temp.mjs scripts/native-browser-process.test.mjs scripts/test-tunnel-focus.mjs
   corepack pnpm run test:e2e
   STARTER_E2E_SUITE=frontend-integration corepack pnpm run test:e2e
   STARTER_E2E_SUITE=presentation corepack pnpm run test:e2e

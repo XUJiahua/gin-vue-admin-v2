@@ -161,3 +161,11 @@ private env, embedded/CDP browsers and container TLS trust retain their existing
 `node --test web/scripts/test-quality-navigation.mjs` and
 `node --test web/scripts/test-native-browser-temp.mjs` are separate real native component/launch
 regressions, not API/SSO acceptance; use the pinned Chromium installation prerequisite.
+
+`node --test web/scripts/test-tunnel-focus.mjs` mounts the actual RecordEditor with
+ElementPlus, Starter theme and module CSS. It records real keyboard focus-event/RAF
+metrics as well as a bounded animation-finished terminal sample in normal and forced
+colors. Each sample keeps the exact no-second-shadow, visible outline and44px checks.
+The diagnostic transition control explicitly uses normal media; actual matchMedia is
+asserted per mode/sample. This separate synthetic component test cannot replace the
+original real Keycloak/tunnel UI case or its four-width artifact screenshots.
