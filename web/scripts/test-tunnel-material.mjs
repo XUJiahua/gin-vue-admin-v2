@@ -1,5 +1,4 @@
 // Real native browser + actual SFC, synthetic component state only. No API/SSO.
-/* global window */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as fs from 'node:fs/promises'

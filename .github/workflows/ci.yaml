@@ -262,6 +262,9 @@ jobs:
         run: python3 scripts/verify-readme.py --out "$RUNNER_TEMP/starter-readme"
       - run: pnpm exec playwright install --with-deps chromium
         working-directory: web
+      - name: Native material component cleanup with synthetic noncredential data
+        run: node --test scripts/test-tunnel-material.mjs
+        working-directory: web
       - run: pnpm run test:e2e
         working-directory: web
       - run: pnpm run test:e2e
