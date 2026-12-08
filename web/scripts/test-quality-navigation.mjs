@@ -46,8 +46,11 @@ test('detail assertions wait for real lazy route readiness and retain duplicate 
   assert.equal(report.settledBeforeRouteRelease, false, 'detail check settled on the old pending-route view')
   assert.equal(Boolean(failure), false, 'detail check rejected a transitional old view')
   await page.evaluate(() => window.qualityNavigationFixture.duplicate())
+  report.finalCaptionMatches = await page.getByRole('main').getByText(caption, { exact: true }).count()
+  assert.equal(report.finalCaptionMatches, 2)
+  assert.equal(await page.getByRole('main').getByRole('heading', { name: title, exact: true }).count(), 1)
   let duplicateRejected = false
-  try { await expectQualityDetailReady(page, title, caption) } catch { duplicateRejected = true }
+  try { await expectQualityDetailReady(page, title, caption) } catch (error) { duplicateRejected = String(error).includes('strict mode violation') }
   report.finalDuplicateRejected = duplicateRejected; assert.equal(duplicateRejected, true)
   await context.close()
 })

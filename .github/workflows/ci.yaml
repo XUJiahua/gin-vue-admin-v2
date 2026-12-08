@@ -263,7 +263,7 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
         working-directory: web
       - name: Native material component cleanup with synthetic noncredential data
-        run: node --test scripts/test-tunnel-material.mjs
+        run: node --test --test-concurrency=1 scripts/test-tunnel-material.mjs scripts/test-quality-navigation.mjs scripts/test-native-browser-temp.mjs
         working-directory: web
       - run: pnpm run test:e2e
         working-directory: web
