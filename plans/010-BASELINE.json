@@ -1,9 +1,6 @@
 {
   "base": "a11b8f8c02fdd50be93b2b35e789a72e34faf85e",
   "jobs": [
-    "pull_request",
-    "push",
-    "workflow_dispatch",
     "release",
     "preview-manager",
     "strict-tls",
@@ -33,9 +30,6 @@
       "release"
     ],
     "starter-gate": [
-      "pull_request",
-      "push",
-      "workflow_dispatch",
       "release",
       "preview-manager",
       "strict-tls",

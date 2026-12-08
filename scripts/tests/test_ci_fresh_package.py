@@ -1,0 +1,69 @@
+"""Exercise real git transport and real release verifier; no services or build mounts."""
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+SOURCE=Path(__file__).resolve().parents[2]
+spec=importlib.util.spec_from_file_location('ci_package',SOURCE/'scripts/ci-fresh-package.py')
+package=importlib.util.module_from_spec(spec);spec.loader.exec_module(package)
+class Preparation(unittest.TestCase):
+ def setUp(self):
+  self.tmp=tempfile.TemporaryDirectory(prefix='ci-preparation-');self.addCleanup(self.tmp.cleanup);self.dir=Path(self.tmp.name)
+  self.root=self.dir/'root';self.root.mkdir();self.git('init','-q');self.git('config','user.name','CI fixture');self.git('config','user.email','fixture@example.invalid')
+  (self.root/'base').write_text('public foundation');self.git('add','.');self.git('commit','-qm','foundation');self.base=self.git('rev-parse','HEAD')
+  self.fixture=self.dir/'fixture';self.fixture.mkdir();self.repo=self.fixture/'application'
+  subprocess.run(['git','clone','-q',str(self.root),str(self.repo)],check=True)
+  (self.repo/'starter.base.json').write_text(json.dumps({'baseCommit':self.base}))
+  (self.repo/'scripts').mkdir();(self.repo/'scripts/verification-context.py').write_text('print("fixture context")')
+  self.git('add','.',cwd=self.repo);self.git('-c','user.name=CI','-c','user.email=ci@example.invalid','commit','-qm','application',cwd=self.repo)
+  for path in self.repo.rglob('*'):
+   if path.is_file() and '.git' not in path.relative_to(self.repo).parts:path.chmod(0o644)
+  self.head=self.git('rev-parse','HEAD',cwd=self.repo);self.release=self.fixture/'release';self.release.mkdir()
+  fingerprint=json.loads(subprocess.check_output(['node','--input-type=module','-e',f"import {{fingerprint}} from '{SOURCE}/scripts/runtime-env/source.mjs';console.log(JSON.stringify(await fingerprint(process.argv[1])))",str(self.repo)]))
+  source={'format':'starter-source/v1','commit':self.head,'files':fingerprint['files'],'sourceHash':fingerprint['sourceHash'],'sourceDateEpoch':1,'dirty':False}
+  names=['starterd','starterctl','assets.json','runtime-grants.sql','source.json','e2e-fixture.py','starter_fixture.py']
+  for name in names:(self.release/name).write_text(json.dumps(source) if name=='source.json' else 'public test fixture')
+  self.manifest={'format':'starter-release/v1','revision':self.head,'sourceDateEpoch':1,'sourceHash':source['sourceHash'],'buildId':'12345678-1234-1234-1234-123456789012','files':{n:package.digest(self.release/n) for n in names},'modes':{n:0o755 if n in ['starterd','starterctl'] else 0o644 for n in names}}
+  (self.release/'manifest.json').write_text(json.dumps(self.manifest))
+  report={'foundationCommit':self.base,'applicationCommit':self.head,'sourceHash':source['sourceHash'],'buildId':self.manifest['buildId'],'artifactSHA256':self.manifest['files']['starterd'],'installationPaths':[],'application':str(self.repo),'release':str(self.release)}
+  (self.fixture/'report.json').write_text(json.dumps(report));(self.fixture/'private-key').write_text('MUST NOT CROSS')
+  # Real verifier is copied as source tooling; transport root remains a tiny real Git repository.
+  shutil.copytree(SOURCE/'scripts/runtime-env',self.root/'scripts/runtime-env');shutil.copyfile(SOURCE/'scripts/verify-artifact.mjs',self.root/'scripts/verify-artifact.mjs')
+  self.out=self.dir/'package';self.invoke('pack',self.fixture)
+ def git(self,*args,cwd=None):return subprocess.check_output(['git',*args],cwd=cwd or self.root,stderr=subprocess.PIPE).decode().strip()
+ def invoke(self,command,fixture):
+  with patch.object(package,'ROOT',self.root),patch.object(sys,'argv',['ci-fresh-package.py',command,'--fixture',str(fixture),'--out',str(self.out)]):package.main()
+ def test_real_transport_roundtrip_and_no_private_state(self):
+  self.assertFalse((self.out/'private-key').exists());target=self.dir/'restored';self.invoke('unpack',target)
+  self.assertEqual(self.git('rev-parse','HEAD',cwd=target/'application'),self.head)
+  self.assertEqual((target/'release/starterd').stat().st_mode&0o777,0o755)
+  self.assertEqual(json.loads((target/'report.json').read_text())['foundationCommit'],self.base)
+ def test_corrupt_missing_extra_symlink_source_and_mode_rejected(self):
+  original=(self.out/'release/starterd').read_bytes()
+  (self.out/'release/starterd').write_bytes(b'corrupt')
+  with self.assertRaises(AssertionError):self.invoke('unpack',self.dir/'bad1')
+  (self.out/'release/starterd').write_bytes(original);(self.out/'unexpected').write_text('secret')
+  with self.assertRaises(AssertionError):self.invoke('unpack',self.dir/'bad2')
+  (self.out/'unexpected').unlink();(self.out/'release/starterd').unlink();(self.out/'release/starterd').symlink_to(self.release/'starterd')
+  with self.assertRaises(ValueError):self.invoke('unpack',self.dir/'bad3')
+  (self.out/'release/starterd').unlink();(self.out/'release/starterd').write_bytes(original);(self.out/'release/starterd').chmod(0o777)
+  with self.assertRaises(AssertionError):self.invoke('unpack',self.dir/'bad4')
+  (self.out/'release/starterd').chmod(0o644);p=self.out/'receipt.json';r=json.loads(p.read_text());r['foundationCommit']='0'*40;p.write_text(json.dumps(r))
+  with self.assertRaises(AssertionError):self.invoke('unpack',self.dir/'bad5')
+class StageLogging(unittest.TestCase):
+ def test_nonzero_stage_keeps_owned_private_log_without_disclosure(self):
+  with tempfile.TemporaryDirectory(prefix='ci-stage-') as directory:
+   state=Path(directory);state.chmod(0o700)
+   result=subprocess.run(['bash','scripts/ci-step.sh'],input=b'echo PRIVATE_FIXTURE_VALUE; exit 7\n',cwd=SOURCE,env={**os.environ,'STARTER_PREVIEW_HOME':directory},capture_output=True)
+   self.assertEqual(result.returncode,7);self.assertNotIn(b'PRIVATE_FIXTURE_VALUE',result.stdout+result.stderr)
+   logs=list(state.glob('oracles/ci-stage-*/stage.log'));self.assertEqual(len(logs),1)
+   self.assertIn(b'PRIVATE_FIXTURE_VALUE',logs[0].read_bytes());self.assertEqual(logs[0].stat().st_mode&0o777,0o600)
+if __name__=='__main__':unittest.main()

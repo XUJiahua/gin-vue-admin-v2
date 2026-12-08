@@ -1,0 +1,33 @@
+{
+  "format": "starter-ci-inventory/v1",
+  "full": [
+    "release",
+    "preview-manager",
+    "strict-tls",
+    "backend",
+    "postgres",
+    "frontend",
+    "keycloak",
+    "generated",
+    "admin-boundary",
+    "members",
+    "attachments",
+    "provisioning",
+    "customers",
+    "delivery",
+    "evolution",
+    "dependencies",
+    "module-quality",
+    "default-shape",
+    "fresh-prepare",
+    "fresh-runtime",
+    "fresh-verify",
+    "fresh-postgres",
+    "fresh-dependencies",
+    "fresh-oidc",
+    "fresh-retention"
+  ],
+  "docs": [
+    "docs"
+  ]
+}
