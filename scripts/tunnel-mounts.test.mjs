@@ -1,3 +1,4 @@
+import {fixtureOwner} from './runtime-env/tunnel-identity.mjs'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import * as fs from 'node:fs/promises'
@@ -12,7 +13,7 @@ async function fixture(t){
  const root=await fs.mkdtemp(join(tmpdir(),'starter-tunnel-mounts-'));await fs.chmod(root,0o700);t.after(()=>fs.rm(root,{recursive:true,force:true}))
  const operator=join(root,'operator'),components=join(root,'components'),release=join(root,'release');for(const dir of [operator,components,release])await fs.mkdir(dir,{mode:0o700})
  await fs.writeFile(join(release,'tunnel-fixture'),'public-test-executable',{mode:0o755})
- const d={root,worktree:join(root,'pinned-source'),instanceId:'test-instance',allocationId:'test-allocation',build:{releaseDirectory:release,directory:root,manifest:{files:{'tunnel-fixture':hash('public-test-executable')}},source:{files:[]}}},materials=new TunnelMounts(d,operator,components)
+ const d={root,tunnel:{runtimeOwner:fixtureOwner()},worktree:join(root,'pinned-source'),instanceId:'test-instance',allocationId:'test-allocation',build:{releaseDirectory:release,directory:root,manifest:{files:{'tunnel-fixture':hash('public-test-executable')}},source:{files:[]}}},materials=new TunnelMounts(d,operator,components)
  for(const name of ['front','idp']){
   const key=join(operator,name+'.key'),cert=join(operator,name+'.crt')
   execFileSync('openssl',['req','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:prime256v1','-nodes','-days','1','-subj','/CN=task-test-'+name,'-keyout',key,'-out',cert],{stdio:'ignore'})
@@ -26,10 +27,11 @@ async function fixture(t){
  for(const [name,id]of [['tls/front-ca.crt','ca:front'],['tls/idp-ca.crt','ca:idp'],['tls/ca.crt','bundle:browser'],['fetch-trusted.mjs','source:fetch-trusted'],['cdp.json','config:browser-cdp']])await materials.stage('browser',name,id)
  const environment=materials.environment('browser',{NO_PROXY:'*'}),bindings=[{type:'bind',source:materials.directory('browser'),target:'/fixture',rw:false},{type:'bind',source:join(release,'tunnel-fixture'),target:'/release/tunnel-fixture',rw:false}]
  materials.plan('browser',bindings,environment)
- const actual={Id:'test-container',State:{Running:false},Config:{Env:['NO_PROXY=*']},Mounts:bindings.map(b=>({Type:b.type,Source:b.source,Destination:b.target,RW:b.rw}))}
+ const actual={Id:'test-container',State:{Running:false},Config:{User:'0:0',Env:['NO_PROXY=*']},Mounts:bindings.map(b=>({Type:b.type,Source:b.source,Destination:b.target,RW:b.rw}))}
  return {root,operator,materials,actual,d}
 }
-test('mount compartment preflight accepts exact public browser sources before start',async t=>{const f=await fixture(t);const p=await f.materials.assert('browser',f.actual);assert.equal(p.status,'passed-before-start');assert.equal(p.files.length,6)})
+test('mount compartment preflight accepts exact public browser sources before start',async t=>{const f=await fixture(t);const p=await f.materials.assert('browser',f.actual);assert.equal(p.status,'passed-before-start');assert.equal(p.files.length,6);assert.deepEqual(p.runtimeIdentity.hostOwner,fixtureOwner());assert.equal(p.runtimeIdentity.dockerUser,'0:0');assert.ok(p.files.every(file=>file.uid===process.getuid()&&Number.isInteger(file.gid)&&Number.isInteger(file.mode)))})
+test('actual Docker user cannot override the fixed task profile before start',async t=>{const f=await fixture(t);f.actual.Config.User='1000:1000';await assert.rejects(f.materials.assert('browser',f.actual),/trusted owner profile/)})
 test('readonly whole-private ancestor bind is rejected',async t=>{const f=await fixture(t);f.actual.Mounts[0].Source=f.root;await assert.rejects(f.materials.assert('browser',f.actual),/mount differs/)})
 test('correct readonly directory with a copied foreign private key is rejected by fingerprint',async t=>{
  const f=await fixture(t),privateKey=generateKeyPairSync('ec',{namedCurve:'prime256v1',privateKeyEncoding:{type:'pkcs8',format:'pem'},publicKeyEncoding:{type:'spki',format:'pem'}}).privateKey,path=join(f.operator,'edge.key');await fs.writeFile(path,privateKey,{mode:0o600});await f.materials.origin('leaf-key:edge-a','edge-tls-a','leaf-key',path)

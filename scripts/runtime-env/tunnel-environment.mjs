@@ -1,3 +1,4 @@
+import {fixtureOwner,fixtureContainerUser} from './tunnel-identity.mjs'
 import {verifyTunnelSource} from './tunnel-source.mjs'
 // The finite009 Environment/Dataset/Process adapter. No host network path.
 import * as fs from 'node:fs/promises'
@@ -18,8 +19,9 @@ const random=()=>randomBytes(32).toString('hex')
 const origins=Object.freeze({control:'https://control.tunnel.test:8443',a:'https://edge-a.tunnel.test:8443',b:'https://edge-b.tunnel.test:8443',streamA:'https://stream-a.tunnel.test:8443',streamB:'https://stream-b.tunnel.test:8443',idp:'https://idp.tunnel.test:8443'})
 const hosts=Object.values(origins).filter(value=>value!==origins.idp).map(value=>new URL(value).host)
 const hostNames=hosts.map(value=>value.split(':')[0])
-const common=['--user','1000:1000','--cap-drop=ALL','--security-opt=no-new-privileges','--pids-limit=128','--cpus=1','--tmpfs','/tmp:rw,size=64m,uid=1000,gid=1000,mode=0700']
-const noAnonymousPGVolume=['--tmpfs','/var/lib/postgresql/data:rw,size=1m,uid=1000,gid=1000,mode=0700']
+const owner=fixtureOwner()
+const common=key=>['--user',fixtureContainerUser(key,owner),'--cap-drop=ALL','--security-opt=no-new-privileges','--pids-limit=128','--cpus=1','--tmpfs',`/tmp:rw,size=64m,uid=${owner.uid},gid=${owner.gid},mode=0700`]
+const noAnonymousPGVolume=['--tmpfs',`/var/lib/postgresql/data:rw,size=1m,uid=${owner.uid},gid=${owner.gid},mode=0700`]
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 async function portFree(port){await new Promise((yes,no)=>{const server=createServer();server.once('error',()=>no(new Error('tunnel publication port occupied; never reuse listener')));server.listen(port,'127.0.0.1',()=>server.close(yes))})}
 function dsn(user,password,host){const u=new URL('postgres://'+host+'/business');u.username=user;u.password=password;u.searchParams.set('sslmode','verify-full');u.searchParams.set('sslrootcert','/fixture/tls/ca.crt');return u.href}
@@ -70,7 +72,7 @@ async function seedDatabase(resources,ref,materials,key,people,issuer,ownerDSN){
 }
 export async function startTunnel(manager,d,request){
  if(d.tunnel||!['preview','test'].includes(d.mode)||request.suite!=='tunnel'||request.fixture!=='tunnel/v1')fail('fresh finite tunnel allocation required')
- d.targetKind='tunnel-topology';d.tunnel={format:'starter-tunnel-topology/v1',phase:'source',networks:[],containers:[],origins,cleanup:[]};await manager.save(d)
+ d.targetKind='tunnel-topology';d.tunnel={format:'starter-tunnel-topology/v1',runtimeOwner:owner,phase:'source',networks:[],containers:[],origins,cleanup:[]};await manager.save(d)
  const resources=new TunnelResources(manager,d),privateRoot=join(d.root,'private/tunnel')
  await fs.mkdir(privateRoot,{recursive:true,mode:0o700})
  if(!d.build){await fs.mkdir(join(d.root,'builds'),{mode:0o700});d.build=await buildArtifact(manager.root,d.worktree,join(d.root,'builds'),{clean:true})}
@@ -110,7 +112,7 @@ export async function startTunnel(manager,d,request){
  for(const key of ['control','a','b']){
   const network=networks[key==='control'?'control':'edge-'+key],{passwords,ownerDSN,appDSN}=databaseInputs[key]
   const dataDirectory=join(d.root,'private/tunnel-data','pg-'+key)
-  const ref=await resources.container('pg-'+key,{image:images.postgres.reference,network,offset:4,aliases:['pg-'+key],environmentResources:{POSTGRES_PASSWORD:'pg-password:'+key},environment:{POSTGRES_USER:'operator',POSTGRES_PASSWORD:passwords.operator,PGDATA:'/var/lib/postgresql/data',POSTGRES_INITDB_ARGS:'--auth-host=scram-sha-256'},args:[...common,'--memory=256m'],command:['postgres','-c','ssl=on','-c','ssl_cert_file=/fixture/tls/server.crt','-c','ssl_key_file=/fixture/tls/server.key','-c','listen_addresses=0.0.0.0','-c','shared_buffers=16MB','-c','max_wal_size=128MB','-c','min_wal_size=32MB','-c','checkpoint_timeout=30s']})
+  const ref=await resources.container('pg-'+key,{image:images.postgres.reference,network,offset:4,aliases:['pg-'+key],environmentResources:{POSTGRES_PASSWORD:'pg-password:'+key},environment:{POSTGRES_USER:'operator',POSTGRES_PASSWORD:passwords.operator,PGDATA:'/var/lib/postgresql/data',POSTGRES_INITDB_ARGS:'--auth-host=scram-sha-256'},args:[...common('pg-'+key),'--memory=256m'],command:['postgres','-c','ssl=on','-c','ssl_cert_file=/fixture/tls/server.crt','-c','ssl_key_file=/fixture/tls/server.key','-c','listen_addresses=0.0.0.0','-c','shared_buffers=16MB','-c','max_wal_size=128MB','-c','min_wal_size=32MB','-c','checkpoint_timeout=30s']})
   await readiness(resources,ref,async()=>{await resources.exec(ref,['pg_isready','-h','127.0.0.1','-U','operator','-d','postgres']);return true})
   const sql=(input)=>resources.exec(ref,['psql','-X','-U','operator','-d','postgres','-At','-v','ON_ERROR_STOP=1'],{input})
   await sql(`CREATE ROLE owner LOGIN PASSWORD '${passwords.owner}';\nCREATE ROLE app LOGIN PASSWORD '${passwords.app}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;\nCREATE DATABASE business OWNER owner;\n`)
@@ -121,7 +123,7 @@ export async function startTunnel(manager,d,request){
   await write(join(privateRoot,'config.json'),config)
  }
  d.tunnel.phase='idp';await manager.save(d)
- const idp=await resources.container('idp',{image:images.keycloak.reference,network:networks.public,offset:7,aliases:['idp.tunnel.test'],environmentResources:{KC_BOOTSTRAP_ADMIN_PASSWORD:'idp-admin-password'},environment:{KC_BOOTSTRAP_ADMIN_USERNAME:config.idpAdmin.username,KC_BOOTSTRAP_ADMIN_PASSWORD:config.idpAdmin.password},args:[...common,'--memory=1g','--pids-limit=512'],command:['start','--import-realm','--hostname='+origins.idp,'--http-enabled=false','--http-host=0.0.0.0','--https-port=8443','--https-certificate-file=/fixture/tls/server.crt','--https-certificate-key-file=/fixture/tls/server.key']})
+ const idp=await resources.container('idp',{image:images.keycloak.reference,network:networks.public,offset:7,aliases:['idp.tunnel.test'],environmentResources:{KC_BOOTSTRAP_ADMIN_PASSWORD:'idp-admin-password'},environment:{KC_BOOTSTRAP_ADMIN_USERNAME:config.idpAdmin.username,KC_BOOTSTRAP_ADMIN_PASSWORD:config.idpAdmin.password},args:[...common('idp'),'--memory=1g','--pids-limit=512'],command:['start','--import-realm','--hostname='+origins.idp,'--http-enabled=false','--http-host=0.0.0.0','--https-port=8443','--https-certificate-file=/fixture/tls/server.crt','--https-certificate-key-file=/fixture/tls/server.key']})
  for(const key of ['a','b'])await resources.connect(idp,networks['egress-'+key],7,['idp.tunnel.test'])
  d.tunnel.phase='browser-setup';await manager.save(d)
  await portFree(cdp)
@@ -138,7 +140,7 @@ mkdir -p "$HOME/.pki/nssdb"
 certutil -N -d "sql:$HOME/.pki/nssdb" --empty-password
 certutil -A -d "sql:$HOME/.pki/nssdb" -n tunnel-front -t 'C,,' -i /fixture/tls/front-ca.crt
 certutil -A -d "sql:$HOME/.pki/nssdb" -n tunnel-idp -t 'C,,' -i /fixture/tls/idp-ca.crt
-chown -R 1000:1000 "$HOME"
+chown -R ${owner.uid}:${owner.gid} "$HOME"
 setup_phase nss_ready
 touch /tmp/nss-ready
 while [ ! -e /tmp/start-browser ]; do sleep .1; done
@@ -147,7 +149,7 @@ unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
 chrome=$(find /ms-playwright -maxdepth 4 -name chrome -type f -print -quit)
 test -n "$chrome"
 export TUNNEL_CHROME="$chrome"
-exec setpriv --reuid=1000 --regid=1000 --clear-groups --bounding-set=-all sh -c '
+exec setpriv --reuid=${owner.uid} --regid=${owner.gid} --clear-groups --bounding-set=-all sh -c '
  /release/tunnel-fixture /fixture/cdp.json &
  relay=$!
  "$TUNNEL_CHROME" --headless --enable-automation --no-sandbox --no-proxy-server --disable-dev-shm-usage --remote-debugging-port=9222 --user-data-dir="$HOME/profile" about:blank &
@@ -166,6 +168,7 @@ exec setpriv --reuid=1000 --regid=1000 --clear-groups --bounding-set=-all sh -c 
  await resources.published(browser,'9223/tcp',cdp)
  await resources.exec(browser,['touch','/tmp/start-browser'])
  await readiness(resources,browser,async()=>{const response=await fetch(`http://127.0.0.1:${cdp}/json/version`,{signal:AbortSignal.timeout(1000)});return response.status===200},60)
+ await resources.identity(browser,'ready')
  d.tunnel.browserEndpoint=`http://127.0.0.1:${cdp}`
  await readiness(resources,idp,async()=>{const r=await tunnelIdPRequest(resources,issuer,issuer+'/.well-known/openid-configuration');return r.status===200&&r.body.issuer===issuer},180)
  const auth=await tunnelIdPRequest(resources,issuer,'/realms/master/protocol/openid-connect/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'password',client_id:'admin-cli',username:config.idpAdmin.username,password:config.idpAdmin.password}).toString()})
@@ -188,23 +191,23 @@ exec setpriv --reuid=1000 --regid=1000 --clear-groups --bounding-set=-all sh -c 
   const environmentResources={STARTER_DATABASE_DSN:'db-app:'+key,STARTER_OIDC_SECRET:'oidc-client:'+key}
   for(const name of ['STARTER_JWT_KEY','STARTER_OBSERVE_TOKEN','STARTER_OIDC_SESSION_KEY',...(key==='control'?['STARTER_TUNNEL_SESSION_KEY']:[])]){const id='runtime:'+key+':'+name;materials.secret(id,'starter-'+key,env[name]);environmentResources[name]=id}
   config.runtimeEnvironments[key]=env;await write(join(privateRoot,'config.json'),config)
-  const ref=await resources.container('starter-'+key,{image:images.postgres.reference,network,offset:3,aliases:['starter-'+key],environment:env,environmentResources,args:[...common,...noAnonymousPGVolume,'--memory=256m','--entrypoint','sh'],command:['-c','trap "exit 0" TERM INT; while [ ! -e /tmp/start-app ]; do sleep .1; done; exec /release/starterd']})
+  const ref=await resources.container('starter-'+key,{image:images.postgres.reference,network,offset:3,aliases:['starter-'+key],environment:env,environmentResources,args:[...common('starter-'+key),...noAnonymousPGVolume,'--memory=256m','--entrypoint','sh'],command:['-c','trap "exit 0" TERM INT; while [ ! -e /tmp/start-app ]; do sleep .1; done; exec /release/starterd']})
   await resources.connect(ref,networks[key==='control'?'public':'egress-'+key],3)
   await resources.exec(ref,['touch','/tmp/start-app'])
   await readiness(resources,ref,async()=>{const r=JSON.parse(await resources.exec(ref,['/release/tunnel-fixture','-probe-stdin'],{input:JSON.stringify({mode:'probe',targets:[env.STARTER_LISTEN]})}));return r.probes[0].connected})
  }
  await materials.config('front','front.json','config:front',{mode:'frontend',listen:'0.0.0.0:8443',directory:'/fixture/tls',hosts,backend:'http://'+resources.ip(networks.control,3)+':8080'})
  await portFree(d.slot)
- const front=await resources.container('front',{image:images.postgres.reference,network:networks.public,offset:2,aliases:hostNames,args:[...common,...noAnonymousPGVolume,'--memory=64m','-p',`127.0.0.1:${d.slot}:8443`,'--entrypoint','/release/tunnel-fixture'],command:['/fixture/front.json']})
+ const front=await resources.container('front',{image:images.postgres.reference,network:networks.public,offset:2,aliases:hostNames,args:[...common('front'),...noAnonymousPGVolume,'--memory=64m','-p',`127.0.0.1:${d.slot}:8443`,'--entrypoint','/release/tunnel-fixture'],command:['/fixture/front.json']})
  await resources.published(front,'8443/tcp',d.slot);await resources.connect(front,networks.control,2)
  for(const key of ['a','b']){
   await resources.connect(front,networks['egress-'+key],2,hostNames)
   await materials.config('edge-tls-'+key,'front.json','config:edge-tls-'+key,{mode:'frontend',listen:resources.ip(networks['edge-'+key],9)+':8444',directory:'/fixture/tls',hosts:[new URL(origins[key]).host],backend:'http://'+resources.ip(networks['edge-'+key],3)+':8080'})
-  await resources.container('edge-tls-'+key,{image:images.postgres.reference,network:networks['edge-'+key],offset:9,aliases:['app-'+key+'.internal'],args:[...common,...noAnonymousPGVolume,'--memory=64m','--entrypoint','/release/tunnel-fixture'],command:['/fixture/front.json']})
+  await resources.container('edge-tls-'+key,{image:images.postgres.reference,network:networks['edge-'+key],offset:9,aliases:['app-'+key+'.internal'],args:[...common('edge-tls-'+key),...noAnonymousPGVolume,'--memory=64m','--entrypoint','/release/tunnel-fixture'],command:['/fixture/front.json']})
   await materials.config('echo-'+key,'echo.json','config:echo-'+key,{mode:'echo',listen:resources.ip(networks['edge-'+key],6)+':8081',names:[key]})
-  await resources.container('echo-'+key,{image:images.postgres.reference,network:networks['edge-'+key],offset:6,aliases:['echo-'+key+'.internal'],args:[...common,...noAnonymousPGVolume,'--memory=64m','--entrypoint','/release/tunnel-fixture'],command:['/fixture/echo.json']})
+  await resources.container('echo-'+key,{image:images.postgres.reference,network:networks['edge-'+key],offset:6,aliases:['echo-'+key+'.internal'],args:[...common('echo-'+key),...noAnonymousPGVolume,'--memory=64m','--entrypoint','/release/tunnel-fixture'],command:['/fixture/echo.json']})
   await materials.config('agent-'+key,'edge.json','config:agent-'+key,{controlURL:origins.control,caFile:'/fixture/tls/ca.crt',credentialFile:'/agent-state/credential.json',rules:[{cidr:networks['edge-'+key].subnet,host:'app-'+key+'.internal',ports:[8444]},{cidr:networks['edge-'+key].subnet,host:'echo-'+key+'.internal',ports:[8081]}]})
-  const agent=await resources.container('agent-'+key,{image:images.postgres.reference,network:networks['edge-'+key],offset:5,args:[...common,...noAnonymousPGVolume,'--memory=128m','--entrypoint','sh'],command:['-c','trap "exit 0" TERM INT; while [ ! -e /tmp/start-agent ]; do sleep .1; done; exec /release/starteredge run -config /fixture/edge.json']})
+  const agent=await resources.container('agent-'+key,{image:images.postgres.reference,network:networks['edge-'+key],offset:5,args:[...common('agent-'+key),...noAnonymousPGVolume,'--memory=128m','--entrypoint','sh'],command:['-c','trap "exit 0" TERM INT; while [ ! -e /tmp/start-agent ]; do sleep .1; done; exec /release/starteredge run -config /fixture/edge.json']})
   await resources.connect(agent,networks['egress-'+key],5)
  }
  await readiness(resources,front,async()=>{const r=JSON.parse(await resources.exec(browser,['node','/fixture/fetch-trusted.mjs'],{environment:{NODE_EXTRA_CA_CERTS:'/fixture/tls/ca.crt'},input:JSON.stringify({url:origins.control+'/api/starter/auth/providers',options:{}})}));return r.status===200&&r.body.code===0})

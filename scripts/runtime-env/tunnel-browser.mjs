@@ -21,6 +21,8 @@ export class TunnelBrowser {
   assert.equal(d.source.sourceHash,target.source.sourceHash);assert.equal(d.build.buildId,target.build.buildId)
   assert.equal(d.tunnel.browserEndpoint,`http://127.0.0.1:${d.slot+200}`)
   assert.equal(d.tunnel.preflights.length,15);assert.equal(d.tunnel.beforeLoginMaterialProof.length,15);assert.equal(d.tunnel.preflightNegatives.length,5)
+  for(const ref of d.tunnel.containers)assert.ok(d.tunnel.processIdentityProofs.some(proof=>proof.containerId===ref.id&&proof.component===ref.key&&proof.phase==='started'))
+  assert.ok(d.tunnel.processIdentityProofs.some(proof=>proof.component==='browser'&&proof.phase==='ready'))
   const c=await json(join(d.root,'private/tunnel/config.json'))
   assert.equal(c.instanceId,d.instanceId);assert.equal(c.allocationId,d.allocationId);assert.equal(c.buildId,d.build.buildId)
   const resources=new TunnelResources(manager,d)
@@ -402,7 +404,7 @@ export class TunnelBrowser {
   this.steps.push({step:'fault-injected live DB session expiry preserves global identity lock and removes editor; no fallback',passed:true,expiredSessions:expired})
  }
  async isolation(){
-  const ref=key=>this.d.tunnel.containers.find(v=>v.key===key),ips={},inventory={networks:[],components:[],checks:[]}
+  const ref=key=>this.d.tunnel.containers.find(v=>v.key===key),ips={},inventory={networks:[],components:[],checks:[],runtimeIdentity:{processes:this.d.tunnel.processIdentityProofs,preStart:this.d.tunnel.preflights.map(p=>({component:p.component,containerId:p.containerId,...p.runtimeIdentity,files:p.files.map(({name,uid,gid,mode})=>({name,uid,gid,mode}))}))}}
   for(const n of this.d.tunnel.networks){const actual=await this.resources.inspectNetwork(n);inventory.networks.push({id:n.id,key:n.key,internal:actual.Internal,ipv6:actual.EnableIPv6,driver:actual.Driver})}
   for(const component of this.d.tunnel.containers){const actual=await this.resources.inspectContainer(component),endpoints=await this.resources.endpoints(component);ips[component.key]=endpoints.map(e=>e.ipv4);inventory.components.push({key:component.key,id:component.id,endpoints,published:Object.entries(actual.NetworkSettings.Ports||{}).filter(([,v])=>v!==null).map(([port,bindings])=>({port,bindings}))})}
   const targets=[];for(const key of ['a','b'])for(const [role,port]of [['starter-',8080],['edge-tls-',8444],['echo-',8081],['pg-',5432]])for(const ip of ips[role+key])targets.push(ip+':'+port)

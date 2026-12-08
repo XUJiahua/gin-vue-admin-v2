@@ -1,3 +1,4 @@
+import {fixtureContainerUser,requireFixtureOwner} from './tunnel-identity.mjs'
 // Finite acceptance-fixture compartments, not a general secret manager/hook API.
 // The caller records original operator-generated material BEFORE staging copies.
 import * as fs from 'node:fs/promises'
@@ -107,7 +108,7 @@ export class TunnelMounts {
    // protocol sharing exception applies only to its exact owned realm material.
    for(const secret of this.secrets.values())if(secret.owner!==component&&!(component==='idp'&&expected.id==='realm:idp'&&/^oidc-client:(control|a|b)$/.test(secret.id))&&bytes.includes(Buffer.from(secret.value)))fail('foreign secret embedded in component config')
    if(hash(bytes)!==material.sha256||privateKinds.has(material.kind)&&s.mode&0o077)fail('component material bytes/mode drift')
-   seen.push({name,id:expected.id,owner:material.owner,kind:material.kind,sha256:material.sha256})
+   seen.push({name,id:expected.id,owner:material.owner,kind:material.kind,uid:s.uid,gid:s.gid,mode:s.mode&0o777,sha256:material.sha256})
   }
   await walk(directory)
   for(const name of requiredComponentFiles(component))if(!seen.some(file=>file.name===name))fail('required component material missing')
@@ -127,6 +128,7 @@ export class TunnelMounts {
  }
  async assert(component,actual){
   const plan=this.plans.get(component);if(!plan)fail('component mount preflight plan required')
+  const owner=requireFixtureOwner(this.d.tunnel.runtimeOwner);if(actual.Config.User!==fixtureContainerUser(component,owner))fail('component process user differs from trusted owner profile')
   if(actual.State?.Running)fail('mount preflight must precede process start')
   const mounts=actual.Mounts||[],binds=mounts.filter(m=>m.Type==='bind')
   if(mounts.some(m=>m.Type==='volume')||binds.length!==plan.bindings.length)fail('unexpected/anonymous component mount')
@@ -134,7 +136,8 @@ export class TunnelMounts {
   const files=await this.checkDirectory(component),env=Object.fromEntries((actual.Config.Env||[]).map(value=>{const i=value.indexOf('=');return [value.slice(0,i),value.slice(i+1)]}))
   for(const [key,value]of Object.entries(plan.environment.values))if(env[key]!==value)fail('actual environment differs from trusted source')
   for(const value of Object.values(env))for(const secret of this.secrets.values())if(value===secret.value&&secret.owner!==component)fail('actual environment contains foreign resource')
-  return {component,containerId:actual.Id,status:'passed-before-start',bindings:plan.bindings.map(({source,target,rw})=>({source,target,rw})),files,environmentResourceIds:plan.environment.resourceIds}
+  const writableDirectories=await Promise.all(plan.bindings.filter(b=>b.rw).map(async b=>{const s=await fs.lstat(b.source);return {mount:b.target,uid:s.uid,gid:s.gid,mode:s.mode&0o777}}))
+  return {component,containerId:actual.Id,status:'passed-before-start',runtimeIdentity:{hostOwner:owner,dockerUser:actual.Config.User,writableDirectories},bindings:plan.bindings.map(({source,target,rw})=>({source,target,rw})),files,environmentResourceIds:plan.environment.resourceIds}
  }
  async receipt(path){
   await write(path,{format:'starter-tunnel-material-provenance/v1',instanceId:this.d.instanceId,allocationId:this.d.allocationId,materials:[...this.materials.values()],secretResources:[...this.secrets.values()].map(({id,owner,sha256})=>({id,owner,sha256})),plans:[...this.plans.values()].map(({component,bindings,environment})=>({component,bindings,environmentKeys:Object.keys(environment.values),resourceIds:environment.resourceIds}))})

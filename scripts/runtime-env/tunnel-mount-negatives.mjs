@@ -1,3 +1,4 @@
+import {fixtureContainerUser} from './tunnel-identity.mjs'
 // Actual Docker-created counterexamples. None may ever start a process. The
 // same material/actual-Mounts validator used by startup must reject each one.
 import * as fs from 'node:fs/promises'
@@ -27,7 +28,7 @@ export async function verifyMountNegatives(resources,materials,network,postgresE
   d.tunnel.negativeContainers.push(ref);await resources.save()
   try{
    if(selection.material){await fs.writeFile(target,await fs.readFile(materials.boundary.materials.get(selection.material).path));await fs.chmod(target,0o600)}
-   ref.id=(await run('docker',['create','--name',ref.name,'--label','task='+d.task,'--label','purpose=tunnel-acceptance','--label','starter.manager='+d.managerId,'--label','starter.allocation='+d.allocationId,'--label','starter.instance='+d.instanceId,'--network',network.id,'--user','1000:1000','--cap-drop=ALL','--security-opt=no-new-privileges','--memory=64m','--cpus=.5','--pids-limit=64',...Object.keys(environment).flatMap(key=>['-e',key]),...bindings.flatMap(b=>['-v',b.source+':'+b.target+(b.rw?'':':ro')]),'--entrypoint','node',ref.imageReference,'-e','process.exit(99)'],{env:{...process.env,...environment}})).toString().trim();await resources.save()
+   ref.id=(await run('docker',['create','--name',ref.name,'--label','task='+d.task,'--label','purpose=tunnel-acceptance','--label','starter.manager='+d.managerId,'--label','starter.allocation='+d.allocationId,'--label','starter.instance='+d.instanceId,'--network',network.id,'--user',fixtureContainerUser(selection.component,d.tunnel.runtimeOwner),'--cap-drop=ALL','--security-opt=no-new-privileges','--memory=64m','--cpus=.5','--pids-limit=64',...Object.keys(environment).flatMap(key=>['-e',key]),...bindings.flatMap(b=>['-v',b.source+':'+b.target+(b.rw?'':':ro')]),'--entrypoint','node',ref.imageReference,'-e','process.exit(99)'],{env:{...process.env,...environment}})).toString().trim();await resources.save()
    const actual=await resources.inspectContainer(ref);if(actual.State.Running||actual.State.Pid!==0)fail('negative container unexpectedly started')
    let rejection
    try{await materials.boundary.assert(selection.component,actual)}catch(e){rejection=e.message}

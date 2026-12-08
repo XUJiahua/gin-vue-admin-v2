@@ -1,3 +1,4 @@
+import {requireFixtureOwner,fixtureContainerUser,fixtureExecUser,verifyProcessIdentity} from './tunnel-identity.mjs'
 // Resources for one finite isolated topology. Every intent precedes mutation;
 // full IDs plus task/purpose/manager/allocation labels precede use or removal.
 import * as fs from 'node:fs/promises'
@@ -14,7 +15,7 @@ export function networkAbsent(error,selector){
 }
 function ownership(labels,d){return labels?.task===d.task&&labels?.purpose===tunnelPurpose&&labels?.['starter.manager']===d.managerId&&labels?.['starter.allocation']===d.allocationId&&labels?.['starter.instance']===d.instanceId}
 export class TunnelResources {
- constructor(manager,d){this.manager=manager;this.d=d}
+ constructor(manager,d){this.manager=manager;this.d=d;this.owner=requireFixtureOwner(d.tunnel.runtimeOwner)}
  async save(){await this.manager.save(this.d)}
  async network(key,{internal=true}={}){
   if(!['public','control','edge-a','edge-b','egress-a','egress-b','browser-setup'].includes(key)||internal!==(key!=='public'))fail('unreviewed tunnel network')
@@ -58,11 +59,12 @@ export class TunnelResources {
   if(!idPattern.test(ref.id))fail('invalid created container ID');ref.phase='created-not-started';await this.save()
   const actual=await this.inspectContainer(ref),proof=await this.materials.boundary.assert(key,actual)
   proof.environmentSHA256=hash(JSON.stringify(actual.Config.Env));d.tunnel.preflights||=[];d.tunnel.preflights.push(proof);ref.phase='preflight-passed';await this.save()
-  await run('docker',['start',ref.id]);ref.phase='started';await this.save();return ref
+  await run('docker',['start',ref.id]);ref.phase='started';await this.save();await this.identity(ref);return ref
  }
  async inspectContainer(ref,{allowAbsent=false}={}){
   const actual=await inspectOwned(ref,{allowAbsent});if(!actual)return null
   if(!idPattern.test(actual.Id)||!ownership(actual.Config.Labels,this.d)||actual.HostConfig.NetworkMode==='host'||actual.HostConfig.Privileged||actual.HostConfig.CapAdd?.includes('NET_ADMIN'))fail('container isolation/ownership mismatch')
+  if(actual.Config.User!==fixtureContainerUser(ref.key,this.owner))fail('container process user differs from finite task profile')
   const image=this.d.tunnel.images&&Object.values(this.d.tunnel.images).find(item=>item.reference===ref.imageReference)
   if(ref.imageReference&&(!image||actual.Image!==image.imageId||actual.Config.Image!==image.reference))fail('container immutable image identity mismatch')
   return actual
@@ -81,6 +83,13 @@ export class TunnelResources {
   if(endpoints.length!==ref.expectedNetworks.length||endpoints.some(item=>!ref.expectedNetworks.includes(item.NetworkID)||!/^\d+\.\d+\.\d+\.\d+$/.test(item.IPAddress)||item.GlobalIPv6Address||item.IPv6Gateway))fail('unexpected interface/network/IPv6 mapping')
   return endpoints.map(item=>({networkId:item.NetworkID,ipv4:item.IPAddress,ipv6:item.GlobalIPv6Address||null}))
  }
+ async identity(ref,phase='started'){
+  const before=await this.inspectContainer(ref)
+  if(!before.State.Running||!Number.isSafeInteger(before.State.Pid)||before.State.Pid<=0)fail('owned process not running for identity observation')
+  let status;try{status=await fs.readFile('/proc/'+before.State.Pid+'/status','utf8')}catch{fail('owned process identity unavailable')}
+  const after=await this.inspectContainer(ref),proof=verifyProcessIdentity(ref.key,this.owner,before,after,status,phase)
+  this.d.tunnel.processIdentityProofs||=[];if(this.d.tunnel.processIdentityProofs.length>=64)fail('finite process identity receipt limit');this.d.tunnel.processIdentityProofs.push({containerId:ref.id,...proof});await this.save();return proof
+ }
  async published(ref,target,host){
   const actual=await this.inspectContainer(ref),ports=actual.NetworkSettings.Ports
   if(!ports||Object.keys(ports).filter(key=>ports[key]!==null).length!==1||!Array.isArray(ports[target])||ports[target].length!==1||ports[target][0].HostIp!=='127.0.0.1'||ports[target][0].HostPort!==String(host))fail('exact loopback publication mismatch')
@@ -90,7 +99,7 @@ export class TunnelResources {
   const started=Date.now(),entry={id:uuid(),component:ref.key,containerId:ref.id,command:args,environmentKeys:Object.keys(environment),inputSHA256:input===undefined?null:hash(input),exit:null}
   const path=join(this.d.root,'private/tunnel/commands.json')
   await lock(path+'.lock',async()=>{let entries=[];try{entries=JSON.parse(await fs.readFile(path,'utf8'))}catch(e){if(e.code!=='ENOENT')throw e};entries.push(entry);await write(path,entries)},{waitSeconds:30})
-  try{const result=await run('docker',['exec','--user','1000:1000',...(input===undefined?[]:['-i']),...Object.keys(environment).flatMap(key=>['-e',key]),ref.id,...args],{env:{...process.env,...environment},input});entry.exit=0;entry.outputSHA256=hash(result);return result}catch(error){entry.exit=error.exitCode??null;throw error}finally{entry.milliseconds=Date.now()-started;await lock(path+'.lock',async()=>{const entries=JSON.parse(await fs.readFile(path,'utf8')),index=entries.findIndex(item=>item.id===entry.id);if(index<0)fail('command admission receipt missing');entries[index]=entry;await write(path,entries)},{waitSeconds:30})}
+  try{const result=await run('docker',['exec','--user',fixtureExecUser(ref.key,this.owner),...(input===undefined?[]:['-i']),...Object.keys(environment).flatMap(key=>['-e',key]),ref.id,...args],{env:{...process.env,...environment},input});entry.exit=0;entry.outputSHA256=hash(result);return result}catch(error){entry.exit=error.exitCode??null;throw error}finally{entry.milliseconds=Date.now()-started;await lock(path+'.lock',async()=>{const entries=JSON.parse(await fs.readFile(path,'utf8')),index=entries.findIndex(item=>item.id===entry.id);if(index<0)fail('command admission receipt missing');entries[index]=entry;await write(path,entries)},{waitSeconds:30})}
  }
  async cleanup(){return withCleanup(async()=>{
   const d=this.d;d.tunnel.cleanup||=[]
