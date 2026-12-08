@@ -77,12 +77,37 @@ func (c *standaloneUpgradeConn) Write(data []byte) (int, error) {
 	}
 	return n, err
 }
-func waitStandaloneStartup(t *testing.T, connected <-chan struct{}, deadline time.Time, _ func() bool, _ <-chan edge.StatusEvent) {
+func waitStandaloneStartup(t *testing.T, connected <-chan struct{}, deadline time.Time, ready func() bool, disconnected <-chan edge.StatusEvent) {
 	t.Helper()
+	timer := time.NewTimer(time.Until(deadline))
+	defer timer.Stop()
 	select {
 	case <-connected:
-	case <-time.After(time.Until(deadline)):
+	case <-disconnected:
+		t.Fatal("standalone disconnected before startup readiness")
+	case <-timer.C:
 		t.Fatal("standalone WSS did not connect")
+	}
+	ticker := time.NewTicker(time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-disconnected:
+			t.Fatal("standalone disconnected before controller publication")
+		case <-timer.C:
+			t.Fatal("standalone controller did not publish within startup deadline")
+		default:
+		}
+		if ready() {
+			return
+		}
+		select {
+		case <-disconnected:
+			t.Fatal("standalone disconnected before controller publication")
+		case <-timer.C:
+			t.Fatal("standalone controller did not publish within startup deadline")
+		case <-ticker.C:
+		}
 	}
 }
 
