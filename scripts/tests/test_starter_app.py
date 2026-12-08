@@ -119,6 +119,35 @@ class StarterAppTests(unittest.TestCase):
         next_target = self.target('0003_third.sql')
         app.check_upgrade(self.repo, next_target)
 
+    def test_current_foundation_migrations_support_fresh_copy_and_exact_lock(self):
+        # The real foundation inventory must satisfy the offline copy/lock seam,
+        # not only Go's runtime ledger. All Git/SQL work here is a private fixture.
+        current = Path(__file__).resolve().parents[2]
+        inventory_files = sorted((current / app.MIGRATIONS).rglob('*.sql'))
+        self.assertTrue(inventory_files)
+        (self.source / app.MIGRATIONS / '0001_first.sql').unlink()
+        expected = {}
+        for path in inventory_files:
+            relative = str(path.relative_to(current))
+            destination = self.source / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(path.read_bytes())
+            expected[relative] = app.hashlib.sha256(path.read_bytes()).hexdigest()
+        revision = self.commit(self.source, 'actual foundation SQL inventory fixture')
+        self.assertEqual(app.tree(self.source, revision), expected)
+        destination = self.root / 'current-copy'
+        app.create(self.source, revision, 'current-copy', destination)
+        self.command(destination, 'config', 'user.name', 'CI fixture')
+        self.command(destination, 'config', 'user.email', 'fixture@example.invalid')
+        self.commit(destination, 'pin current inventory fixture')
+        self.assertEqual(app.read_lock(destination)['coreMigrations'], expected)
+        # Do not weaken numeric collision rejection for this integration.
+        number = max(int(path.name[:4]) for path in inventory_files if path.parent == current / app.MIGRATIONS)
+        self.write(self.source, app.MIGRATIONS + f'{number:04d}_duplicate.sql', 'CREATE TABLE duplicate_fixture(id int);\n')
+        collision = self.commit(self.source, 'duplicate sequence negative fixture')
+        with self.assertRaisesRegex(app.Invalid, 'migration sequence collision'):
+            app.tree(self.source, collision)
+
     def test_existing_migration_rewrite_or_sequence_collision_rejected(self):
         target = self.target()
         self.write(self.repo, app.MIGRATIONS + '0002_app.sql', 'CREATE TABLE app(id int);\n')

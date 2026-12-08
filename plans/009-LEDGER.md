@@ -2012,3 +2012,104 @@ identified ten content conflicts, no actual merge yet. Migration source proves
 full-filename ledger identity, so both0011 filenames can coexist without SQL
 rewrites. Before implementation DECISIONS records narrow helper regression and
 integration/evidence-reuse limits; oldf69/c144 results keep exact ownership.
+
+
+Consolidated e255 integration development (dirty merge overlay, not a frozen
+candidate pass): actual merge --no-ff --no-commit entered ten conflicts, resolved
+by both intents; main branding/query/detail routes and010 producer/receipt additions
+retained,009 tunnel/cookie-refresh/finite-image/APT/intent-cleanup retained. No
+plans/README change, no source/008 resource edit, no production/auth policy change.
+Baseline compiled PG16 entry has official metadata and verified remote/local
+identity; PG17 race/minimum/restore/tunnel resources unchanged. Both0011 SQL
+files checked byte-equal to their own parents, ledger identity is full filename.
+
+Small Login regression history is retained: first original exactSSO red; early
+control reached button/logout but failed synthetic IdP heading (encoding was a
+hypothesis, not proven); subsequent lazy synthetic mount TypeErrors had no Login
+provider request and are separate precondition failures. Stop that expansion.
+Preload actual Login in the tiny hash-router fixture; with this identical fixture
+old helper red1/13.72 and new document-only helper green0/4.22, pageErrors0, actual
+HTTP finish/close and context/browser/server joins/pending0/ioErrors0. Index
+/home/jiahua/.local/state/starter-tunnel-module-11my3o3u/integration-e255-development/login-static-red-green.json SHA fd1de8c580589f4a6fa7bfab18bbafad43dd20475b0cb287667f2662d4269865.
+One real Keycloak old070/c144/F5 account switch then passed0/6.53; exact Alice/reader
+binding, newdocument and beta read403 true, no interception/seed/material/write,
+owned context closed. Raw ed1a6449f6f76634f5a7537d4c2f98b32c3b190ecf5b2807f8043dfa411bbac3;
+summary d8404a8337fd8b1ad0db9d1d3b2863c0a01bef14fc54e90c58086ae06bba8b01.
+This tests the new acceptance helper against old runtime, not new product Source;
+original CI response ordering remains unknown. Existing preview/lease retained.
+
+First new PG16 alias unit failed because its synthetic error used stderr whereas
+existing run/absence contract uses cause. Corrected only that new test object;
+production absence guards unchanged. Initial65unit64pass1fail raw
+fcc890851b124c45530d2699d217c5ccbebbb23169a6ecd9978e9b117bdbdeff preserved.
+Final development command exits/raw hashes:
+- ci-preview-units-fixed: exit0, 11.78s, raw 2e605fafe0a142e26bbecc70a2c281d9737f6bcc683055255f1e513861bc2033.
+- module-install-units: exit0, 4.25s, raw c1344e223a2b5898ea52d4b582b726d6e2cf19d1a4b7250d50e8fdfa6be7fcd6.
+- web-state: exit0, 0.67s, raw bd5117951e5dedf5bd62338ed95258a1be19a4f403acdd300a879dee7f0e4ace.
+- web-lint: exit0, 3.1s, raw bc747ff63796ccd13121a1ba814df6bb20aaa217d0725b0b86ec1ae10d5f71aa.
+- web-build: exit0, 4.63s, raw bbbbc13f5c55ff0b7133099ae842d59d3c74e604afc5ba4a44ad3f16d4ec4160.
+- login-final-component: exit0, 4.21s, raw 162c3f7205861ac6d85821d182e6a3d6f98972ae8f77e222fce7bbedd312df12.
+- go-affected-race: exit0, 59.97s, raw b4e72f37552930ab88db735e80bda2e990c7819ffa441ccd97295e063bb4d96c.
+- pg16-entry-identity: exit0, 13.92s, raw 59ee0ace925e8dcce24c6d0b79d8a89b976c6763367b092e26767b9582512636.
+Go-json reports175 pass events (including package events) and1 explicit skipped
+optional query-performance job without its report env; do not call that performance
+passed. Dedicated race DSN explicit; PG16 identity check creates no DB. Syntax/
+workflow checks exit0 (actionlint shellcheck/pyflakes integrations unavailable and
+explicitly disabled). New synthetic regression added to existing serial frontend/
+verify, original13 and main11 suite producers/independent receipts preserved.
+No repeat of old24/local13/capacity/TLS/restore gates. Final candidate/source-only
+incremental review/new required CI acceptance remain pending. Development index
+/home/jiahua/.local/state/starter-tunnel-module-11my3o3u/integration-e255-development/consolidated-development-checks.json SHA 3eaad52446ce1370e6b9ee6c4e84ed3b922a122da5e313b196f3aee55c359646.
+
+
+a896 SOURCE ONLY review returned Standards1P2 and Spec3P2, not approval. Real
+push generated first failure is migration sequence collision0011, before runtime:
+job147627349758/run48108633456, private raw620804b3e98afae8c7fc49edd6dec9fbce025823ec053ea0a8156f53dd299269;
+finite proof28d0424b627ee0c9bd8549c7c0f8ca40c45cafdb848d3cebbc21b8921ad1c6b8.
+Local verification-context repeated the exact precondition exit1. Four failed
+producer metadata does not automatically prove every failure same root. Parent
+revises the recorded both0011 assumption: only unmerged tunnel filename may use
+unused0012, content unchanged, main/history/collision guard remain unchanged.
+Before implementation DECISIONS records this plus exact constructor title/project
+save and finite multi-origin/multi-context presentation fixes. Existing a896 CI
+not cancelled, older successes/failures retained; no local24/13/capacity replay.
+
+
+Four seam fixes concentrated after both reviews, before next candidate. Verified
+full Git SQL tree had no0012, no foundation root lock; unmerged tunnel file moved
+0011_tunnel ->0012_tunnel, exact SQL SHA c2da21241aac8622e1fd1bafa00f8d47a187d218658c6b14b3a5fe2bc329c54a
+unchanged. Main0011 customer indexes and generic starter-app/verification guards
+byte-unchanged. New existing-runner unit copies actual SQL inventory into its own
+private Git foundation fixture, checks tree/create/committed exact lock and adds
+an actual duplicate sequence negative; no runtime DB/production/private service.
+
+Constructor readiness argument now exact'产品质量任务详情', shared helper's exact
+heading/caption/duplicate negatives unchanged. Edge actual project submit changes
+only exact button'确定'->'保存', oneclick/POST response/status/code/owner checks unchanged.
+Original constructor actual case and real edge singlePOST remain nextCI coverage,
+not falsely called locally executed. Existing real navigation helper regression
+is an independent layer only.
+
+Language regression first attempted an additional synthetic cross-origin real
+locale-module page; heading precondition timed out before any language samples,
+exit1/15s/raw ce851d5019dcb8a008b92a0e16847c02a73ddb00aed4a2cfabb374a1f965d542,
+cleanup complete, cause not assigned. Stop that expansion: native origin storage
+can test the preference function directly; main locale units and new realUI CI
+cover rendering. Same final14-document preference regression with English navigator
+in primary+administrative contexts: old control-only function red, finite three-
+origin function green. Both actualLogin/document isolation stages passed first;
+IdP/stream/other origins retain null preference, opaque document init has no error,
+all owned contexts closed. It tests the function seam, not the old admin callsite;
+new admin setup invokes it inside finally-protected ownership before navigation.
+- presentation-final-red: exit1, 5.34s, raw fdf3790ab456c5e03cc52c20d1d7fc74f4c2c800aeb66c47a3c2e120d03d451c, report efcde83d56b4def831ee9801e207d37e150b73d613a5aefc58428cd9800b0e8e.
+- presentation-final-green: exit0, 5.17s, raw c8d31c18ca907b8d18a98ee5fd9f6658d50f6cbe333985a5608a61e56ce8307a, report 3235ebc79b9a379db977183cff9676b77c18e9ba5c33dfc66b577a9c70362cb3.
+- actual inventory tree/create/lock + duplicate negatives: exit0, 3.13s, raw 16cfe79a45019ce8e992b7f8b87da72ba5f905ddbe2458fcf2580bc734412a30.
+- reallocated migration race: exit0, 2.93s, raw f6ed65d4dcd6198fc6616a0d510933eab4acac68f0498d93c3adc1409a99f504.
+- lint: exit0, 3.1s, raw bc747ff63796ccd13121a1ba814df6bb20aaa217d0725b0b86ec1ae10d5f71aa.
+- unchanged real navigation helper: exit0, 3.54s, raw ab040a919f452d4ea4a935ec0f91d01c498dfaa95bc4d2c69ace833bcf87b17f.
+Boundary proof618568dbf6eda8513f4e6deb0a16850f4c6d8fb41f743a0f38bb43859194b7ba:
+main migration, numeric collision guard, production projects/auth/session and
+plans/README unchanged; syntax/diff checks0. No007/008/source resources or old
+preview DB modified, no old24/13/capacity rerun, no retry/timeout/assertion relaxation.
+All these are dirty review-fix development checks; new frozen candidate/review and
+both required CI still pending, current a896 runs finish naturally, no cancellation.

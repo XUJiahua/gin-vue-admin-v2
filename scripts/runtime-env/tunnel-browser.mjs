@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import {Environment} from './environment.mjs'
 import {TunnelResources} from './tunnel-resources.mjs'
 import {json,write,fail,run} from './core.mjs'
+import {enterTunnelLogin,configureTunnelPresentation} from './tunnel-login.mjs'
 
 // Test/operator waits are finite; this does not alter any product deadline.
 function bounded(promise,phase){let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('bounded browser phase unavailable: '+phase)),10000)})]).finally(()=>clearTimeout(timer))}
@@ -30,6 +31,8 @@ export class TunnelBrowser {
   const browser=await chromium.connectOverCDP(d.tunnel.browserEndpoint,{artifactsDir:d.tunnel.browserArtifacts,isLocal:true})
   browser.contexts()[0].setDefaultTimeout(10000)
   const h=new TunnelBrowser();Object.assign(h,{manager,d,c,resources,browser,evidence,context:browser.contexts()[0],sites:{},owned:[],streams:[],events:[],responseObservers:[],steps:[],coldObservations:[]})
+  // This suite declares Chinese presentation; this preference supplies no auth.
+  await configureTunnelPresentation(h.context,c.origins)
   h.page=h.context.pages()[0]||await h.context.newPage()
   return h
  }
@@ -50,8 +53,7 @@ export class TunnelBrowser {
   await this.browser.close()
  }
  async login(name='alice'){
-  assert.ok(Object.hasOwn(this.c.people,name));await this.context.clearCookies();await this.page.setViewportSize({width:1440,height:1000})
-  await this.page.goto(this.c.origins.control+'/#/login');await this.page.getByRole('button',{name:'使用 本任务 Keycloak 登录',exact:true}).click()
+  assert.ok(Object.hasOwn(this.c.people,name));await enterTunnelLogin(this.context,this.page,this.c.origins.control+'/#/login')
   await this.page.locator('#username').fill(this.c.people[name].username);await this.page.locator('#password').fill(this.c.people[name].password);await this.page.locator('#kc-login').click()
   await this.page.waitForURL(u=>u.origin===this.c.origins.control&&!u.pathname.includes('/callback')&&!u.hash.startsWith('#/login'))
   const me=await this.page.evaluate(async()=>{const r=await fetch('/api/starter/me');return {status:r.status,body:await r.json()}})
@@ -150,7 +152,7 @@ export class TunnelBrowser {
   this.steps.push({step:'legal32MiB upload while both cold bootstraps and existing WS/SSE progress',passed:true,bytes:uploaded.value.body.bytes,protocol:uploaded.value.protocol,chunkBytes:uploaded.value.chunkBytes,generatedBytes:uploaded.value.generatedBytes})
   for(const {key,page}of pages){
    await page.getByRole('button',{name:'新建项目',exact:true}).click();await page.getByRole('textbox',{name:'项目名称',exact:true}).fill('真实隧道业务 '+key)
-   const saved=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/starter/tenants/alpha/projects'&&r.request().method()==='POST');await page.getByRole('dialog').getByRole('button',{name:'确定',exact:true}).click();const r=await saved,b=await r.json();assert.equal(r.status(),200);assert.equal(b.code,0);assert.equal(b.data.ownerId,this.c.subjects[key].alice)
+   const saved=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/starter/tenants/alpha/projects'&&r.request().method()==='POST');await page.getByRole('dialog').getByRole('button',{name:'保存',exact:true}).click();const r=await saved,b=await r.json();assert.equal(r.status(),200);assert.equal(b.code,0);assert.equal(b.data.ownerId,this.c.subjects[key].alice)
    const cookies=(await this.context.cookies(this.c.origins[key])).map(({name,domain,secure,httpOnly,sameSite})=>({name,domain,secure,httpOnly,sameSite}));assert.ok(cookies.some(c=>c.name==='__Host-starter_session'&&c.domain===new URL(this.c.origins[key]).hostname&&c.secure&&c.httpOnly));assert.ok(!cookies.some(c=>c.name==='__Host-starter_control_session'))
    this.steps.push({step:'independent edge business UI mutation/standard cookie isolated '+key,passed:true,cookies})
   }
@@ -374,9 +376,11 @@ export class TunnelBrowser {
   await page.waitForURL(u=>new URLSearchParams(u.hash.split('?')[1]).get('tenant')==='beta');assert.equal(await page.locator('.tunnel-editor').count(),0)
   this.steps.push({step:'confirmed tenant change unmounts the old unsaved tunnel editor',passed:true})
   await page.goto(base+'/#/starter/tunnel/sites/'+site.site.id+'?tenant=alpha');await appCard.getByRole('button',{name:'编辑应用',exact:true}).click();await page.getByRole('textbox',{name:'应用名称',exact:true}).fill(app.title+' 未保存授权草稿')
-  const administrative=await this.browser.newContext(),admin=Object.assign(new TunnelBrowser(),this,{context:administrative,page:await administrative.newPage(),owned:[]})
-  administrative.setDefaultTimeout(10000);await this.checkpoint('before audited role fingerprint transition')
+  const administrative=await this.browser.newContext({locale:'zh-CN'})
   try{
+   await configureTunnelPresentation(administrative,this.c.origins)
+   const admin=Object.assign(new TunnelBrowser(),this,{context:administrative,page:await administrative.newPage(),owned:[]})
+   administrative.setDefaultTimeout(10000);await this.checkpoint('before audited role fingerprint transition')
    await admin.login('operator')
    const changeRole=async(remove)=>admin.page.evaluate(async(remove)=>{
     const endpoint='/api/starter/tenants/alpha/access',request=async(path,method='GET',body)=>{const r=await fetch(endpoint+path,{method,...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});return {status:r.status,body:await r.json()}}

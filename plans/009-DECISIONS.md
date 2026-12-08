@@ -1209,3 +1209,71 @@ applicable final CI. Reuse only explicitly unchanged layers/old evidence; new
 main UI/migration integration and changed CI producers still need actual coverage.
 Worker stays Draft/no Ready/no merge/no deployment; any conditional normal merge
 after acceptance is coordinated by the parent at an exact head.
+
+Main e255 baseline PG pin ce811508... was independently read from the official
+registry (index/amd64/config HTTP200 and exact hashes): it is PG16.16, not the
+009 PG17.12 pin58b1ad18. Preserve both intents with two compiled finite identities:
+baseline Dataset uses the exact main PG16 pin and frozen public metadata; tunnel,
+minimum/restore and the existing race resource retain PG17. No arbitrary image
+or environment override. Extend only the fixed-image alias negative checks and
+existing per-allocation remote manifest/RootFS/config/ownership verifier; no new
+daemon/network/service or borrowed008 cache/data. This is a real changed runtime
+dependency for baseline fixtures, never label it byte-equivalent to old PG17.
+
+
+The consolidated e255 merge preserves all ten conflict intents above. Baseline
+PG16 has its own three frozen official raw metadata files; only internal Dataset
+code selects that compiled identity. PG17 tunnel/minimum/restore and the existing
+race container are untouched. Official entry verification also checked remote
+manifests and actual local RootFS/eight Config fields without creating a database.
+Both distinct0011 migration files retain their exact parent bytes/checksums.
+
+The small login regression reached the exact10s SSO click failure with the original
+same-document helper, and passed changing only the helper document boundary.
+Use a preloaded actual Login SFC in this finite hash-router fixture: lazy fixture
+mount TypeError was a separate precondition failure, not the original acceptance
+bug or proof of a Vue internal cause. The controlled red/green records and every
+HTTP response terminal are retained externally. One real old070/c144/F5
+Alice-to-reader check passed exact local binding and foreign-tenant GET403 with
+its own context closed, no interception/seed/business write/material operation.
+The operator helper now enters about:blank between cookie clear and Login;
+production auth/session/permission code and10s target remain unchanged. Main's
+bilingual UI is retained; the tunnel operator chooses Chinese presentation only.
+
+Add this independent synthetic regression to the existing serial frontend CI and
+full-verify command, without changing suite identities/13 denominator or inventing
+another controller. Affected development checks cover CI/receipt/preview units,
+installer units, web state/lint/build and real login component, migration/query/
+modulecontract/generator/runtime race with the dedicated race DSN. No local full24,
+PG restore/strict/native gates or tunnel13/capacity replay for this integration.
+Final candidate needs new applicable CI and fixed incremental source review;
+previous source-specific results remain evidence with their original attribution.
+
+
+## a896 review/CI seam correction (supersedes the two0011 assumption)
+
+Actual a896 generated CI fails before runtime with migration sequence collision0011
+in verification-context -> starter_app.tree; the Go ledger's full-filename identity
+alone did not prove foundation/application inventory compatibility. Keep that
+red and generic collision rejection. Parent explicitly accepts the narrower fix:
+main's published0011_customer_query_indexes name/bytes/checksum remain unchanged;
+this unmerged PR's0011_tunnel may only move to the next unused0012_tunnel, after
+checking the full current Git migration tree and foundation inventory. SQL content
+bytes do not change. Old source-specific preview/ledger/evidence stay old; no
+promise to upgrade an old009 preview database with the new filename, no DB edit.
+There is no committed installation/release acceptance of this unmerged migration
+outside the recorded disposable task fixtures. If such a real installation is
+identified, stop that upgrade path for separate compatibility design.
+
+All four review findings converge together: constructor readiness must await the
+actual main label-derived exact heading '产品质量任务详情'; the real edge project's
+single submit must use current exact '保存', preserving onePOST/response/owner checks;
+Chinese public preference must cover only compiled control/edgeA/edgeB origins
+in the primary and independently owned administrative contexts. IdP/stream/other
+origins/opaque documents receive no Starter storage override. No identity/session/
+role/readiness injection, alternate auth, retry, timeout or case-denominator change.
+An actual-browser public-storage check uses English navigator contexts and finite
+synthetic public documents; actual locale precedence remains covered by main locale
+units and real UI CI. This storage check does not claim locale rendering or OIDC. Keep
+all owned contexts/requests joined. Current a896 CI runs finish naturally; concentrate
+these seam fixes once before the next frozen candidate/review/required CI.
