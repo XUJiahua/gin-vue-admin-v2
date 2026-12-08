@@ -214,14 +214,14 @@ func standaloneApprovedAgent(t *testing.T, publication *standalonePublicationBar
 			}
 		})
 	}()
-	observePublication := func() {
+	observePublication := func() bool {
 		if publication == nil {
-			return
+			return true
 		}
 		select {
 		case <-publication.entered:
 		case <-time.After(time.Until(startupDeadline)):
-			t.Fatal("actual101 did not reach publication barrier")
+			return false
 		}
 		didConnect := false
 		select {
@@ -230,11 +230,14 @@ func standaloneApprovedAgent(t *testing.T, publication *standalonePublicationBar
 		default:
 		}
 		t.Logf("finite_standalone_publication connected=%t barrierHeld=%t registryAbsent=%t rootActive=%t", didConnect, publication.held(), !broker.HasSession(agent.ID), ctx.Err() == nil)
+		return true
 	}
 	ready := func() bool {
 		present := broker.HasSession(agent.ID)
 		if publication != nil && publication.held() {
-			observePublication()
+			if !observePublication() {
+				return false
+			}
 			publication.resume()
 		}
 		return present
@@ -245,7 +248,10 @@ func standaloneApprovedAgent(t *testing.T, publication *standalonePublicationBar
 		if publication == nil || !publication.held() {
 			return dial(dialCtx, network, address)
 		}
-		observePublication()
+		if !observePublication() {
+			publication.resume()
+			return nil, context.DeadlineExceeded
+		}
 		c, err := dial(dialCtx, network, address)
 		t.Logf("finite_standalone_lookup registryLookupMissing=%t targetRequests=%d", err != nil && err.Error() == "failed to find Session for client "+agent.ID, targetCalls.Load())
 		publication.resume()
