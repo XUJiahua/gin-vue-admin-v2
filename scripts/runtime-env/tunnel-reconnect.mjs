@@ -12,7 +12,7 @@ async function online(h,key,expected=true){
  const id=h.sites[key].agent.id,deadline=Date.now()+10000
  for(;;){const result=await management(h,'agents/'+id+'/status');assert.equal(result.status,200);if(result.body.data.online===expected)return result.body.data;if(Date.now()>=deadline)assert.fail('real device readiness did not reach expected state');await wait(100)}
 }
-async function read(page,path='/one-kib'){return page.evaluate(async path=>{const response=await fetch(path,{cache:'no-store'});const bytes=await response.arrayBuffer();return {status:response.status,bytes:bytes.byteLength,code:response.headers.get('x-starter-tunnel-error')}},path)}
+async function read(page,path='/one-kib'){const result=await page.evaluate(async path=>{const response=await fetch(path,{cache:'no-store'});const bytes=await response.arrayBuffer();return {status:response.status,bytes:bytes.byteLength,code:response.headers.get('x-starter-tunnel-error'),edge:response.headers.get('x-tunnel-fixture-edge')}},path);if(result.status===200){const hostname=new URL(page.url()).hostname;assert.ok(['stream-a.tunnel.test','stream-b.tunnel.test'].includes(hostname));assert.equal(result.edge,hostname==='stream-a.tunnel.test'?'a':'b')}const {edge,...publicResult}=result;return publicResult}
 async function restart(h,key){
  const ref=h.d.tunnel.containers.find(r=>r.key===key),before=await h.resources.inspectContainer(ref);assert.equal(before.State.Running,true)
  const expected=key==='starter-control'?'/release/starterd':'/release/starteredge';assert.equal((await fs.readFile('/proc/'+before.State.Pid+'/cmdline')).toString().split('\0')[0],expected)

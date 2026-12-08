@@ -992,3 +992,11 @@ on its source before dump, so pg_dump preserves that ACL. After quarantine and
 approved policy reconciliation, fresh OIDC writes, credential mutations and the
 enabled Module use the restored minimum app role (current_user asserted app),
 not the operator/owner used to install and reset. No grants are widened.
+
+The reconnect oracle verifies an independent finite echo response header a/b
+on every successful read, so equal1KiB bodies cannot mask cross-target routing.
+Only the fixture gets this public marker; body/stream/capacity budgets unchanged.
+Browser setup emits fixed phase/time markers (package_index/package_install/
+private_nss/nss_ready/chrome_start) before operations so a future environment
+timeout can be localized without raw logs or credentials. Existing apt retries0/
+HTTP10s/strict update-error and overall readiness limits remain unchanged.

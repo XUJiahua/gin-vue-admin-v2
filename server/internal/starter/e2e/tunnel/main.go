@@ -265,12 +265,13 @@ func browserCDP(c configuration) (http.Handler, error) {
 	}), nil
 }
 
-func echo() http.Handler {
+func echo(edge string) http.Handler {
 	var writes atomic.Int64
 	var largeMu sync.Mutex
 	largeStates := map[string]*largeState{}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Tunnel-Fixture-Edge", edge)
 		switch r.URL.Path {
 		case "/ws":
 			conn, e := (&websocket.Upgrader{CheckOrigin: func(r *http.Request) bool { return r.Header.Get("Origin") == "https://"+r.Host }}).Upgrade(w, r, nil)
@@ -453,7 +454,10 @@ func run() error {
 	case "cdp":
 		handler, e = browserCDP(c)
 	case "echo":
-		handler = echo()
+		if len(c.Names) != 1 || (c.Names[0] != "a" && c.Names[0] != "b") {
+			return errors.New("explicit finite echo identity required")
+		}
+		handler = echo(c.Names[0])
 	default:
 		return errors.New("unknown fixture mode")
 	}

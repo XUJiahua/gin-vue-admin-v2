@@ -124,17 +124,23 @@ export async function startTunnel(manager,d,request){
  await portFree(cdp)
  const browserArtifacts=join(d.root,'browser-artifacts');d.tunnel.browserArtifacts=browserArtifacts
  const setup=`set -eu
+setup_phase() { node -e 'console.log(JSON.stringify({status:"browser_setup",phase:process.argv[1],at:Date.now()}))' "$1"; }
+setup_phase package_index
 unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
 apt-get -o APT::Sandbox::User=root -o APT::Update::Error-Mode=any -o Acquire::http::Proxy=false -o Acquire::https::Proxy=false -o Acquire::Retries=0 -o Acquire::http::Timeout=10 -o Acquire::https::Timeout=10 update -qq
+setup_phase package_install
 apt-get -o APT::Sandbox::User=root -o Acquire::http::Proxy=false -o Acquire::https::Proxy=false --no-install-recommends install -y -qq libnss3-tools util-linux
+setup_phase private_nss
 export HOME=/tmp/tunnel-browser
 mkdir -p "$HOME/.pki/nssdb"
 certutil -N -d "sql:$HOME/.pki/nssdb" --empty-password
 certutil -A -d "sql:$HOME/.pki/nssdb" -n tunnel-front -t 'C,,' -i /fixture/tls/front-ca.crt
 certutil -A -d "sql:$HOME/.pki/nssdb" -n tunnel-idp -t 'C,,' -i /fixture/tls/idp-ca.crt
 chown -R 1000:1000 "$HOME"
+setup_phase nss_ready
 touch /tmp/nss-ready
 while [ ! -e /tmp/start-browser ]; do sleep .1; done
+setup_phase chrome_start
 unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
 chrome=$(find /ms-playwright -maxdepth 4 -name chrome -type f -print -quit)
 test -n "$chrome"
@@ -191,7 +197,7 @@ exec setpriv --reuid=1000 --regid=1000 --clear-groups --bounding-set=-all sh -c 
   await resources.connect(front,networks['egress-'+key],2,hostNames)
   await materials.config('edge-tls-'+key,'front.json','config:edge-tls-'+key,{mode:'frontend',listen:resources.ip(networks['edge-'+key],9)+':8444',directory:'/fixture/tls',hosts:[new URL(origins[key]).host],backend:'http://'+resources.ip(networks['edge-'+key],3)+':8080'})
   await resources.container('edge-tls-'+key,{image:images.postgres.reference,network:networks['edge-'+key],offset:9,aliases:['app-'+key+'.internal'],args:[...common,...noAnonymousPGVolume,'--memory=64m','--entrypoint','/release/tunnel-fixture'],command:['/fixture/front.json']})
-  await materials.config('echo-'+key,'echo.json','config:echo-'+key,{mode:'echo',listen:resources.ip(networks['edge-'+key],6)+':8081'})
+  await materials.config('echo-'+key,'echo.json','config:echo-'+key,{mode:'echo',listen:resources.ip(networks['edge-'+key],6)+':8081',names:[key]})
   await resources.container('echo-'+key,{image:images.postgres.reference,network:networks['edge-'+key],offset:6,aliases:['echo-'+key+'.internal'],args:[...common,...noAnonymousPGVolume,'--memory=64m','--entrypoint','/release/tunnel-fixture'],command:['/fixture/echo.json']})
   await materials.config('agent-'+key,'edge.json','config:agent-'+key,{controlURL:origins.control,caFile:'/fixture/tls/ca.crt',credentialFile:'/agent-state/credential.json',rules:[{cidr:networks['edge-'+key].subnet,host:'app-'+key+'.internal',ports:[8444]},{cidr:networks['edge-'+key].subnet,host:'echo-'+key+'.internal',ports:[8081]}]})
   const agent=await resources.container('agent-'+key,{image:images.postgres.reference,network:networks['edge-'+key],offset:5,args:[...common,...noAnonymousPGVolume,'--memory=128m','--entrypoint','sh'],command:['-c','trap "exit 0" TERM INT; while [ ! -e /tmp/start-agent ]; do sleep .1; done; exec /release/starteredge run -config /fixture/edge.json']})

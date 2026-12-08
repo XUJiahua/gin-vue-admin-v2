@@ -1798,3 +1798,17 @@ particular Docker event cause. Do not change product/deadlines/retry. Run a
 bounded same-afd8 frontend-integration control after ALL task network mutations
 finish, then use dedicated frozen checkouts for future full verification.
 Existing original identities/denominator stay intact; the raw failures remain.
+
+4b reconnect attempt006bd80b-8b0d-441d-8b46-e0486ea4bea1 failed in environment
+preparation: owned browser readiness timeout,0 executed cases. Runner1/274.12s,
+raw empty SHAe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855;
+environment failure raw53024525d70dc20467b6a0bb5f9d85e8410a79d3956a766d6e18331b779cb669.
+Exact instanced7df57fc-cc79-45be-b8dc-0d23c9819009/allocation59054e77-cf58-497b-8110-129e3d744c30
+destroyed; own registry active[] after cleanup. Browser raw log had0bytes, so no
+unsupported claim of an apt/DNS/Chrome root cause. Add finite setup phase
+markers; no deadline increase. All network mutations paused for same-afd8
+full frontend control, which runs independently.
+Frozen4b dependency gate exit0/3.08s, clean/unchanged/source checkout removed,
+raw065efa6f3127202c1e0c4bc936be30b48f26d699ad569eb574ea6d1f39ea3c6f;
+production0 findings, full1 moderate/0high/0critical, no exceptions. Not final
+HEAD dependency acceptance.
