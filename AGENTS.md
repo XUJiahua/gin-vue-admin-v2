@@ -26,6 +26,37 @@ explicit scope and `aiDoc/relations/licensing-and-branding.md` for these changes
 - Report commit SHA, commands/results, CI links, uncovered criteria and risks. A green
   `starter-gate` is necessary; a reviewer must still inspect the diff before merge.
 
+## Default execution workflow
+
+These defaults apply to every task; the user does not need to repeat them.
+Explicit task instructions take precedence. Use the existing task/PR for scope,
+acceptance criteria and a concise status record; do not create extra process documents.
+
+- During development, run checks affected by the change and known failure reproductions.
+  Show a usable preview early when the task benefits from one, then continue authorized
+  work without requiring user confirmation at each stage.
+- Start delivery verification when implementation and feedback have converged on a clean,
+  pinned candidate SHA, or when an explicit task requirement calls for it earlier. State
+  the SHA and trigger before a full run; do not launch full gates for every intermediate edit.
+- Keep the candidate immutable during verification. If changes are needed, return to
+  development and safely stop obsolete owned runs. Consolidate fixes before starting
+  the next candidate; never stop another task's processes.
+- After a failure, diagnose it and pass the smallest relevant reproduction before
+  repeating full verification. Do not use repeated full runs as a substitute for diagnosis.
+- Prefer existing verification entry points and parameterized commands. Avoid per-SHA
+  copies of controllers, polling loops, duplicate reports or new orchestration layers
+  unless an acceptance criterion requires them. Use completion notifications when available.
+- Reuse development artifacts/evidence only when source, configuration, toolchain and
+  relevant dependency/image identities match. Reuse never substitutes for required
+  final-HEAD verification; all applicable safety checks and pre-merge review remain required.
+- Consolidate review feedback and fixes. Consult reviewers early for consequential design
+  decisions, then review the final candidate; do not repeat cumulative reviews per small edit.
+- Separate temporary builds, active previews and retained evidence. Use existing exact-owner
+  cleanup and retention commands at task close; do not add archival infrastructure to an
+  unrelated task or delete shared caches, live previews or required failure evidence.
+- For documentation-only tasks, use diff/link/consistency checks during development and
+  report that runtime tests were not run. Existing CI and merge requirements still apply.
+
 ## Business invariants
 
 - A business service accepts context and obtains identity with `identity.FromContext`.
