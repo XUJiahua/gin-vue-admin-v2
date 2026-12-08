@@ -1,0 +1,14 @@
+{
+  "format": "starter-ci-lane/v1",
+  "event": "pull_request",
+  "base": "da76197ede37d57ea08ed303edc027eb5ecd74cf",
+  "head": "2dc7497630c7f83f6a50b76e0b3c6a41b4535db3",
+  "lane": "docs",
+  "reason": "verified ordinary documentation diff",
+  "files": [
+    "docs/starter/ci-throughput.md"
+  ],
+  "runId": 47975654549,
+  "jobId": 147172267877,
+  "jobLogSHA256": "42be07bd80fcac9f2a9e42e83e201c8f0b5453bd4245cc7b8415baaf18ddc58a"
+}

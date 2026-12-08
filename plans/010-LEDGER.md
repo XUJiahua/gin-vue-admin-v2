@@ -43,3 +43,57 @@ validated executable. No partial binary result is claimed as a check.
 M3 started: freeze candidate then create Draft full PR plus derived TEST ONLY docs
 and gate-failure control PRs. CI12/15/18/20 remain pending actual run evidence and
 parent decryption/independent review. No Ready/merge/deploy authorization assumed.
+
+M3 controls (source-specific; never substituted for candidate full):
+- Draft PR28 head da76197ede37d57ea08ed303edc027eb5ecd74cf,
+  pull_request base a11b8f8c, full run47975605811. Classification log receipt retained.
+- TEST ONLY/DO NOT MERGE Draft PR29 head2dc7497630c7f83f6a50b76e0b3c6a41b4535db3,
+  base da76197e, real pull_request run47975654549 SUCCESS. Actual docs lane,
+  changes/docs/gate success; all25 business/full jobs skipped and unexecuted.
+  execution19s, queue197s, wall217s. No business-test success claim.
+- TEST ONLY/DO NOT MERGE Draft PR30 head32f98eebae47c6e43126b7f66b9daa7236ac155c,
+  base da76197e, real pull_request run47975668099 FAILURE (expected).
+  changes step deliberately exit73; starter-gate failed with exact cause
+  `active job did not succeed: changes:failure`. execution13s, queue168s,
+  wall182s. This run/source stays failed.
+
+Public event/source/hash and API job/step measurement reports copied to
+010-evidence. Raw CI logs remain private; no credentials/fill/error-context printed.
+PR29 body edit via gh pr edit hit deprecated projectCards GraphQL error; REST
+PATCH succeeded at03:08:28Z. Subsequent run listing still only original PR29 run;
+no duplicate feature push runs exist for candidate or controls. Keep measuring
+that absence through final handoff.
+
+Local follow-up hardening (not pushed during in-flight full measurement): missing
+lane and unknown inventory format explicitly rejected, true dependency graph and
+all original17 jobs checked, nonUTF8 path and missing package negatives added.
+Node41/41 and preparation/logging3/3 pass. No shared preview/DB/cache resources used.
+
+M3 first-full failure: six fresh consumers of run47975605811 failed during
+immutable preparation validation, before executing their business checks. Actual
+CI command was git merge-base --is-ancestor da76197e 7bb0065f... exit128.
+Root cause: default shallow Actions checkout led to an incomplete source bundle
+ancestor graph. Keep this failure and its source as failed; do not use its short
+fresh duration for performance. Root production restore/default-shape/module-quality
+and other independent checks succeeded; manager/strict were allowed to finish.
+
+Repair: fresh-prepare checkout fetch-depth0, pack rejects shallow repo before
+publication, ancestry/Source/mode/migration checks unchanged. Real shallow-bundle
+negative fails ancestry (local Git exit1 versus CI128); complete-history real Git
+bundle/release roundtrip succeeds. Consumer validation now also runs through the
+owned private stage output redirection, and subprocess stderr is retained there.
+Node41/41, Python18/18 and actionlint passed. Review repair rounds: none yet;
+these are implementation/testing corrections, no self APPROVE or reviewer spawned.
+
+Final evidence after source freeze will be persisted in the owned state ledger
+and PR28 body/run artifacts with exact head/run/hash links, avoiding a source
+commit merely to refer to its own post-commit CI result. This repository ledger
+preserves all preceding attempts and points to that source-specific final record.
+
+First-full run completed naturally FAILURE: wall1073s (17m53s); all root jobs,
+including preview-manager and strict TLS, succeeded. Six fresh consumers failed
+at ancestry validation and starter-gate failed. This is a failed experiment, not
+an optimized full-pass timing sample. API per-job/per-step/queue report is retained.
+Fresh full-history transport increases public source history by about22.5MB
+reachable Git objects; it carries no Git config, private state or runtime secrets.
+origin/main rechecked and remains a11b8f8c; contract original SHA still matches.

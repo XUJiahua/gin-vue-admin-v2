@@ -1,0 +1,11 @@
+{
+  "format": "starter-ci-lane/v1",
+  "event": "pull_request",
+  "base": "da76197ede37d57ea08ed303edc027eb5ecd74cf",
+  "head": "32f98eebae47c6e43126b7f66b9daa7236ac155c",
+  "lane": "full",
+  "reason": "non-whitelisted change",
+  "runId": 47975668099,
+  "jobId": 147172312314,
+  "jobLogSHA256": "8fc2f9f5a12f4e6b7d36cb1eb47d6c017156998c98b02f94d8bf614fcd3f8146"
+}

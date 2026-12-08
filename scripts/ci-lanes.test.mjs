@@ -21,6 +21,7 @@ test('real git changes and unsafe boundaries fail closed',()=>{
   git('reset','--hard',base);rmSync('README.md');assert.equal(classify(base,commit()).lane,'full')
   git('reset','--hard',base);rmSync('README.md');symlinkSync('target','README.md');assert.equal(classify(base,commit()).lane,'full')
   git('reset','--hard',base);writeFileSync('README.md',Buffer.from([255]));assert.equal(classify(base,commit()).lane,'full')
+  git('reset','--hard',base);writeFileSync(Buffer.concat([Buffer.from(dir+'/'),Buffer.from([255])]),'x');assert.equal(classify(base,commit()).lane,'full')
   for(const bad of [undefined,'0'.repeat(40),'a'.repeat(40),'x'])assert.equal(classify(bad,base).lane,'full')
   assert.equal(classify(base,base).lane,'full')
  }finally{process.chdir(original);rmSync(dir,{recursive:true,force:true})}
@@ -39,7 +40,7 @@ test('every active inventory rejects failed cancelled skipped missing and absent
   for(const id of active)for(const result of ['failure','cancelled','skipped',undefined])assert.throws(()=>requireAllNeeds({...needs,[id]:{result}},lane))
   for(const id of all){const missing={...needs};delete missing[id];assert.throws(()=>requireAllNeeds(missing,lane))}
   assert.throws(()=>requireAllNeeds({...needs,extra:{result:'success'}},lane));assert.throws(()=>requireAllNeeds({...needs,changes:{result:'success'}},lane))
-  assert.throws(()=>requireAllNeeds(needs,'unknown'))
+  assert.throws(()=>requireAllNeeds(needs,'unknown'));assert.throws(()=>requireAllNeeds(needs));assert.throws(()=>requireAllNeeds(needs,''))
  }
 })
 test('real YAML graph and exact gate inventory agree; original acceptance commands retained',()=>{
@@ -49,5 +50,14 @@ test('real YAML graph and exact gate inventory agree; original acceptance comman
  for(const id of inventory.full){const chunk=jobs.split(`  ${id}:\n`)[1].split(/^  [\w-]+:/m)[0];assert.match(chunk,/needs: .*changes/);assert.match(chunk,/if: needs.changes.outputs.lane == 'full'/)}
  for(const command of ['scripts/verify-default-experience.py','scripts/verify-delivery.py','scripts/verify-fresh-application.py','scripts/verify-fresh-runtime.py','scripts/verify-fresh-browser-retention.py','bash scripts/verify.sh','--suite module-quality','--suite module:stocktasks','STARTER_E2E_SUITE=oidc'])assert.ok(wf.includes(command),command)
  assert.equal((wf.match(/python3 scripts\/verify-fresh-application.py/g)||[]).length,1)
+ const needsOf=id=>jobs.split(`  ${id}:\n`)[1].split(/^  [\w-]+:/m)[0].match(/needs: ([^\n]+)/)[1]
+ for(const id of ['preview-manager','strict-tls','delivery','module-quality'])assert.equal(needsOf(id),'[changes, release]')
+ for(const id of ['fresh-runtime','fresh-verify','fresh-postgres','fresh-dependencies','fresh-oidc','fresh-retention'])assert.equal(needsOf(id),'[changes, fresh-prepare]')
+ for(const id of ['release','default-shape','fresh-prepare'])assert.equal(needsOf(id),'changes')
+ assert.match(jobs.split('  fresh-prepare:\n')[1].split(/^  [\w-]+:/m)[0],/fetch-depth: 0/,'transport requires complete ancestry')
+ const frozen=JSON.parse(readFileSync('plans/010-BASELINE.json','utf8'))
+ for(const id of frozen.jobs.filter(id=>id!=='starter-gate'))assert.ok(inventory.full.includes(id),'original job retained: '+id)
  assert.match(wf,/branches: \[main\]/);assert.doesNotMatch(wf,/paths-ignore|types:.*edited/)
 })
+
+test('unknown inventory format is rejected',()=>{const original=inventory.format;try{inventory.format='unknown';assert.throws(()=>requireAllNeeds({},'full'),/inventory/)}finally{inventory.format=original}})

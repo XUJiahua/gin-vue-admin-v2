@@ -47,3 +47,12 @@ run + docs derived Draft PR + failure-control Draft PR. Final same-head normal C
 encrypted failure hash proof via parent operator, timing/queue/cache record and
 parent independent review required. Full target >=20% critical-path reduction,
 20–25min reference and docs1–3min execution; measured targets, no SLA/p95.
+
+M3 correction: the first real consumer run exposed that a bundle from the default
+shallow Actions checkout does not preserve a complete ancestor graph. An original
+foundation ancestor check failed; it is retained. Fresh preparation now fetches
+complete Git history and refuses shallow input before publication. A real Git
+shallow-bundle negative reproduces the broken ancestry (Git versions return1/128),
+and the complete-history transport still passes. Validation stderr is redirected
+to the existing owned private stage family before encrypted export. This changes
+transport preparation, not the source/migration or permission contract.
