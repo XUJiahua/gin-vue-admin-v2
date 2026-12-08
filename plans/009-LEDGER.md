@@ -1812,3 +1812,15 @@ Frozen4b dependency gate exit0/3.08s, clean/unchanged/source checkout removed,
 raw065efa6f3127202c1e0c4bc936be30b48f26d699ad569eb574ea6d1f39ea3c6f;
 production0 findings, full1 moderate/0high/0critical, no exceptions. Not final
 HEAD dependency acceptance.
+
+Same-afd8 frontend-integration quiescent control run
+c769f4da-75be-4a2d-a36b-19ab8bde917f passed27/27/cleanup success,
+raw4b8dbf049439ab86d9e43722a81803adc633f38e2be6dad96ddb52018f288272;
+runner0/71.39s raw23c0d9f3a7c8618012203293a5a423dc51b13363af0e69eeab38271fd3dc5c26.
+No product/case/timeout/retry change. Supports quiescent serialization; does not
+prove which Docker event caused original NET_CHANGED. Both reds retained.
+Read-only origin fetch exit0/1.76s rawa3172753a21b3015fb480f4ae3c33e3cef9f62ecfa29538cb5633c9f3d8b7f8d,
+origin/main remains867f41b2029b1178b19e9296257160c415921213; no integration.
+Current independent32 evidence requirements are indexed in009-ACCEPTANCE.md;
+M0 NOT VERIFIED entries remain their historical initial state. Final same-Source
+M5/CI/independent review remain outstanding.
