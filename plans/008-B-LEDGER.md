@@ -116,3 +116,9 @@ M4：固定新head完整本地适用门禁/CI/恢复/性能/加密roundtrip，18
   完成观测，不改产品DOM、权限或角色；下一固定候选仍须跑公开official入口。
 - 旧22绿/CI红/native/probe的controller、派生Source、physical/canonical、Build与artifact分列。
   新代码尚未宣称全部门禁；不修改旧candidate结果/录音/cipher或签收78与8cc。
+
+- 2026-12-08 必要main集成：b48已形成40阶段候选并冻结347引用，尚未独立最终批准。父授权正常merge main70，仅CI并行接口/安全receipt与新增验收接线；不作产品P2/R2、不重跑已过b48 full/native/strict。新候选/SourceBuild/CI将独立归属；详细I01–I06及命令见008-B-R1与本owner integration-b48-main70/scope-before-merge.json。
+
+- main70冲突处置：保留010的25个full job与独立gate inventory，移除delivery重复rich/quality，rich/noenum/合法列子集统一default-shape（各仍独立54断言）；frontend与fresh receipt明确包含product-experience。新集成回归真实RED→GREEN；Node CI/receipt/preview合计62通过、public prepared transport5通过。用现存b48结果只读暴露/修复starterverify日志兄弟目录与browser runs guard接口，保留首次ENOENT/所有原结果，未重跑产品门禁；394个产品/producer路径工作字节等同b48。actionlint及提交后新Source/CI仍待实际执行。
+
+- 集成定向收敛：actionlint v1.7.12真实工作流exit0，官方release SHA/size核对；shellcheck未装，27段private-stage bash-n另通过。公开binary两次代理传输失败/partial保留，随后仅进程级官方public CDN direct取相同digest通过，未改全局代理/TLS/daemon；重复pending自有Go工具下载按精确PID/argv/cwd/owner安全SIGINT，无产品命令中断。Source产品等同性和现存Root/fresh各11/76收据只读核验已通过；固定merge后新CI/Build证据另列。

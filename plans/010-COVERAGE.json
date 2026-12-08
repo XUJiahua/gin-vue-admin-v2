@@ -1,0 +1,142 @@
+{
+  "base": "a11b8f8c02fdd50be93b2b35e789a72e34faf85e",
+  "originalCommands": {
+    "release": [
+      "node scripts/preview.mjs build --source \"$(git rev-parse HEAD)\" --out \"$RUNNER_TEMP/shared-release\" > \"$RUNNER_TEMP/release-result.json\"",
+      "node scripts/preview.mjs replay --artifact \"$RUNNER_TEMP/shared-release/manifest.json\" > \"$RUNNER_TEMP/replay-result.json\""
+    ],
+    "preview-manager": [
+      "node scripts/verify-artifact.mjs --restore-modes \"$RUNNER_TEMP/shared-release/manifest.json\"",
+      "preview_case_baseline=b1fe4e6f28c833450c38dcab9b7f9512b0cf4eaa\ngit fetch --no-tags --depth=1 origin \"$preview_case_baseline\"\ntest \"$(git rev-parse \"$preview_case_baseline^{commit}\")\" = \"$preview_case_baseline\"\n",
+      "corepack pnpm install --frozen-lockfile\ncorepack pnpm exec playwright install --with-deps chromium\n",
+      "node --test scripts/preview.test.mjs",
+      "node scripts/preview-case-map.mjs",
+      "node scripts/preview.integration.mjs --artifact \"$RUNNER_TEMP/shared-release/manifest.json\"",
+      "node scripts/preview-chaos.mjs --artifact \"$RUNNER_TEMP/shared-release/manifest.json\"",
+      "node scripts/preview-tls-lifecycle.mjs --artifact \"$RUNNER_TEMP/shared-release/manifest.json\"",
+      "node scripts/preview-migrations.mjs --artifact \"$RUNNER_TEMP/shared-release/manifest.json\"",
+      "node scripts/verify-preview-retention.mjs"
+    ],
+    "strict-tls": [
+      "node scripts/verify-artifact.mjs --restore-modes \"$RUNNER_TEMP/shared-release/manifest.json\"",
+      "node scripts/test-e2e.mjs --suite oidc-embedded --artifact \"$RUNNER_TEMP/shared-release/manifest.json\""
+    ],
+    "backend": [
+      "bash scripts/verify-backend.sh",
+      "git diff --exit-code"
+    ],
+    "postgres": [
+      "go test -race -count=1 ./internal/starter/... ./cmd/starterctl ./cmd/starterd ./cmd/starterdev",
+      "python3 scripts/verify-snapshot-mutant.py --out \"$RUNNER_TEMP/starter-snapshot\""
+    ],
+    "frontend": [
+      "pnpm install --frozen-lockfile",
+      "pnpm run test:state",
+      "pnpm run lint:starter",
+      "pnpm run build",
+      "python3 scripts/verify-readme.py --out \"$RUNNER_TEMP/starter-readme\"",
+      "pnpm exec playwright install --with-deps chromium",
+      "pnpm run test:e2e",
+      "pnpm run test:e2e",
+      "pnpm run test:e2e",
+      "pnpm run test:e2e"
+    ],
+    "keycloak": [
+      "pnpm install --frozen-lockfile",
+      "pnpm exec playwright install --with-deps chromium",
+      "pnpm run test:e2e"
+    ],
+    "generated": [
+      "pnpm install --frozen-lockfile",
+      "bash scripts/verify-generated.sh",
+      "pnpm exec playwright install --with-deps chromium",
+      "pnpm run test:e2e"
+    ],
+    "admin-boundary": [
+      "pnpm install --frozen-lockfile",
+      "pnpm exec playwright install --with-deps chromium",
+      "pnpm run test:e2e"
+    ],
+    "members": [
+      "pnpm install --frozen-lockfile",
+      "pnpm exec playwright install --with-deps chromium",
+      "pnpm run test:e2e"
+    ],
+    "attachments": [
+      "pnpm install --frozen-lockfile",
+      "pnpm exec playwright install --with-deps chromium",
+      "pnpm run test:e2e"
+    ],
+    "provisioning": [
+      "pnpm install --frozen-lockfile",
+      "pnpm exec playwright install --with-deps chromium",
+      "pnpm run test:e2e"
+    ],
+    "customers": [
+      "pnpm install --frozen-lockfile",
+      "pnpm exec playwright install --with-deps chromium",
+      "pnpm run test:e2e"
+    ],
+    "delivery": [
+      "pnpm install --frozen-lockfile",
+      "pnpm exec playwright install --with-deps chromium",
+      "node scripts/verify-artifact.mjs --restore-modes \"$RUNNER_TEMP/shared-release/manifest.json\"",
+      "echo \"STARTER_RELEASE_DIR=$RUNNER_TEMP/shared-release\" >> \"$GITHUB_ENV\"",
+      "node scripts/test-e2e.mjs --suite module-quality --artifact \"$STARTER_RELEASE_DIR/manifest.json\"",
+      "python3 scripts/verify-default-experience.py --out \"$RUNNER_TEMP/starter-default-product\"",
+      "python3 scripts/verify-delivery.py",
+      "python3 scripts/verify-fresh-application.py --out \"$RUNNER_TEMP/starter-fresh\"\npython3 scripts/verify-fresh-runtime.py --fixture \"$RUNNER_TEMP/starter-fresh\"\n(cd \"$RUNNER_TEMP/starter-fresh/application\" && node scripts/test-e2e.mjs --suite module:stocktasks --artifact \"$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[\"release\"]+\"/manifest.json\")' \"$RUNNER_TEMP/starter-fresh/report.json\")\")\ncd \"$RUNNER_TEMP/starter-fresh/application\"\nPYTHONDONTWRITEBYTECODE=1 python3 scripts/verification-context.py\nSTARTER_VERIFICATION_REPORT_DIR=\"$RUNNER_TEMP/starter-fresh-verification\" STARTER_UI_EVIDENCE_DIR=\"$RUNNER_TEMP/starter-fresh-ui\" bash scripts/verify.sh\n(cd server && STARTER_TEST_POSTGRES_DSN='postgres://starter:starter-ci-only@127.0.0.1:5432/starter?sslmode=disable' go test -race -count=1 ./internal/starter/... ./cmd/starterctl ./cmd/starterd ./cmd/starterdev)\npython3 scripts/verify-dependencies.py --report-dir \"$RUNNER_TEMP/starter-fresh-dependencies\"\n(cd web && STARTER_E2E_SUITE=oidc pnpm run test:e2e)\n",
+      "python3 scripts/verify-fresh-browser-retention.py --fixture \"$RUNNER_TEMP/starter-fresh\"",
+      "git diff --exit-code\n"
+    ],
+    "evolution": [
+      "pnpm install --frozen-lockfile",
+      "python3 -m unittest discover -s scripts/tests -v",
+      "python3 scripts/verify-evolution.py --target-commit \"${{ github.event.pull_request.head.sha || github.sha }}\"",
+      "git diff --exit-code"
+    ],
+    "dependencies": [
+      "pnpm install --frozen-lockfile",
+      "python3 scripts/verify-dependencies.py --report-dir \"${{ runner.temp }}/starter-dependencies\""
+    ],
+    "starter-gate": [
+      "node scripts/require-starter-gates.mjs"
+    ]
+  },
+  "caseFileHashes": {
+    "web/tests/oidc.spec.js": "3f201eed63eb1a60d5ce34acb433d2f97d545801ebdb476f187b8d830fb25ce9",
+    "web/tests/presentation.spec.js": "2ab7dcc0e509f125e03673d09cdc8672532c3290683cf6b7b642431b0040eef1",
+    "web/tests/starter-visual.spec.js": "3d743ab26e9b22684306495c5c73d9bb26785f2b226932929f19e7edbc3db9a8",
+    "web/tests/customers.spec.js": "bfe1c066052f12db21ec88400866d034066e65922da94937acecd7f29f7bb62d",
+    "web/tests/fresh-application.spec.js": "059085276acbab5468f3daceb3d4517d157094570a43e977d1c828a3eda0c03a",
+    "web/tests/delivery.spec.js": "23e7213fcfe83733b6237c6476f421a03ffb3660988fe0b003350139c467e8d2",
+    "web/tests/generated.spec.js": "4531b0a783483d3ad286ed878411b68b8f91f30c0de98ca408a3ac31f39c3174",
+    "web/tests/roles.spec.js": "6d7b49eb87cbf51539dad1c413f00c45d0a1f0ce6394ae6970b887246fc461d2",
+    "web/tests/starter.spec.js": "8e79d4a9f8b9a72f307443246b0a9690cf78e60f046e07a7b96e615d234ec6b8",
+    "web/tests/attachments.spec.js": "34f0e2300572cd49b684959a4f59ec2ba72627c39761e6902a14bd4e711db132",
+    "web/tests/admin-boundary.spec.js": "0554016afb98858f8e9e40ff63ea34919dd60728ce15fdf5192ea8cfc095afdf",
+    "web/tests/module-quality.spec.js": "e5e6d6c6c03be7960f3804287ef1605e3646ff29365feae89c28597d94669468",
+    "web/tests/application.spec.js": "c6bceec0a513d4f65652502798edf1812977fedbfd86270c75b01f3f62f0d284",
+    "web/tests/provisioning.spec.js": "fadc3b2175ee60d0634fdc74f604aac7916a9eddeb33e3191c2036619aab2fd7",
+    "web/tests/members.spec.js": "eaa02d7252d74524eaeed6e5b6fdc46b44b9583e81758878257e33dd5ab0ba9d",
+    "scripts/fixtures/qualitytasks-e2e/suite.json": "051a5aaea81cec43cd0995268de518b14074dbe73fb8dceedc075b86f16b039c",
+    "scripts/fixtures/qualitytasks-e2e/fixture.json": "aa7bbc0c6143b395d91215b67caa36b8c0707c0c9a32a6e5f17a5a2a852df80c",
+    "scripts/fixtures/qualitytasks-e2e/qualitytasks.spec.js": "b552e3988b5006350a6f4ac86c1920bf585127a3651afe699ccc8d1738b13353",
+    "scripts/fixtures/stocktasks-e2e/suite.json": "fefce0e2babac6f93f10577730368fdbccad5975c4579af482c723a13152761e",
+    "scripts/fixtures/stocktasks-e2e/fixture.json": "7445623aa5fd89f13f3d718fdf85cdd82a84eba6cf56288cb5f172f9dcf5c46b",
+    "scripts/fixtures/stocktasks-e2e/stocktasks.spec.js": "ee4001d63e5f46f1603a7b7521bcf274bb31900738db86c3088ccc1192561fdf"
+  },
+  "deliveryMapping": {
+    "module-quality": "original embedded module-quality9",
+    "default-shape": "original qualitytasks default detail suite9 with generator replay + independent verifier",
+    "delivery": "original minimum PG and backup restore drill",
+    "fresh-prepare": "original create + generate + independent verifier + install + Go tests + build",
+    "fresh-runtime": "original minimum PG command/security/rollback/missing config/registry + downstream4 + stocktasks module contribution",
+    "fresh-verify": "original complete verify.sh unchanged: all Go/state/lint/build/browser/generated28+role14+mutants",
+    "fresh-postgres": "original complete fresh PostgreSQL race command",
+    "fresh-dependencies": "original production dependency audit",
+    "fresh-oidc": "original development OIDC5",
+    "fresh-retention": "original intentional browser failure, outer retention proof, never normal product pass"
+  },
+  "otherJobs": "all original commands retained, adding sourceCommit check to artifact validation; original cleanup and encrypted export retained per job"
+}
