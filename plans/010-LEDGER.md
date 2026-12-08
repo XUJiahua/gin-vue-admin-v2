@@ -97,3 +97,30 @@ an optimized full-pass timing sample. API per-job/per-step/queue report is retai
 Fresh full-history transport increases public source history by about22.5MB
 reachable Git objects; it carries no Git config, private state or runtime secrets.
 origin/main rechecked and remains a11b8f8c; contract original SHA still matches.
+
+087d coverage experiment must not be accepted as complete: full47978302815 ended
+GitHub SUCCESS, but fresh-runtime published downstream4 and no module:stocktasks
+execution. Worker local stdin-reader probe produced exit0/following marker false;
+parent independently reproduced fixed087d Git objects and supplied safe proof
+3470e64ba9f5af4fdd25adce708157cafb6d1f46b6908e94827cef7ddf6fc96f.
+Keep the green run, its raw metrics and actual68/85-file operator transport proofs
+attributed to087d; they cannot prove missing module execution. The measured886s
+execution/894s wall and +13.1% runner work are retained as incomplete experiment,
+not final CI18 acceptance. Parent withdrew overall coverage/performance inference.
+
+Repair: owned600 script file plus child stdin/devnull; independent suite receipt
+steps outside stage wrapper for fresh-runtime/module:stocktasks, fresh-verify's
+10 declared browser suites, and fresh-oidc. No added product feature or retired
+suite. Local Node42/42, Python19/19, real stdin/failure/log-mode/hash regressions,
+actionlint and diff checks passed. New fixed head needs full/docs/failure-control,
+actual module receipts and new Source-specific source review/diagnostic proof.
+Review rounds only by parent; no self APPROVE, Ready, merge or deploy.
+
+Coverage attribution correction: historical PREVIEW-CASE-MAP migration raw IDs
+belong to its recorded6eb source, not a promise that Playwright runtime IDs across
+downstream Sources stay equal. Current observed IDs are recorded separately and
+mapped by project/file/title plus frozen a11 spec bytes. Actual main classification
+is retained: downstream4 includes3live+1fault; current module-quality emits10
+(8live+2fault), default qualitytasks9 emits7live+2fault. Earlier9 shorthand came
+from maintenance prose; observed current-source denominators take precedence.
+No spec/fixture bytes were changed or test removed by010.
