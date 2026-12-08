@@ -33,15 +33,6 @@ stage backend test bash scripts/verify-backend.sh
   stage test-state test corepack pnpm run test:state
   stage lint-starter test corepack pnpm run lint:starter
   stage build preparation corepack pnpm run build
-  stage e2e-app test corepack pnpm run test:e2e
-  STARTER_E2E_SUITE=frontend-integration stage e2e-frontend-integration test corepack pnpm run test:e2e
-  STARTER_E2E_SUITE=presentation stage e2e-presentation test corepack pnpm run test:e2e
-  STARTER_E2E_SUITE=roles stage e2e-roles test corepack pnpm run test:e2e
-  STARTER_E2E_SUITE=workorders stage e2e-workorders test corepack pnpm run test:e2e
-  STARTER_E2E_SUITE=admin-boundary stage e2e-admin-boundary test corepack pnpm run test:e2e
-  STARTER_E2E_SUITE=members stage e2e-members test corepack pnpm run test:e2e
-  STARTER_E2E_SUITE=attachments stage e2e-attachments test corepack pnpm run test:e2e
-  STARTER_E2E_SUITE=provisioning stage e2e-provisioning test corepack pnpm run test:e2e
-  STARTER_E2E_SUITE=customers stage e2e-customers test corepack pnpm run test:e2e
+  stage e2e-dev-suites test corepack pnpm run test:e2e --suite app,frontend-integration,presentation,roles,workorders,admin-boundary,members,attachments,provisioning,customers
 )
 stage generated test bash scripts/verify-generated.sh

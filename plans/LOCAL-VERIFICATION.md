@@ -43,3 +43,10 @@ M1 检查：`node --test scripts/local-verification.test.mjs` 3/3 通过（包�
 Disk必须private owned0700/realpath、拒绝内存文件系统、state/scratch分离、任务scratch用量<=8GiB和至少5GiB空闲；昂贵runner命令及verify阶段前后检查，cleanup不因budget不足被阻止。软件检查不等于quota硬上限，执行中的瞬态增长仍是风险。不得清理共享cache或他人资源。
 
 磁盘兼容开发检查：local-verification5/5、preview36/36通过；语法/diff检查通过。此提交作为原十suite顺序基线候选，suite覆盖与执行顺序未变。新增disk兼容属于两侧共用的前置条件，不计作M2收益。
+
+## M1 完整原顺序基线
+
+SHA `13dd40137701e00f2484b42b05f81f0289433206`，disk配置同后续，exit0。阶段跨度862.914秒（14分22.914），preview11.915/module1.066/backend127.127/frontend-install38.959/state0.845/lint2.777/build6.524/generated192.329秒；十suite依序40.335/74.441/17.859/56.633/63.289/44.140/53.035/49.120/30.462/52.021秒。
+十个独立run全部passed，58 cases/32 attempts，Dataset32个，全部cleanup成功；suite inventory/selection/result/index原件在专属state的runs下。install10次18.003秒、fixture compile10次29.426秒；嵌套prepare187.912、readiness107.111、close10.523秒不可重复相加。不是production release build计数。
+原始stdout/stderr、环境、exit-code在state/baseline。现有全局依赖cache预热程度不可控，根worktree首次无node_modules；最终侧会更热，不能把总差异全部归因M2。生成workorders/inventory均28+14通过，3类policy mutants被拒；基线沿原默认临时report目录已被原脚本清理，stdout保留结论，最终将用既有report-dir参数保留原报告，此取证配置差异需注明。
+M2开始：合并为现有package/common runner单次逗号suite调用；保留原顺序、分类、分母和case独立资源。无业务/auth/schema变更。
