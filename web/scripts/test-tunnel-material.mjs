@@ -35,6 +35,7 @@ test('actual material component clears owned state and native DOM before dismiss
   for (const mode of ['button', 'exposed', 'cancel', 'escape', 'unmount', 'tenant', 'unavailable', 'session', 'permissions', 'reopen', 'blob', 'late-copy']) {
     await t.test(mode, async () => {
       const context = await browser.newContext(); const page = await context.newPage(); page.setDefaultTimeout(5000)
+      const check = { mode, status: 'running' }; report.checks.push(check)
       try {
         await page.goto(`http://127.0.0.1:${address.port}/tests/fixtures/tunnel-material.html`)
         await page.getByRole('button', { name: '打开合成材料', exact: true }).click()
@@ -57,10 +58,11 @@ test('actual material component clears owned state and native DOM before dismiss
           if (mode !== 'unmount' && mode !== 'reopen') { const before = state.copies; f.exerciseHiddenActions(); state.hiddenActionsIgnored = f.snapshot().copies === before && f.snapshot().liveBlobs === 0 }
           return state
         }, mode)
+        check.observed = result // Only booleans/counters, never material/DOM/text.
         if (mode === 'reopen') { assert.equal(result.open, true); assert.equal(result.blank, false); assert.equal(result.modalPaused, true) }
         else { assert.equal(result.open, false); assert.equal(result.blank, true); assert.ok(result.clearEvents >= 1); assert.equal(result.modalPaused, false); assert.equal(result.liveBlobs, 0); if (mode !== 'unmount' && mode !== 'escape') assert.equal(result.hiddenActionsIgnored, true); if (['button', 'exposed', 'cancel', 'escape'].includes(mode)) assert.equal(result.invokerFocused, true) }
-        report.checks.push({ mode, status: 'passed' })
-      } catch (error) { report.checks.push({ mode, status: 'failed' }); throw error } finally { await context.close() }
+        check.status = 'passed'
+      } catch (error) { check.status = 'failed'; throw error } finally { await context.close() }
     })
   }
 })
