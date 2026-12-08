@@ -133,6 +133,9 @@ func RegisterObserved(ctx context.Context, cfg Config, materialPath string) (Reg
 
 func register(ctx context.Context, cfg Config, materialPath string, observation *RegistrationObservation) error {
 	note := func(stage, code string, status int) {
+		if status < 100 || status > 599 {
+			status = 0
+		}
 		if observation != nil {
 			*observation = RegistrationObservation{Stage: stage, Code: code, HTTPStatus: status}
 		}

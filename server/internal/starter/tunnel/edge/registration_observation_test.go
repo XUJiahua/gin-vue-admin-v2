@@ -16,7 +16,7 @@ import (
 )
 
 func TestRegistrationObservationIsFiniteSingleAttemptWithNormalTLS(t *testing.T) {
-	for _, mode := range []string{"registered", "http_rejected", "malformed", "oversized", "wrong_ca", "cancelled", "unsafe_output", "existing_output", "invalid_material"} {
+	for _, mode := range []string{"registered", "http_rejected", "http_unrecognized", "malformed", "oversized", "wrong_ca", "cancelled", "unsafe_output", "existing_output", "invalid_material"} {
 		t.Run(mode, func(t *testing.T) {
 			directory := t.TempDir()
 			if err := os.Chmod(directory, 0700); err != nil {
@@ -28,6 +28,8 @@ func TestRegistrationObservationIsFiniteSingleAttemptWithNormalTLS(t *testing.T)
 				switch mode {
 				case "http_rejected":
 					w.WriteHeader(401)
+				case "http_unrecognized":
+					w.WriteHeader(999)
 				case "malformed":
 					w.Write([]byte("private-response-marker"))
 				case "oversized":
@@ -78,6 +80,8 @@ func TestRegistrationObservationIsFiniteSingleAttemptWithNormalTLS(t *testing.T)
 			switch mode {
 			case "http_rejected":
 				want = RegistrationObservation{Stage: "response_status", Code: "http_rejected", HTTPStatus: 401}
+			case "http_unrecognized":
+				want = RegistrationObservation{Stage: "response_status", Code: "http_rejected"}
 			case "malformed":
 				want = RegistrationObservation{Stage: "credential_validation", Code: "invalid_response"}
 			case "oversized":

@@ -117,6 +117,7 @@ jobs:
           path: |
             ${{ runner.temp }}/starter-preview-state/case-maps/**/case-map.json
             ${{ runner.temp }}/starter-preview-state/case-maps/**/failure.json
+            ${{ runner.temp }}/starter-preview-state/dataset-intent-proofs/**/summary.json
             ${{ runner.temp }}/starter-preview-state/integration/**/result.json
             ${{ runner.temp }}/starter-preview-state/integration/**/preview-ui/result.json
             ${{ runner.temp }}/starter-preview-state/chaos/**/result.json
