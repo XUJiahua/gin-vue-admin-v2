@@ -54,6 +54,7 @@ async function approve(h,{validateRegistration=false}={}){
  const material=rotated.body.data,agent=h.d.tunnel.containers.find(r=>r.key==='agent-a'),state=join(h.d.root,'private/tunnel-data/agent-a'),old=JSON.parse(await fs.readFile(join(state,'credential.json'),'utf8'))
  assert.ok(material.generation>old.generation)
  await oldGenerationRejected(h,agent,old.generation,started)
+ if(validateRegistration){const page=h.streams.find(r=>r.key==='a').page;h.steps.push({step:'credential rotation stops existing real WS and SSE within10s',passed:true,metrics:await endedBy(page,started)})}
  assert.equal((await machine(h,'/api/starter/me',{secret:old.secret})).status,401)
  assert.equal((await machine(h,'/api/starter/tunnel/agent/connect',{secret:old.secret,upgrade:true})).status,401)
  if(validateRegistration){
@@ -71,9 +72,22 @@ async function approve(h,{validateRegistration=false}={}){
  h.steps.push({step:'explicit generation rotation/private CLI registration; old reconnect401 and human API401; new generation survives old cancellation',passed:true,oldGeneration:old.generation,newGeneration:material.generation,registrationParentReplayNegatives:validateRegistration})
  return material.generation
 }
+async function streamProof(page){
+ await page.evaluate(()=>{const previous=window.tunnelStreams;if(previous){clearInterval(previous.timer);previous.ws.close();previous.sse.close()}
+  const s={wsCount:0,sseCount:0,wsClosedAt:0,sseClosedAt:0};window.tunnelStreams=s;s.ws=new WebSocket(location.origin.replace('https:','wss:')+'/ws');s.ws.onmessage=()=>s.wsCount++;s.ws.onclose=()=>{s.wsClosedAt=Date.now()};s.timer=setInterval(()=>{if(s.ws.readyState===WebSocket.OPEN)s.ws.send('recovery-proof')},100);s.sse=new EventSource('/sse');s.sse.onmessage=()=>s.sseCount++;s.sse.onerror=()=>{if(!s.sseClosedAt)s.sseClosedAt=Date.now();s.sse.close()}
+ })
+ await page.waitForFunction(()=>window.tunnelStreams.wsCount>1&&window.tunnelStreams.sseCount>1,null,{timeout:10000})
+}
+async function endedBy(page,started){
+ await page.waitForFunction(()=>{const s=window.tunnelStreams;return s.wsClosedAt&&s.sseClosedAt},null,{timeout:Math.max(1,started+10000-Date.now())})
+ const row=await page.evaluate(()=>{const s=window.tunnelStreams;return {wsClosedAt:s.wsClosedAt,sseClosedAt:s.sseClosedAt,wsCount:s.wsCount,sseCount:s.sseCount}})
+ assert.ok(row.wsClosedAt>=started&&row.wsClosedAt<=started+10000&&row.sseClosedAt>=started&&row.sseClosedAt<=started+10000)
+ return {wsMilliseconds:row.wsClosedAt-started,sseMilliseconds:row.sseClosedAt-started}
+}
 export async function reconnect(h){
  await h.startStreams()
  const a=h.streams.find(r=>r.key==='a').page,b=h.streams.find(r=>r.key==='b').page
+ const initial=JSON.parse(await fs.readFile(join(h.d.root,'private/tunnel-data/agent-a/credential.json'),'utf8'));assert.equal((await machine(h,'/api/starter/me',{secret:initial.secret})).status,401);h.steps.push({step:'valid live device credential cannot authenticate human management API',passed:true})
  const write=await a.evaluate(async()=>{try{const r=await fetch('/write-and-disconnect',{method:'POST',body:'one explicit non-idempotent request'});await r.body.cancel();return {status:r.status}}catch{return {networkFailure:true}}})
  assert.ok(write.networkFailure||write.status===503)
  const writes=async()=>{const value=await a.evaluate(async()=>{const r=await fetch('/write-count');return {status:r.status,body:await r.json()}});assert.equal(value.status,200);assert.equal(value.body.writes,1)}
@@ -92,10 +106,10 @@ export async function reconnect(h){
  await restart(h,'agent-a');await online(h,'a');assert.equal((await management(h,'agents/'+h.sites.a.agent.id)).body.data.generation,before.body.data.generation);assert.equal((await read(a)).status,200);assert.equal((await read(b)).status,200);await writes()
  await restart(h,'starter-control');await readyControl(h);await online(h,'a');await online(h,'b');assert.equal((await read(a)).status,200);assert.equal((await read(b)).status,200);await writes()
  h.steps.push({step:'both outbound agents reconnect after real controller restart; distinct target reads200 and original target write count stays1',passed:true})
- await approve(h,{validateRegistration:true});assert.equal((await read(a)).status,200);assert.equal((await read(b)).status,200);await writes()
- const row=await management(h,'agents/'+h.sites.a.agent.id);assert.equal(row.status,200)
+ await streamProof(a);await streamProof(b);const bProgress=await b.evaluate(()=>({ws:window.tunnelStreams.wsCount,sse:window.tunnelStreams.sseCount}));await approve(h,{validateRegistration:true});const bAfter=await b.evaluate(()=>({ws:window.tunnelStreams.wsCount,sse:window.tunnelStreams.sseCount,closed:!!window.tunnelStreams.wsClosedAt||!!window.tunnelStreams.sseClosedAt}));assert.ok(!bAfter.closed&&bAfter.ws>bProgress.ws&&bAfter.sse>bProgress.sse);assert.equal((await read(a)).status,200);assert.equal((await read(b)).status,200);await writes()
+ await streamProof(a);const row=await management(h,'agents/'+h.sites.a.agent.id);assert.equal(row.status,200)
  const old=JSON.parse(await fs.readFile(join(h.d.root,'private/tunnel-data/agent-a/credential.json'),'utf8')),started=Date.now();assert.equal((await management(h,'agents/'+row.body.data.id+'/revoke','POST',{version:row.body.data.version})).status,200)
- await online(h,'a',false);await oldGenerationRejected(h,agent,old.generation,started);assert.equal((await machine(h,'/api/starter/tunnel/agent/connect',{secret:old.secret,upgrade:true})).status,401);assert.equal((await read(a)).status,503);assert.equal((await read(b)).status,200)
+ await online(h,'a',false);const revokedStreams=await endedBy(a,started);h.steps.push({step:'credential revoke stops existing real WS and SSE within10s',passed:true,metrics:revokedStreams});await oldGenerationRejected(h,agent,old.generation,started);assert.equal((await machine(h,'/api/starter/tunnel/agent/connect',{secret:old.secret,upgrade:true})).status,401);assert.equal((await read(a)).status,503);assert.equal((await read(b)).status,200)
  h.steps.push({step:'committed credential revoke closes old channel and reconnect401; unrelated edge remains usable',passed:true,generation:old.generation})
  await approve(h);assert.equal((await read(a)).status,200);await writes();assert.equal((await read(b)).status,200)
 }

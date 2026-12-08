@@ -1764,3 +1764,12 @@ owned finite gate after restart, with /proc PID1 argv checks before/after provin
 the actual release binary ran. No readiness/security deadline increase.
 New recovery metadata check also needs its explicit existing instance ID to
 register buildmeta; add this identity from the owned descriptor, not user input.
+
+Parent independently identified a recovery summary indexing collision: the
+original artifact.source field was overwritten by the database role named
+source. Original83 summary is retained unchanged; manifest+binary cross-check
+provides its Git provenance. New summary uses artifactSource/sourceCommit/
+sourceHash and sourceDataset/targetDataset. New reconnect case additionally
+proves a currently valid machine credential cannot enter human API and captures
+actual per-stream rotation/revoke stop times within the unchanged10s deadline.
+No historical result is relabelled to this source.

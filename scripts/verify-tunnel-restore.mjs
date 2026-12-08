@@ -16,7 +16,7 @@ const artifact=await loadArtifact(resolve(values.artifact)),manager=new Environm
 const runId=uuid(),family=join(home(),'oracles');await fs.mkdir(family,{recursive:true,mode:0o700});await privateRoot(family)
 const directory=join(family,'tunnel-restore-'+runId);await fs.mkdir(directory,{mode:0o700})
 const worktree=join(directory,'source'),targets=[]
-const summary={format:'starter-tunnel-restore-gate/v1',runId,source:artifact.source,buildId:artifact.buildId,artifactSHA256:artifact.artifactSHA256,status:'environment-failed',testExit:null,cleanup:[],classification:'dedicated two-PG recovery gate, not race/minimum or real Keycloak/edge isolation'}
+const summary={format:'starter-tunnel-restore-gate/v1',runId,artifactSource:artifact.source,sourceCommit:artifact.source.commit,sourceHash:artifact.source.sourceHash,buildId:artifact.buildId,artifactSHA256:artifact.artifactSHA256,status:'environment-failed',testExit:null,cleanup:[],classification:'dedicated two-PG recovery gate, not race/minimum or real Keycloak/edge isolation'}
 try{
  await checkoutSource(process.cwd(),worktree,artifact.source.commit,artifact.source)
  for(const role of ['source','target']){
@@ -27,7 +27,7 @@ try{
   if(d.state!=='stopped'||d.artifactContainer||d.idp)fail('recovery must start without HTTP/worker/IdP')
   await assertDatasetIdentity(d.dataset)
   if(d.dataset.task!==d.task||d.dataset.imageProof?.imageId===undefined)fail('dedicated recovery provenance missing')
-  summary[role]={instanceId:d.instanceId,allocationId:d.allocationId,datasetId:d.dataset.datasetId,containerId:d.dataset.containerId,image:d.dataset.imageProof.reference}
+  summary[role+'Dataset']={instanceId:d.instanceId,allocationId:d.allocationId,datasetId:d.dataset.datasetId,containerId:d.dataset.containerId,image:d.dataset.imageProof.reference}
  }
  const [source,target]=targets
  if(source.dataset.containerId===target.dataset.containerId||source.dataset.datasetId===target.dataset.datasetId)fail('independent restore targets required')
