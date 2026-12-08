@@ -7,7 +7,7 @@
     {
       "path": "PATCHES-starter.md",
       "beforeSHA256": null,
-      "afterSHA256": "0c80562e94b42a1bca86bf250f3e69ce68d0fbeac8e24a9880008f19f736ece2",
+      "afterSHA256": "19bd2196325ae098d897b7230f482bbf6561675b18401cc6de54429dfd57a157",
       "reason": "Separate source-preserving local patch description and limitations."
     },
     {
@@ -43,8 +43,8 @@
     {
       "path": "session.go",
       "beforeSHA256": "d708be78490e4474e476d6bbd9b12ec2c6622d08bbe5e02f944d7b32cd7a0128",
-      "afterSHA256": "2a3c0c97c3dd9d11b319902cafd683e734db3eddd280f7340c2fcffa947eff2e",
-      "reason": "Finite stream admission before allocation, context dial without background waiters, scoped joined close."
+      "afterSHA256": "0f8348791285769e1ac6d430c29bb5e074e40583f45979a7553b77b0822d70f8",
+      "reason": "Finite stream admission before allocation, context dial without background waiters, scoped joined close. One cancellation-aware sender CONNECT allocation/submission gate preserves strict peer ID order."
     },
     {
       "path": "session_serve.go",
@@ -61,7 +61,7 @@
     {
       "path": "starter_bounds_test.go",
       "beforeSHA256": null,
-      "afterSHA256": "ce738eda68e18c51bdb8c7e033159dff9abb9f3e451b37bfc41596f7ef3f2529",
+      "afterSHA256": "9fb7a4f2d02aa5784db32b870812659322b0b9f99a5574c7358fce7225a912d2",
       "reason": "Real WSS malformed/partial/slow-stream/32MiB/cancel/capacity and deadline/queue regressions. Actual WSS concurrent legal Dial submission-order barrier; test-only observation, no manufactured IDs."
     },
     {

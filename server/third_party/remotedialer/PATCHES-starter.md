@@ -68,3 +68,12 @@ sibling, then joins owned workers. This test addition alone does not fix or prov
 the historical broad protocol rejection; execution and any sender repair are
 tracked separately in 009-BOUNDED-TRANSPORT.md and 009-LEDGER.md. Protocol1 and all
 receiver validation/resource deadlines remain unchanged by this experiment.
+
+The sender now holds one cancellation-aware session gate across connection-ID
+allocation/admission and CONNECT submission, preserving the receiver's existing
+strict monotonic/duplicate/replay rejection under legal concurrent Dial callers.
+No wire/version, receive-loop, queue/buffer/stream limit or write deadline change.
+The gate adds no worker; root/caller cancellation wakes waiting callers before
+allocation, and Close never waits for this gate. Real WSS ordering/sibling/target
+regression, canceled-waiter no-allocation checks and malicious duplicate/replay
+negatives complement the existing lifecycle/race/upload/budget regressions.

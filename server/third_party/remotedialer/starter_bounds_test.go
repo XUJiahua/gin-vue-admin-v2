@@ -1313,3 +1313,93 @@ func TestStarterConcurrentDialPreservesActualConnectWireOrder(t *testing.T) {
 		exchange(c)
 	}
 }
+
+type gateWaitContext struct {
+	context.Context
+	observed chan struct{}
+	once     sync.Once
+}
+
+func (c *gateWaitContext) Done() <-chan struct{} {
+	c.once.Do(func() { close(c.observed) })
+	return c.Context.Done()
+}
+func TestStarterConnectGateCancellationDoesNotAllocateOrSend(t *testing.T) {
+	for _, rootCancel := range []bool{false, true} {
+		t.Run(fmt.Sprint("root-", rootCancel), func(t *testing.T) {
+			s := newSession(1, "gate-wait-only", nil)
+			defer s.cancel() // No writer, target, receiver or connection was admitted.
+			s.connectGate <- struct{}{}
+			defer func() { <-s.connectGate }()
+			base, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			ctx := &gateWaitContext{Context: base, observed: make(chan struct{})}
+			done := make(chan error, 1)
+			go func() { _, e := s.Dial(ctx, "tcp", "never-dial.invalid:1"); done <- e }()
+			select {
+			case <-ctx.observed:
+			case <-time.After(time.Second):
+				t.Fatal("caller did not enter actual gate select")
+			}
+			if rootCancel {
+				s.cancel()
+			} else {
+				cancel()
+			}
+			select {
+			case e := <-done:
+				if rootCancel && !errors.Is(e, ErrClosed) || !rootCancel && !errors.Is(e, context.Canceled) {
+					t.Fatal("waiting cancellation lost")
+				}
+			case <-time.After(time.Second):
+				t.Fatal("gate waiter did not join")
+			}
+			if atomic.LoadInt64(&s.nextConnID) != 1 || len(s.conns) != 0 || len(s.connectGate) != 1 {
+				t.Fatal("canceled waiter allocated ID or stream or released another caller gate")
+			}
+		})
+	}
+}
+func TestStarterActualWSSStillRejectsDuplicateAndClosedConnectReplay(t *testing.T) {
+	for _, mode := range []string{"active-duplicate", "closed-replay", "regressing"} {
+		t.Run(mode, func(t *testing.T) {
+			target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok") }))
+			defer target.Close()
+			address := strings.TrimPrefix(target.URL, "http://")
+			h := startBoundedHarness(t, address)
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+			c, e := h.serverSession.Dial(ctx, "tcp", address)
+			if e != nil {
+				t.Fatal("valid initial Dial failed")
+			}
+			defer c.Close()
+			if _, e = io.WriteString(c, "GET / HTTP/1.1\r\nHost: test\r\n\r\n"); e != nil {
+				t.Fatal("valid request failed")
+			}
+			r, e := http.ReadResponse(bufio.NewReader(c), nil)
+			if e != nil {
+				t.Fatal("valid response failed")
+			}
+			body, e := io.ReadAll(r.Body)
+			r.Body.Close()
+			if e != nil || string(body) != "ok" {
+				t.Fatal("valid target failed")
+			}
+			id := c.(*connection).connID
+			if mode == "closed-replay" {
+				c.Close()
+				waitUntil(t, func() bool { return h.agent.getConnection(id) == nil })
+			}
+			if mode == "regressing" {
+				id--
+			}
+			// This is a malicious-peer negative, separate from the legal callers
+			// in the real submission-order regression above.
+			if e = h.serverSession.conn.WriteMessage(websocket.BinaryMessage, time.Now().Add(time.Second), newConnect(id, "tcp", address).Bytes()); e != nil {
+				t.Fatal("malicious probe did not reach wire")
+			}
+			waitUntil(t, func() bool { return h.agent.ctx.Err() != nil && !h.broker.HasSession("bounded-test") })
+		})
+	}
+}

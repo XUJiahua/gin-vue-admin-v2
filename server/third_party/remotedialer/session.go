@@ -25,6 +25,7 @@ type Session struct {
 	serving          atomic.Bool
 	closed           bool
 	lastRemoteConnID int64
+	connectGate      chan struct{}
 	sync.RWMutex
 
 	nextConnID       int64
@@ -74,18 +75,20 @@ func NewClientSession(auth ConnectAuthorizer, conn *websocket.Conn) *Session {
 func NewClientSessionWithDialer(auth ConnectAuthorizer, conn *websocket.Conn, dialer Dialer) *Session {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Session{ctx: ctx, cancel: cancel,
-		clientKey: "client",
-		conn:      newWSConn(conn),
-		conns:     map[int64]*connection{},
-		auth:      auth,
-		client:    true,
-		dialer:    dialer,
+		connectGate: make(chan struct{}, 1),
+		clientKey:   "client",
+		conn:        newWSConn(conn),
+		conns:       map[int64]*connection{},
+		auth:        auth,
+		client:      true,
+		dialer:      dialer,
 	}
 }
 
 func newSession(sessionKey int64, clientKey string, conn wsConn) *Session {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Session{ctx: ctx, cancel: cancel,
+		connectGate:      make(chan struct{}, 1),
 		nextConnID:       1,
 		clientKey:        clientKey,
 		sessionKey:       sessionKey,
@@ -311,8 +314,22 @@ func (s *Session) Dial(ctx context.Context, proto, address string) (net.Conn, er
 }
 
 func (s *Session) serverConnectContext(ctx context.Context, proto, address string) (net.Conn, error) {
+	// The peer requires increasing CONNECT IDs. Allocation and submission are
+	// one sequence even when already-admitted callers Dial concurrently. This
+	// gate has no worker and never participates in the shared receive loop.
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-s.ctx.Done():
+		return nil, ErrClosed
+	case s.connectGate <- struct{}{}:
+	}
+	defer func() { <-s.connectGate }()
 	if e := ctx.Err(); e != nil {
 		return nil, e
+	}
+	if s.ctx.Err() != nil {
+		return nil, ErrClosed
 	}
 	id := atomic.AddInt64(&s.nextConnID, 1)
 	conn, e := s.addConnection(id, proto, address, false)
