@@ -83,3 +83,15 @@ duplicate index references, raw/structured mismatches and Source/Build/cleanup/
 retry differences. This is a finite check of the existing test-e2e report contract,
 not a new runner, schema, identity or classification system. Raw bytes stay private;
 public evidence contains only case metadata, hashes and Source/Build references.
+
+Formal review R2 (last automatic repair): mutually missing Dataset or SourceHash
+must not compare equal as undefined. Validate the real producer identity fields
+before reference equality: UUIDv4 run/attempt/Dataset, exact commit, nonempty64hex
+SourceHash, clean descriptor, explicit kind and Build pair. Artifact mode needs
+UUID Build+binary SHA; dev/OIDC requires the producer's explicit null/null, not
+missing fields. Source descriptors contain commit/hash/dirty, not the release
+manifest format. Dev fingerprints can differ from embedded fingerprints at the
+same commit; preserve those Source profiles and compare each result with its own
+index. Only artifact mode pins the prepared Build/hash; do not force dev cases to
+use an artifact. Explicit expected anchors cannot silently disappear through
+undefined/empty values. Keep R1 discovery/raw bindings and stdin isolation intact.

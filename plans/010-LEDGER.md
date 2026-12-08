@@ -142,3 +142,30 @@ new real-shaped tests is RED (exit1); repaired actual module is GREEN (exit0).
 Additional finite negatives cover missing/empty/duplicate/wrong-project inventory,
 partial/index/Source/Build/hash/Dataset/reference differences and missing raw data.
 New fixed head still requires parent R1 incremental review and complete real CI.
+
+Formal R2/maximum2 from parent: Spec reproduced mutually missing Dataset accepted
+by084; Worker SourceHash same-missing probe confirmed, Standards R1 APPROVE did
+not override this related missing-field issue. Parent safe proof SHA
+ e7226a41af1daa47aea0fb38713dfd0e7aaa7bf15eb8424c309e1e8ee167245f.
+These are harmless synthetic counterexamples, not claims of missing live fields.
+No automatic third repair round is authorized.
+
+R2 audits the finite real producer contract and validates required identities
+before comparisons. Run/attempt/Dataset are actual generated UUIDv4s; Source
+commit/hash/dirty are required and consistent; Build/artifact keys must exist,
+with explicit dev/OIDC null/null or actual artifact UUID+64hex SHA. Index and
+attempt references are matched after validation. Caller-provided expected anchors
+cannot be disabled with undefined/empty values; --match-build needs a real fixture
+Build. The existing producer Source descriptor has no manifest-format field, so
+none is invented. Actual public shape audit observed74 dev null/null and19 artifact
+actual pairs;58 full10 actual identities matched discovery. Dev Source hashes
+can differ from embedded mode fingerprints, so no foreign artifact hash is forced.
+
+Actual fixed084 Dataset/SourceHash mutual-missing tests are RED exit1; repaired
+module is GREEN exit0. Finite negatives include missing/empty/null/malformed/nil
+identities, Source fields, missing Build keys versus explicit null, run/attempt/
+selected references, raw/discovery/selection/index differences and expected anchors.
+Positive real-shaped examples cover stocktasks artifact1, all10 dev suites58,
+OIDC5 with explicit null Builds, and distinct legitimate dev fingerprints.
+The new fixed R2 head still requires parent last-round review and current-head
+full/docs/failure-control/normal module receipt/diagnostic/performance closure.

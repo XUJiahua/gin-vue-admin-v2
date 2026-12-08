@@ -5,8 +5,16 @@ import {join,resolve} from 'node:path'
 import {createHash} from 'node:crypto'
 import {parseArgs} from 'node:util'
 import {pathToFileURL} from 'node:url'
-import {suiteDirectory} from './runtime-env/suites.mjs'
+import {suiteDirectory,suites as definitions} from './runtime-env/suites.mjs'
 import {caseResults,requireCompleteResult} from './runtime-env/results.mjs'
+const uuid=value=>typeof value==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value)
+const digest=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value)
+const owns=(object,key)=>Object.hasOwn(object,key)
+const validSource=(value,commit)=>value&&value.commit===commit&&digest(value.sourceHash)&&value.dirty===false
+function validBuild(value,kind){
+ if(!owns(value,'buildId')||!owns(value,'artifactSHA256'))return false
+ return kind==='artifact'?uuid(value.buildId)&&digest(value.artifactSHA256):value.buildId===null&&value.artifactSHA256===null
+}
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex')
 async function receipt(path){
  const stat=await fs.lstat(path)
@@ -17,22 +25,26 @@ async function receipt(path){
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
 const identity=c=>[c.caseId,c.file,c.title,c.project,c.networkMode]
 function inventory(rows,suite){
- if(!rows.length||rows.some(c=>[c.caseId,c.file,c.title,c.project].some(v=>typeof v!=='string'||!v)||c.project!==suite)||new Set(rows.map(c=>c.caseId)).size!==rows.length)throw Error('empty, duplicate or invalid discovery identity')
+ if(!rows.length||rows.some(c=>[c.caseId,c.file,c.title,c.project].some(v=>typeof v!=='string'||!v.trim())||c.project!==suite)||new Set(rows.map(c=>c.caseId)).size!==rows.length)throw Error('empty, duplicate or invalid discovery identity')
  return new Map(rows.map(c=>[c.caseId,c]))
 }
 function completeSelection(selection,ids){
  if(selection.scope!=='full-suite'||!Array.isArray(selection.discovered)||!Array.isArray(selection.selected)||!Array.isArray(selection.uncovered)||selection.uncovered.length||!same([...selection.discovered].sort(),ids)||!same([...selection.selected].sort(),ids))throw Error('selection differs from complete discovery inventory')
 }
-function passed(c){return c.status==='expected'&&c.attempts?.length===1&&c.attempts[0].status==='passed'&&c.attempts[0].retry===0}
-export async function requireSuiteEvidence(home,source,suites,{buildId,sourceHash,artifactSHA256}={}){
- if(!/^[a-f0-9]{40}$/.test(source)||!suites.length||new Set(suites).size!==suites.length)throw Error('explicit Source and suite inventory required')
+function passed(c){return c.status==='expected'&&Array.isArray(c.attempts)&&c.attempts.length===1&&c.attempts[0].status==='passed'&&c.attempts[0].retry===0}
+export async function requireSuiteEvidence(home,source,suites,options={}){
+ const {buildId,sourceHash,artifactSHA256}=options
+ if(owns(options,'sourceHash')&&!digest(sourceHash)||owns(options,'buildId')&&buildId!==null&&!uuid(buildId)||owns(options,'artifactSHA256')&&artifactSHA256!==null&&!digest(artifactSHA256))throw Error('invalid expected Source/Build identity')
+ if(typeof source!=='string'||!/^[a-f0-9]{40}$/.test(source)||!suites.length||new Set(suites).size!==suites.length)throw Error('explicit Source and suite inventory required')
  const runs=join(home,'runs'),entries=await fs.readdir(runs,{withFileTypes:true}),found=new Map(suites.map(s=>[s,[]]))
  for(const entry of entries){
   if(!entry.isDirectory()||entry.isSymbolicLink())throw Error('ordinary run directory required')
   const root=join(runs,entry.name),indexFile=await receipt(join(root,'index.json')),index=indexFile.value
+  if(index.format!=='starter-test-index/v1'||typeof index.sourceCommit!=='string'||!/^[a-f0-9]{40}$/.test(index.sourceCommit)||!uuid(index.runId)||index.runId!==entry.name||!Array.isArray(index.results)||!index.results.length)throw Error('invalid run index')
   if(index.sourceCommit!==source)continue
-  if(index.format!=='starter-test-index/v1'||index.runId!==entry.name||!Array.isArray(index.results))throw Error('invalid run index')
   for(const suite of suites){
+   const kind=suite.startsWith('module:')?'artifact':definitions[suite]?.kind
+   if(!['artifact','dev-fixture'].includes(kind))throw Error('unsupported suite producer kind')
    const refs=index.results.filter(r=>r.suite===suite)
    if(!refs.length)continue
    if(index.status!=='passed'||index.scope!=='full-suites')throw Error('full successful run index required')
@@ -44,8 +56,8 @@ export async function requireSuiteEvidence(home,source,suites,{buildId,sourceHas
     if(attempt.isSymbolicLink())throw Error('symlink attempt refused')
     if(!attempt.isDirectory())continue
     const resultFile=await receipt(join(directory,attempt.name,'result.json')),result=resultFile.value
-    if(result.format!=='starter-test-result/v1'||result.runId!==index.runId||result.attemptId!==attempt.name||result.suiteDirectory!==suiteDirectory(suite)||result.suite!==suite||result.project!==suite||result.sourceCommit!==source||result.source?.commit!==source||result.status!=='passed'||result.cleanup!=='success'||result.exitCode!==0||!Array.isArray(result.cases)||result.caseCount!==result.cases.length)throw Error('successful Source-matched attempt required')
-    if(buildId&&result.buildId!==buildId||sourceHash&&result.source.sourceHash!==sourceHash||artifactSHA256&&result.artifactSHA256!==artifactSHA256)throw Error('suite Build/Source mismatch')
+    if(result.format!=='starter-test-result/v1'||!uuid(result.runId)||result.runId!==index.runId||!uuid(result.attemptId)||result.attemptId!==attempt.name||result.suiteDirectory!==suiteDirectory(suite)||result.suite!==suite||result.project!==suite||result.sourceCommit!==source||!validSource(result.source,source)||!uuid(result.datasetId)||result.targetKind!==kind||!validBuild(result,kind)||result.status!=='passed'||result.cleanup!=='success'||result.exitCode!==0||!Array.isArray(result.cases)||result.caseCount!==result.cases.length)throw Error('successful Source-matched attempt required')
+    if(owns(options,'buildId')&&result.buildId!==buildId||owns(options,'sourceHash')&&result.source.sourceHash!==sourceHash||owns(options,'artifactSHA256')&&result.artifactSHA256!==artifactSHA256)throw Error('suite Build/Source mismatch')
     const rawFile=await receipt(join(directory,attempt.name,'raw-result.json'))
     if(rawFile.sha256!==result.rawSHA256)throw Error('raw result hash mismatch')
     const raw=caseResults(rawFile.value,suite);requireCompleteResult(rawFile.value,result.caseCount)
@@ -55,7 +67,7 @@ export async function requireSuiteEvidence(home,source,suites,{buildId,sourceHas
     const matches=refs.map((r,i)=>({r,i})).filter(({r})=>r.caseId===result.selectedCase&&r.datasetId===result.datasetId)
     if(matches.length!==1||used.has(matches[0].i))throw Error('missing/duplicate index attempt reference')
     const {r:ref,i}=matches[0];used.add(i)
-    if(ref.status!=='passed'||ref.cleanup!=='success'||ref.source?.commit!==source||ref.source.sourceHash!==result.source.sourceHash||ref.buildId!==result.buildId||ref.artifactSHA256!==result.artifactSHA256||ref.rawSHA256!==rawFile.sha256)throw Error('index/result Source/Build/hash/cleanup mismatch')
+    if(!uuid(ref.datasetId)||!validSource(ref.source,source)||!validBuild(ref,kind)||ref.status!=='passed'||ref.cleanup!=='success'||ref.source?.commit!==source||ref.source.sourceHash!==result.source.sourceHash||ref.buildId!==result.buildId||ref.artifactSHA256!==result.artifactSHA256||ref.rawSHA256!==rawFile.sha256)throw Error('index/result Source/Build/hash/cleanup mismatch')
     attempts.push({attemptId:result.attemptId,datasetId:result.datasetId,buildId:result.buildId,artifactSHA256:result.artifactSHA256,sourceHash:result.source.sourceHash,rawSHA256:rawFile.sha256,resultSHA256:resultFile.sha256,cleanup:'success'})
    }
    if(used.size!==refs.length||new Set(cases.map(c=>c.caseId)).size!==cases.length||!same(cases.map(c=>c.caseId).sort(),ids))throw Error('missing/duplicate suite cases or index references')
@@ -69,6 +81,8 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const {values}=parseArgs({options:{fixture:{type:'string'},source:{type:'string'},suite:{type:'string'},out:{type:'string'},'require-runtime':{type:'boolean'},'match-build':{type:'boolean'}}})
  const fixture=values.fixture?(await receipt(values.fixture)).value:null
  if(values['require-runtime']&&fixture?.status!=='runtime-passed')throw Error('fresh runtime stage did not complete')
+ if(fixture&&!digest(fixture.sourceHash))throw Error('fixture Source hash is required')
+ if(values['match-build']&&(!fixture||!uuid(fixture.buildId)||!digest(fixture.artifactSHA256)))throw Error('fixture artifact Build identity is required')
  const report=await requireSuiteEvidence(process.env.STARTER_PREVIEW_HOME,values.source||fixture?.applicationCommit,(values.suite||'').split(',').filter(Boolean),values['match-build']?fixture:{})
  if(values.out)await fs.writeFile(values.out,JSON.stringify(report,null,2)+'\n',{mode:0o600})
  console.log(JSON.stringify({status:report.status,sourceCommit:report.sourceCommit,suites:report.suites.map(({suite,caseCount})=>({suite,caseCount}))}))
