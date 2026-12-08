@@ -27,9 +27,13 @@ export function verifyProcessIdentity(key,owner,before,after,raw,phase='started'
  fixtureOwner(owner.uid,owner.gid);const name=component(key)
  if(!['started','ready'].includes(phase)||before.Id!==after.Id||!before.State?.Running||!after.State?.Running||!Number.isSafeInteger(before.State.Pid)||before.State.Pid<=0||before.State.Pid!==after.State.Pid||!before.State.StartedAt||before.State.StartedAt!==after.State.StartedAt)fail('owned PID identity changed during observation')
  if(before.Config?.User!==fixtureContainerUser(key,owner)||after.Config?.User!==before.Config.User)fail('Docker user changed during process observation')
- const identity=parseProcessIdentity(raw),setup=name==='browser'&&phase==='started',uid=setup?0:owner.uid,gid=setup?0:name==='idp'?0:owner.gid,cap=BigInt('0x'+identity.effectiveCapabilities)
+ const identity=parseProcessIdentity(raw),cap=BigInt('0x'+identity.effectiveCapabilities)
+ // PID1 may already have completed the legitimate setpriv before the first
+ // post-start sample. Accept the two complete states, never a mixed identity.
+ const rootSetup=name==='browser'&&phase==='started'&&identity.uids.every(n=>n===0)&&identity.gids.every(n=>n===0)
+ const uid=rootSetup?0:owner.uid,gid=rootSetup?0:name==='idp'?0:owner.gid
  // Browser alone needs its existing six setup capabilities. After setpriv and
  // for every nonroot component the observed effective set must be empty.
- if(identity.uids.some(n=>n!==uid)||identity.gids.some(n=>n!==gid)||identity.noNewPrivileges!==1||(!setup&&cap!==0n)||(setup&&(cap&~0x1cbn)!==0n))fail('observed process owner or privilege mismatch')
- return {component:key,phase,hostOwner:owner,dockerUser:before.Config.User,pid:before.State.Pid,startedAt:before.State.StartedAt,...identity,classification:'actual owned PID1 host numeric identity; Docker config recorded separately'}
+ if(identity.uids.some(n=>n!==uid)||identity.gids.some(n=>n!==gid)||identity.noNewPrivileges!==1||(!rootSetup&&cap!==0n)||(rootSetup&&(cap&~0x1cbn)!==0n))fail('observed process owner or privilege mismatch')
+ return {component:key,phase,observedPrivilegeState:rootSetup?'browser-root-setup':'nonroot-owner',hostOwner:owner,dockerUser:before.Config.User,pid:before.State.Pid,startedAt:before.State.StartedAt,...identity,classification:'actual owned PID1 host numeric identity; Docker config recorded separately'}
 }

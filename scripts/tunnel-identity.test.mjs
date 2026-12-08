@@ -18,8 +18,10 @@ test('PID1 observation is numeric bounded and rejects changed PID source owner o
 })
 test('browser root setup and nonroot ready are independent actual privilege proofs',()=>{
  const owner=fixtureOwner(1001,1001),browser=process('0:0')
- verifyProcessIdentity('browser',owner,browser,browser,status(0,0,'1cb'),'started')
- verifyProcessIdentity('browser',owner,browser,browser,status(),'ready')
+ assert.equal(verifyProcessIdentity('browser',owner,browser,browser,status(0,0,'1cb'),'started').observedPrivilegeState,'browser-root-setup')
+ assert.equal(verifyProcessIdentity('browser',owner,browser,browser,status(),'started').observedPrivilegeState,'nonroot-owner')
+ assert.equal(verifyProcessIdentity('browser',owner,browser,browser,status(),'ready').observedPrivilegeState,'nonroot-owner')
+ for(const raw of [status(1001,0),status(0,1001),status(1001,1001,'1'),status().replace('1001\t1001\t1001\t1001','0\t1001\t1001\t1001')])assert.throws(()=>verifyProcessIdentity('browser',owner,browser,browser,raw,'started'))
  assert.throws(()=>verifyProcessIdentity('browser',owner,browser,browser,status(0,0,'1cb'),'ready'))
  assert.throws(()=>verifyProcessIdentity('browser',owner,browser,browser,status(0,0,'ffffffff'),'started'))
  const idp=process('1001:0');verifyProcessIdentity('idp',owner,idp,idp,status(1001,0))
