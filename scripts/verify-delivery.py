@@ -113,6 +113,9 @@ def browser(base, suffix):
 
 def snapshot(db):
     tables = ['starter_v2_schema_migrations','sys_users','jwt_blacklists','starter_account_provisions','starter_identity_bindings','starter_oidc_flows','starter_oidc_sessions','starter_memberships','starter_membership_managers','starter_projects','starter_workorders','starter_customers','starter_customer_imports','starter_attachments','starter_attachment_blobs','starter_attachment_imports','starter_audit_events','starter_access_namespaces','starter_access_roles','starter_access_role_permissions','starter_access_bindings','starter_access_profiles','starter_access_change_details']
+    # Optional tables are explicitly installed offline even when the module is
+    # disabled. Preserve the original inventory and digest all six new stores.
+    tables += ['starter_tunnel_sites','starter_tunnel_agents','starter_tunnel_applications','starter_tunnel_enrollments','starter_tunnel_tickets','starter_tunnel_sessions']
     actual=scalar("SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename",db).splitlines()
     assert set(actual)==set(tables), ('snapshot inventory drift',actual)
 
@@ -154,6 +157,12 @@ def main():
         result = sql(query, role=APP, password='app-ci-only', check=False)
         assert result.returncode != 0 and b'permission denied' in result.stderr, (query, result.stderr)
     checks.append(str(len(denied))+' least-privilege SQL denials; no DDL/account/fixed-profile/namespace-bootstrap/hard-delete/proof/global audit access')
+    # Default grants remain unchanged: only the separate tunnel-grants.sql can
+    # authorize the optional module. These are additional, independent denials.
+    for table in ['starter_tunnel_sites','starter_tunnel_agents','starter_tunnel_applications','starter_tunnel_enrollments','starter_tunnel_tickets','starter_tunnel_sessions']:
+        result = sql('SELECT * FROM '+table+' LIMIT 0', role=APP, check=False)
+        assert result.returncode != 0 and b'permission denied' in result.stderr, table
+    checks.append('6 additional disabled-tunnel store read denials under unchanged default grants')
     start(NAME_PREFIX+'-source', BASE_PORT, 'starter_delivery')
     token = login()
     http('/api/starter/me', token='', expected=401)
