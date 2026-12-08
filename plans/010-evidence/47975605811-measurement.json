@@ -1,0 +1,2744 @@
+{
+  "runId": 47975605811,
+  "url": "https://github.com/XUJiahua/gin-vue-admin-v2/actions/runs/47975605811",
+  "head": "da76197ede37d57ea08ed303edc027eb5ecd74cf",
+  "event": "pull_request",
+  "createdAt": "2026-12-08T03:02:20Z",
+  "conclusion": "failure",
+  "wallSeconds": 1073.0,
+  "cache": "setup-go dependency cache enabled; pnpm/browser uncached candidate. API durations do not establish hit/miss; baseline cache hit/miss unknown. Shared hosted runner contention is observed in queueSeconds.",
+  "jobs": [
+    {
+      "job": "changes",
+      "id": 147172095545,
+      "status": "completed",
+      "conclusion": "success",
+      "queueSeconds": 156.0,
+      "executionSeconds": 6.0,
+      "runner": "GitHub Actions 1000005997",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run node scripts/ci-lanes.mjs",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run node --test scripts/ci-lanes.test.mjs",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success",
+          "seconds": 0.0
+        }
+      ]
+    },
+    {
+      "job": "attachments",
+      "id": 147173305094,
+      "status": "completed",
+      "conclusion": "success",
+      "queueSeconds": 77.0,
+      "executionSeconds": 93.0,
+      "runner": "GitHub Actions 1000006007",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 10.0
+        },
+        {
+          "name": "Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-setup",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run pnpm install --frozen-lockfile",
+          "conclusion": "success",
+          "seconds": 3.0
+        },
+        {
+          "name": "Run pnpm exec playwright install --with-deps chromium",
+          "conclusion": "success",
+          "seconds": 21.0
+        },
+        {
+          "name": "Run pnpm run test:e2e",
+          "conclusion": "success",
+          "seconds": 42.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-cleanup",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-evidence",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Post Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success",
+          "seconds": 0.0
+        }
+      ]
+    },
+    {
+      "job": "postgres",
+      "id": 147173305194,
+      "status": "completed",
+      "conclusion": "success",
+      "queueSeconds": 84.0,
+      "executionSeconds": 160.0,
+      "runner": "GitHub Actions 1000006008",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Initialize containers",
+          "conclusion": "success",
+          "seconds": 13.0
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 4.0
+        },
+        {
+          "name": "Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 10.0
+        },
+        {
+          "name": "Run go test -race -count=1 ./internal/starter/... ./cmd/starterctl ./cmd/starterd ./cmd/starterdev",
+          "conclusion": "success",
+          "seconds": 123.0
+        },
+        {
+          "name": "Reject a split-snapshot Guard mutant with real PostgreSQL barriers",
+          "conclusion": "success",
+          "seconds": 5.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Stop containers",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success",
+          "seconds": 0.0
+        }
+      ]
+    },
+    {
+      "job": "frontend",
+      "id": 147173305258,
+      "status": "completed",
+      "conclusion": "success",
+      "queueSeconds": 269.0,
+      "executionSeconds": 249.0,
+      "runner": "GitHub Actions 1000006019",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 13.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-setup",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run pnpm install --frozen-lockfile",
+          "conclusion": "success",
+          "seconds": 3.0
+        },
+        {
+          "name": "Run pnpm run test:state",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run pnpm run lint:starter",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run pnpm run build",
+          "conclusion": "success",
+          "seconds": 4.0
+        },
+        {
+          "name": "Replay README setup in a fresh copy",
+          "conclusion": "success",
+          "seconds": 12.0
+        },
+        {
+          "name": "Run pnpm exec playwright install --with-deps chromium",
+          "conclusion": "success",
+          "seconds": 28.0
+        },
+        {
+          "name": "Run pnpm run test:e2e",
+          "conclusion": "success",
+          "seconds": 33.0
+        },
+        {
+          "name": "Run pnpm run test:e2e",
+          "conclusion": "success",
+          "seconds": 74.0
+        },
+        {
+          "name": "Additional presentation integration outside the frozen original inventory",
+          "conclusion": "success",
+          "seconds": 16.0
+        },
+        {
+          "name": "Real local role administration browser checks",
+          "conclusion": "success",
+          "seconds": 46.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-cleanup",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-evidence",
+          "conclusion": "success",
+          "seconds": 3.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Post Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success",
+          "seconds": 1.0
+        }
+      ]
+    },
+    {
+      "job": "release",
+      "id": 147173305277,
+      "status": "completed",
+      "conclusion": "success",
+      "queueSeconds": 197.0,
+      "executionSeconds": 91.0,
+      "runner": "GitHub Actions 1000006015",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 13.0
+        },
+        {
+          "name": "Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-setup",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Freeze exact source and build one shared embedded artifact",
+          "conclusion": "success",
+          "seconds": 49.0
+        },
+        {
+          "name": "Replay identical frozen source and build metadata",
+          "conclusion": "success",
+          "seconds": 10.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 3.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-cleanup",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-evidence",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Post Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success",
+          "seconds": 0.0
+        }
+      ]
+    },
+    {
+      "job": "keycloak",
+      "id": 147173305290,
+      "status": "completed",
+      "conclusion": "success",
+      "queueSeconds": 120.0,
+      "executionSeconds": 244.0,
+      "runner": "GitHub Actions 1000006010",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 10.0
+        },
+        {
+          "name": "Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-setup",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run pnpm install --frozen-lockfile",
+          "conclusion": "success",
+          "seconds": 3.0
+        },
+        {
+          "name": "Run pnpm exec playwright install --with-deps chromium",
+          "conclusion": "success",
+          "seconds": 19.0
+        },
+        {
+          "name": "Run pnpm run test:e2e",
+          "conclusion": "success",
+          "seconds": 202.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-cleanup",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-evidence",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Post Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success",
+          "seconds": 0.0
+        }
+      ]
+    },
+    {
+      "job": "members",
+      "id": 147173305291,
+      "status": "completed",
+      "conclusion": "success",
+      "queueSeconds": 171.0,
+      "executionSeconds": 96.0,
+      "runner": "GitHub Actions 1000006012",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 11.0
+        },
+        {
+          "name": "Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-setup",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run pnpm install --frozen-lockfile",
+          "conclusion": "success",
+          "seconds": 3.0
+        },
+        {
+          "name": "Run pnpm exec playwright install --with-deps chromium",
+          "conclusion": "success",
+          "seconds": 22.0
+        },
+        {
+          "name": "Run pnpm run test:e2e",
+          "conclusion": "success",
+          "seconds": 48.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-cleanup",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-evidence",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Post Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success",
+          "seconds": 0.0
+        }
+      ]
+    },
+    {
+      "job": "fresh-prepare",
+      "id": 147173305310,
+      "status": "completed",
+      "conclusion": "success",
+      "queueSeconds": 282.0,
+      "executionSeconds": 127.0,
+      "runner": "GitHub Actions 1000006020",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 10.0
+        },
+        {
+          "name": "Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-setup",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run pnpm install --frozen-lockfile",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Prepare and build downstream once",
+          "conclusion": "success",
+          "seconds": 100.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 3.0
+        },
+        {
+          "name": "Verify reviewed sources are unchanged by delivery verification",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-cleanup",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-evidence",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Post Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success",
+          "seconds": 0.0
+        }
+      ]
+    },
+    {
+      "job": "provisioning",
+      "id": 147173305322,
+      "status": "completed",
+      "conclusion": "success",
+      "queueSeconds": 117.0,
+      "executionSeconds": 64.0,
+      "runner": "GitHub Actions 1000006009",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 10.0
+        },
+        {
+          "name": "Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 3.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-setup",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run pnpm install --frozen-lockfile",
+          "conclusion": "success",
+          "seconds": 3.0
+        },
+        {
+          "name": "Run pnpm exec playwright install --with-deps chromium",
+          "conclusion": "success",
+          "seconds": 17.0
+        },
+        {
+          "name": "Run pnpm run test:e2e",
+          "conclusion": "success",
+          "seconds": 19.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-cleanup",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-evidence",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Post Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success",
+          "seconds": 0.0
+        }
+      ]
+    },
+    {
+      "job": "backend",
+      "id": 147173305323,
+      "status": "completed",
+      "conclusion": "success",
+      "queueSeconds": 236.0,
+      "executionSeconds": 176.0,
+      "runner": "GitHub Actions 1000006016",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 12.0
+        },
+        {
+          "name": "Run bash scripts/verify-backend.sh",
+          "conclusion": "success",
+          "seconds": 157.0
+        },
+        {
+          "name": "Verify tests did not change tracked files",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success",
+          "seconds": 0.0
+        }
+      ]
+    },
+    {
+      "job": "dependencies",
+      "id": 147173305328,
+      "status": "completed",
+      "conclusion": "success",
+      "queueSeconds": 182.0,
+      "executionSeconds": 13.0,
+      "runner": "GitHub Actions 1000006014",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run pnpm install --frozen-lockfile",
+          "conclusion": "success",
+          "seconds": 3.0
+        },
+        {
+          "name": "Require zero production high or critical advisories",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Post Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success",
+          "seconds": 0.0
+        }
+      ]
+    },
+    {
+      "job": "admin-boundary",
+      "id": 147173305359,
+      "status": "completed",
+      "conclusion": "success",
+      "queueSeconds": 182.0,
+      "executionSeconds": 71.0,
+      "runner": "GitHub Actions 1000006013",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 10.0
+        },
+        {
+          "name": "Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-setup",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run pnpm install --frozen-lockfile",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run pnpm exec playwright install --with-deps chromium",
+          "conclusion": "success",
+          "seconds": 18.0
+        },
+        {
+          "name": "Run pnpm run test:e2e",
+          "conclusion": "success",
+          "seconds": 28.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-cleanup",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-evidence",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Post Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success",
+          "seconds": 0.0
+        }
+      ]
+    },
+    {
+      "job": "evolution",
+      "id": 147173305366,
+      "status": "completed",
+      "conclusion": "success",
+      "queueSeconds": 246.0,
+      "executionSeconds": 426.0,
+      "runner": "GitHub Actions 1000006017",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 11.0
+        },
+        {
+          "name": "Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-setup",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run pnpm install --frozen-lockfile",
+          "conclusion": "success",
+          "seconds": 4.0
+        },
+        {
+          "name": "Run python3 -m unittest discover -s scripts/tests -v",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Generate two current applications and verify explicit business/permission/schema iteration",
+          "conclusion": "success",
+          "seconds": 394.0
+        },
+        {
+          "name": "Run git diff --exit-code",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-cleanup",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-evidence",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Post Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success",
+          "seconds": 0.0
+        }
+      ]
+    },
+    {
+      "job": "customers",
+      "id": 147173305433,
+      "status": "completed",
+      "conclusion": "success",
+      "queueSeconds": 254.0,
+      "executionSeconds": 85.0,
+      "runner": "GitHub Actions 1000006018",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 10.0
+        },
+        {
+          "name": "Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-setup",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run pnpm install --frozen-lockfile",
+          "conclusion": "success",
+          "seconds": 3.0
+        },
+        {
+          "name": "Run pnpm exec playwright install --with-deps chromium",
+          "conclusion": "success",
+          "seconds": 20.0
+        },
+        {
+          "name": "Run pnpm run test:e2e",
+          "conclusion": "success",
+          "seconds": 40.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-cleanup",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-evidence",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Post Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success",
+          "seconds": 0.0
+        }
+      ]
+    },
+    {
+      "job": "generated",
+      "id": 147173305465,
+      "status": "completed",
+      "conclusion": "success",
+      "queueSeconds": 149.0,
+      "executionSeconds": 300.0,
+      "runner": "GitHub Actions 1000006011",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 12.0
+        },
+        {
+          "name": "Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-setup",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run pnpm install --frozen-lockfile",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run bash scripts/verify-generated.sh",
+          "conclusion": "success",
+          "seconds": 198.0
+        },
+        {
+          "name": "Run pnpm exec playwright install --with-deps chromium",
+          "conclusion": "success",
+          "seconds": 22.0
+        },
+        {
+          "name": "Run pnpm run test:e2e",
+          "conclusion": "success",
+          "seconds": 48.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-cleanup",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-evidence",
+          "conclusion": "success",
+          "seconds": 3.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Post Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Post Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success",
+          "seconds": 0.0
+        }
+      ]
+    },
+    {
+      "job": "default-shape",
+      "id": 147173305505,
+      "status": "completed",
+      "conclusion": "success",
+      "queueSeconds": 289.0,
+      "executionSeconds": 236.0,
+      "runner": "GitHub Actions 1000006021",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 11.0
+        },
+        {
+          "name": "Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-setup",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run pnpm install --frozen-lockfile",
+          "conclusion": "success",
+          "seconds": 3.0
+        },
+        {
+          "name": "Run pnpm exec playwright install --with-deps chromium",
+          "conclusion": "success",
+          "seconds": 18.0
+        },
+        {
+          "name": "Fresh default product and hidden detail installation acceptance",
+          "conclusion": "success",
+          "seconds": 190.0
+        },
+        {
+          "name": "Verify reviewed sources are unchanged by delivery verification",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-cleanup",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-evidence",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Post Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success",
+          "seconds": 0.0
+        }
+      ]
+    },
+    {
+      "job": "docs",
+      "id": 147173308471,
+      "status": "completed",
+      "conclusion": "skipped",
+      "queueSeconds": 0.0,
+      "executionSeconds": null,
+      "runner": null,
+      "steps": []
+    },
+    {
+      "job": "preview-manager",
+      "id": 147175458689,
+      "status": "completed",
+      "conclusion": "success",
+      "queueSeconds": 52.0,
+      "executionSeconds": 559.0,
+      "runner": "GitHub Actions 1000006022",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 12.0
+        },
+        {
+          "name": "Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-setup",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run actions/download-artifact@v4",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run node scripts/verify-artifact.mjs --restore-modes --source \"$(git rev-parse HEAD)\" \"$RUNNER_TEMP/shared-release/manifest.json\"",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Fetch the exact reviewed original-case baseline",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Install the pinned manager browser runtime",
+          "conclusion": "success",
+          "seconds": 23.0
+        },
+        {
+          "name": "Run node --test scripts/preview.test.mjs",
+          "conclusion": "success",
+          "seconds": 9.0
+        },
+        {
+          "name": "Run node scripts/preview-case-map.mjs",
+          "conclusion": "success",
+          "seconds": 11.0
+        },
+        {
+          "name": "Run node scripts/preview.integration.mjs --artifact \"$RUNNER_TEMP/shared-release/manifest.json\"",
+          "conclusion": "success",
+          "seconds": 158.0
+        },
+        {
+          "name": "Run node scripts/preview-chaos.mjs --artifact \"$RUNNER_TEMP/shared-release/manifest.json\"",
+          "conclusion": "success",
+          "seconds": 20.0
+        },
+        {
+          "name": "Run node scripts/preview-tls-lifecycle.mjs --artifact \"$RUNNER_TEMP/shared-release/manifest.json\"",
+          "conclusion": "success",
+          "seconds": 138.0
+        },
+        {
+          "name": "Run node scripts/preview-migrations.mjs --artifact \"$RUNNER_TEMP/shared-release/manifest.json\"",
+          "conclusion": "success",
+          "seconds": 116.0
+        },
+        {
+          "name": "Run node scripts/verify-preview-retention.mjs",
+          "conclusion": "success",
+          "seconds": 50.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-cleanup",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-evidence",
+          "conclusion": "success",
+          "seconds": 3.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Post Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success",
+          "seconds": 0.0
+        }
+      ]
+    },
+    {
+      "job": "module-quality",
+      "id": 147175458717,
+      "status": "completed",
+      "conclusion": "success",
+      "queueSeconds": 78.0,
+      "executionSeconds": 192.0,
+      "runner": "GitHub Actions 1000006023",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 11.0
+        },
+        {
+          "name": "Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-setup",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run pnpm install --frozen-lockfile",
+          "conclusion": "success",
+          "seconds": 4.0
+        },
+        {
+          "name": "Run pnpm exec playwright install --with-deps chromium",
+          "conclusion": "success",
+          "seconds": 21.0
+        },
+        {
+          "name": "Run actions/download-artifact@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run node scripts/verify-artifact.mjs --restore-modes --source \"$(git rev-parse HEAD)\" \"$RUNNER_TEMP/shared-release/manifest.json\"",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run echo \"STARTER_RELEASE_DIR=$RUNNER_TEMP/shared-release\" >> \"$GITHUB_ENV\"",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Default generated product quality (separate from fixed policy denominator)",
+          "conclusion": "success",
+          "seconds": 142.0
+        },
+        {
+          "name": "Verify reviewed sources are unchanged by delivery verification",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-cleanup",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-evidence",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Post Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success",
+          "seconds": 0.0
+        }
+      ]
+    },
+    {
+      "job": "delivery",
+      "id": 147175458718,
+      "status": "completed",
+      "conclusion": "success",
+      "queueSeconds": 105.0,
+      "executionSeconds": 129.0,
+      "runner": "GitHub Actions 1000006024",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Initialize containers",
+          "conclusion": "success",
+          "seconds": 12.0
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 11.0
+        },
+        {
+          "name": "Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-setup",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run pnpm install --frozen-lockfile",
+          "conclusion": "success",
+          "seconds": 4.0
+        },
+        {
+          "name": "Run pnpm exec playwright install --with-deps chromium",
+          "conclusion": "success",
+          "seconds": 20.0
+        },
+        {
+          "name": "Run actions/download-artifact@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run node scripts/verify-artifact.mjs --restore-modes --source \"$(git rev-parse HEAD)\" \"$RUNNER_TEMP/shared-release/manifest.json\"",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run echo \"STARTER_RELEASE_DIR=$RUNNER_TEMP/shared-release\" >> \"$GITHUB_ENV\"",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Real production container, runtime role and backup restore drill",
+          "conclusion": "success",
+          "seconds": 67.0
+        },
+        {
+          "name": "Verify reviewed sources are unchanged by delivery verification",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-cleanup",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-evidence",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Post Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Post Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Stop containers",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success",
+          "seconds": 0.0
+        }
+      ]
+    },
+    {
+      "job": "strict-tls",
+      "id": 147175458719,
+      "status": "completed",
+      "conclusion": "success",
+      "queueSeconds": 123.0,
+      "executionSeconds": 360.0,
+      "runner": "GitHub Actions 1000006025",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success",
+          "seconds": 3.0
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 10.0
+        },
+        {
+          "name": "Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-setup",
+          "conclusion": "success",
+          "seconds": 3.0
+        },
+        {
+          "name": "Run actions/download-artifact@v4",
+          "conclusion": "success",
+          "seconds": 3.0
+        },
+        {
+          "name": "Run node scripts/verify-artifact.mjs --restore-modes --source \"$(git rev-parse HEAD)\" \"$RUNNER_TEMP/shared-release/manifest.json\"",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Original OIDC cases against the same production artifact with normal local TLS",
+          "conclusion": "success",
+          "seconds": 325.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-cleanup",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-evidence",
+          "conclusion": "success",
+          "seconds": 3.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Post Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success",
+          "seconds": 0.0
+        }
+      ]
+    },
+    {
+      "job": "fresh-dependencies",
+      "id": 147176360675,
+      "status": "completed",
+      "conclusion": "failure",
+      "queueSeconds": 10.0,
+      "executionSeconds": 39.0,
+      "runner": "GitHub Actions 1000006027",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 8.0
+        },
+        {
+          "name": "Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-setup",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run pnpm install --frozen-lockfile",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run pnpm exec playwright install --with-deps chromium",
+          "conclusion": "success",
+          "seconds": 19.0
+        },
+        {
+          "name": "Run actions/download-artifact@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Validate immutable preparation and recreate clean downstream",
+          "conclusion": "failure",
+          "seconds": 0.0
+        },
+        {
+          "name": "Execute independent downstream acceptance",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Verify reviewed sources are unchanged by delivery verification",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-cleanup",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-evidence",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Post Run actions/setup-node@v4",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/setup-go@v5",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success",
+          "seconds": 0.0
+        }
+      ]
+    },
+    {
+      "job": "fresh-postgres",
+      "id": 147176360741,
+      "status": "completed",
+      "conclusion": "failure",
+      "queueSeconds": 50.0,
+      "executionSeconds": 63.0,
+      "runner": "GitHub Actions 1000006029",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Initialize containers",
+          "conclusion": "success",
+          "seconds": 14.0
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 9.0
+        },
+        {
+          "name": "Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-setup",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run pnpm install --frozen-lockfile",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run pnpm exec playwright install --with-deps chromium",
+          "conclusion": "success",
+          "seconds": 18.0
+        },
+        {
+          "name": "Run actions/download-artifact@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Validate immutable preparation and recreate clean downstream",
+          "conclusion": "failure",
+          "seconds": 1.0
+        },
+        {
+          "name": "Execute independent downstream acceptance",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Verify reviewed sources are unchanged by delivery verification",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-cleanup",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-evidence",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Post Run actions/setup-node@v4",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/setup-go@v5",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Stop containers",
+          "conclusion": "success",
+          "seconds": 7.0
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success",
+          "seconds": 0.0
+        }
+      ]
+    },
+    {
+      "job": "fresh-oidc",
+      "id": 147176360785,
+      "status": "completed",
+      "conclusion": "failure",
+      "queueSeconds": 41.0,
+      "executionSeconds": 58.0,
+      "runner": "GitHub Actions 1000006028",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 15.0
+        },
+        {
+          "name": "Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-setup",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run pnpm install --frozen-lockfile",
+          "conclusion": "success",
+          "seconds": 4.0
+        },
+        {
+          "name": "Run pnpm exec playwright install --with-deps chromium",
+          "conclusion": "success",
+          "seconds": 27.0
+        },
+        {
+          "name": "Run actions/download-artifact@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Validate immutable preparation and recreate clean downstream",
+          "conclusion": "failure",
+          "seconds": 0.0
+        },
+        {
+          "name": "Execute independent downstream acceptance",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Verify reviewed sources are unchanged by delivery verification",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-cleanup",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-evidence",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Post Run actions/setup-node@v4",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/setup-go@v5",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success",
+          "seconds": 0.0
+        }
+      ]
+    },
+    {
+      "job": "fresh-retention",
+      "id": 147176360799,
+      "status": "completed",
+      "conclusion": "failure",
+      "queueSeconds": 5.0,
+      "executionSeconds": 54.0,
+      "runner": "GitHub Actions 1000006026",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 12.0
+        },
+        {
+          "name": "Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-setup",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run pnpm install --frozen-lockfile",
+          "conclusion": "success",
+          "seconds": 3.0
+        },
+        {
+          "name": "Run pnpm exec playwright install --with-deps chromium",
+          "conclusion": "success",
+          "seconds": 25.0
+        },
+        {
+          "name": "Run actions/download-artifact@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Validate immutable preparation and recreate clean downstream",
+          "conclusion": "failure",
+          "seconds": 1.0
+        },
+        {
+          "name": "Execute independent downstream acceptance",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Verify reviewed sources are unchanged by delivery verification",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-cleanup",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-evidence",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Post Run actions/setup-node@v4",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/setup-go@v5",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success",
+          "seconds": 0.0
+        }
+      ]
+    },
+    {
+      "job": "fresh-runtime",
+      "id": 147176360879,
+      "status": "completed",
+      "conclusion": "failure",
+      "queueSeconds": 100.0,
+      "executionSeconds": 62.0,
+      "runner": "GitHub Actions 1000006031",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 12.0
+        },
+        {
+          "name": "Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 3.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-setup",
+          "conclusion": "success",
+          "seconds": 4.0
+        },
+        {
+          "name": "Run pnpm install --frozen-lockfile",
+          "conclusion": "success",
+          "seconds": 3.0
+        },
+        {
+          "name": "Run pnpm exec playwright install --with-deps chromium",
+          "conclusion": "success",
+          "seconds": 26.0
+        },
+        {
+          "name": "Run actions/download-artifact@v4",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Validate immutable preparation and recreate clean downstream",
+          "conclusion": "failure",
+          "seconds": 1.0
+        },
+        {
+          "name": "Execute independent downstream acceptance",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Verify reviewed sources are unchanged by delivery verification",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-cleanup",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-evidence",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Post Run actions/setup-node@v4",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/setup-go@v5",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success",
+          "seconds": 0.0
+        }
+      ]
+    },
+    {
+      "job": "fresh-verify",
+      "id": 147176360885,
+      "status": "completed",
+      "conclusion": "failure",
+      "queueSeconds": 61.0,
+      "executionSeconds": 54.0,
+      "runner": "GitHub Actions 1000006030",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-go@v5",
+          "conclusion": "success",
+          "seconds": 13.0
+        },
+        {
+          "name": "Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-setup",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run pnpm install --frozen-lockfile",
+          "conclusion": "success",
+          "seconds": 3.0
+        },
+        {
+          "name": "Run pnpm exec playwright install --with-deps chromium",
+          "conclusion": "success",
+          "seconds": 22.0
+        },
+        {
+          "name": "Run actions/download-artifact@v4",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Validate immutable preparation and recreate clean downstream",
+          "conclusion": "failure",
+          "seconds": 1.0
+        },
+        {
+          "name": "Execute independent downstream acceptance",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Verify reviewed sources are unchanged by delivery verification",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-cleanup",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run ./.github/actions/preview-evidence",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Post Run actions/setup-node@v4",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run pnpm/action-setup@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/setup-go@v5",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success",
+          "seconds": 0.0
+        }
+      ]
+    },
+    {
+      "job": "starter-gate",
+      "id": 147180017338,
+      "status": "completed",
+      "conclusion": "failure",
+      "queueSeconds": 2.0,
+      "executionSeconds": 8.0,
+      "runner": "GitHub Actions 1000006032",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 4.0
+        },
+        {
+          "name": "Require all declared jobs including release and strict TLS",
+          "conclusion": "failure",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/setup-node@v4",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success",
+          "seconds": 0.0
+        }
+      ]
+    }
+  ]
+}

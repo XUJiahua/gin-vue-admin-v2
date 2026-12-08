@@ -1957,3 +1957,26 @@ parent final manual visual/demo proof ee63da7e879beba610c987addca7c0af8688d80553
 remain c144/F5 only. Before implementation DECISIONS records bounded merge scope,
 no schema/permissions impact, task-only dual-event push exception and affected
 checks. New integration candidate and TN32 are pending; no Ready/merge/deploy.
+
+Merge development tree: exact70c59cc9 merge command exit1 reproduced only the
+three expected content conflicts. Resolution preserves main classifier/gate
+implementation and all010 pack/stage/receipt validation bytes; adds tunnel to
+26 full jobs (29 total including changes/docs/gate), retains its original checks
+and adds independent full13 discovery/raw receipt validation against the shared
+verified artifact. Push exception is only exact feat/starter-tunnel-module; PR
+types and Source/event/ref isolation/cancel-in-progress:false are retained.
+No server/web/contracts file differs from c144; user branding contract remains.
+
+Actual development checks (merge tree, not frozen candidate): three node syntax
+commands exit0; serial ci-lanes+ci-suite-evidence units exit0/1.09s/raw112e20f343d64f8e572109320ac29c33b34605268dfe6b1072ba7eeb72588468;
+selected preview gate/artifact-mode regressions exit0/5.21s/raw81b3bb080cff176e57aef554121aec727a39bcbaba87b5399efd90479ebbd2e5;
+Python ci-fresh-package five tests exit0/1.26s/rawd0da94186c9626829236e5516c2f203264b54163e14cdcc92effff619f00524b.
+Task-local yaml2.8.2 unique-key parse and exact29-job/event assertions exit0;
+actionlint1.7.7 (shellcheck/pyflakes unavailable, those integrations explicitly
+disabled) exit0/empty output. Normal Go sumdb tool installation and npm
+ignore-scripts used only this task's caches, no repository dependency changes.
+Initial actionlint lookup and system PyYAML import failed because absent; tools
+then installed privately. No Docker/browser/PG/build/full gate ran for these
+development checks. PR body CLI edit exit1, exact REST body-only PATCH exit0,
+Draft/open/c144 head unchanged at that metadata write. Old c144 matrix TN32 now
+explicit INTEGRATION_PENDING, older31 rows remain historical c144/F5 only.
