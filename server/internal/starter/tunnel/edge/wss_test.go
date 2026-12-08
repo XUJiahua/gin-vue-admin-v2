@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/tunnel/transportevent"
 	"github.com/gorilla/websocket"
 	"github.com/rancher/remotedialer"
 )
@@ -36,9 +37,25 @@ func TestRealWSSHTTPAndCancellation(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
+	type peerObservation struct {
+		Class                 string
+		CloseCode, HTTPStatus int
+	}
+	peer := make(chan peerObservation, 1)
 	broker := remotedialer.New(func(r *http.Request) (string, bool, error) {
 		return "test-device-generation-1", r.Header.Get("Authorization") == "Bearer test-only-device", nil
-	}, func(w http.ResponseWriter, _ *http.Request, code int, _ error) { w.WriteHeader(code) })
+	}, func(w http.ResponseWriter, _ *http.Request, code int, err error) {
+		class, closeCode := transportevent.Classify(err)
+		status := code
+		if status < 100 || status > 599 {
+			status = 0
+		}
+		select {
+		case peer <- peerObservation{class, closeCode, status}:
+		default:
+		}
+		w.WriteHeader(code)
+	})
 	control := httptest.NewTLSServer(broker)
 	defer control.Close()
 	trusted := control.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
@@ -46,9 +63,28 @@ func TestRealWSSHTTPAndCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)
+	agentExit := make(chan peerObservation, 1)
 	go func() {
-		done <- connectTunnel(ctx, "wss"+strings.TrimPrefix(control.URL, "https"), http.Header{"Authorization": []string{"Bearer test-only-device"}}, dialer, policy.DialContext, func() {})
+		err := connectTunnel(ctx, "wss"+strings.TrimPrefix(control.URL, "https"), http.Header{"Authorization": []string{"Bearer test-only-device"}}, dialer, policy.DialContext, func() {})
+		class, closeCode := transportevent.Classify(err)
+		agentExit <- peerObservation{Class: class, CloseCode: closeCode}
+		done <- err
 	}()
+	// Bounded observations only: no raw error, URL, headers, body or credentials.
+	observeFailure := func(err error) {
+		class, closeCode := transportevent.Classify(err)
+		t.Logf("finite_wss_failure class=%s closeCode=%d contextActive=%t sessionPresent=%t", class, closeCode, ctx.Err() == nil, broker.HasSession("test-device-generation-1"))
+		select {
+		case item := <-peer:
+			t.Logf("finite_wss_peer class=%s closeCode=%d httpStatus=%d", item.Class, item.CloseCode, item.HTTPStatus)
+		default:
+		}
+		select {
+		case item := <-agentExit:
+			t.Logf("finite_wss_agent class=%s closeCode=%d", item.Class, item.CloseCode)
+		default:
+		}
+	}
 	deadline := time.Now().Add(3 * time.Second)
 	for !broker.HasSession("test-device-generation-1") {
 		if time.Now().After(deadline) {
@@ -61,11 +97,14 @@ func TestRealWSSHTTPAndCancellation(t *testing.T) {
 	client := &http.Client{Transport: transport, Timeout: 3 * time.Second}
 	res, e := client.Post(upstream.URL+"/?a=1", "text/plain", strings.NewReader("upload-through-wss"))
 	if e != nil {
+		observeFailure(e)
 		t.Fatal("tunnel HTTP failed")
 	}
 	b, e := io.ReadAll(res.Body)
 	res.Body.Close()
 	if e != nil || res.StatusCode != 201 || res.Header.Get("X-Upstream") != "present" || string(b) != "upload-through-wss" {
+		observeFailure(e)
+		t.Logf("finite_wss_response status=%d bytes=%d expectedHeader=%t", res.StatusCode, len(b), res.Header.Get("X-Upstream") == "present")
 		t.Fatal("HTTP semantics lost")
 	}
 	cancel()
