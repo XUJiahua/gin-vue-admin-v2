@@ -30,7 +30,7 @@ async function readyControl(h){
 // Operator-only client: normal CA + fixed SNI/public Host with an independently
 // verified exact front IP. Device credentials never enter the public browser.
 async function machine(h,path,{method='GET',body,secret,upgrade=false}={}){
- assert.ok(['/api/starter/tunnel/agent/register','/api/starter/tunnel/agent/connect','/api/starter/me'].includes(path))
+ assert.ok(['/api/starter/tunnel/agent/enroll','/api/starter/tunnel/agent/connect','/api/starter/me'].includes(path))
  const front=h.d.tunnel.containers.find(r=>r.key==='front'),network=h.d.tunnel.networks.find(r=>r.key==='public'),peer=(await h.resources.endpoints(front)).find(r=>r.networkId===network.id);assert.ok(peer)
  const ca=await fs.readFile(join(h.d.root,'private/tunnel-components/agent-a/tls/ca.crt')),publicURL=new URL(h.c.origins.control),input=body===undefined?undefined:JSON.stringify(body)
  return new Promise((resolve,reject)=>{
@@ -59,13 +59,13 @@ async function approve(h,{validateRegistration=false}={}){
  assert.equal((await machine(h,'/api/starter/tunnel/agent/connect',{secret:old.secret,upgrade:true})).status,401)
  if(validateRegistration){
   const body={tenantId:material.tenantId,siteId:material.siteId,agentId:material.agentId,token:material.token}
-  assert.equal((await machine(h,'/api/starter/tunnel/agent/register',{method:'POST',body:{...body,tenantId:'beta'}})).status,401)
-  assert.equal((await machine(h,'/api/starter/tunnel/agent/register',{method:'POST',body:{...body,siteId:h.sites.b.site.id}})).status,401)
+  assert.equal((await machine(h,'/api/starter/tunnel/agent/enroll',{method:'POST',body:{...body,tenantId:'beta'}})).status,401)
+  assert.equal((await machine(h,'/api/starter/tunnel/agent/enroll',{method:'POST',body:{...body,siteId:h.sites.b.site.id}})).status,401)
  }
  await fs.rename(join(state,'credential.json'),join(state,'credential-old-generation-'+old.generation+'.json'))
  await write(join(state,'enrollment.json'),material)
  const registered=JSON.parse(await h.resources.exec(agent,['/release/starteredge','register','-config','/fixture/edge.json','-enrollment-file','/agent-state/enrollment.json']));assert.equal(registered.status,'registered');await fs.unlink(join(state,'enrollment.json'))
- if(validateRegistration)assert.equal((await machine(h,'/api/starter/tunnel/agent/register',{method:'POST',body:{tenantId:material.tenantId,siteId:material.siteId,agentId:material.agentId,token:material.token}})).status,401)
+ if(validateRegistration)assert.equal((await machine(h,'/api/starter/tunnel/agent/enroll',{method:'POST',body:{tenantId:material.tenantId,siteId:material.siteId,agentId:material.agentId,token:material.token}})).status,401)
  await restart(h,'agent-a');await online(h,'a')
  // Old run's cancellation has completed; it cannot kill the newly loaded file.
  await wait(2100);await online(h,'a')

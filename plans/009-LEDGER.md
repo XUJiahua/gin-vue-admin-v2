@@ -1773,3 +1773,28 @@ sourceHash and sourceDataset/targetDataset. New reconnect case additionally
 proves a currently valid machine credential cannot enter human API and captures
 actual per-stream rotation/revoke stop times within the unchanged10s deadline.
 No historical result is relabelled to this source.
+
+afd8 reconnect runf50abb9f-fa56-4062-a1af-97b6ff5174e3 failed/cleanup success,
+Builddcb29dc4-fddb-414a-b734-ec744526d56f/raw674aa17a675bc146f82504c5c76c6d70bb69f0153c3cde7803b2d86b63be0de4.
+Actual NIC isolation/restore, Agent and controller restarts, distinct-target reads,
+no write replay and credential rotation stopping existing WS/SSE passed. Later
+registration-negative oracle got404: helper used nonexistent /agent/register,
+where actual independent CLI/source use /agent/enroll. Correct only the fixture
+URL and retain strict401 expectation for wrong parent/replay. Product unchanged.
+
+The broad milestone verify started directly against the changing implementation
+worktree8cc and ended after HEAD advanced; it is NOT fixed-Source gate evidence.
+It exited1/335.38s raw88b58f6d6bedf83748dfe99b809f67359d11e74e444b083902da567793cf3d97.
+Its internally frozen frontend-integration Sourceafd8 run3a790982 failed two
+original cases (320px200% and leaving-confirmed-action), cleanup success, raw
+02243bfbb8a14a384065d5c2bdd9d955bd9c360b9538ec5c28e41776a6eb8e01.
+Private trace extraction yields only finite fields: /src/utils/page.js and two
+nprogress resources at2026-12-08T00:07:27.791Z; /src/App.vue, pinia/directive
+and Vite env resources at00:08:06.627Z failed net::ERR_NETWORK_CHANGED/status-1.
+No me/capabilities requests or project DOM were reached in those failed pages.
+This coincided with our separately running network-mutating tunnel fixtures;
+that is an interference hypothesis, not proof of a project UI regression or a
+particular Docker event cause. Do not change product/deadlines/retry. Run a
+bounded same-afd8 frontend-integration control after ALL task network mutations
+finish, then use dedicated frozen checkouts for future full verification.
+Existing original identities/denominator stay intact; the raw failures remain.
