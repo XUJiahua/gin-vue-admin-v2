@@ -1,0 +1,26 @@
+// Real native launch regression; blank profile, no network/API/credentials.
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import * as fs from 'node:fs/promises'
+import {join} from 'node:path'
+import {tmpdir} from 'node:os'
+import {chromium} from '@playwright/test'
+import {nativeBrowserTemp} from '../../scripts/runtime-env/native-browser-temp.mjs'
+import {identity,alive} from '../../scripts/runtime-env/core.mjs'
+test('native browser uses bounded owned temp independently of deep Dataset path',{timeout:20000},async()=>{
+ const root=await fs.mkdtemp(join(tmpdir(),'nb-'));await fs.chmod(root,0o700)
+ const dataset=join(root,'instances','12345678-1234-1234-1234-123456789abc','private');await fs.mkdir(dataset,{recursive:true,mode:0o700})
+ let browser,owner,launchError
+ const report={classification:'real blank browser launch; no API/SSO',datasetPathBytes:Buffer.byteLength(dataset)}
+ try{
+  const temporary=await nativeBrowserTemp(root,dataset);report.selectedTempBytes=Buffer.byteLength(temporary)
+  try{browser=await chromium.launchServer({headless:true,host:'127.0.0.1',timeout:10000,env:{...process.env,TMPDIR:temporary},...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE}:{})});owner=await identity(browser.process().pid);assert.ok(owner)}catch(error){launchError=error;report.socketPathTooLong=String(error).includes('Socket path too long')}
+  report.launched=Boolean(browser)
+ }finally{
+  await browser?.close();report.ownedBrowserGone=owner?!await alive(owner):true
+  await fs.rm(root,{recursive:true});report.fixtureRootRemoved=await fs.lstat(root).then(()=>false,error=>{if(error.code==='ENOENT')return true;throw error})
+  console.log(JSON.stringify(report))
+ }
+ assert.equal(Boolean(launchError),false,'native blank launch failed; finite observation retained')
+ assert.equal(report.launched,true);assert.equal(report.ownedBrowserGone,true);assert.equal(report.fixtureRootRemoved,true)
+})
