@@ -1,6 +1,6 @@
 <template>
   <div ref="root" class="starter-account" @focusout="onFocusout">
-    <button ref="trigger" type="button" class="account-trigger" :aria-label="t('shell.accountMenu', { name })" :aria-controls="id" :aria-expanded="opened" :popovertarget="nativePopover ? id : undefined" :style="{ anchorName: anchor }" @click="toggleFallback"><el-icon aria-hidden="true"><User /></el-icon></button>
+    <button ref="trigger" type="button" class="account-trigger" :aria-label="t('shell.accountMenu', { name })" :aria-controls="id" :aria-expanded="opened" :popovertarget="nativePopover ? id : undefined" :style="{ anchorName: anchor }" @focus="dismissActionHints" @click="toggleFallback"><el-icon aria-hidden="true"><User /></el-icon></button>
     <div ref="panel" :id="id" class="account-panel" :popover="nativePopover ? 'auto' : undefined" :hidden="!nativePopover && !opened" :style="{ positionAnchor: anchor, '--account-top': top, '--account-end': end }" @beforetoggle="beforeToggle" @toggle="onToggle">
       <p>{{ t('shell.account') }}<strong>{{ name }}</strong></p>
       <el-button :disabled="busy" :loading="busy" @click="signOut">{{ t('shell.logout') }}</el-button>
@@ -10,6 +10,7 @@
 <script setup>
 import { nextTick, onMounted, onUnmounted, ref, useId } from 'vue'
 import { User } from '@element-plus/icons-vue'
+import { dismissActionHints } from './IconAction.vue'
 import { t } from '@/starter/locale'
 import { useModalPause } from '@/starter/presentation'
 defineProps({ name: { type: String, required: true }, busy: Boolean })
