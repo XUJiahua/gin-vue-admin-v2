@@ -1,4 +1,5 @@
 import { readApplication } from '../../scripts/validate-application-branding.mjs'
+import { resolve } from 'node:path'
 
 export const escapeHTML = value => value.replace(/[&<>"']/gu, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character])
 export function applicationHead() {
@@ -8,7 +9,8 @@ export function applicationHead() {
     configResolved(config) { root = config.root },
     transformIndexHtml: {
       order: 'pre',
-      async handler(html) {
+      async handler(html, context) {
+        if (resolve(context.filename) !== resolve(root, 'index.html')) return html
         const application = await readApplication(root)
         const values = { __APPLICATION_NAME__: application.name['zh-CN'], __APPLICATION_FAVICON__: application.favicon || '/application-mark.svg', __APPLICATION_SUBTITLE__: application.subtitle['zh-CN'] }
         for (const [token, value] of Object.entries(values)) {

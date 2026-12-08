@@ -21,3 +21,8 @@ state；断言替换不等于已经通过，执行结果由各次run/source/buil
 fault-injected-live项互斥，分别有独立Source/caseID；不把无Logo声明伪作注入故障。
 长About的End读取等待原严格滚动底部条件。Firefox焦点完整几何条件保持，scroll-margin
 改变真实产品的原生焦点滚动，不把CSS/ARIA当200%文本或读屏验收。
+
+296 QA之后再增加1项真实延迟脚本到达的登录chrome回归，当前module-quality分母23（原22
+不删除），单列fault-injected-live；工具helper等待实际details挂载再检查/打开。品牌head unit
+新增辅助HTML入口回归，原状态30+品牌5=35。两实例case本身标题/ID及所有业务/ID隔离断言
+保持，只修Vite主入口接缝；Orca保留原任务先后，再检查应用名并观测实际PCM完成。

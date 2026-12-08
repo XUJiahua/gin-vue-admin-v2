@@ -23,11 +23,31 @@ const processes=[],handles=[]
 function launch(command,args){const logfile=join(out,'process-'+processes.length+'.log');const handle=fs.open(logfile,'wx',0o600);return handle.then(h=>{handles.push(h);const child=spawn(command,args,{env,stdio:['ignore',h.fd,h.fd]});processes.push(child);return child})}
 const debug=join(out,'orca-debug.log')
 async function speech(text,start=0){for(let n=0;n<150;n++){const log=await fs.readFile(debug,'utf8').catch(()=> '');if(log.slice(start).split('\n').some(line=>line.includes('SPEECH OUTPUT:')&&line.includes(text)))return;await new Promise(r=>setTimeout(r,200))}throw Error('Orca did not announce '+text)}
+// Wait on the task-private PCM monitor, not a guessed utterance duration.
+async function capturedSpeechEnd(path, startOffset) {
+ const file=await fs.open(path,'r')
+ try{
+  const header=Buffer.alloc(1024);await file.read(header,0,header.length,0)
+  let rate,align,dataOffset
+  if(header.toString('ascii',0,4)!=='RIFF'||header.toString('ascii',8,12)!=='WAVE')throw Error('expected owned WAV capture')
+  for(let at=12;at+8<header.length;){const size=header.readUInt32LE(at+4),kind=header.toString('ascii',at,at+4);if(kind==='fmt '){if(header.readUInt16LE(at+8)!==1||header.readUInt16LE(at+22)!==16)throw Error('expected PCM16 capture');rate=header.readUInt32LE(at+16);align=header.readUInt16LE(at+20)}if(kind==='data'){dataOffset=at+8;break}at+=8+size+(size%2)}
+  if(!rate||!align||!dataOffset)throw Error('incomplete WAV capture header')
+  let position=Math.max(startOffset,dataOffset),heard=false,quiet=0,observed=0
+  position-=((position-dataOffset)%align)
+  for(let attempt=0;attempt<240;attempt++){
+   const size=(await file.stat()).size,count=Math.min(size-position,256*1024)
+   if(count>0){const bytes=Buffer.alloc(count-count%align);const {bytesRead}=await file.read(bytes,0,bytes.length,position);position+=bytesRead;observed+=bytesRead;let audible=false;for(let at=0;at+1<bytesRead;at+=2)if(Math.abs(bytes.readInt16LE(at))>16){audible=true;break}if(audible){heard=true;quiet=0}else if(heard)quiet+=bytesRead;if(heard&&quiet>=rate*1.5)return {heard:true,quietMilliseconds:quiet/rate*1000,bytesObserved:observed,startOffset,endOffset:position,oracle:'new PCM activity after brand focus followed by at least1.5s quiet on the dedicated null-sink monitor'}}
+   await new Promise(resolve=>setTimeout(resolve,500))
+  }
+  throw Error('application-name capture did not reach audible completion')
+ }finally{await file.close()}
+}
+
 let browser,status='failed'
 try{
  await launch('Xvfb',[display,'-screen','0','1400x1100x24','-nolisten','tcp']);await new Promise(r=>setTimeout(r,500))
  await fs.mkdir(join(out,'speech'),{mode:0o700})
- await launch('parec',['--server='+env.PULSE_SERVER,'--device='+env.PULSE_SOURCE,'--file-format=wav',join(out,'orca-speech.wav')])
+ await launch('parec',['--server='+env.PULSE_SERVER,'--device='+env.PULSE_SOURCE,'--format=s16le','--rate=44100','--channels=2','--file-format=wav',join(out,'orca-speech.wav')])
  await launch('speech-dispatcher',['--run-single','--communication-method','unix_socket','--socket-path',join(runtime,'speech.sock'),'--pid-file',join(runtime,'speech.pid'),'--log-dir',join(out,'speech'),'--timeout','0'])
  browser=await chromium.launchPersistentContext(join(out,'profile'),{headless:false,locale:'zh-CN',executablePath:'/usr/bin/google-chrome',chromiumSandbox:true,env,viewport:{width:1280,height:900},args:['--force-renderer-accessibility','--ozone-platform=x11']})
  await browser.grantPermissions(['clipboard-read','clipboard-write'],{origin:target.origins.local})
@@ -47,8 +67,6 @@ try{
  await fs.writeFile(join(out,'native-label-calibration.json'),JSON.stringify({status:'passed',oracle:'real Orca SPEECH OUTPUT for native HTML label/input'}),{mode:0o600})
  await page.goto(target.origins.local+'/#/starter/qualitytasks')
  await page.getByRole('heading',{name:'产品质量任务管理'}).waitFor()
- const brandSpeechStart=(await fs.readFile(debug,'utf8')).length
- await page.getByRole('link',{name:applicationName,exact:true}).focus();await speech(applicationName,brandSpeechStart)
 
  const create=page.getByRole('button',{name:'新建产品质量任务'})
  await create.focus();await page.keyboard.press('Enter')
@@ -80,8 +98,13 @@ try{
  await page.waitForTimeout(3500)
  await page.keyboard.press('Escape');await expect(about).toBeFocused()
  await page.screenshot({path:join(out,'about-focus-return-orca.png'),fullPage:true})
+ const brandAudioStart=(await fs.stat(join(out,'orca-speech.wav'))).size
+ const brandSpeechStart=(await fs.readFile(debug,'utf8')).length
+ await page.getByRole('link',{name:applicationName,exact:true}).focus();await speech(applicationName,brandSpeechStart)
+ const completedAudio=await capturedSpeechEnd(join(out,'orca-speech.wav'),brandAudioStart)
+ await fs.writeFile(join(out,'application-name-audio-end.json'),JSON.stringify(completedAudio,null,2),{mode:0o600})
  status='passed'
- await fs.writeFile(join(out,'assertions.json'),JSON.stringify({status:'ui-tasks-completed-speech-proof-pending',source:target.source,build:target.build,checks:['real Orca form label speech','native keyboard cancel returns focus','real CRUD','hidden owner location and breadcrumb traversal','real Orca copy status speech','exact original clipboard bytes']},null,2),{mode:0o600})
+ await fs.writeFile(join(out,'assertions.json'),JSON.stringify({status:'ui-tasks-completed-speech-proof-pending',source:target.source,build:target.build,checks:['real Orca form label speech','native keyboard cancel returns focus','real CRUD','hidden owner location and breadcrumb traversal','real Orca copy status speech','exact original clipboard bytes','real application-name speech followed by captured PCM completion']},null,2),{mode:0o600})
 }finally{
  if(browser)try{await browser.close()}catch(e){status='failed';await fs.writeFile(join(out,'browser-cleanup-failure.log'),String(e.stack),{mode:0o600})}
  for(const p of processes.reverse())if(p.exitCode===null&&p.signalCode===null){p.kill('SIGTERM');await Promise.race([new Promise(r=>p.once('exit',r)),new Promise(r=>setTimeout(r,3000))]);if(p.exitCode===null&&p.signalCode===null){p.kill('SIGKILL');await new Promise(r=>p.once('exit',r))}}

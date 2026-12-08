@@ -89,3 +89,30 @@ M4：固定新head完整本地适用门禁/CI/恢复/性能/加密roundtrip，18
 - 新Logo404展示case按配置能力命名：默认空Logo为live；独立定制Source真实404为
   fault-injected-live，results仅补exact-title分类，不改runner schema/选择/fixture或安全分母。
   010已明确无冲突。新public Pulse工具READY hash5adbf3b7…已核，仅工具就绪，Orca仍待实际跑。
+
+## 296 QA/CI 红例与最小接缝修复（尚未套到下一候选）
+
+- 296 root Build a51ce79b/physical458ace9e/canonical b3193d5c；root新预览32443与14生产图保留。
+  rich373c27a7独立28/28、role14/14、query12/12与embedded12/12全pass；
+  custom bf8897c0/Build22c65dec当时module-quality22/22与完整原生textZoom2/full1皆pass。
+- 296 PR CI47984969119实际17=14success/3failure（generated/delivery/gate），不是全绿；
+  push47984961212实际事件另列。父独立解密generated75/75与delivery295/295逐hash/mode核，
+  safe-summary hash cd428979…；cipher/raw原件均保留，不读operator key或复制fill片段。
+- generated实际为workorders两实例case25ae…，dev Source296/canonical b3193d5c，Build/artifact
+  null；不是app3。公开typed owned结果与父安全locator一致。精确单项本地复现first-instance
+  cell缺失，实际Vite日志确认Missing application HTML token；公开transform hook直接调用实际
+  auxiliary HTML亦红。根因是applicationHead误把每个HTML入口当主index。按官方ctx.filename
+  只变换主index，辅助入口原字节不改，主入口仍严格要求品牌token；独立unit先红后绿。
+  不手补generated-instances HTML或生成页面，不改变useId/描述ID/原业务断言。
+- delivery实际为英文320品牌case fbd…edc55，selectOption等待page.locator(select)；CI Source296/
+  b3193d5c/Build1bfba8f2/artifact14ecd324…，非本地a51。新Dataset真实production脚本到达门控
+  复现旧tools helper在组件挂载前返回：closed/hidden；同一实际资产、只等待details attached后
+  opens/visible/实际selectOption成功。新增独立fault-injected-live延迟chrome回归，保留默认
+  2语言×4尺寸任务，module-quality新分母23；没有固定sleep、force-click或宽松可达断言。
+- official Orca296校准/应用名/cmn/非静音通过，但后续字段朗读缺失，failed保留。相同Source/
+  Build的新Dataset单变量把新增品牌focus放到原任务之后，原字段/导航/复制/About加应用名六
+  speech信号全pass。第二独立probe进一步观测实际PCM新声音→至少1.5秒静音，全6信号通过，
+  而不是猜15秒已读完；bytesObserved16,612,920。只调整harness检查顺序与显式PCM16捕获/
+  完成观测，不改产品DOM、权限或角色；下一固定候选仍须跑公开official入口。
+- 旧22绿/CI红/native/probe的controller、派生Source、physical/canonical、Build与artifact分列。
+  新代码尚未宣称全部门禁；不修改旧candidate结果/录音/cipher或签收78与8cc。

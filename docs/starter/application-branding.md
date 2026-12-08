@@ -18,6 +18,9 @@
 协议相对URL、data和远程Logo。文件须存在并解析在本项目public内。名称/说明按文本转义，
 不支持HTML、模板表达式或脚本；链接仅由用户激活。远程资料页不会自动请求。
 
+Vite品牌head插件只变换主`web/index.html`；其他独立HTML入口保留自己的title与内容，
+不要求提供主应用占位符。应用路由共用该主入口。
+
 同一声明被初始HTML title/favicon/description、登录副标题、主布局、路由标题、图标名称
 和“关于应用”消费。图形邻接可见名称时为装饰，独立Logo仍有应用名称。语言切换沿既有
 LanguagePicker，不改变session、tenant或表单输入。缺图不会回到上游Logo或GVA文字。

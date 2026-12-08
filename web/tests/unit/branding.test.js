@@ -45,13 +45,25 @@ test('initial HTML shares the static application declaration and escapes literal
     const value = structuredClone(declaration); value.name['zh-CN'] = '</title><script>alert(1)</script>'
     await writeFile(join(root, 'application.json'), JSON.stringify(value))
     const plugin = applicationHead(); plugin.configResolved({ root })
-    const html = await plugin.transformIndexHtml.handler('<title>__APPLICATION_NAME__</title><link rel="icon" href="__APPLICATION_FAVICON__"><meta name="description" content="__APPLICATION_SUBTITLE__">')
+    const html = await plugin.transformIndexHtml.handler('<title>__APPLICATION_NAME__</title><link rel="icon" href="__APPLICATION_FAVICON__"><meta name="description" content="__APPLICATION_SUBTITLE__">', { filename: join(root, 'index.html') })
     assert.ok(html.includes('&lt;/title&gt;&lt;script&gt;'))
     assert.ok(!html.includes('<script>'))
     assert.ok(html.includes('/application-mark.svg'))
     await symlink(join(root, 'application.json'), join(root, 'public/escaped.svg'))
     value.logo.light = '/escaped.svg'; await writeFile(join(root, 'application.json'), JSON.stringify(value))
     await assert.rejects(readApplication(root), /public static file/)
+  } finally { await rm(root, { recursive: true }) }
+})
+test('application head leaves the real auxiliary Vue entry untouched while requiring main entry tokens', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'starter-brand-entry-'))
+  try {
+    await mkdir(join(root, 'public'))
+    await writeFile(join(root, 'public/application-mark.svg'), '<svg/>')
+    await writeFile(join(root, 'application.json'), JSON.stringify(declaration))
+    const plugin = applicationHead(); plugin.configResolved({ root })
+    const auxiliary = await readFile(new URL('../fixtures/generated-instances.html', import.meta.url), 'utf8')
+    assert.equal(await plugin.transformIndexHtml.handler(auxiliary, { filename: join(root, 'tests/fixtures/generated-instances.html') }), auxiliary)
+    await assert.rejects(plugin.transformIndexHtml.handler(auxiliary, { filename: join(root, 'index.html') }), /Missing application HTML token/)
   } finally { await rm(root, { recursive: true }) }
 })
 test('local sprite deterministically preserves all seven actual icon identifiers without active content', async () => {

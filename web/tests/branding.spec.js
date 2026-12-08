@@ -5,6 +5,7 @@ const application = JSON.parse(readFileSync(new URL('../application.json', impor
 const personas = JSON.parse(readFileSync(process.env.STARTER_E2E_PERSONAS, 'utf8'))
 async function tools(page) {
   const disclosure = page.locator('details.starter-tools-disclosure')
+  await expect(disclosure).toBeAttached()
   if (await disclosure.locator('summary').isVisible() && !await disclosure.evaluate(node => node.open)) {
     await disclosure.locator('summary').focus(); await page.keyboard.press('Enter')
     await expect(disclosure).toHaveJSProperty('open', true)
@@ -77,6 +78,29 @@ for (const language of ['zh-CN', 'en-US']) for (const width of [1440, 1280, 390,
   await page.getByRole('button', { name: english ? 'Sign out' : '退出登录', exact: true }).click()
   await expect(page.getByPlaceholder(english ? 'Enter your username' : '请输入用户名')).toBeVisible()
   await noNotice(page)
+})
+
+test('008-B fault-injected-live delayed login chrome still opens the mobile language control', async ({ page }, info) => {
+  await page.setViewportSize({ width: 320, height: 900 })
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  await page.route('**/assets/*.js', async route => { await gate; await route.continue() })
+  const requested = page.waitForRequest(request => new URL(request.url()).pathname.startsWith('/assets/') && new URL(request.url()).pathname.endsWith('.js'))
+  try {
+    await page.goto('/#/login', { waitUntil: 'commit' })
+    await requested
+    const opening = tools(page)
+    // Observe the document while the actual application scripts are still held.
+    await page.evaluate(() => document.readyState)
+    release()
+    await opening
+    await expect(page.locator('details.starter-tools-disclosure')).toHaveJSProperty('open', true)
+    await expect(page.locator('select')).toBeVisible()
+    await page.locator('select').selectOption('en-US')
+    await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible()
+    await expect(page.locator('.application-name')).toHaveText(application.name['en-US'])
+    await page.screenshot({ path: info.outputPath('delayed-login-language.png'), fullPage: true, animations: 'disabled' })
+  } finally { release() }
 })
 
 test('008-B production local SVG sprite renders every original symbol through the public SVG use API', async ({ page }, info) => {
