@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import {Environment} from './environment.mjs'
 import {TunnelResources} from './tunnel-resources.mjs'
 import {json,write,fail,run} from './core.mjs'
-import {enterTunnelLogin,configureTunnelPresentation} from './tunnel-login.mjs'
+import {enterTunnelLogin,configureTunnelPresentation,waitForTunnelControlCallback} from './tunnel-login.mjs'
 import {finiteBrowserError,viewObservation,observeLaunch,observedResult} from './tunnel-attribution.mjs'
 
 // Test/operator waits are finite; this does not alter any product deadline.
@@ -63,11 +63,17 @@ export class TunnelBrowser {
  async login(name='alice'){
   assert.ok(Object.hasOwn(this.c.people,name));await enterTunnelLogin(this.context,this.page,this.c.origins.control+'/#/login')
   await this.page.locator('#username').fill(this.c.people[name].username);await this.page.locator('#password').fill(this.c.people[name].password);await this.page.locator('#kc-login').click()
-  await this.page.waitForURL(u=>u.origin===this.c.origins.control&&!u.pathname.includes('/callback')&&!u.hash.startsWith('#/login'))
+  await this.controlCallback()
   const me=await this.page.evaluate(async()=>{const r=await fetch('/api/starter/me');return {status:r.status,body:await r.json()}})
   assert.equal(me.status,200);assert.equal(me.body.data.principal.subject,this.c.subjects.control[name])
   this.lastLocalIdentity={person:name,subject:me.body.data.principal.subject,memberships:me.body.data.memberships}
   this.steps.push({step:'real controller Keycloak login '+name,passed:true})
+ }
+ async controlCallback(){
+  const row={case:this.caseKey||'tunnel',pageKey:'control',phase:'control-callback-public-view',at:Date.now(),status:'pending'};this.attribution.push(row)
+  try{await waitForTunnelControlCallback(this.page,this.c.origins.control);row.status='fulfilled'}
+  catch(error){row.status='rejected';row.error=this.recordFailure(error,'control',row.phase);throw error}
+  finally{Object.assign(row,await viewObservation(this.page));row.endedAt=Date.now()}
  }
  async seedEdges(){
   await this.page.getByRole('navigation',{name:'业务导航',exact:true}).getByRole('link',{name:'边缘隧道',exact:true}).click()

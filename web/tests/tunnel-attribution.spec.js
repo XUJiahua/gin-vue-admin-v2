@@ -58,7 +58,7 @@ async function owned(browser, baseURL, testInfo, operation) {
 
 test('TN focused held capabilities across callback projects and original site launch', async ({ browser, baseURL }, testInfo) => {
   await owned(browser, baseURL, testInfo, async ({ context, page, harness, report, route, releases }) => {
-    const held = signal(), release = signal(), siteRequested = signal()
+    const held = signal(), release = signal(), callbackArmed = signal()
     releases.push(release.resolve)
     await route('**/api/starter/capabilities', async r => { held.resolve(); await release.promise; await r.fulfill({ json: envelope(caps) }) })
     let postCount = 0
@@ -69,17 +69,21 @@ test('TN focused held capabilities across callback projects and original site la
     const liveMe = await page.evaluate(async () => (await fetch('/api/starter/me')).status)
     expect(liveMe).toBe(200)
     report.observations.push({ phase: 'URL and independent live-me boundary', liveMe, ...await snapshot(page) })
-    const goto = page.goto.bind(page)
-    page.goto = async (...args) => { const response = await goto(...args); siteRequested.resolve(); return response }
-    const launched = harness.launch('a', false, { probe: false }).then(value => ({ status: 'fulfilled', value }), error => ({ status: 'rejected', error }))
-    await finite(siteRequested.promise)
-    report.observations.push({ phase: 'requested site before capabilities release', ...await snapshot(page) })
+    const goto = page.goto.bind(page), waitForURL = page.waitForURL.bind(page)
+    let siteNavigations = 0
+    page.goto = async (...args) => { siteNavigations++; return goto(...args) }
+    page.waitForURL = (...args) => { const result = waitForURL(...args); callbackArmed.resolve(); return result }
+    const launched = harness.controlCallback().then(() => harness.launch('a', false, { probe: false })).then(value => ({ status: 'fulfilled', value }), error => ({ status: 'rejected', error }))
+    await finite(callbackArmed.promise)
+    report.observations.push({ phase: 'callback wait armed before capabilities release', siteNavigations, ...await snapshot(page) })
+    expect(siteNavigations).toBe(0)
     release.resolve()
     const result = await launched
     report.originalLaunch = { status: result.status, postCount, attribution: harness.attribution, privateErrors: harness.privateFailures }
     report.observations.push({ phase: 'both original waits settled', ...await snapshot(page) })
     if (result.status === 'rejected') throw result.error
     expect(postCount).toBe(1)
+    expect(siteNavigations).toBe(1)
     await expect(result.value.getByRole('heading', { name: '合成边缘到达', exact: true })).toBeVisible()
     expect(report.observations.at(-1).routerCommitted).toBe('tunnel-site')
   })
@@ -102,11 +106,22 @@ for (const status of [429, 200]) test('TN focused required projects lazy depende
       window.finiteImportObservation = []
       router.onError(error => window.finiteImportObservation.push({ at: Date.now(), name: error.name === 'TypeError' ? 'TypeError' : 'other', dynamicImport: /dynamically imported|module script/.test(error.message) }))
     })
+    const moduleResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/src/view/starter/projects.vue' && !new URL(response.url()).searchParams.has('vue'))
     await page.goto(baseURL + '/#/starter/projects')
     await finite(received.promise)
+    const actualStatus = (await moduleResponse).status()
+    let renderError
     try { await page.getByRole('button', { name: '新建项目', exact: true }).waitFor(); report.originalRender = 'fulfilled' }
-    catch (error) { report.originalRender = 'rejected'; report.failureClass = error.name; throw error }
-    finally { report.requiredModule = { label: 'actual projects route component', status, requests }; report.observations.push({ ...await snapshot(page), importErrors: await page.evaluate(() => window.finiteImportObservation) }) }
+    catch (error) { report.originalRender = 'rejected'; report.failureClass = error.name; renderError = error }
+    finally { report.requiredModule = { label: 'actual projects route component', status, actualStatus, requests }; report.observations.push({ ...await snapshot(page), importErrors: await page.evaluate(() => window.finiteImportObservation) }) }
     expect(requests).toBe(1)
+    expect(actualStatus).toBe(status)
+    if (status === 429) {
+      expect(renderError?.name).toBe('TimeoutError')
+      await expect(page.getByRole('button', { name: '新建项目', exact: true })).toHaveCount(0)
+      expect(report.observations.at(-1).routerCommitted).toBe('home')
+      expect(report.observations.at(-1).applicationCommitted).toBe('home')
+      expect(report.observations.at(-1).importErrors).toEqual([{ at: expect.any(Number), name: 'TypeError', dynamicImport: true }])
+    } else if (renderError) throw renderError
   })
 })

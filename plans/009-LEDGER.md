@@ -2194,4 +2194,36 @@ one focused spec, remove cross-spec import. Other suites, original test sources/
 identities, runner lifecycle/source guard unchanged. New three selections remain
 independent. No new controller/framework/preview/Docker; no runtime mechanism yet
 executed and no new acceptance claim. Continue only predeclared selected schedules.
+
+bc5450fb actual selected schedules, all one case/retry0/cleanup success and actual
+owned-context close/pending handlers0: held51e1769d exit1/29.10s, outerraw
+0414828a21657b7a52d4d7fdc979ff812cf6187ecbbca4f92dc201a316f0b1a6;
+lazy429963269b1 exit1/29.66s, outerraw
+6803c0278920976edb851c7bd22f523be182da536252432c7f9ba693582ddf7d;
+lazy200065c14d2 exit0/19.66s, outerraw
+23de9ca03451c8759b998f1476d61ea3bebbfdec113e14f5d198bc61bf66e353.
+External full safe facts focused-schedules-bc5450fb.json SHA
+9ecc2a0e141514a91c31ced86e8ff804adfcc3be0ce191ecbd744d9391b8fa84.
+Held router/application actually ended projects after requesting site; separate
+click/page errors and zero open/POST/pages. Required real projects.vue429 generated
+actual TypeError dynamic import failure; original render rejected;200 rendered.
+No CI cause claim; three intended schedules stop here. Parent authorizes the
+minimal concurrent absolute10s public callback-ready helper repair and focused
+green, plus explicit expected rejection contract for429; no product policy fix.
+DECISIONS records the named release ordering adjustment, not identical-timing claim.
+
+Concentrated helper repair under development: controlCallback uses one absolute
+10000ms deadline for concurrently armed URL and public main exact Projects-heading
+waits, joins both outcomes and preserves original exception. Original live-me and
+exact subject follow unchanged. No product code/authority/admission changes.
+Held regression releases held capabilities when the new callback wait is armed,
+asserts zero site navigation while held, then demands original launch/singlePOST/
+actual edge page and committed site. The timing-control change is explicit above.
+429 test retains the original10s render rejection and now requires actual429,
+one actual required module, TypeError dynamic-import error, absent exact button
+and unchanged home commit; it is an expected-negative contract, not admission fix.
+200 control's successful original action remains independent bc5450fb evidence;
+do not rerun it merely for source movement. New tiny attribution safety units
+join the existing finite CI tunnel-unit list. Syntax/units2/2/lint exit0; focused
+repair green and expected-negative execution still pending before this commit.
 /home/jiahua/.local/state/starter-tunnel-module-11my3o3u/integration-e255-development/remaining-locale-factory-fix.json SHA 02973602efac0eb2463518f369c78c36af7b9e80ef7703f956ef44ba7479588a.

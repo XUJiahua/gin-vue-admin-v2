@@ -1329,8 +1329,8 @@ resource or admission-budget change. Three falsifiable predictions:
    target button, while its200 control commits/renders. This demonstrates the
    missing-dependency mechanism only, not CI's admission occupancy or failed edge.
 
-Use one focused spec imported by existing application.spec.js, hence the existing
-frontend-integration runner, real index/main/router/navigation/context/session/
+Use one focused spec explicitly listed beside application.spec.js in the existing
+frontend-integration project/runner, real index/main/router/navigation/context/session/
 application layout/site component and original TunnelBrowser.launch. API responses
 are finite synthetic fixtures, as in existing application tests; no real IdP claim.
 The existing dev-fixture lifecycle uses local backend/Vite, not Docker or a new
@@ -1355,3 +1355,31 @@ web lint:starter; task Chrome149 and scripts/test-e2e.mjs --suite frontend-integ
 --source <local-clean-test-commit> --case <exact named schedule>. Record actual red,
 control and regression verdicts separately, never equate observer exit0 with a
 successful original action. No push/full CI before a real repair is justified.
+
+The three actual bc5450fb schedules are now frozen externally. Held capabilities
+produced a real original-launch red: URL/live-me200, requested site hash while
+both actual router/application uncommitted, then projects committed after release;
+click and page waits each rejected, zero open/POST/pages. The required projects
+module429 produced actual router dynamic-import failure and no New Project;
+its200 control committed/rendered projects. These prove controlled mechanisms,
+not historical CI causation/admission occupancy or a product-router defect.
+
+Parent accepts one minimal operator contract repair: replace control callback's
+URL-only readiness with URL plus exact public main Projects heading (normal or
+existing blocked view) concurrently inside one absolute10000ms window. Both waits
+settle/join; no added sequential10s, original live-me/subject checks follow.
+No authority or product router/login/admission change. The held regression now
+arms this same callback helper before the original launch; release the same held
+capabilities on the named callback-wait-armed event, first assert no requested-site
+navigation yet. The old schedule released on premature site navigation, an event
+the repaired contract intentionally prevents while held. Record this scheduler
+ordering difference explicitly, rather than claim an unchanged injection timing.
+Then require the actual original launch, exactly onePOST/page/open and committed
+site. No extra preview observation or other mechanism schedule is added.
+
+Converge the429 case into an explicit expected import/render-rejection regression:
+actual HTTP429, actual dynamic-import error, exact button absent, no successful
+commit to projects. Keep the original10s render wait and preserve its rejection.
+The independent200 control must still render. This negative becoming a successful
+test does not repair admission; original formal cold success/no-unexpected-events
+assertions stay unchanged. The prior intentionally red test/raw/Source remain.
