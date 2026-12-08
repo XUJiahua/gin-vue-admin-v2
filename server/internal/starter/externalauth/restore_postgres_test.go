@@ -63,6 +63,21 @@ func restoreRequire(t *testing.T, err error, phase string) {
 		t.Fatal("recovery phase failed: " + phase)
 	}
 }
+
+// TempDir's numbered leaf follows the process umask. Credential parents must
+// be explicitly private even when tests run under the ordinary CI umask.
+func restorePrivateDirectory(t *testing.T) string {
+	t.Helper()
+	directory := t.TempDir()
+	restoreRequire(t, os.Chmod(directory, 0700), "private recovery directory mode")
+	info, err := os.Lstat(directory)
+	restoreRequire(t, err, "private recovery directory identity")
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 || info.Mode().Perm() != 0700 {
+		t.Fatal("recovery directory is not private")
+	}
+	return directory
+}
+
 func restoreDB(t *testing.T, d restoreDataset) *gorm.DB {
 	t.Helper()
 	db, e := gorm.Open(postgres.Open(d.OwnerDSN), &gorm.Config{Logger: logger.Discard})
@@ -527,7 +542,7 @@ func TestDedicatedPostgresWholeRestoreQuarantinesTrust(t *testing.T) {
 	restoreRequire(t, e, "retained agent")
 	fresh, e := restored.RotateAgent(human, "alpha", agent.ID, current.Version)
 	restoreRequire(t, e, "explicit fresh credential approval")
-	directory := t.TempDir()
+	directory := restorePrivateDirectory(t)
 	caPath := filepath.Join(directory, "ca.crt")
 	restoreRequire(t, os.WriteFile(caPath, ca, 0600), "edge CA")
 	materialPath := filepath.Join(directory, "enrollment.json")
