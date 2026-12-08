@@ -1498,7 +1498,10 @@ func TestStarterLegacyEnvironmentCannotExposeWireText(t *testing.T) {
 		if e != nil || string(body) != dataCanary {
 			t.Fatal("synthetic WSS DATA did not round trip")
 		}
-		if e = h.agent.conn.WriteMessageContext(context.Background(), websocket.BinaryMessage, time.Now().Add(time.Second), newErrorMessage(100, errors.New(errorCanary)).Bytes()); e != nil {
+		// A conforming incoming Error frame can carry arbitrary bounded peer text.
+		// Bypass only the local outgoing errorPayload sanitizer in this peer fixture,
+		// never the real incoming decoder or its limits.
+		if e = h.agent.conn.WriteMessageContext(context.Background(), websocket.BinaryMessage, time.Now().Add(time.Second), (&message{id: nextid(), connID: 100, messageType: Error, bytes: []byte(errorCanary)}).Bytes()); e != nil {
 			t.Fatal("real WSS error-control probe failed")
 		}
 		// A later successful request on the same ordered websocket is a processing
