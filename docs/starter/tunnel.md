@@ -1,6 +1,7 @@
-# 可选隧道（009 实施中）
+# 可选隧道
 
-尚未完成安装/启用验收，当前不能部署成可用隧道产品。独立验收状态见
+本页描述安装与运维步骤。实际使用前须核对当前 Source 的完整验收与审查证据；
+不能仅凭本页或历史 Source 的通过结果部署。独立验收状态见
 [合同](../../plans/009-starter-tunnel-module.md) 与 [账本](../../plans/009-LEDGER.md)。
 高级模块接入流程见 [advanced-modules](advanced-modules.md)。
 
@@ -40,7 +41,7 @@ Cookie 按 hostname 隔离，换端口不构成隔离；中控与应用不能共
 
 `-ack-stopped` 是 operator 对停机事实的明确确认，不是进程探测。DB table lock 只能
 保护本事务，不能阻止仍运行的旧授权交换在提交后插入会话。工具不会在 HTTP 或
-应用启动时自动清表。隧道管理/网关的整体切换与数据保留门禁仍待实施验证。
+应用启动时自动清表。切换前须按当前 Source 验证隧道管理/网关停启、数据保留与旧入口拒绝。
 
 ## 独立 Agent 与发布配置
 
@@ -97,7 +98,7 @@ Unix/Linux Agent 的显式 `run` 命令接收 operator 对本 Agent 进程发送
 中控沿原 observe-token 保护的 metrics 提供 `starter_go_goroutines`。这些数是
 采样观测，不能代替 worker/连接 Close 验证或冒称连续峰值。
 
-## 恢复目标的显式信任隔离（恢复演练仍待最终门禁）
+## 恢复目标的显式信任隔离
 
 先将备份恢复到独立、停机的本部署目标，核 schema/checksum 与完整行摘要，
 再操作该目标的 operator DSN。不得启动恢复的中控 HTTP/worker 后才清旧信任。
