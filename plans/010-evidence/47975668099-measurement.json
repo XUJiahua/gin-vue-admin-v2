@@ -1,0 +1,374 @@
+{
+  "runId": 47975668099,
+  "url": "https://github.com/XUJiahua/gin-vue-admin-v2/actions/runs/47975668099",
+  "head": "32f98eebae47c6e43126b7f66b9daa7236ac155c",
+  "event": "pull_request",
+  "createdAt": "2026-12-08T03:02:50Z",
+  "conclusion": "failure",
+  "wallSeconds": 182.0,
+  "cache": "setup-go dependency cache enabled; pnpm/browser uncached candidate. API durations do not establish hit/miss; baseline cache hit/miss unknown. Shared hosted runner contention is observed in queueSeconds.",
+  "jobs": [
+    {
+      "job": "changes",
+      "id": 147172312314,
+      "status": "completed",
+      "conclusion": "failure",
+      "queueSeconds": 42.0,
+      "executionSeconds": 8.0,
+      "runner": "GitHub Actions 1000005986",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 2.0
+        },
+        {
+          "name": "Run node scripts/ci-lanes.mjs",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "TEST ONLY DO NOT MERGE \u2014 deliberate active-job failure",
+          "conclusion": "failure",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run node --test scripts/ci-lanes.test.mjs",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/setup-node@v4",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success",
+          "seconds": 0.0
+        }
+      ]
+    },
+    {
+      "job": "default-shape",
+      "id": 147172693373,
+      "status": "completed",
+      "conclusion": "skipped",
+      "queueSeconds": 0.0,
+      "executionSeconds": null,
+      "runner": null,
+      "steps": []
+    },
+    {
+      "job": "starter-gate",
+      "id": 147172693393,
+      "status": "completed",
+      "conclusion": "failure",
+      "queueSeconds": 126.0,
+      "executionSeconds": 5.0,
+      "runner": "GitHub Actions 1000006003",
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Run actions/setup-node@v4",
+          "conclusion": "success",
+          "seconds": 1.0
+        },
+        {
+          "name": "Require all declared jobs including release and strict TLS",
+          "conclusion": "failure",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/setup-node@v4",
+          "conclusion": "skipped",
+          "seconds": 0.0
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success",
+          "seconds": 0.0
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success",
+          "seconds": 0.0
+        }
+      ]
+    },
+    {
+      "job": "dependencies",
+      "id": 147172693465,
+      "status": "completed",
+      "conclusion": "skipped",
+      "queueSeconds": 0.0,
+      "executionSeconds": null,
+      "runner": null,
+      "steps": []
+    },
+    {
+      "job": "docs",
+      "id": 147172693498,
+      "status": "completed",
+      "conclusion": "skipped",
+      "queueSeconds": 0.0,
+      "executionSeconds": null,
+      "runner": null,
+      "steps": []
+    },
+    {
+      "job": "backend",
+      "id": 147172693672,
+      "status": "completed",
+      "conclusion": "skipped",
+      "queueSeconds": 0.0,
+      "executionSeconds": null,
+      "runner": null,
+      "steps": []
+    },
+    {
+      "job": "evolution",
+      "id": 147172693683,
+      "status": "completed",
+      "conclusion": "skipped",
+      "queueSeconds": 0.0,
+      "executionSeconds": null,
+      "runner": null,
+      "steps": []
+    },
+    {
+      "job": "attachments",
+      "id": 147172693823,
+      "status": "completed",
+      "conclusion": "skipped",
+      "queueSeconds": 0.0,
+      "executionSeconds": null,
+      "runner": null,
+      "steps": []
+    },
+    {
+      "job": "frontend",
+      "id": 147172693875,
+      "status": "completed",
+      "conclusion": "skipped",
+      "queueSeconds": 0.0,
+      "executionSeconds": null,
+      "runner": null,
+      "steps": []
+    },
+    {
+      "job": "provisioning",
+      "id": 147172693917,
+      "status": "completed",
+      "conclusion": "skipped",
+      "queueSeconds": 0.0,
+      "executionSeconds": null,
+      "runner": null,
+      "steps": []
+    },
+    {
+      "job": "preview-manager",
+      "id": 147172694039,
+      "status": "completed",
+      "conclusion": "skipped",
+      "queueSeconds": 0.0,
+      "executionSeconds": null,
+      "runner": null,
+      "steps": []
+    },
+    {
+      "job": "strict-tls",
+      "id": 147172694082,
+      "status": "completed",
+      "conclusion": "skipped",
+      "queueSeconds": 0.0,
+      "executionSeconds": null,
+      "runner": null,
+      "steps": []
+    },
+    {
+      "job": "admin-boundary",
+      "id": 147172694090,
+      "status": "completed",
+      "conclusion": "skipped",
+      "queueSeconds": 0.0,
+      "executionSeconds": null,
+      "runner": null,
+      "steps": []
+    },
+    {
+      "job": "delivery",
+      "id": 147172694122,
+      "status": "completed",
+      "conclusion": "skipped",
+      "queueSeconds": 0.0,
+      "executionSeconds": null,
+      "runner": null,
+      "steps": []
+    },
+    {
+      "job": "release",
+      "id": 147172694169,
+      "status": "completed",
+      "conclusion": "skipped",
+      "queueSeconds": 0.0,
+      "executionSeconds": null,
+      "runner": null,
+      "steps": []
+    },
+    {
+      "job": "generated",
+      "id": 147172694212,
+      "status": "completed",
+      "conclusion": "skipped",
+      "queueSeconds": 0.0,
+      "executionSeconds": null,
+      "runner": null,
+      "steps": []
+    },
+    {
+      "job": "customers",
+      "id": 147172694297,
+      "status": "completed",
+      "conclusion": "skipped",
+      "queueSeconds": 0.0,
+      "executionSeconds": null,
+      "runner": null,
+      "steps": []
+    },
+    {
+      "job": "keycloak",
+      "id": 147172694385,
+      "status": "completed",
+      "conclusion": "skipped",
+      "queueSeconds": 0.0,
+      "executionSeconds": null,
+      "runner": null,
+      "steps": []
+    },
+    {
+      "job": "postgres",
+      "id": 147172694431,
+      "status": "completed",
+      "conclusion": "skipped",
+      "queueSeconds": 0.0,
+      "executionSeconds": null,
+      "runner": null,
+      "steps": []
+    },
+    {
+      "job": "fresh-retention",
+      "id": 147172694570,
+      "status": "completed",
+      "conclusion": "skipped",
+      "queueSeconds": 0.0,
+      "executionSeconds": null,
+      "runner": null,
+      "steps": []
+    },
+    {
+      "job": "members",
+      "id": 147172694573,
+      "status": "completed",
+      "conclusion": "skipped",
+      "queueSeconds": 0.0,
+      "executionSeconds": null,
+      "runner": null,
+      "steps": []
+    },
+    {
+      "job": "module-quality",
+      "id": 147172694673,
+      "status": "completed",
+      "conclusion": "skipped",
+      "queueSeconds": 0.0,
+      "executionSeconds": null,
+      "runner": null,
+      "steps": []
+    },
+    {
+      "job": "fresh-oidc",
+      "id": 147172694833,
+      "status": "completed",
+      "conclusion": "skipped",
+      "queueSeconds": 0.0,
+      "executionSeconds": null,
+      "runner": null,
+      "steps": []
+    },
+    {
+      "job": "fresh-verify",
+      "id": 147172694911,
+      "status": "completed",
+      "conclusion": "skipped",
+      "queueSeconds": 0.0,
+      "executionSeconds": null,
+      "runner": null,
+      "steps": []
+    },
+    {
+      "job": "fresh-runtime",
+      "id": 147172694920,
+      "status": "completed",
+      "conclusion": "skipped",
+      "queueSeconds": 0.0,
+      "executionSeconds": null,
+      "runner": null,
+      "steps": []
+    },
+    {
+      "job": "fresh-dependencies",
+      "id": 147172694924,
+      "status": "completed",
+      "conclusion": "skipped",
+      "queueSeconds": 0.0,
+      "executionSeconds": null,
+      "runner": null,
+      "steps": []
+    },
+    {
+      "job": "fresh-postgres",
+      "id": 147172694953,
+      "status": "completed",
+      "conclusion": "skipped",
+      "queueSeconds": 0.0,
+      "executionSeconds": null,
+      "runner": null,
+      "steps": []
+    },
+    {
+      "job": "fresh-prepare",
+      "id": 147172695738,
+      "status": "completed",
+      "conclusion": "skipped",
+      "queueSeconds": 0.0,
+      "executionSeconds": null,
+      "runner": null,
+      "steps": []
+    }
+  ]
+}

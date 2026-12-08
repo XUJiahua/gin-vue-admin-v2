@@ -324,9 +324,11 @@ test('all actual CI needs including release/strict TLS reject failure cancelled 
  const {requireAllNeeds}=await import('./require-starter-gates.mjs'),workflow=await fs.readFile('.github/workflows/ci.yaml','utf8'),gate=workflow.split('\n  starter-gate:')[1],jobs=gate.match(/\n    needs: \[([^\]]+)\]/)[1].split(',').map(s=>s.trim())
  assert.equal(new Set(jobs).size,jobs.length);assert.ok(jobs.includes('release'));assert.ok(jobs.includes('strict-tls'));assert.ok(gate.includes('STARTER_GATE_NEEDS: ${{ toJSON(needs) }}'));assert.ok(gate.includes('run: node scripts/require-starter-gates.mjs'))
  const declared=[...workflow.split('\njobs:\n')[1].matchAll(/^  ([a-z][a-z0-9-]*):$/gm)].map(match=>match[1]).filter(id=>id!=='starter-gate');assert.deepEqual([...jobs].sort(),declared.sort(),'gate needs must include every declared verification job')
- const all=Object.fromEntries(jobs.map(id=>[id,{result:'success'}]));assert.deepEqual(requireAllNeeds(all),jobs)
- for(const id of jobs)for(const result of ['failure','cancelled','skipped',undefined])await assert.rejects(run(process.execPath,['scripts/require-starter-gates.mjs'],{env:{...process.env,STARTER_GATE_NEEDS:JSON.stringify({...all,[id]:{result}})}}))
- for(const id of ['release','strict-tls']){const missing={...all};delete missing[id];assert.throws(()=>requireAllNeeds(missing))}
+ const {inventory}=await import('./require-starter-gates.mjs')
+ const all=Object.fromEntries(jobs.map(id=>[id,{result:id==='docs'?'skipped':'success',...(id==='changes'?{outputs:{lane:'full'}}:{})}]))
+ assert.deepEqual(requireAllNeeds(all,'full'),['changes',...inventory.full])
+ for(const id of ['changes',...inventory.full])for(const result of ['failure','cancelled','skipped',undefined])await assert.rejects(run(process.execPath,['scripts/require-starter-gates.mjs'],{env:{...process.env,STARTER_GATE_LANE:'full',STARTER_GATE_NEEDS:JSON.stringify({...all,[id]:{result}})}}))
+ for(const id of jobs){const missing={...all};delete missing[id];assert.throws(()=>requireAllNeeds(missing,'full'))}
  assert.throws(()=>requireAllNeeds({}));assert.throws(()=>requireAllNeeds(null))
 })
 test('suite evidence paths round-trip without NTFS hazards or case-fold collisions',async()=>{

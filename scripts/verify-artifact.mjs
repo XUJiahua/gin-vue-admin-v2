@@ -2,12 +2,23 @@
 import * as fs from 'node:fs/promises'
 import {dirname,join} from 'node:path'
 import {parseArgs} from 'node:util'
+import {fingerprint} from './runtime-env/source.mjs'
 import {loadArtifact} from './runtime-env/artifact.mjs'
-const {values,positionals}=parseArgs({allowPositionals:true,options:{'restore-modes':{type:'boolean'}}})
+const {values,positionals}=parseArgs({allowPositionals:true,options:{'restore-modes':{type:'boolean'},source:{type:'string'},repo:{type:'string'}}})
 if(positionals.length!==1)throw new Error('one manifest path required')
-const artifact=await loadArtifact(positionals[0],{ignoreModes:values['restore-modes']})
+const artifact=await loadArtifact(positionals[0],{ignoreModes:values['restore-modes'],sourceCommit:values.source})
 if(values['restore-modes']){
  if(!artifact.manifest.modes)throw new Error('manifest has no file modes')
  for(const [name,mode] of Object.entries(artifact.manifest.modes))await fs.chmod(join(dirname(positionals[0]),name),mode)
 }
-await loadArtifact(positionals[0]);console.log(JSON.stringify({status:'passed',buildId:artifact.buildId,sourceCommit:artifact.source.commit,sourceHash:artifact.source.sourceHash,artifactSHA256:artifact.artifactSHA256}))
+if(values.repo){
+ const actual=await fingerprint(values.repo),source=artifact.source
+ const bytes=files=>files.map(({mode,...file})=>file)
+ if(!Array.isArray(source.files)||JSON.stringify(bytes(actual.files))!==JSON.stringify(bytes(source.files)))throw Error('prepared checkout differs from artifact Source')
+ for(const file of source.files){
+  if(![0o600,0o644,0o700,0o755].includes(file.mode))throw Error('unexpected Source mode')
+  await fs.chmod(join(values.repo,file.path),file.mode)
+ }
+ if((await fingerprint(values.repo)).sourceHash!==source.sourceHash)throw Error('prepared Source mode/hash mismatch')
+}
+await loadArtifact(positionals[0],{sourceCommit:values.source});console.log(JSON.stringify({status:'passed',buildId:artifact.buildId,sourceCommit:artifact.source.commit,sourceHash:artifact.source.sourceHash,artifactSHA256:artifact.artifactSHA256}))
