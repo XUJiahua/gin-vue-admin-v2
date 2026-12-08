@@ -31,3 +31,23 @@ M3：原始生成rich/noenum/合法列子集、自定义品牌应用与fresh/evo
 M4：固定新head完整本地适用门禁/CI/恢复/性能/加密roundtrip，18AC证据索引交父三轴review。
 
 所有失败分类/source/Build/日志hash保留在新私有family；后续结果增量记录，不覆写红例或旧78原件。
+
+## M1：首个公共实现候选（本地，不代表生产验收）
+
+- 新增application.json有限双语声明；登录/布局/初始HTML/title/favicon/About与fallback消费。
+  Logo空/失败回中性标识，默认企业应用/Enterprise App；登录错误安全/ST1未改变。
+- 移除gva-vite-svg、vite-check-multiple-dom与banner实际接入/锁文件依赖；本地确定性SVG插件
+  保留七个symbol并拒绝重复/活动/外部SVG。去除专属global授权hook与marketingconsole。
+- StarterViewport无文案扫描/观察器/clearance；表单/确认框不再预留8rem品牌空间，使用动态
+  viewport/正常边距。About仍为原生dialog，未改变modal pause/epoch/controller。
+- 增加独立品牌契约4项，原状态测试30项身份保持，总34/34；lint通过；离线固定锁文件安装
+  通过；前端production build通过（有原大chunk提示）。这些不替代embedded或原生任务。
+- baseline clean83 Build95e76212在390×900实际登录/客户页均有固定28px浮条，反例留在新state
+  baseline-no-banner-red-attempt3；status failed为需求红，requirementRedObserved=true，cleanup成功。
+  attempt1错误fixture在分配前失败；attempt2登录页红但落地heading定位未达业务页；均保留，
+  不把harness失败算产品红。原78/8cc制品/冻结索引没有改。
+- 首次lint因控制字符regex规则失败已保留，改显式Unicode码点检查后通过；首次离线安装因
+  无TTY拒绝purge当前worktree modules，CI=true重跑成功，不改锁文件规则/guard。
+- 展示旧→新映射单列TEST-MAPPING；原69/28+14/query12不删减。新增品牌生产任务/404与
+  SVG浏览器探针待新Build执行。native辅助仅新增可选env端口/display，原默认接口保留；
+  About文本oracle沿实际应用声明，增加真实应用名Orca朗读；不冒充已执行。

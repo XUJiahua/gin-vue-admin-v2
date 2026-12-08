@@ -6,6 +6,9 @@ target=json.loads(Path(args.target).read_text());personas=json.loads(Path(args.p
 assert target['mode']=='test' and target['state']=='ready' and target['targetKind']=='artifact'
 assert target['origins']['local'].startswith('http://127.0.0.1:')
 
+application=json.loads((Path(target['worktree'])/'web/application.json').read_text())
+port=int(os.environ.get('STARTER_NATIVE_PORT','31970')); display_number=int(os.environ.get('STARTER_NATIVE_DISPLAY','191'))
+assert 1024<=port<=65535 and 1<=display_number<=65535, 'invalid owned native resource numbers'
 os.umask(0o077)
 logs=[];processes=[];actions=[]
 def launch(args,env):
@@ -14,19 +17,19 @@ def launch(args,env):
 def call(method,path,value=None):
  data=None if value is None else json.dumps(value).encode()
  try:
-  with urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:31970'+path,data=data,method=method,headers={'Content-Type':'application/json'}),timeout=30) as r:return json.load(r)['value']
+  with urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:'+str(port)+path,data=data,method=method,headers={'Content-Type':'application/json'}),timeout=30) as r:return json.load(r)['value']
  except urllib.error.HTTPError as e:raise RuntimeError(e.read().decode())
 try:
- assert not Path('/tmp/.X11-unix/X191').exists(), 'display already occupied'
+ assert not Path('/tmp/.X11-unix/X'+str(display_number)).exists(), 'display already occupied'
  import socket
  with socket.socket() as free:
   free.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
-  free.bind(('127.0.0.1',31970))
+  free.bind(('127.0.0.1',port))
  runtime=Path(os.environ['STARTER_NATIVE_RUNTIME']) if os.environ.get('STARTER_NATIVE_RUNTIME') else Path(tempfile.mkdtemp(prefix='starter-008-native-'))
- env=os.environ.copy();env.pop('WAYLAND_DISPLAY',None);env.pop('GTK_MODULES',None);env.pop('NO_AT_BRIDGE',None);env.pop('AT_SPI_BUS_ADDRESS',None);env.pop('DBUS_STARTER_ADDRESS',None);env.pop('DBUS_STARTER_BUS_TYPE',None);env.update(DISPLAY=':191',GDK_BACKEND='x11',XDG_SESSION_TYPE='x11',MOZ_ENABLE_WAYLAND='0',XDG_RUNTIME_DIR=str(runtime),GTK_USE_PORTAL='0')
- launch(['Xvfb',':191','-screen','0','1400x1000x24','-nolisten','tcp'],env)
+ env=os.environ.copy();env.pop('WAYLAND_DISPLAY',None);env.pop('GTK_MODULES',None);env.pop('NO_AT_BRIDGE',None);env.pop('AT_SPI_BUS_ADDRESS',None);env.pop('DBUS_STARTER_ADDRESS',None);env.pop('DBUS_STARTER_BUS_TYPE',None);env.update(DISPLAY=':'+str(display_number),GDK_BACKEND='x11',XDG_SESSION_TYPE='x11',MOZ_ENABLE_WAYLAND='0',XDG_RUNTIME_DIR=str(runtime),GTK_USE_PORTAL='0')
+ launch(['Xvfb',':'+str(display_number),'-screen','0','1400x1000x24','-nolisten','tcp'],env)
  time.sleep(1)
- launch(['/snap/firefox/current/usr/lib/firefox/geckodriver','--allow-system-access','--host','127.0.0.1','--port','31970','--profile-root',str(root)],env)
+ launch(['/snap/firefox/current/usr/lib/firefox/geckodriver','--allow-system-access','--host','127.0.0.1','--port',str(port),'--profile-root',str(root)],env)
  for n in range(100):
   try:call('GET','/status');break
   except Exception:time.sleep(.1)
@@ -48,7 +51,7 @@ try:
   call('POST',prefix+'/element/'+node+'/value',{'text':text})
   assert js('return document.querySelector(arguments[0]).value===arguments[1]',selector,text), 'native input replacement failed'
  def click_text(text,activate=True):
-  if text in ['关于与许可','退出登录']:
+  if text in ['关于应用','退出登录']:
    js('const d=document.querySelector("details.starter-tools-disclosure");if(d && !d.open){d.querySelector("summary").focus()}')
    if js('const d=document.querySelector("details.starter-tools-disclosure");return d && !d.open'): native_key('Return')
   wait('return [...document.querySelectorAll("button")].some(b=>(b.textContent.trim()==='+json.dumps(text)+' || b.getAttribute("aria-label")==='+json.dumps(text)+') && !b.disabled && b.getAttribute("aria-disabled")!=="true" && b.getClientRects().length)')
@@ -63,7 +66,7 @@ try:
   assert shape['button']['x']>=0 and shape['button']['right']<=shape['viewport']+1,shape
   assert shape['button']['y']>=0 and shape['button']['bottom']<=shape['viewportHeight']+1,shape
   if activate:
-   if text=='关于与许可':
+   if text=='关于应用':
     # WebDriver's normal pointer click performs its own interception checks.
     # Retain the keyboard focus/centre geometry above, then actually click.
     node=call('GET',prefix+'/element/active')['element-6066-11e4-a52e-4f735466cecf']
@@ -234,19 +237,20 @@ socket.onmessage=event=>{
    if js('const d=document.querySelector("details.starter-tools-disclosure");return d && !d.open'):native_key('Return')
    theme=element('button[aria-label^="切换主题"]')
    call('POST',prefix+'/actions',{'actions':[{'type':'pointer','id':'hint-handoff','parameters':{'pointerType':'mouse'},'actions':[{'type':'pointerMove','duration':0,'origin':{'element-6066-11e4-a52e-4f735466cecf':theme},'x':0,'y':0}]}]})
-  click_text('关于与许可')
+  click_text('关于应用')
   wait('return !!document.querySelector("dialog[open]")')
-  shape=js('const d=document.querySelector("dialog[open]"),c=d.querySelector(".starter-about-content"),r=d.getBoundingClientRect();return {viewport:innerWidth,x:r.x,right:r.right,bottom:r.bottom,height:r.height,viewportHeight:innerHeight,font:getComputedStyle(c).fontSize,focus:document.activeElement.getAttribute("aria-label"),license:d.querySelectorAll("pre")[1].textContent}')
-  assert shape.pop('license')==Path('LICENSE').read_text()
+  shape=js('const d=document.querySelector("dialog[open]"),c=d.querySelector(".starter-about-content"),r=d.getBoundingClientRect();return {viewport:innerWidth,x:r.x,right:r.right,bottom:r.bottom,height:r.height,viewportHeight:innerHeight,font:getComputedStyle(c).fontSize,focus:document.activeElement.getAttribute("aria-label"),name:d.querySelector("h2").textContent,about:d.querySelector(".starter-about-content p")?.textContent||""}')
+  assert shape.pop('name')==application['name']['zh-CN']
+  assert shape.pop('about')==application['about']['zh-CN']
   assert shape['x']>=0 and shape['right']<=width+1 and shape['bottom']<=shape['viewportHeight']+1,shape
-  assert shape['focus']=='关闭关于与许可',shape
+  assert shape['focus']=='关闭关于应用',shape
   js('document.querySelector("dialog[open] .starter-about-content").focus()')
   native_key('End')
   wait('const c=document.querySelector("dialog[open] .starter-about-content");return c.scrollTop+c.clientHeight>=c.scrollHeight-2')
   (root/f'about-native200-{width}.png').write_bytes(base64.b64decode(call('GET',prefix+'/screenshot')))
   about_geometry.append(shape)
   native_key('Escape')
-  wait('return !document.querySelector("dialog[open]") && document.activeElement.getAttribute("aria-label")==="关于与许可"')
+  wait('return !document.querySelector("dialog[open]") && document.activeElement.getAttribute("aria-label")==="关于应用"')
   assert js('return location.href')==original_url
  (root/'about-native200.json').write_text(json.dumps(about_geometry,ensure_ascii=False,indent=2)+'\n')
  # Real access controls at the original viewport, still native full1/text2.
@@ -266,10 +270,10 @@ socket.onmessage=event=>{
  for index in indices:
   js('document.querySelectorAll("main button")[arguments[0]].focus()',index)
   native_key('Shift+Tab');time.sleep(.1);native_key('Tab');time.sleep(.15)
-  item=js('const b=document.querySelectorAll("main button")[arguments[0]],r=b.getBoundingClientRect(),p=b.closest(".starter-viewport").getBoundingClientRect(),h=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2),brand=[...document.body.children].find(n=>n.textContent.trim()==="本框架版权归属 北京翻转极光科技有限责任公司"),f=brand.getBoundingClientRect();return {name:b.getAttribute("aria-label")||b.textContent.trim(),focus:b===document.activeElement,top:r.top,bottom:r.bottom,portTop:p.top,portBottom:p.bottom,brandTop:f.top,centreHitsButton:!!h&&b.contains(h)}',index)
+  item=js('const b=document.querySelectorAll("main button")[arguments[0]],r=b.getBoundingClientRect(),p=b.closest(".starter-viewport").getBoundingClientRect(),h=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {name:b.getAttribute("aria-label")||b.textContent.trim(),focus:b===document.activeElement,top:r.top,bottom:r.bottom,portTop:p.top,portBottom:p.bottom,viewportBottom:innerHeight,centreHitsButton:!!h&&b.contains(h)}',index)
   access.append(item)
   (root/'access-native200-progress.json').write_text(json.dumps(access,ensure_ascii=False,indent=2)+'\n')
-  assert item['focus'] and item['centreHitsButton'] and item['top']>=item['portTop'] and item['bottom']<=item['portBottom'] and item['portBottom']<=item['brandTop']-7,item
+  assert item['focus'] and item['centreHitsButton'] and item['top']>=item['portTop'] and item['bottom']<=item['portBottom'] and abs(item['portBottom']-item['viewportBottom'])<=1,item
  (root/'access-native200.png').write_bytes(base64.b64decode(call('GET',prefix+'/screenshot')))
  result={'status':'passed','browser':value['capabilities']['browserVersion'],'nativeZoom':native,'beforeFont':before,'afterFont':after,'geometry':geometry,'actions':actions,'source':target['source'],'build':target['build'],'screenReader':'separate real Chrome/Orca verification required'}
  (root/'result.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')

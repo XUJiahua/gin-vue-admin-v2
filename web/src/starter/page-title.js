@@ -10,5 +10,6 @@ export function pageTitle(page) {
   return page.title || ''
 }
 export function routeTitle(route) {
+  if (route.name === 'Login') return t('common.signIn')
   return pageTitle(pages.find(page => page.name === route.name) || { name: route.name, title: route.meta?.title })
 }

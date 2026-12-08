@@ -5,7 +5,7 @@ if (target.format !== 'starter-environment/v1' || target.mode !== 'test' || targ
 const suite = process.env.STARTER_E2E_SUITE
 let files
 if (suite === 'embedded') files = ['**/delivery.spec.js']
-else if (suite === 'module-quality') files = ['**/module-quality.spec.js', '**/starter-visual.spec.js']
+else if (suite === 'module-quality') files = ['**/module-quality.spec.js', '**/starter-visual.spec.js', '**/branding.spec.js']
 else if (/^module:[a-z][a-z0-9]{1,30}$/.test(suite || '')) {
   files = JSON.parse(process.env.STARTER_E2E_MODULE_FILES || 'null')
   const prefix = 'modules/' + suite.slice(7) + '/'

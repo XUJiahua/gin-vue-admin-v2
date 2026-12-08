@@ -9,11 +9,15 @@ process.umask(0o077)
 const {values}=parseArgs({options:{target:{type:'string'},personas:{type:'string'},out:{type:'string'}}})
 const target=JSON.parse(await fs.readFile(values.target)),personas=JSON.parse(await fs.readFile(values.personas))
 if(target.mode!=='test'||target.state!=='ready'||target.targetKind!=='artifact'||!target.origins.local.startsWith('http://127.0.0.1:'))throw Error('owned artifact test target required')
+const application=JSON.parse(await fs.readFile(join(target.worktree,'web/application.json'),'utf8')),applicationName=application.name['zh-CN']
+const displayNumber=Number(process.env.STARTER_ORCA_DISPLAY||192)
+if(!Number.isInteger(displayNumber)||displayNumber<1||displayNumber>65535)throw Error('invalid owned Orca display')
+const display=':'+displayNumber
 const out=resolve(values.out);await fs.mkdir(out,{mode:0o700})
 const runtime=process.env.STARTER_NATIVE_RUNTIME;if(!runtime)throw Error('isolated runtime required')
 if(!process.env.PULSE_SERVER?.startsWith('unix:')||!process.env.PULSE_SOURCE)throw Error('explicit task-private Pulse server and monitor required')
-if(await fs.lstat('/tmp/.X11-unix/X192').then(()=>true,()=>false))throw Error('X192 already occupied')
-const env={...process.env,DISPLAY:':192',GDK_BACKEND:'x11',GTK_USE_PORTAL:'0',SPEECHD_ADDRESS:'unix_socket:'+join(runtime,'speech.sock')};delete env.WAYLAND_DISPLAY;delete env.GTK_MODULES;delete env.NO_AT_BRIDGE;delete env.AT_SPI_BUS_ADDRESS;delete env.DBUS_STARTER_ADDRESS;delete env.DBUS_STARTER_BUS_TYPE;env.XDG_SESSION_TYPE='x11'
+if(await fs.lstat('/tmp/.X11-unix/X'+displayNumber).then(()=>true,()=>false))throw Error('Orca display already occupied')
+const env={...process.env,DISPLAY:display,GDK_BACKEND:'x11',GTK_USE_PORTAL:'0',SPEECHD_ADDRESS:'unix_socket:'+join(runtime,'speech.sock')};delete env.WAYLAND_DISPLAY;delete env.GTK_MODULES;delete env.NO_AT_BRIDGE;delete env.AT_SPI_BUS_ADDRESS;delete env.DBUS_STARTER_ADDRESS;delete env.DBUS_STARTER_BUS_TYPE;env.XDG_SESSION_TYPE='x11'
 const require=createRequire(resolve('web/package.json')), {chromium,expect}=require('@playwright/test')
 const processes=[],handles=[]
 function launch(command,args){const logfile=join(out,'process-'+processes.length+'.log');const handle=fs.open(logfile,'wx',0o600);return handle.then(h=>{handles.push(h);const child=spawn(command,args,{env,stdio:['ignore',h.fd,h.fd]});processes.push(child);return child})}
@@ -21,7 +25,7 @@ const debug=join(out,'orca-debug.log')
 async function speech(text,start=0){for(let n=0;n<150;n++){const log=await fs.readFile(debug,'utf8').catch(()=> '');if(log.slice(start).split('\n').some(line=>line.includes('SPEECH OUTPUT:')&&line.includes(text)))return;await new Promise(r=>setTimeout(r,200))}throw Error('Orca did not announce '+text)}
 let browser,status='failed'
 try{
- await launch('Xvfb',[':192','-screen','0','1400x1100x24','-nolisten','tcp']);await new Promise(r=>setTimeout(r,500))
+ await launch('Xvfb',[display,'-screen','0','1400x1100x24','-nolisten','tcp']);await new Promise(r=>setTimeout(r,500))
  await fs.mkdir(join(out,'speech'),{mode:0o700})
  await launch('parec',['--server='+env.PULSE_SERVER,'--device='+env.PULSE_SOURCE,'--file-format=wav',join(out,'orca-speech.wav')])
  await launch('speech-dispatcher',['--run-single','--communication-method','unix_socket','--socket-path',join(runtime,'speech.sock'),'--pid-file',join(runtime,'speech.pid'),'--log-dir',join(out,'speech'),'--timeout','0'])
@@ -43,6 +47,8 @@ try{
  await fs.writeFile(join(out,'native-label-calibration.json'),JSON.stringify({status:'passed',oracle:'real Orca SPEECH OUTPUT for native HTML label/input'}),{mode:0o600})
  await page.goto(target.origins.local+'/#/starter/qualitytasks')
  await page.getByRole('heading',{name:'产品质量任务管理'}).waitFor()
+ const brandSpeechStart=(await fs.readFile(debug,'utf8')).length
+ await page.getByRole('link',{name:applicationName,exact:true}).focus();await speech(applicationName,brandSpeechStart)
 
  const create=page.getByRole('button',{name:'新建产品质量任务'})
  await create.focus();await page.keyboard.press('Enter')
@@ -66,11 +72,11 @@ try{
  await page.waitForTimeout(3500)
  if(await page.evaluate(()=>navigator.clipboard.readText())!==record.id)throw Error('clipboard bytes changed')
  await page.screenshot({path:join(out,'detail-orca.png'),fullPage:true})
- const about=page.getByRole('button',{name:'关于与许可',exact:true})
+ const about=page.getByRole('button',{name:'关于应用',exact:true})
  await about.focus();await page.keyboard.press('Enter')
- const licenseDialog=page.getByRole('dialog',{name:'关于与许可',exact:true})
+ const licenseDialog=page.getByRole('dialog',{name:'关于应用',exact:true})
  await expect(licenseDialog).toBeVisible()
- await expect(licenseDialog.getByRole('button',{name:'关闭关于与许可'})).toBeFocused()
+ await expect(licenseDialog.getByRole('button',{name:'关闭关于应用'})).toBeFocused()
  await page.waitForTimeout(3500)
  await page.keyboard.press('Escape');await expect(about).toBeFocused()
  await page.screenshot({path:join(out,'about-focus-return-orca.png'),fullPage:true})
@@ -81,7 +87,7 @@ try{
  for(const p of processes.reverse())if(p.exitCode===null&&p.signalCode===null){p.kill('SIGTERM');await Promise.race([new Promise(r=>p.once('exit',r)),new Promise(r=>setTimeout(r,3000))]);if(p.exitCode===null&&p.signalCode===null){p.kill('SIGKILL');await new Promise(r=>p.once('exit',r))}}
  for(const h of handles)await h.close()
  const utterances=(await fs.readFile(debug,'utf8').catch(()=> '')).split('\n').filter(line=>line.includes('SPEECH OUTPUT:'))
- const required=['Orca reference field','任务的完整业务名称与编号说明','产品质量任务管理','已复制完整标识','关闭关于与许可']
+ const required=[applicationName,'Orca reference field','任务的完整业务名称与编号说明','产品质量任务管理','已复制完整标识','关闭关于应用']
  const spoken=Object.fromEntries(required.map(text=>[text,utterances.some(line=>line.includes(text))]))
  const mandarinVoice=utterances.some(line=>line.includes("'lang': 'cmn'")&&line.includes('SPEECH OUTPUT:'))
  if(Object.values(spoken).some(value=>!value)||!mandarinVoice)status='failed'

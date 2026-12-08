@@ -1,11 +1,11 @@
 <template>
   <StarterViewport><div id="userLayout" class="starter-application starter-login">
     <header class="starter-login-header">
-      <div class="starter-login-brand"><Logo /><span>{{ $GIN_VUE_ADMIN.appName }}</span></div>
+      <div class="starter-login-brand"><ApplicationBrand /></div>
       <ToolsDisclosure :label="t('shell.tools')"><div class="starter-login-tools"><LanguagePicker /><IconAction :icon="appStore.isDark ? Sunny : Moon" :label="appStore.isDark ? t('shell.light') : t('shell.dark')" @click="appStore.toggleTheme(!appStore.isDark)" /><AboutLicense /></div></ToolsDisclosure>
     </header>
     <main class="starter-login-main"><section class="starter-login-panel">
-      <h1>{{ t('common.signIn') }}</h1><p class="starter-login-description">A management platform using Golang and Vue</p>
+      <h1>{{ t('common.signIn') }}</h1><p v-if="applicationSubtitle" class="starter-login-description">{{ applicationSubtitle }}</p>
             <div v-if="epochs.status === 'auth-unknown' || recoveryBusy" role="alert" class="mb-6">
               <p id="login-auth-recovery-hint" class="mb-3">{{ t('login.recovery') }}</p>
               <el-button native-type="button" :loading="recoveryBusy" :disabled="recoveryBusy" aria-describedby="login-auth-recovery-hint" @click="retryEndSession">{{ t('login.endSession') }}</el-button>
@@ -84,6 +84,8 @@
 </template>
 <script setup>
 import { locale, t } from '@/starter/locale'
+import { applicationSubtitle } from '@/starter/branding'
+import ApplicationBrand from '@/components/starter/ApplicationBrand.vue'
 import { errorText } from '@/starter/page'
 import ToolsDisclosure from '@/components/starter/ToolsDisclosure.vue'
 import LanguagePicker from '@/components/starter/LanguagePicker.vue'
@@ -101,7 +103,6 @@ import StarterViewport from '@/components/starter/StarterViewport.vue'
   import { getStarterProviders, passwordLogin, endStarterSession } from '@/api/starter/auth'
   import { ElMessage } from 'element-plus'
   import { useRouter } from 'vue-router'
-  import Logo from '@/components/logo/index.vue'
 
   defineOptions({
     name: 'Login'

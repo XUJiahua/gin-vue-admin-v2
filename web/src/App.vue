@@ -13,8 +13,9 @@
   import { computed, watchEffect } from 'vue'
   import { useRoute } from 'vue-router'
   import { routeTitle } from '@/starter/page-title'
+  import { applicationTitle } from '@/starter/branding'
   const route = useRoute()
-  watchEffect(() => { document.title = routeTitle(route) || 'gin-vue-admin' })
+  watchEffect(() => { document.title = applicationTitle(routeTitle(route)) })
   import { locale } from '@/starter/locale'
   import en from 'element-plus/dist/locale/en.mjs'
   const elementLocale = computed(() => locale.value === 'en-US' ? en : zhCn)
@@ -30,7 +31,7 @@
   @use '@/style/starter-application.scss';
   // 引入初始化样式
   #app {
-    height: 100vh;
+    height: 100dvh;
     overflow: hidden;
     font-weight: 400 !important;
   }

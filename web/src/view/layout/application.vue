@@ -5,7 +5,7 @@
     <HeaderFrame :inert="drawer" class="application-header">
       <div class="application-header-main">
       <IconAction id="application-navigation-trigger" ref="menuButton" :icon="Menu" :label="drawer ? t('nav.close') : t('nav.open')" aria-controls="application-drawer" class="mobile-menu" :aria-expanded="drawer" @click="drawer = !drawer" />
-      <router-link to="/starter" class="application-brand"><Logo /><span>{{ $GIN_VUE_ADMIN.appName }}</span></router-link>
+      <router-link to="/starter" class="application-brand" :aria-label="applicationName"><ApplicationBrand /></router-link>
       <ToolsDisclosure :label="t('shell.tools')"><div class="application-tools">
         <LanguagePicker />
         <IconAction :icon="Refresh" :label="t('shell.refresh')" @click="refresh" />
@@ -45,6 +45,8 @@
 </template>
 <script setup>
 import { t } from '@/starter/locale'
+import { applicationName } from '@/starter/branding'
+import ApplicationBrand from '@/components/starter/ApplicationBrand.vue'
 import { pageTitle, routeTitle } from '@/starter/page-title'
 import ToolsDisclosure from '@/components/starter/ToolsDisclosure.vue'
 import LanguagePicker from '@/components/starter/LanguagePicker.vue'
@@ -54,7 +56,6 @@ import { useRoute, useRouter } from 'vue-router'
 import LayoutFrame from './frame.vue'
 import HeaderFrame from './header/frame.vue'
 import PreviewVersion from '@/components/starter/PreviewVersion.vue'
-import Logo from '@/components/logo/index.vue'
 import IconAction from '@/components/starter/IconAction.vue'
 import AboutLicense from '@/components/starter/AboutLicense.vue'
 import { Menu, Refresh, Sunny, Moon, SwitchButton, Expand, Fold } from '@element-plus/icons-vue'

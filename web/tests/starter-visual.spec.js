@@ -2,8 +2,7 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 const personas = JSON.parse(readFileSync(process.env.STARTER_E2E_PERSONAS, 'utf8'))
-const license = readFileSync(new URL('../../LICENSE', import.meta.url), 'utf8')
-const notice = readFileSync(new URL('../src/components/bottomInfo/bottomInfo.vue', import.meta.url), 'utf8').split('<!--')[1].split('-->')[0].trim()
+const application = JSON.parse(readFileSync(new URL('../application.json', import.meta.url), 'utf8'))
 async function openTools(page) {
   const disclosure = page.locator('details.starter-tools-disclosure')
   const trigger = disclosure.locator('summary')
@@ -30,18 +29,19 @@ async function login(page) {
 }
 async function about(page, close = 'escape') {
   await openTools(page)
-  const button = page.getByRole('button', { name: '关于与许可', exact: true })
+  const button = page.getByRole('button', { name: '关于应用', exact: true })
   await button.focus(); await page.keyboard.press('Enter')
-  const dialog = page.getByRole('dialog', { name: '关于与许可', exact: true })
+  const dialog = page.getByRole('dialog', { name: '关于应用', exact: true })
   await expect(dialog).toBeVisible()
-  await expect(dialog.getByRole('button', { name: '关闭关于与许可' })).toBeFocused()
-  expect(await dialog.locator('pre').nth(0).textContent()).toBe(notice)
-  expect(await dialog.locator('pre').nth(1).textContent()).toBe(license)
-  for (const href of ['https://github.com/flipped-aurora/gin-vue-admin', 'https://github.com/flipped-aurora', 'https://www.apache.org/licenses/LICENSE-2.0', 'https://plugin.gin-vue-admin.com/license', 'https://www.gin-vue-admin.com/', 'https://support.qq.com/product/371961', 'https://space.bilibili.com/322210472']) await expect(dialog.locator(`a[href="${href}"]`).first()).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '关闭关于应用' })).toBeFocused()
+  await expect(dialog.getByRole('heading', { name: application.name['zh-CN'], exact: true })).toBeVisible()
+  if (application.about['zh-CN']) await expect(dialog.getByText(application.about['zh-CN'], { exact: true })).toBeVisible()
+  await expect(dialog.locator('a')).toHaveCount(application.links.length)
+  for (const link of application.links) await expect(dialog.getByRole('link', { name: link.label['zh-CN'], exact: true })).toHaveAttribute('href', link.href)
   if (close === 'escape') await page.keyboard.press('Escape')
-  else await dialog.getByRole('button', { name: close === 'top' ? '关闭关于与许可' : '关闭', exact: true }).click()
+  else await dialog.getByRole('button', { name: close === 'top' ? '关闭关于应用' : '关闭', exact: true }).click()
   await expect(dialog).not.toBeVisible(); await expect(button).toBeFocused()
-  await expect(page.getByRole('tooltip', { name: '关闭关于与许可' })).toHaveCount(0)
+  await expect(page.getByRole('tooltip', { name: '关闭关于应用' })).toHaveCount(0)
 }
 for (const width of [1440, 390, 320]) test(`real chrome, icons and about preserve context at ${width}`, async ({ page }, info) => {
   await page.setViewportSize({ width, height: 900 }); await login(page)
@@ -58,7 +58,7 @@ for (const width of [1440, 390, 320]) test(`real chrome, icons and about preserv
     await expect(trigger).toHaveAttribute('aria-label', '打开业务导航')
   }
   const url = page.url(), tenant = await page.locator('.tenant-label').textContent()
-  for (const label of ['关于与许可', '刷新权限', '退出登录']) {
+  for (const label of ['关于应用', '刷新权限', '退出登录']) {
     await openTools(page)
     const button = page.getByRole('button', { name: label, exact: true })
     const box = await button.boundingBox(); expect(box.width).toBeGreaterThanOrEqual(44); expect(box.height).toBeGreaterThanOrEqual(44)
@@ -72,7 +72,7 @@ for (const width of [1440, 390, 320]) test(`real chrome, icons and about preserv
     await expect(page.getByRole('status').filter({ hasText: '预览版本' })).toBeVisible()
     await page.clock.install()
     let polls = 0; page.on('request', (request) => { if (new URL(request.url()).pathname === '/__starter/preview') polls++ })
-    await page.getByRole('button', { name: '关于与许可', exact: true }).click()
+    await page.getByRole('button', { name: '关于应用', exact: true }).click()
     const before = polls; await page.clock.runFor(31000); expect(polls).toBe(before)
     await page.keyboard.press('Escape')
     await expect.poll(() => polls).toBeGreaterThan(before)
@@ -89,7 +89,7 @@ for (const width of [1440, 390, 320]) test(`real chrome, icons and about preserv
     await page.getByRole('main').focus(); await page.mouse.move(0, 0)
     await page.screenshot({ path: info.outputPath(`${width}-${mode}-list.png`), fullPage: true, animations: 'disabled' })
     await openTools(page)
-    const invoker = page.getByRole('button', { name: '关于与许可', exact: true }); await invoker.click()
+    const invoker = page.getByRole('button', { name: '关于应用', exact: true }); await invoker.click()
     await page.screenshot({ path: info.outputPath(`${width}-${mode}-about.png`), fullPage: true, animations: 'disabled' })
     await page.keyboard.press('Escape')
   }
@@ -108,7 +108,7 @@ test('all actual consumers retain fields and keyboard-scrollable tables', async 
   for (const [path, title] of [['', '工作台'], ['projects', '项目管理'], ['workorders', '工单管理'], ['customers', '客户管理'], ['attachments', '业务附件'], ['members', '成员管理'], ['access', '角色与授权']]) {
     await page.goto('/#/starter' + (path ? '/' + path : ''))
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
-    await expect(page.getByRole('button', { name: '关于与许可', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: '关于应用', exact: true })).toBeVisible()
     for (const region of await page.locator('.starter-table-region, .table-region').all()) await expect(region).toHaveAttribute('tabindex', '0')
     await page.screenshot({ path: info.outputPath(`consumer-${path || 'home'}.png`), fullPage: true, animations: 'disabled' })
   }
@@ -121,15 +121,16 @@ test('all actual consumers retain fields and keyboard-scrollable tables', async 
   await about(page)
 })
 
-test('access actions remain above the untouched fixed build notice during focus and scrolling', async ({ page }, info) => {
+test('access actions use the full viewport without a fixed build notice during focus and scrolling', async ({ page }, info) => {
   await page.setViewportSize({ width: 1280, height: 720 }); await login(page)
   await page.goto('/#/starter/access')
   await expect(page.getByRole('region', { name: '角色列表', exact: true })).toBeVisible()
   const viewport = page.locator('.starter-viewport')
   const notice = page.locator('body > div').filter({ hasText: /^本框架版权归属 北京翻转极光科技有限责任公司$/ })
-  await expect(notice).toBeVisible()
-  const bounds = await viewport.boundingBox(), brand = await notice.boundingBox()
-  expect(bounds.y + bounds.height).toBeLessThanOrEqual(brand.y - 7)
+  await expect(notice).toHaveCount(0)
+  const bounds = await viewport.boundingBox()
+  expect(bounds.y + bounds.height).toBeCloseTo(720, 0)
+  expect(await viewport.evaluate(node => getComputedStyle(node).paddingBottom)).toBe('0px')
   await page.screenshot({ path: info.outputPath('access-initial-safe-scrollport.png'), fullPage: true, animations: 'disabled' })
   const measurements = []
   for (const button of await page.getByRole('main').getByRole('button').all()) {
