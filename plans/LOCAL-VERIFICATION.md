@@ -1,0 +1,38 @@
+# 本地验收反馈周期
+
+Base: `70c59cc97345eb4e1b2cfd01fcc42aaeb10cc2d0`，分支 `feat/local-verification-workflow`，专属 linked worktree。
+
+范围：依次 M1 现有 verify/runner 阶段计时和真实顺序本地基线；M2 十个 dev suite 同 run 复用准备；M3 复用 setup 的环境/所需镜像检查和短失败前置。
+排除：CI workflow/inventory/lane/safety、业务/auth/schema、隧道、调度平台、共享资源清理。
+权限矩阵：业务权限无变化；只可创建/销毁本任务专属临时 checkout、Dataset、进程、state/scratch；不得使用其他任务数据库、CA/key、服务或执行共享 cache prune。Schema impact: none。
+
+## 验收标准
+
+1. 按 M1→M2→M3；真实前后本地阶段时间，明确可比性限制，失败/取消退出及失败证据保留。
+2. 十个 suite 全量、原 case identity/分类/收据不变，减少重复 checkout/install/fixture 编译；live case 隔离/清理不变。
+3. 昂贵测试前报告工具链、空间、private bounded tmpfs、Docker/实际依赖镜像问题；无跳过或外部生产服务。
+4. 计时、multi-suite 覆盖/失败传播/复用边界、前置错误必要回归通过。
+5. 干净固定候选 SHA 后一次完整 `bash scripts/verify.sh` 及适用 PG/OIDC/生成验收；失败先最小复现集中修复。
+6. 一次基线+一次优化后是有目的比较；不得用 CI 时间或单 case 代替全量。
+7. 专属 scratch <=8GiB、scratch/state >=5GiB guard；operator 挂载阻塞不得绕过。
+8. 交付 SHA/diff/命令/耗时/重复次数/证据/风险；本地充分通过才 push/draft PR，父端独立审查后人工决定合并。
+
+## 验证命令
+
+- 开发：`git diff --check`、`node --test scripts/local-verification.test.mjs`、`node --test scripts/preview.test.mjs`、`python3 scripts/module-install.test.py`。
+- 只读前置：`node scripts/preview-setup.mjs --json`（专属 state/scratch）；记录 Node/Go/pnpm、Docker image IDs、资源及缓存状态。
+- 基线与最终：固定干净 SHA，`bash scripts/verify.sh`，私有外部日志保存 stdout/stderr/退出码；suite 原 inventory/selection/result/index 保留。
+- 最终 PG：专属一次性 PG，显式 `STARTER_TEST_POSTGRES_DSN` 下 operations.md 的 race 与 snapshot mutant；OIDC 若 runner 适用须专属 Keycloak，不用外部 issuer。生成由 verify-generated 原入口执行。
+
+## 当前记录
+
+M1 计时代码与回归完成，待真实基线。2026-12-08 只读资源：根盘15GiB，RAM62GiB/available40GiB；Node24.22.0，根目录 Go1.25.7/pnpm11.11.0（应从 server/web 核实项目工具链）。现有 capped tmpfs 全属其他任务，不使用。
+请求 operator 挂载 source `starter-local-verification-11my3o3u` 至 `/dev/shm/starter-local-verification-11my3o3u-capped`，size8G uid/gid1000 mode0700。父端确认 sudo 需要密码；等待明确通知后才核实/运行基线，无轮询。
+当前没有真实本地全量时间；CI631秒仅线索，不计为本地数据。M2/M3 实现须在基线之后。
+
+M1 检查：`node --test scripts/local-verification.test.mjs` 3/3 通过（包含真实 SIGTERM/withCleanup）；`node --test scripts/preview.test.mjs` 36/36 通过（本次11.755秒，仅开发检查，非全量基线）；`python3 scripts/module-install.test.py` exit0；`bash -n scripts/verify.sh`、runner语法与 `git diff --check` 通过。原始 preview/module-install 开发检查日志在专属私有 `~/.local/state/starter-local-verification-11my3o3u/`。
+项目目录实际工具链：server Go1.26.10 linux/amd64，web pnpm10.34.8；Node24.22.0；Docker29.9.2；12 logical CPU。镜像/缓存冷热尚未采集为基线（本次没有运行 fixture/build/install，也没有镜像拉取）。
+
+计时读法：stderr 的 `starter-stage/v1` start/end 成对输出，shell 顶层阶段使用 epoch 秒和毫秒差（受宿主时钟调整影响）；runner 使用 ISO 时间和 monotonic durationMs。嵌套准备/等待/case/清理耗时包含在外层 e2e 中，不能重复相加；这些是实际墙钟等待，不是 CPU 时间。固定标签与 PID 不含参数、环境或错误正文，原始失败日志/收据格式不变。`fixture-install`/`fixture-compile` 的 start 次数用于统计重复准备；十次 dev fixture 不是十次 production release build。重定向日志须位于专属0700目录，使用 umask077，保留失败原始证据。
+
+下一步：operator 明确完成挂载后，核实 source/target/容量/owner/mode，执行只读 setup；固定 M1 干净提交并记录镜像、缓存状态、空闲资源后运行一次原顺序完整基线。之后才实施 M2/M3，集中验证并固定最终候选。未运行 bash scripts/verify.sh、PG/OIDC/生成全量；AC1/2/3/4（multi-suite部分）/5/6/8 未完成，不能 push 或创建 PR。没有调用独立 Reviewer，也没有声称审查完成。

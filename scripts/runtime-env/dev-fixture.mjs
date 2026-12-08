@@ -1,3 +1,4 @@
+import { timed } from './timing.mjs'
 import { randomBytes } from 'node:crypto'
 import { createDevIdP } from './idp.mjs'
 import * as fs from 'node:fs/promises'
@@ -30,8 +31,8 @@ export async function startDev(manager,d,request){
   source=await snapshot(d.worktree,join(dir,'source'),{clean:request.clean})
   await fs.cp(join(dir,'source'),join(d.root,'source'),{recursive:true,errorOnExist:true,force:false});await write(join(d.root,'source.json'),source)
   await lock(join(scratchRoot,'build.lock'),async()=>{
-   await run('corepack',['pnpm','install','--frozen-lockfile'],{cwd:join(dir,'source/web')})
-   await run('go',['build','-tags=starter_e2e','-o',join(dir,'fixture'),'./internal/starter/e2e'],{cwd:join(dir,'source/server')})
+   await timed('fixture-install','preparation',()=>run('corepack',['pnpm','install','--frozen-lockfile'],{cwd:join(dir,'source/web')}))
+   await timed('fixture-compile','preparation',()=>run('go',['build','-tags=starter_e2e','-o',join(dir,'fixture'),'./internal/starter/e2e'],{cwd:join(dir,'source/server')}))
   })
   ref={format:'starter-dev-source/v1',id,managerId:d.managerId,runId:request.runId||d.instanceId,directory:dir,source,fixtureSHA256:hash(await fs.readFile(join(dir,'fixture')))}
   await write(join(dir,'dev-source.json'),ref)
