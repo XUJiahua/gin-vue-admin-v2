@@ -24,3 +24,15 @@ test('native browser uses bounded owned temp independently of deep Dataset path'
  assert.equal(Boolean(launchError),false,'native blank launch failed; finite observation retained')
  assert.equal(report.launched,true);assert.equal(report.ownedBrowserGone,true);assert.equal(report.fixtureRootRemoved,true)
 })
+
+test('native temp rejects overlong roots, public modes and aliases without fallback',async()=>{
+ const root=await fs.mkdtemp('/tmp/starter-native-');await fs.chmod(root,0o700)
+ try{
+  const directory=join(root,'tmp');await fs.mkdir(directory,{mode:0o700});await fs.chmod(directory,0o755)
+  await assert.rejects(nativeBrowserTemp(root));await fs.chmod(directory,0o700);await fs.rmdir(directory)
+  const other=join(root,'other');await fs.mkdir(other,{mode:0o700});await fs.symlink(other,directory)
+  await assert.rejects(nativeBrowserTemp(root));await fs.unlink(directory)
+  const deep=join(root,'a'.repeat(70));await fs.mkdir(deep,{mode:0o700});await assert.rejects(nativeBrowserTemp(deep))
+  assert.equal(await fs.lstat(join(deep,'tmp')).then(()=>true,e=>{if(e.code==='ENOENT')return false;throw e}),false)
+ }finally{await fs.rm(root,{recursive:true})}
+})

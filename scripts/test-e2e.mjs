@@ -62,7 +62,7 @@ async function main(){
   await write(target,describe(d))
   const runtime=embedded?{}:await json(d.privateEnvironmentFile)
   const testEnv=d.testEnvironmentFile?await json(d.testEnvironmentFile):{}
-  const env={...process.env,...runtime,...testEnv,...(embedded?{}:{TMPDIR:await nativeBrowserTemp(manager.root,d.dataset.path)}),STARTER_E2E_SUITE:suite,STARTER_E2E_TARGET:target,...(embedded?{STARTER_E2E_PERSONAS:datasetPrivate(d.dataset,'personas.json'),...(definitions[suite].module?{STARTER_E2E_MODULE_FILES:JSON.stringify(definitions[suite].files)}:{})}:{})}
+  const env={...process.env,...runtime,...testEnv,...(embedded?{}:{TMPDIR:await nativeBrowserTemp(manager.root)}),STARTER_E2E_SUITE:suite,STARTER_E2E_TARGET:target,...(embedded?{STARTER_E2E_PERSONAS:datasetPrivate(d.dataset,'personas.json'),...(definitions[suite].module?{STARTER_E2E_MODULE_FILES:JSON.stringify(definitions[suite].files)}:{})}:{})}
   const web=embedded?join(browserSourceRef.directory,'source/web'):join(d.devDirectory,'source/web')
   const config=embedded?['--config='+ (suite==='tunnel'?'playwright.tunnel.config.js':'playwright.artifact.config.js')]:[]
   return {env,web,args:['pnpm','exec','playwright','test',...config,'--project='+suite,...extra]}

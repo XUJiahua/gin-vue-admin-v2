@@ -151,3 +151,13 @@ containers or networks and does not substitute for normal Dataset lifecycle gate
 `cd web && node --test scripts/test-tunnel-material.mjs` 启动独占 loopback Vite 测试页、全新浏览器进程/上下文，加载真实 EnrollmentDialog SFC、Vue/Element Plus。只用明确无效的合成材料和组件状态，测试12条关闭/取消/Esc/卸载/上下文/重开/Blob/异步复制路径；输出只有布尔值、计数、Source/SFC SHA、浏览器版本及独立清理状态，不保存材料、DOM、截图或 trace。报告位于任务 TMPDIR 的私有目录。
 
 CI 与完整 verify 将它作为独立组件层必需命令；保留原隧道13个case和原底座case身份/分母。该页不构建到产品入口，没有 API、真实登录或授权证明，不能替代固定发布制品、pinned浏览器、Keycloak、隔离网络或容量。按原 Playwright 安装前置运行，可使用已有 PLAYWRIGHT_CHROMIUM_EXECUTABLE 系统工具选项；版本必须如实标记，不能把组件层的其他浏览器结果套成正式制品门禁。其服务、浏览器及临时 profile 由该命令在 finally 关闭并核进程退出。
+
+Native Playwright CLI browsers use the manager's verified private `STARTER_PREVIEW_HOME/tmp`,
+not the deeply nested Dataset directory, because Chromium singleton sockets have a short Unix
+path budget. This derived directory must be at most60 UTF8 bytes, owned by the current task
+user, private0700 and without symlink ancestors; invalid configurations fail closed. Individual
+random browser profiles and their cleanup remain Playwright-owned. Backend/Vite/Dataset
+private env, embedded/CDP browsers and container TLS trust retain their existing lifecycle.
+`node --test web/scripts/test-quality-navigation.mjs` and
+`node --test web/scripts/test-native-browser-temp.mjs` are separate real native component/launch
+regressions, not API/SSO acceptance; use the pinned Chromium installation prerequisite.
