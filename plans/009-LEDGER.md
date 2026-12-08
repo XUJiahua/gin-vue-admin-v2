@@ -2323,3 +2323,11 @@ three immutable artifact cases. Final syntax/lint exit0; no browser/rebuild/repl
 Focused finally summarizes complete history after context close. Parent review
 closure and new stable required CI remain pending; no self-approval/Ready/merge.
 /home/jiahua/.local/state/starter-tunnel-module-11my3o3u/integration-e255-development/remaining-locale-factory-fix.json SHA 02973602efac0eb2463518f369c78c36af7b9e80ef7703f956ef44ba7479588a.
+
+
+Post-Ready67c private-proxy diagnostic scope recorded before implementation.
+The main parent accepted the completed C probe only as internal-write cancellation
+with successful Transport200; it does not explain the CI503. The flagged Worker
+is not restarted. Root implements this separately authorized defensive log change
+on an isolated67c branch, without a probe replay, PR/source update or new CI.
+Current required gate stays red and historical32 acceptance stays frozen.

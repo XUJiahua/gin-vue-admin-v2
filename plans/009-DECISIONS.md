@@ -1439,3 +1439,35 @@ after context close. Pure tests cover success, rejection settled before cleanup,
 and rejection during cleanup/repeated joins. No new framework/controller/browser
 schedule/packaging/deadline/permission change. Concentrate one test/doc commit
 after the three immutable runs, then parent P2 closure/review and candidate CI.
+
+
+## Private gateway proxy failure correlation (post-Ready67c)
+
+Scope: on the existing application proxy ErrorHandler only, emit one private
+Module.Observe event with the gateway-generated request ID, finite transport
+error class, incoming request/root context states and the lease reason snapshot.
+Reuse the existing observer/logger. Active lease Reason() currently returns
+transport_ended; report state active/reason unknown instead of claiming an end.
+Unknown categories remain unknown. No cancellation owner is inferred.
+
+Exclusions: no HTTP response/header/body changes, authentication/authorization,
+lease ownership/lifetime, deadlines, admission, protocol, buffers, retries,
+business code, schema, public diagnostics API or new execution framework.
+Permission matrix: private operator log only; no caller gains access or authority.
+Schema impact: none. Fixed base67c; isolated diagnostic branch; do not change PR
+head, frozen32AC, required red, retained previews or prior evidence. No push/CI.
+
+Acceptance criteria:
+1. Actual proxy failure invokes the hook once with a finite class and the gateway
+   ID; request hints and arbitrary error text cannot enter the event.
+2. Request/root/lease values are sampled at failure, with explicit unknown/active;
+   transport_ended is never reported as a proven lease termination.
+3. Enabled/disabled observation preserves identical existing HTTP failure output.
+4. Only deterministic no-network units validate fields, white lists and failure
+   hook wiring; no cancellation/interleaving/WSS/browser/DB/Docker probe is run.
+
+Verification: go test -run '^TestPrivateProxyDiagnostic' -count=1 -timeout=30s
+./internal/starter/tunnel (server cwd), plus gofmt and git diff --check. The proxy
+unit uses an immediate in-memory failed dial, not a socket or cancellation.
+No scripts/verify.sh/full13/CI at this explicitly limited development step.
+This improves diagnosability; it is not a fix or retrospective cause for503.
