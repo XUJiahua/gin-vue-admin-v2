@@ -60,3 +60,11 @@ exercise a legal frame on a genuinely blocked TCP socket, deadline/cancellation,
 no late queued write, malformed/huge real WSS frames, partial frame timeout,
 slow consumers/another stream, exact32MiB streaming upload across many ACKs,
 8-stream admission, socket/pipe/callback close and Linux kernel buffer accounting.
+
+The concurrent CONNECT submission experiment in starter_bounds_test.go uses two
+actual Session.Dial callers, a pre-enqueue barrier and an actual WSS receiver.
+It records only bounded numeric IDs, checks useful target traffic and an existing
+sibling, then joins owned workers. This test addition alone does not fix or prove
+the historical broad protocol rejection; execution and any sender repair are
+tracked separately in 009-BOUNDED-TRANSPORT.md and 009-LEDGER.md. Protocol1 and all
+receiver validation/resource deadlines remain unchanged by this experiment.

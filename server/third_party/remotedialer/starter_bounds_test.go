@@ -1116,3 +1116,187 @@ func TestStarterActualTargetEOFAndConcurrentClosesJoin(t *testing.T) {
 		t.Fatal("owned target was not closed")
 	}
 }
+
+// This wrapper delays a legal caller before enqueue, without changing its
+// CONNECT bytes. The peer observes real WSS frames rather than invented IDs.
+type connectSubmissionBarrier struct {
+	wsConn
+	armed            atomic.Bool
+	entered, release chan struct{}
+}
+
+func (w *connectSubmissionBarrier) WriteMessageContext(ctx context.Context, kind int, deadline time.Time, data []byte) error {
+	m, e := newServerMessage(bytes.NewReader(data))
+	if e == nil && m.messageType == Connect && w.armed.CompareAndSwap(true, false) {
+		close(w.entered)
+		select {
+		case <-w.release:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return w.wsConn.WriteMessageContext(ctx, kind, deadline, data)
+}
+
+type connectWireObservation struct {
+	wsConn
+	ids chan int64
+}
+
+func (w *connectWireObservation) NextReader() (int, io.Reader, error) {
+	kind, r, e := w.wsConn.NextReader()
+	if e != nil {
+		return kind, r, e
+	}
+	data, e := io.ReadAll(io.LimitReader(r, MaxFramePayload+1))
+	if e != nil {
+		return kind, nil, e
+	}
+	if len(data) > MaxFramePayload {
+		return kind, nil, ErrFrameLimit
+	}
+	m, e := newServerMessage(bytes.NewReader(data))
+	if e == nil && m.messageType == Connect {
+		select {
+		case w.ids <- m.connID:
+		default:
+			return kind, nil, ErrQueueLimit
+		}
+	}
+	return kind, bytes.NewReader(data), nil
+}
+func TestStarterConcurrentDialPreservesActualConnectWireOrder(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "5")
+		io.WriteString(w, "probe")
+	}))
+	defer target.Close()
+	address := strings.TrimPrefix(target.URL, "http://")
+	barrier := &connectSubmissionBarrier{entered: make(chan struct{}), release: make(chan struct{})}
+	serverReady := make(chan *Session, 1)
+	serverDone := make(chan error, 1)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ws, e := (&websocket.Upgrader{}).Upgrade(w, r, http.Header{ProtocolHeader: []string{ProtocolVersion}})
+		if e != nil {
+			serverDone <- e
+			return
+		}
+		barrier.wsConn = newWSConn(ws)
+		s := newSession(1, "connect-order-test", barrier)
+		serverReady <- s
+		_, e = s.Serve(r.Context())
+		serverDone <- e
+	}))
+	defer server.Close()
+	dialer := &websocket.Dialer{TLSClientConfig: server.Client().Transport.(*http.Transport).TLSClientConfig.Clone(), HandshakeTimeout: time.Second}
+	ws, response, e := dialer.Dial("wss"+strings.TrimPrefix(server.URL, "https"), http.Header{ProtocolHeader: []string{ProtocolVersion}})
+	if e != nil {
+		t.Fatal("real WSS setup unavailable")
+	}
+	response.Body.Close()
+	agent := NewClientSessionWithDialer(func(network, peer string) bool { return network == "tcp" && peer == address }, ws, (&net.Dialer{}).DialContext)
+	observed := &connectWireObservation{wsConn: agent.conn, ids: make(chan int64, MaxSessionStreams)}
+	agent.conn = observed
+	root, cancel := context.WithCancel(context.Background())
+	agentDone := make(chan error, 1)
+	go func() { _, e := agent.Serve(root); agentDone <- e }()
+	var sender *Session
+	select {
+	case sender = <-serverReady:
+	case <-time.After(time.Second):
+		t.Fatal("owned server session unavailable")
+	}
+	var release sync.Once
+	defer func() {
+		release.Do(func() { close(barrier.release) })
+		cancel()
+		agent.Close()
+		sender.Close()
+		for _, done := range []chan error{agentDone, serverDone} {
+			select {
+			case <-done:
+			case <-time.After(time.Second):
+				t.Error("owned WSS worker did not join")
+			}
+		}
+	}()
+	ctx, stop := context.WithTimeout(root, 3*time.Second)
+	defer stop()
+	exchange := func(c net.Conn) {
+		t.Helper()
+		c.SetDeadline(time.Now().Add(time.Second))
+		if _, e := io.WriteString(c, "GET / HTTP/1.1\r\nHost: test\r\n\r\n"); e != nil {
+			t.Fatal("owned stream write failed")
+		}
+		r, e := http.ReadResponse(bufio.NewReader(c), nil)
+		if e != nil {
+			t.Fatal("owned stream response failed")
+		}
+		b, e := io.ReadAll(r.Body)
+		r.Body.Close()
+		if e != nil || r.StatusCode != 200 || string(b) != "probe" {
+			t.Fatal("owned stream semantics lost")
+		}
+	}
+	sibling, e := sender.Dial(ctx, "tcp", address)
+	if e != nil {
+		t.Fatal("sibling admission failed")
+	}
+	defer sibling.Close()
+	exchange(sibling)
+	ids := []int64{<-observed.ids}
+	barrier.armed.Store(true)
+	type result struct {
+		conn net.Conn
+		err  error
+	}
+	first, second := make(chan result, 1), make(chan result, 1)
+	go func() { c, e := sender.Dial(ctx, "tcp", address); first <- result{c, e} }()
+	select {
+	case <-barrier.entered:
+	case <-ctx.Done():
+		t.Fatal("first legal caller did not reach submission barrier")
+	}
+	go func() { c, e := sender.Dial(ctx, "tcp", address); second <- result{c, e} }()
+	// Old sender reaches the peer with the higher ID while the first is paused.
+	// Correct serialization keeps this bounded observation empty until release.
+	select {
+	case id := <-observed.ids:
+		ids = append(ids, id)
+	case <-time.After(100 * time.Millisecond):
+	}
+	release.Do(func() { close(barrier.release) })
+	for _, done := range []chan result{first, second} {
+		select {
+		case r := <-done:
+			if r.conn != nil {
+				defer r.conn.Close()
+			}
+			if r.err != nil {
+				t.Error("concurrent legal Dial failed")
+			}
+		case <-ctx.Done():
+			t.Fatal("concurrent caller did not join")
+		}
+	}
+	for len(ids) < 3 {
+		select {
+		case id := <-observed.ids:
+			ids = append(ids, id)
+		case <-ctx.Done():
+			t.Fatal("actual CONNECT frames missing")
+		}
+	}
+	if !(ids[0] < ids[1] && ids[1] < ids[2]) {
+		t.Fatalf("legal concurrent CONNECT wire order reversed: %v", ids)
+	}
+	exchange(sibling)
+	// Both admitted target paths, not only the old sibling, must remain useful.
+	for _, id := range ids[1:] {
+		c := sender.getConnection(id)
+		if c == nil {
+			t.Fatal("new stream disappeared")
+		}
+		exchange(c)
+	}
+}
