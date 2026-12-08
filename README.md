@@ -78,10 +78,9 @@ corepack pnpm exec vite --host 127.0.0.1 --port "${STARTER_WEB_PORT:-28180}" --s
 ## 许可与上游
 
 版权所有方：flipped-aurora 开源团队；版权持有公司：北京翻转极光科技有限责任公司。
-本项目遵循 [Apache License 2.0](LICENSE)，使用、修改和分发时保留适用的版权、专利、商标与归属声明。
-保留 gin-vue-admin 品牌；[软件著作权证书](https://www.gin-vue-admin.com/copyright.pdf)。
-授权版功能或官方商业支持请通过[商业授权页面](https://plugin.gin-vue-admin.com/license)获取；
-剔除授权标识需购买商用授权。本 Starter 的文档与离线工作流不构成上游授权版功能承诺。
+项目当前许可文本见 [LICENSE](LICENSE)，上游出处见 [软件著作权证书](https://www.gin-vue-admin.com/copyright.pdf)。
+许可证、署名、授权提示、上游名称/Logo/链接及界面浮条按用户明确任务维护，不设项目级不可修改或必须展示保护；见[维护规则](aiDoc/relations/licensing-and-branding.md)。
+上游[商业产品与支持](https://plugin.gin-vue-admin.com/license)是独立信息，不作为本 Starter 界面调整的默认审批条件；本项目文档不构成其授权版功能承诺或外部法律结论。
 
 ### 独立预览与验证环境
 

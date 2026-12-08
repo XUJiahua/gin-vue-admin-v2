@@ -17,7 +17,7 @@
 | 单次冷Go build / Vue build秒 | 101.34 / 4.30 | 33.03 / 4.10 |
 
 源码、锁摘要、逐文件bytes及原始构建log见[可比报告](../../plans/evidence/003-m5-comparable-builds.json)与[证据索引](../../plans/evidence/003-m5-evidence-index.json)。
-单次共享主机耗时不是性能承诺；Vue保留必要布局/品牌和新授权UI，包体只小幅下降。
+单次共享主机耗时不是性能承诺；Vue包含共享布局、当前品牌呈现和新授权UI，包体只小幅下降。
 同轮pnpm生产audit为0；完整树有1项dev moderate（ESLint传递glob，GHSA-c6wh-w8c3-cv3g），没有忽略名单，
 [完整audit](../../plans/evidence/003-m5-dependencies-full.json)保留路径与registry原始结果，发布前重跑。
 

@@ -6,7 +6,7 @@
 - 该main实际CI：14/14成功；代码与隔离验收已交付，真实业务/部署/容量仍待验证。
 - 单一交接入口：[当前交接](../../../../docs/starter/handoff.md)；
   协调记录：[Issue #14](https://github.com/XUJiahua/gin-vue-admin-v2/issues/14)。
-- 当前约束：Go/Gin/GORM + Vue/Element Plus，保留上游module/版权/品牌；独立worktree、普通源码、PR/review/CI；不直接推main。
+- 当前约束：Go/Gin/GORM + Vue/Element Plus，保留上游Go module名称；许可证/署名/品牌按当前任务维护，不设不可改或必须展示保护；独立worktree、普通源码、PR/review/CI；不直接推main。
 - 当前格式：v3 bundle/base lock、tenant-permissions-v1；生成8文件、28+14角色断言，两当前下游共84项；历史112/112与旧npm计数不作为现状。
 - 已有共享access/audit、动态业务角色/矩阵/绑定、固定行政profile、显式Manager；旧“公共授权/审计待抽取”不再是准确待办。
 - 建议而非已批准实施：先用现有对话/Coding Agent、Git/PR/CI与交付脚本完成真实业务试点，技术人员负责审阅/部署；
