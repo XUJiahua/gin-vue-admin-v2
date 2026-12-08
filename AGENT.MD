@@ -1,8 +1,8 @@
 # Agent-native Enterprise Starter
 
 本仓库交付 Go/Gin/GORM + Vue 3/Element Plus 的独立 Starter。保留上游
-`github.com/flipped-aurora/gin-vue-admin/server` module、版权、许可证与品牌。
-固定版权浮条不是必须保留的界面元素，可按用户要求移除；保留许可证、源码署名及关于页声明。
+`github.com/flipped-aurora/gin-vue-admin/server` module 名称。
+许可证、署名、上游品牌及固定版权浮条按用户任务维护，不是项目级不可变保护项。
 
 先读 `AGENTS.md`、`docs/starter/README.md`、`architecture.md`、`operations.md`。
 认证变更还须读 `docs/starter/oidc.md`。业务参考实现是
@@ -24,6 +24,6 @@
 - 不直接读取 node_modules 实现；查官方文档、锁文件或项目调用。
 - 项目规则保持简短稳定；业务需求与决策按主题写入 aiDoc/memory 并更新索引。
 - 运行 scripts/verify.sh 及 PostgreSQL/Keycloak/生成/delivery/evolution 门禁，提交证据与风险。
-- 版权和品牌约束见 `aiDoc/relations/licensing-and-branding.md`，不得弱化许可义务。
+- 许可证、署名与品牌维护见 `aiDoc/relations/licensing-and-branding.md`；不设原样保留或必须展示的默认保护。
 
 旧动态管理产品、Casbin/active-role 切换和在线生成链已退役。当前 access 模块提供本地动态角色；密码/OIDC 同一本地 Principal 同权，不信任外部角色。只支持当前新安装和后续追加迁移；历史 SQL/contract 仅保留字节证明，不能伪造 ledger 或自动 drop 数据。
