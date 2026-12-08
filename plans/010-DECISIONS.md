@@ -56,3 +56,20 @@ shallow-bundle negative reproduces the broken ancestry (Git versions return1/128
 and the complete-history transport still passes. Validation stderr is redirected
 to the existing owned private stage family before encrypted export. This changes
 transport preparation, not the source/migration or permission contract.
+
+Post-087d coverage correction: the stage shell originally read commands from stdin.
+A child stdin reader could consume later commands while the stage returned0. Both
+Worker and parent independently reproduced this against087d. That head's GitHub
+success is preserved, but its full-coverage/performance acceptance is withdrawn.
+Source-specific encrypted proofs still prove their actual cases/bytes only.
+
+The stage now saves a600 script under its owned700 directory, executes Bash from
+that file with child stdin/devnull, and retains the private output/exit status.
+Regression covers stdin reader followed by a required marker, exact script hash,
+private modes, failed-command propagation and non-disclosure. This applies to
+all stage blocks. Independent steps outside the wrapper now require full successful
+selection/index/attempt receipts for fresh runtime's contributed module, complete
+verify browser inventory, and OIDC. They check Source/optional Build, every selected
+case, no missing/duplicate/failed/retried cases, cleanup and exactly one complete
+execution per declared suite. These guards consume the existing runner schema;
+no runner/business API, fixture or permission semantics changed.

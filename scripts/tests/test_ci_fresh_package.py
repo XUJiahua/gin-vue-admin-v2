@@ -71,6 +71,18 @@ class Preparation(unittest.TestCase):
   (self.out/'release/starterd').chmod(0o644);p=self.out/'receipt.json';r=json.loads(p.read_text());r['foundationCommit']='0'*40;p.write_text(json.dumps(r))
   with self.assertRaises(AssertionError):self.invoke('unpack',self.dir/'bad5')
 class StageLogging(unittest.TestCase):
+ def test_stdin_reader_cannot_swallow_following_acceptance_command(self):
+  with tempfile.TemporaryDirectory(prefix='ci-stage-stdin-') as directory:
+   state=Path(directory);state.chmod(0o700)
+   script=b"python3 -c 'import sys; sys.stdin.read()'\nprintf 'FOLLOWING_COMMAND_EXECUTED\\n'\n"
+   result=subprocess.run(['bash','scripts/ci-step.sh'],input=script,cwd=SOURCE,env={**os.environ,'STARTER_PREVIEW_HOME':directory},capture_output=True)
+   self.assertEqual(result.returncode,0)
+   logs=list(state.glob('oracles/ci-stage-*/stage.log'));self.assertEqual(len(logs),1)
+   self.assertIn(b'FOLLOWING_COMMAND_EXECUTED',logs[0].read_bytes())
+   self.assertEqual((logs[0].parent/'stage.sh').stat().st_mode&0o777,0o600)
+   self.assertEqual(hashlib.sha256((logs[0].parent/'stage.sh').read_bytes()).hexdigest(),hashlib.sha256(script).hexdigest())
+   self.assertEqual(logs[0].stat().st_mode&0o777,0o600)
+
  def test_nonzero_stage_keeps_owned_private_log_without_disclosure(self):
   with tempfile.TemporaryDirectory(prefix='ci-stage-') as directory:
    state=Path(directory);state.chmod(0o700)

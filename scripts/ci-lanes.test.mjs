@@ -55,6 +55,7 @@ test('real YAML graph and exact gate inventory agree; original acceptance comman
  for(const id of ['fresh-runtime','fresh-verify','fresh-postgres','fresh-dependencies','fresh-oidc','fresh-retention'])assert.equal(needsOf(id),'[changes, fresh-prepare]')
  for(const id of ['release','default-shape','fresh-prepare'])assert.equal(needsOf(id),'changes')
  assert.match(jobs.split('  fresh-prepare:\n')[1].split(/^  [\w-]+:/m)[0],/fetch-depth: 0/,'transport requires complete ancestry')
+ for(const id of ['fresh-runtime','fresh-verify','fresh-oidc'])assert.match(jobs.split(`  ${id}:\n`)[1].split(/^  [\w-]+:/m)[0],/name: Independently require complete declared suite receipts\n        run: node scripts\/ci-suite-evidence.mjs/,'receipt guard must be a separate step outside stage stdin')
  const frozen=JSON.parse(readFileSync('plans/010-BASELINE.json','utf8'))
  for(const id of frozen.jobs.filter(id=>id!=='starter-gate'))assert.ok(inventory.full.includes(id),'original job retained: '+id)
  assert.match(wf,/branches: \[main\]/);assert.doesNotMatch(wf,/paths-ignore|types:.*edited/)
