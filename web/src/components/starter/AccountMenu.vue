@@ -37,7 +37,7 @@ function toggleFallback() { if (!nativePopover) { opened.value = !opened.value; 
 function onFocusout(event) { if (event.relatedTarget && !root.value?.contains(event.relatedTarget)) hide() }
 function dismiss(event) { if (!root.value?.contains(event.target)) hide() }
 function fallbackKey(event) { if (opened.value && event.key === 'Escape') { event.preventDefault(); hide(); trigger.value?.focus() } }
-function signOut() { hide(); emit('logout') }
+function signOut() { hide(); trigger.value?.focus(); emit('logout') }
 onMounted(() => {
   window.addEventListener('resize', place)
   window.addEventListener('scroll', place, { capture: true, passive: true })
