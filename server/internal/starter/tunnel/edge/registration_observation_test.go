@@ -1,0 +1,125 @@
+package edge
+
+import (
+	"context"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func TestRegistrationObservationIsFiniteSingleAttemptWithNormalTLS(t *testing.T) {
+	for _, mode := range []string{"registered", "http_rejected", "malformed", "oversized", "wrong_ca", "cancelled", "unsafe_output", "existing_output", "invalid_material"} {
+		t.Run(mode, func(t *testing.T) {
+			directory := t.TempDir()
+			if err := os.Chmod(directory, 0700); err != nil {
+				t.Fatal(err)
+			}
+			var calls atomic.Int32
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls.Add(1)
+				switch mode {
+				case "http_rejected":
+					w.WriteHeader(401)
+				case "malformed":
+					w.Write([]byte("private-response-marker"))
+				case "oversized":
+					w.Write([]byte(strings.Repeat("x", 8193)))
+				default:
+					json.NewEncoder(w).Encode(Credential{AgentID: "fixture-agent", Generation: 1, Secret: strings.Repeat("s", 43)})
+				}
+			}))
+			defer server.Close()
+			ca := filepath.Join(directory, "ca.crt")
+			if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0600); err != nil {
+				t.Fatal(err)
+			}
+			cfg := Config{ControlURL: server.URL, CAFile: ca, CredentialFile: filepath.Join(directory, "credential.json"), Rules: []Rule{{CIDR: "127.0.0.1/32", Host: "127.0.0.1", Ports: []int{8080}}}}
+			material := Registration{TenantID: "fixture-tenant", SiteID: "fixture-site", AgentID: "fixture-agent", Generation: 1, Token: strings.Repeat("t", 43), ExpiresAt: time.Now().Add(time.Minute)}
+			if mode == "invalid_material" {
+				material.Token = "invalid"
+			}
+			path := filepath.Join(directory, "material.json")
+			b, err := json.Marshal(material)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = os.WriteFile(path, b, 0600); err != nil {
+				t.Fatal(err)
+			}
+			if mode == "wrong_ca" {
+				cfg.CAFile = ""
+			}
+			if mode == "existing_output" {
+				if err = os.WriteFile(cfg.CredentialFile, []byte("existing-private-marker"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if mode == "unsafe_output" {
+				if err = os.Chmod(directory, 0755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if mode == "cancelled" {
+				cancel()
+			}
+			observation, err := RegisterObserved(ctx, cfg, path)
+			want := RegistrationObservation{Stage: "complete", Code: "registered"}
+			wantCalls := int32(1)
+			switch mode {
+			case "http_rejected":
+				want = RegistrationObservation{Stage: "response_status", Code: "http_rejected", HTTPStatus: 401}
+			case "malformed":
+				want = RegistrationObservation{Stage: "credential_validation", Code: "invalid_response"}
+			case "oversized":
+				want = RegistrationObservation{Stage: "response_body", Code: "invalid_response"}
+			case "wrong_ca":
+				want = RegistrationObservation{Stage: "request_transport", Code: "tls_verification"}
+				wantCalls = 0
+			case "cancelled":
+				want = RegistrationObservation{Stage: "request_transport", Code: "cancelled"}
+				wantCalls = 0
+			case "unsafe_output", "existing_output":
+				want = RegistrationObservation{Stage: "private_output", Code: "invalid_configuration"}
+				wantCalls = 0
+			case "invalid_material":
+				want = RegistrationObservation{Stage: "registration_material", Code: "invalid_configuration"}
+				wantCalls = 0
+			}
+			if observation != want || calls.Load() != wantCalls {
+				t.Fatalf("unexpected finite observation or request count: %+v, %d", observation, calls.Load())
+			}
+			if mode == "registered" {
+				if err != nil {
+					t.Fatal("valid registration failed")
+				}
+			} else if !errors.Is(err, ErrEnrollment) && !errors.Is(err, ErrAgentConfig) {
+				t.Fatal("original enrollment/configuration error contract changed")
+			}
+			encoded, e := json.Marshal(observation)
+			if e != nil {
+				t.Fatal(e)
+			}
+			for _, private := range []string{server.URL, directory, material.Token, "private-response-marker", "existing-private-marker", strings.Repeat("s", 43)} {
+				if strings.Contains(string(encoded), private) {
+					t.Fatal("observation leaked private data")
+				}
+			}
+			if mode == "existing_output" {
+				b, e := os.ReadFile(cfg.CredentialFile)
+				if e != nil || string(b) != "existing-private-marker" {
+					t.Fatal("existing credential modified")
+				}
+			}
+		})
+	}
+}

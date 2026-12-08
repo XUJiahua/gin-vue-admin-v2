@@ -109,14 +109,45 @@ func validOpaque(s string) bool {
 // Register never retries. Losing its one-time response requires human rotation.
 // The caller must provision a private directory; existing credentials are never overwritten.
 func Register(ctx context.Context, cfg Config, materialPath string) error {
+	return register(ctx, cfg, materialPath, nil)
+}
+
+// RegistrationObservation contains finite classifications only. It never retains
+// an underlying error, address, path, response body or one-time material.
+type RegistrationObservation struct {
+	Stage      string `json:"stage"`
+	Code       string `json:"code"`
+	HTTPStatus int    `json:"httpStatus,omitempty"`
+}
+
+// RegisterObserved performs the same single attempt as Register. Observation
+// cannot cause a retry or change credential consumption/storage semantics.
+func RegisterObserved(ctx context.Context, cfg Config, materialPath string) (RegistrationObservation, error) {
+	var observation RegistrationObservation
+	err := register(ctx, cfg, materialPath, &observation)
+	if err == nil {
+		observation = RegistrationObservation{Stage: "complete", Code: "registered"}
+	}
+	return observation, err
+}
+
+func register(ctx context.Context, cfg Config, materialPath string, observation *RegistrationObservation) error {
+	note := func(stage, code string, status int) {
+		if observation != nil {
+			*observation = RegistrationObservation{Stage: stage, Code: code, HTTPStatus: status}
+		}
+	}
+	note("configuration", "invalid_configuration", 0)
 	u, _, e := cfg.validate()
 	if e != nil {
 		return e
 	}
+	note("trust_configuration", "invalid_configuration", 0)
 	pool, e := roots(cfg.CAFile)
 	if e != nil {
 		return e
 	}
+	note("registration_material", "invalid_configuration", 0)
 	b, e := privateRead(materialPath, 8192)
 	if e != nil {
 		return e
@@ -127,6 +158,7 @@ func Register(ctx context.Context, cfg Config, materialPath string) error {
 	}
 	// Reserve the output before consuming the enrollment. Failure before the
 	// HTTP request removes this empty reservation; failures after it require rotation.
+	note("private_output", "invalid_configuration", 0)
 	parent, e := os.Lstat(filepath.Dir(cfg.CredentialFile))
 	if e != nil || !parent.IsDir() || parent.Mode().Perm()&0077 != 0 {
 		return ErrAgentConfig
@@ -142,6 +174,7 @@ func Register(ctx context.Context, cfg Config, materialPath string) error {
 			os.Remove(cfg.CredentialFile)
 		}
 	}()
+	note("request_encoding", "invalid_configuration", 0)
 	requestBody, e := json.Marshal(struct {
 		TenantID string `json:"tenantId"`
 		SiteID   string `json:"siteId"`
@@ -160,18 +193,24 @@ func Register(ctx context.Context, cfg Config, materialPath string) error {
 	transport := &http.Transport{Proxy: nil, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: pool}, DisableKeepAlives: true}
 	defer transport.CloseIdleConnections()
 	client := &http.Client{Transport: transport, Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	note("request_transport", "transport_unavailable", 0)
 	response, e := client.Do(req)
 	if e != nil {
+		code, _ := transportevent.Classify(e)
+		note("request_transport", code, 0)
 		return ErrEnrollment
 	}
 	defer response.Body.Close()
+	note("response_status", "http_rejected", response.StatusCode)
 	if response.StatusCode != 200 {
 		return ErrEnrollment
 	}
+	note("response_body", "invalid_response", 0)
 	raw, e := io.ReadAll(io.LimitReader(response.Body, 8193))
 	if e != nil || len(raw) > 8192 {
 		return ErrEnrollment
 	}
+	note("credential_validation", "invalid_response", 0)
 	var credential Credential
 	if httpinput.Decode(raw, &credential) != nil || credential.AgentID != material.AgentID || credential.Generation != material.Generation || !validOpaque(credential.Secret) {
 		return ErrEnrollment
@@ -180,12 +219,15 @@ func Register(ctx context.Context, cfg Config, materialPath string) error {
 	if e != nil {
 		return ErrEnrollment
 	}
+	note("credential_write", "private_storage", 0)
 	if _, e = out.Write(encoded); e != nil {
 		return ErrEnrollment
 	}
+	note("credential_sync", "private_storage", 0)
 	if e = out.Sync(); e != nil {
 		return ErrEnrollment
 	}
+	note("credential_close", "private_storage", 0)
 	if e = out.Close(); e != nil {
 		return ErrEnrollment
 	}

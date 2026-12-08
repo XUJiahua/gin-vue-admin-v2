@@ -540,7 +540,13 @@ func TestDedicatedPostgresWholeRestoreQuarantinesTrust(t *testing.T) {
 	_, e = fmt.Sscan(targetPort, &targetNumeric)
 	restoreRequire(t, e, "target port")
 	cfg := edge.Config{ControlURL: console, CAFile: caPath, CredentialFile: filepath.Join(directory, "credential.json"), Rules: []edge.Rule{{CIDR: targetHost + "/32", Host: targetHost, Ports: []int{targetNumeric}}}}
-	restoreRequire(t, edge.Register(ctx, cfg, materialPath), "fresh real HTTPS registration")
+	registration, registerErr := edge.RegisterObserved(ctx, cfg, materialPath)
+	if registerErr != nil {
+		observation, marshalErr := json.Marshal(registration)
+		restoreRequire(t, marshalErr, "finite registration observation")
+		t.Log("registration_observation=" + string(observation))
+	}
+	restoreRequire(t, registerErr, "fresh real HTTPS registration")
 	edgeCtx, cancelEdge := context.WithCancel(ctx)
 	done := make(chan error, 1)
 	connected := make(chan struct{})
