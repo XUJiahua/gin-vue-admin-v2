@@ -24,9 +24,9 @@ export class TunnelMaterials {
    const path=join(this.operator,'trust-'+id+'.crt'),bytes=Buffer.concat(await Promise.all(keys.map(key=>fs.readFile(this.boundary.materials.get('ca:'+key).path))))
    await fs.writeFile(path,bytes,{mode:0o644});await this.boundary.origin('bundle:'+id,'public','public',path)
   }
-  const helper=join(this.d.build.directory,'source/scripts/runtime-env/fetch-trusted.mjs')
+  const helper=join(this.d.worktree,'scripts/runtime-env/fetch-trusted.mjs')
   await this.boundary.origin('source:fetch-trusted','public','source',helper)
-  const aptVerifier=join(this.d.build.directory,'source/scripts/runtime-env/browser-apt-verify.cjs');await this.boundary.origin('source:browser-apt-verify','public','source',aptVerifier);await this.stage('browser','browser-apt-verify.cjs','source:browser-apt-verify')
+  const aptVerifier=join(this.d.worktree,'scripts/runtime-env/browser-apt-verify.cjs');await this.boundary.origin('source:browser-apt-verify','public','source',aptVerifier);await this.stage('browser','browser-apt-verify.cjs','source:browser-apt-verify')
   for(const [path,id]of [['tls/front-ca.crt','ca:front'],['tls/idp-ca.crt','ca:idp'],['tls/ca.crt','bundle:browser'],['fetch-trusted.mjs','source:fetch-trusted']])await this.stage('browser',path,id)
   for(const key of ['control','a','b']){
    await this.stage('starter-'+key,'tls/ca.crt','ca:pg-'+key);await this.stage('starter-'+key,'idp-ca.crt','ca:idp')

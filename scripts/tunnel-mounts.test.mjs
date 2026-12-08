@@ -12,7 +12,7 @@ async function fixture(t){
  const root=await fs.mkdtemp(join(tmpdir(),'starter-tunnel-mounts-'));await fs.chmod(root,0o700);t.after(()=>fs.rm(root,{recursive:true,force:true}))
  const operator=join(root,'operator'),components=join(root,'components'),release=join(root,'release');for(const dir of [operator,components,release])await fs.mkdir(dir,{mode:0o700})
  await fs.writeFile(join(release,'tunnel-fixture'),'public-test-executable',{mode:0o755})
- const d={root,instanceId:'test-instance',allocationId:'test-allocation',build:{releaseDirectory:release,directory:root,manifest:{files:{'tunnel-fixture':hash('public-test-executable')}},source:{files:[]}}},materials=new TunnelMounts(d,operator,components)
+ const d={root,worktree:join(root,'pinned-source'),instanceId:'test-instance',allocationId:'test-allocation',build:{releaseDirectory:release,directory:root,manifest:{files:{'tunnel-fixture':hash('public-test-executable')}},source:{files:[]}}},materials=new TunnelMounts(d,operator,components)
  for(const name of ['front','idp']){
   const key=join(operator,name+'.key'),cert=join(operator,name+'.crt')
   execFileSync('openssl',['req','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:prime256v1','-nodes','-days','1','-subj','/CN=task-test-'+name,'-keyout',key,'-out',cert],{stdio:'ignore'})
@@ -20,14 +20,14 @@ async function fixture(t){
   await materials.origin('ca:'+name,'public','public',cert)
  }
  const bundle=join(operator,'bundle.crt');await fs.writeFile(bundle,Buffer.concat(await Promise.all(['front','idp'].map(name=>fs.readFile(join(operator,name+'.crt'))))),{mode:0o644});await materials.origin('bundle:browser','public','public',bundle)
- const code=join(root,'source/scripts/runtime-env');await fs.mkdir(code,{recursive:true,mode:0o700});await fs.writeFile(join(code,'fetch-trusted.mjs'),'/* immutable test helper */',{mode:0o644});d.build.source.files.push({path:'scripts/runtime-env/fetch-trusted.mjs',sha256:hash('/* immutable test helper */')});await materials.origin('source:fetch-trusted','public','source',join(code,'fetch-trusted.mjs'))
+ const code=join(d.worktree,'scripts/runtime-env');await fs.mkdir(code,{recursive:true,mode:0o700});await fs.writeFile(join(code,'fetch-trusted.mjs'),'/* immutable test helper */',{mode:0o644});d.build.source.files.push({path:'scripts/runtime-env/fetch-trusted.mjs',sha256:hash('/* immutable test helper */')});await materials.origin('source:fetch-trusted','public','source',join(code,'fetch-trusted.mjs'))
  const aptCode='/* source-owned finite public package verifier */';await fs.writeFile(join(code,'browser-apt-verify.cjs'),aptCode,{mode:0o644});d.build.source.files.push({path:'scripts/runtime-env/browser-apt-verify.cjs',sha256:hash(aptCode)});await materials.origin('source:browser-apt-verify','public','source',join(code,'browser-apt-verify.cjs'));await materials.stage('browser','browser-apt-verify.cjs','source:browser-apt-verify')
  const config=join(operator,'cdp.json');await fs.writeFile(config,JSON.stringify({mode:'cdp',listen:'0.0.0.0:9223',hosts:['127.0.0.1:32160']}),{mode:0o600});await materials.origin('config:browser-cdp','browser','config',config)
  for(const [name,id]of [['tls/front-ca.crt','ca:front'],['tls/idp-ca.crt','ca:idp'],['tls/ca.crt','bundle:browser'],['fetch-trusted.mjs','source:fetch-trusted'],['cdp.json','config:browser-cdp']])await materials.stage('browser',name,id)
  const environment=materials.environment('browser',{NO_PROXY:'*'}),bindings=[{type:'bind',source:materials.directory('browser'),target:'/fixture',rw:false},{type:'bind',source:join(release,'tunnel-fixture'),target:'/release/tunnel-fixture',rw:false}]
  materials.plan('browser',bindings,environment)
  const actual={Id:'test-container',State:{Running:false},Config:{Env:['NO_PROXY=*']},Mounts:bindings.map(b=>({Type:b.type,Source:b.source,Destination:b.target,RW:b.rw}))}
- return {root,operator,materials,actual}
+ return {root,operator,materials,actual,d}
 }
 test('mount compartment preflight accepts exact public browser sources before start',async t=>{const f=await fixture(t);const p=await f.materials.assert('browser',f.actual);assert.equal(p.status,'passed-before-start');assert.equal(p.files.length,6)})
 test('readonly whole-private ancestor bind is rejected',async t=>{const f=await fixture(t);f.actual.Mounts[0].Source=f.root;await assert.rejects(f.materials.assert('browser',f.actual),/mount differs/)})
@@ -48,4 +48,14 @@ test('actual unexpected secret, symlink, byte drift and anonymous volume indepen
   if(kind==='missing')await fs.unlink(join(f.materials.directory('browser'),'cdp.json'))
   await assert.rejects(f.materials.assert('browser',f.actual))
  })
+})
+
+test('flat release uses only pinned checkout helpers and refuses identical bytes outside it',async t=>{
+ const f=await fixture(t),source=join(f.d.worktree,'scripts/runtime-env/fetch-trusted.mjs'),foreign=join(f.root,'copied-helper.mjs')
+ await fs.copyFile(source,foreign)
+ const boundary=new TunnelMounts(f.d,f.operator,join(f.root,'other-components'))
+ await assert.rejects(boundary.origin('source:fetch-trusted','public','source',foreign),/not pinned source/)
+ await fs.appendFile(source,'/* changed */')
+ await assert.rejects(boundary.origin('source:fetch-trusted','public','source',source),/not pinned source/)
+ assert.equal(await fs.stat(join(f.d.build.directory,'source')).then(()=>true,()=>false),false)
 })

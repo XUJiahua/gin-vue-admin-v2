@@ -1,3 +1,4 @@
+import {verifyFrozen} from './source.mjs'
 // The finite009 Environment/Dataset/Process adapter. No host network path.
 import * as fs from 'node:fs/promises'
 import {join} from 'node:path'
@@ -74,9 +75,10 @@ export async function startTunnel(manager,d,request){
  await fs.mkdir(privateRoot,{recursive:true,mode:0o700})
  if(!d.build){await fs.mkdir(join(d.root,'builds'),{mode:0o700});d.build=await buildArtifact(manager.root,d.worktree,join(d.root,'builds'),{clean:true})}
  const b=await loadArtifact(releasePath(d.build,'manifest.json'))
+ await verifyFrozen(d.worktree,b.source)
  if(!b.manifest.files['tunnel-fixture']||!b.source.files.some(file=>file.path==='server/internal/starter/e2e/tunnel/main.go'))fail('pinned release needs source-built tunnel acceptance fixture')
  d.build={...d.build,...b};d.source={commit:b.source.commit,sourceHash:b.source.sourceHash,dirty:false};d.dataset={datasetId:uuid(),fixtureVersion:'tunnel/v1',path:join(d.root,'datasets')};await manager.save(d)
- const images={};for(const name of ['postgres','keycloak','browser'])images[name]=await verifyTunnelImage(join(b.directory,'source'),name)
+ const images={};for(const name of ['postgres','keycloak','browser'])images[name]=await verifyTunnelImage(d.worktree,name)
  d.tunnel.publicAPT=await checkedBrowserAPT(manager.root);d.tunnel.images=images;d.tunnel.phase='networks';await manager.save(d)
  const networks={};for(const key of ['public','control','edge-a','edge-b','egress-a','egress-b','browser-setup'])networks[key]=await resources.network(key,{internal:key!=='public'})
  const materials=new TunnelMaterials(d);resources.materials=materials
@@ -85,7 +87,7 @@ export async function startTunnel(manager,d,request){
  const realm='tunnel-'+d.dataset.datasetId,realmId=uuid(),issuer=origins.idp+'/realms/'+realm
  const clients={};for(const key of ['control','a','b'])clients[key]={id:uuid(),clientId:'starter-tunnel-'+key,secret:random(),origin:origins[key]}
  for(const [key,client]of Object.entries(clients))materials.secret('oidc-client:'+key,'starter-'+key,client.secret)
- const templates=join(b.directory,'source/server/internal/starter/e2e/keycloak'),realmConfig=await json(join(templates,'realm.json')),clientTemplate=(await json(join(templates,'clients.json')))[0]
+ const templates=join(d.worktree,'server/internal/starter/e2e/keycloak'),realmConfig=await json(join(templates,'realm.json')),clientTemplate=(await json(join(templates,'clients.json')))[0]
  Object.assign(realmConfig,{realm,id:realmId,sslRequired:'all',clients:Object.values(clients).map(client=>({...clientTemplate,id:client.id,clientId:client.clientId,secret:client.secret,redirectUris:[client.origin+'/api/starter/auth/oidc/keycloak/callback'],webOrigins:[client.origin],protocolMappers:clientTemplate.protocolMappers.map(mapper=>({...mapper,config:{...mapper.config,'included.client.audience':client.clientId}}))})),users:Object.entries(people).map(([name,p])=>({id:p.sub,username:p.username,firstName:'Tunnel',lastName:name,email:name+'@tunnel.invalid',emailVerified:true,enabled:true,realmRoles:name==='unbound'?['starter-admin']:[],credentials:[{type:'password',value:p.password,temporary:false}]}))})
  await materials.config('idp','realm.json','realm:idp',realmConfig,'realm')
  const config={runtimeEnvironments:{},format:'starter-tunnel-private/v1',instanceId:d.instanceId,allocationId:d.allocationId,source:d.source,buildId:b.buildId,origins,issuer,realm,realmId,people,clients,databases:{},subjects:{},idpAdmin:{username:'task-admin',password:random()}}
