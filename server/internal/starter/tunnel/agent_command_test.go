@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/tunnel/edge"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/tunnel/transportevent"
 	"github.com/rancher/remotedialer"
 )
 
@@ -113,12 +114,19 @@ func TestStandaloneAgentRegistersPrivatelyAndUsesRealWSS(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	connected := make(chan struct{})
+	disconnected := make(chan edge.StatusEvent, 1)
 	done := make(chan error, 1)
 	var once sync.Once
 	go func() {
-		done <- edge.Run(ctx, cfg, func(event string) {
-			if event == "connected" {
+		done <- edge.RunObserved(ctx, cfg, func(event edge.StatusEvent) {
+			if event.Status == "connected" {
 				once.Do(func() { close(connected) })
+			}
+			if event.Status == "disconnected" {
+				select {
+				case disconnected <- event:
+				default:
+				}
 			}
 		})
 	}()
@@ -132,6 +140,13 @@ func TestStandaloneAgentRegistersPrivatelyAndUsesRealWSS(t *testing.T) {
 	client := &http.Client{Transport: transport, Timeout: 5 * time.Second}
 	res, e := client.Post(target.URL+"/echo?kept=1", "application/octet-stream", strings.NewReader("through-real-agent"))
 	if e != nil {
+		class, code := transportevent.Classify(e)
+		t.Logf("finite_standalone_request class=%s closeCode=%d contextActive=%t sessionPresent=%t", class, code, ctx.Err() == nil, broker.HasSession(agent.ID))
+		select {
+		case event := <-disconnected:
+			t.Logf("finite_standalone_peer class=%s closeCode=%d httpStatus=%d", event.Code, event.CloseCode, event.HTTPStatus)
+		default:
+		}
 		t.Fatal("approved target request failed")
 	}
 	reply, e := io.ReadAll(res.Body)
