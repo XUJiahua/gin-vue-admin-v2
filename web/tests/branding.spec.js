@@ -29,7 +29,7 @@ test('008-B production initial HTML and routed brand keep special text literal',
     await expect(initialPage.locator('link[rel=icon]')).toHaveAttribute('href', application.favicon || '/application-mark.svg')
     await info.attach('initial-production-brand', { body: JSON.stringify({ javascriptEnabled: false, title: await initialPage.title(), description: await description.getAttribute('content'), name: application.name }), contentType: 'application/json' })
   } finally { await initialContext.close() }
-  await page.goto('/#/login')
+  await page.goto('/#/starter/projects')
   for (const language of ['en-US', 'zh-CN']) {
     await tools(page)
     await page.locator('select').selectOption(language)
