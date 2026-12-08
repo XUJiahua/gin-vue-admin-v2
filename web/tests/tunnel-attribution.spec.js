@@ -33,11 +33,13 @@ async function owned(browser, baseURL, testInfo, operation) {
     context.setDefaultTimeout(10000)
     await context.addInitScript(() => localStorage.setItem('starter.locale', 'zh-CN'))
     const page = await context.newPage()
-    const route = (pattern, work) => page.route(pattern, r => {
+    const tracked = work => r => {
       const job = Promise.resolve().then(() => work(r)); pending.add(job)
       void job.then(() => pending.delete(job), () => pending.delete(job))
       return job
-    })
+    }
+    const route = (pattern, work) => page.route(pattern, tracked(work))
+    const contextRoute = (pattern, work) => context.route(pattern, tracked(work))
     await route('**/api/starter/me', r => r.fulfill({ json: envelope(me) }))
     await route('**/api/starter/capabilities', r => r.fulfill({ json: envelope(caps) }))
     await route('**/api/starter/tenants/**', r => {
@@ -46,18 +48,25 @@ async function owned(browser, baseURL, testInfo, operation) {
       return r.fulfill({ json: { ...envelope(data), meta: { limit: 20, offset: 0, hasMore: false } } })
     })
     const harness = Object.assign(new TunnelBrowser(), { context, page, caseKey: 'focused-frontend', c: { origins: { control: baseURL, a: 'https://' + app.publicHost } }, sites: { a: { site, applications: [{ ...app, transport: false }] } }, owned: [], events: [], responseObservers: [], coldObservations: [] })
-    await operation({ context, page, harness, report, route, releases })
+    await operation({ context, page, harness, report, route, contextRoute, releases })
   } finally {
-    for (const release of releases) release()
-    await finite(Promise.allSettled([...pending]))
-    await context.close(); report.cleanup.contextCloseEvent = closed; report.cleanup.pendingRouteHandlers = pending.size
-    await testInfo.attach('finite-tunnel-attribution', { body: JSON.stringify(report, null, 2), contentType: 'application/json' })
-    expect(closed).toBe(true); expect(pending.size).toBe(0)
+    try {
+      for (const release of releases) release()
+      const results = await finite(Promise.allSettled([...pending]))
+      report.cleanup.rejectedRouteHandlers = results.filter(r => r.status === 'rejected').length
+    } finally {
+      try { await context.close() }
+      finally {
+        report.cleanup.contextCloseEvent = closed; report.cleanup.pendingRouteHandlers = pending.size
+        await testInfo.attach('finite-tunnel-attribution', { body: JSON.stringify(report, null, 2), contentType: 'application/json' })
+      }
+    }
+    expect(closed).toBe(true); expect(pending.size).toBe(0); expect(report.cleanup.rejectedRouteHandlers).toBe(0)
   }
 }
 
 test('TN focused held capabilities across callback projects and original site launch', async ({ browser, baseURL }, testInfo) => {
-  await owned(browser, baseURL, testInfo, async ({ context, page, harness, report, route, releases }) => {
+  await owned(browser, baseURL, testInfo, async ({ page, harness, report, route, contextRoute, releases }) => {
     const held = signal(), release = signal(), callbackArmed = signal()
     releases.push(release.resolve)
     await route('**/api/starter/capabilities', async r => { held.resolve(); await release.promise; await r.fulfill({ json: envelope(caps) }) })
@@ -66,7 +75,7 @@ test('TN focused held capabilities across callback projects and original site la
     // A routed HTTP redirect only intercepts the first request in Playwright.
     // Keep this synthetic destination fully owned without creating a TLS server.
     const destinationRequests = []
-    await context.route('https://' + app.publicHost + '/**', r => {
+    await contextRoute('https://' + app.publicHost + '/**', r => {
       const entry = new URL(r.request().url()).pathname === '/_starter/entry'
       destinationRequests.push(entry ? 'entry' : 'destination')
       return r.fulfill({ contentType: 'text/html; charset=utf-8', body: entry ? '<!doctype html><script>location.replace("/")</script>' : '<!doctype html><h1>合成边缘到达</h1>' })
@@ -115,10 +124,13 @@ for (const status of [429, 200]) test('TN focused required projects lazy depende
       window.finiteImportObservation = []
       router.onError(error => window.finiteImportObservation.push({ at: Date.now(), name: error.name === 'TypeError' ? 'TypeError' : 'other', dynamicImport: /dynamically imported|module script/.test(error.message) }))
     })
-    const moduleResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/src/view/starter/projects.vue' && !new URL(response.url()).searchParams.has('vue'))
+    const moduleResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/src/view/starter/projects.vue' && !new URL(response.url()).searchParams.has('vue')).then(response => ({ response }), error => ({ error }))
+    try {
     await page.goto(baseURL + '/#/starter/projects')
     await finite(received.promise)
-    const actualStatus = (await moduleResponse).status()
+    const moduleResult = await moduleResponse
+    if (moduleResult.error) throw moduleResult.error
+    const actualStatus = moduleResult.response.status()
     let renderError
     try { await page.getByRole('button', { name: '新建项目', exact: true }).waitFor(); report.originalRender = 'fulfilled' }
     catch (error) { report.originalRender = 'rejected'; report.failureClass = error.name; renderError = error }
@@ -132,5 +144,6 @@ for (const status of [429, 200]) test('TN focused required projects lazy depende
       expect(report.observations.at(-1).applicationCommitted).toBe('home')
       expect(report.observations.at(-1).importErrors).toEqual([{ at: expect.any(Number), name: 'TypeError', dynamicImport: true }])
     } else if (renderError) throw renderError
+    } finally { await moduleResponse }
   })
 })

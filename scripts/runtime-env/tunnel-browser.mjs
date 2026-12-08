@@ -118,11 +118,11 @@ export class TunnelBrowser {
    const pending=observedResult(this.context.waitForEvent('page'),observer.row,'page')
    const click=observedResult(card.getByRole('button',{name:'打开应用',exact:true}).click(),observer.row,'click')
    const [clicked,opened]=await Promise.all([click,pending])
+   if(opened.status==='fulfilled')this.owned.push(opened.value)
    for(const [phase,result] of [['click',clicked],['page',opened]])if(result.status==='rejected')this.recordFailure(result.error,'control','launch-'+phase)
    if(clicked.status==='rejected')throw clicked.error
    if(opened.status==='rejected')throw opened.error
-   page=opened.value;this.owned.push(page)
-  }finally{await observer.finish()}
+   page=opened.value
   page.on('pageerror',error=>this.events.push({key,pageKey:key+(transport?'-stream':'-application'),case:this.caseKey||'tunnel',kind:'pageerror',at:Date.now(),error:finiteBrowserError(error)}))
   page.on('framenavigated',frame=>{if(frame===page.mainFrame())this.coldObservations.push({key,phase:'main navigation',at:Date.now(),...this.safePageLocation(page)})})
   page.on('crash',()=>this.coldObservations.push({key,phase:'page crash',at:Date.now()}))
@@ -134,8 +134,10 @@ export class TunnelBrowser {
    this.responseObservers.push((async()=>{const cookieAbsent=!await r.request().headerValue('cookie');this.events.push({key,kind:'http',path,status:r.status(),at:Date.now(),gatewayCode:await r.headerValue('x-starter-tunnel-error'),gatewayStage:await r.headerValue('x-starter-tunnel-stage'),requestID:await r.headerValue('x-starter-tunnel-request-id'),expectedPreAuthentication:preAuthentication&&r.status()===401&&['/api/starter/me','/api/starter/capabilities'].includes(path),expectedCredentialOmittingMetadataProbe:path==='/__starter/preview'&&r.status()===401&&cookieAbsent,cookieAbsent})})().catch(()=>this.events.push({key,kind:'observer-error'})))
   })
   page.markAuthenticated=()=>{authenticated=true}
-  await page.waitForURL(u=>u.origin===origin&&!u.pathname.includes('/_starter/entry'))
+  const destination=await observedResult(page.waitForURL(u=>u.origin===origin&&!u.pathname.includes('/_starter/entry')),observer.row,'destination')
+  if(destination.status==='rejected'){this.recordFailure(destination.error,observer.row.targetPageKey,'launch-destination');throw destination.error}
   return page
+  }finally{await observer.finish()}
  }
  async startStreams(){
   for(const key of ['a','b']){

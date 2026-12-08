@@ -2241,4 +2241,44 @@ navigation, then owned final200 document. Require exactly entry+destination once
 unchanged actual site handler/URL validator/original launch wait/target heading/
 singlePOST. No TLS server/framework/toy main router or real gateway claim. Preserve
 the first failed green attempt and run this focused regression once after fix.
+
+3f5844d3 focused repaired held7e23df26 actual1/retry0/passed/cleanup success,
+outerexit0/20.18s/raw fe980c0c7a5b537650137031e2320edd78852464f6f5bd0a90c01a5efb175eb7;
+report22aed635aa5f3bcebe5f1543bd4579b0a9642467a9d48ae0cf94e39aae863129.
+Callback held siteNav0 then projects public ready; actual launch committed site,
+one open/page/POST200, owned synthetic entry/destination each1, context closed.
+Same Source expected-lazy429 negative: actual1/retry0/exit0/cleanup success,
+outer0/29.57s/raw347dc05e9157632023847296ca169edefeac1dae78c6993b176ff812d7c337ba.
+Its original render still rejects; no admission/product repair claim. The earlier
+bc5450fb200 control remains exactly attributed; no mechanical rerun.
+
+Final attribution-only ownership correction: the POST response listener was being
+removed as soon as click/page settled, before the existing destination wait. A
+finite actual-method/EventEmitter interface test drives a late response before
+that original wait finishes: red childexit1/raw
+f3a488f6f977e9aef56275f4125d938dd52b3cba1ffb9e067ffd04942cb86d9e,
+green childexit0/raw b4814acfdfe764ee9af92bfe542ca92a8fe548cc6d152f157e31bb76ac5bd515.
+Both are explicitly dirty3f overlays/pure interfaces, not another browser/route
+schedule; the initial stub lacked getByRole and produced a separate fixture
+TypeError before the intended pending-vs200 red, not a product observation.
+Move only observer finally through the original destination wait, capture that
+wait's original failure privately, and retain an actually opened page for owned
+cleanup even if click fails. No extra wait/deadline/success-predicate change.
+Final units3/3, syntax and lint exit0. Focused route cleanup now always closes
+context even on join failure, tracks the synthetic destination handlers too and
+requires no rejected/pending handlers; the module-response promise is immediately
+handled and joined in finally. Do not rerun live/schedules solely for this cleanup;
+earlier focused browser facts remain3f, new lifecycle interface result is separate.
+
+Exact380 PR public release read-only mapping:12 rejected paths all assets.json
+entries, including actual compiled StarterProjects component and8/10 direct JS
+dependencies. Their exact bytes were extracted read-only from the stripped ELF's
+file-backed embed entries and each of33 JS hashes matched the release; no binary
+execution/service. Actual A completed step is its async callback's last statement,
+so B is a source-derived association, not directly observed binding. Proof
+ci-pr-cold-assets-and-source-association.json SHA
+f3498731f72bbe7d389a80b36b3ef14f315cdf589583bbd79bd49a354ac39120.
+No admission occupancy/root-cause proof or fix. Parent requests only bounded static
+fanout/envelope comparison of at most two remedies next; no bundler/admission/TLS
+or fixture-traffic change, new controller, load experiment or push is authorized yet.
 /home/jiahua/.local/state/starter-tunnel-module-11my3o3u/integration-e255-development/remaining-locale-factory-fix.json SHA 02973602efac0eb2463518f369c78c36af7b9e80ef7703f956ef44ba7479588a.

@@ -1,6 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {finiteBrowserError,routeClass,observedResult} from './runtime-env/tunnel-attribution.mjs'
+import {EventEmitter} from 'node:events'
+import {TunnelBrowser} from './runtime-env/tunnel-browser.mjs'
 
 test('attribution excludes raw browser errors and routes while retaining source locations',()=>{
  const error=Error('synthetic-sensitive-value')
@@ -19,4 +21,26 @@ test('page and click rejection are immediately handled and preserve both exact e
  assert.equal(p.error,pageError);assert.equal(c.error,clickError)
  assert.equal(row.page.status,'rejected');assert.equal(row.click.status,'rejected')
  assert.equal(Object.hasOwn(row.page.error,'message'),false)
+})
+
+test('actual launch retains response observer until original destination wait settles and removes listeners',async()=>{
+ const destination=Promise.withResolvers(),arrived=Promise.withResolvers(),page=new EventEmitter(),context=new EventEmitter(),edge=new EventEmitter()
+ const site={id:'synthetic-site',title:'synthetic-title'},app={id:'synthetic-app',title:'synthetic-app',transport:false}
+ const request={method:()=> 'POST',url:()=> 'https://control.boundary.test/api/starter/tenants/alpha/tunnel/applications/synthetic-app/launch'}
+ page.evaluate=async()=>({hashRoute:'tunnel-site',committedView:'unknown'})
+ page.getByRole=()=>({})
+ page.goto=async()=>null
+ page.locator=()=>({filter:()=>({getByRole:()=>({click:async()=>{page.emit('request',request);context.emit('page',edge)}})})})
+ edge.waitForURL=()=>{arrived.resolve();return destination.promise}
+ context.waitForEvent=name=>new Promise(resolve=>context.once(name,resolve))
+ const h=Object.assign(new TunnelBrowser(),{page,context,c:{origins:{control:'https://control.boundary.test',a:'https://edge.boundary.test'}},sites:{a:{site,applications:[app]}},owned:[],events:[],responseObservers:[]})
+ const launched=h.launch('a',false,{probe:false})
+ try{
+  await arrived.promise
+  page.emit('response',{request:()=>request,status:()=>200})
+  assert.equal(h.attribution.at(-1).posts[0].status,200)
+ }finally{
+  destination.resolve();await launched
+  assert.equal(page.listenerCount('request'),0);assert.equal(page.listenerCount('response'),0);assert.equal(context.listenerCount('page'),0)
+ }
 })
