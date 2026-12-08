@@ -10,11 +10,11 @@ Base: `70c59cc97345eb4e1b2cfd01fcc42aaeb10cc2d0`，分支 `feat/local-verificati
 
 1. 按 M1→M2→M3；真实前后本地阶段时间，明确可比性限制，失败/取消退出及失败证据保留。
 2. 十个 suite 全量、原 case identity/分类/收据不变，减少重复 checkout/install/fixture 编译；live case 隔离/清理不变。
-3. 昂贵测试前报告工具链、空间、private bounded tmpfs、Docker/实际依赖镜像问题；无跳过或外部生产服务。
+3. 昂贵测试前报告工具链、空间、显式 private disk scratch、Docker/实际依赖镜像问题；无跳过或外部生产服务。
 4. 计时、multi-suite 覆盖/失败传播/复用边界、前置错误必要回归通过。
 5. 干净固定候选 SHA 后一次完整 `bash scripts/verify.sh` 及适用 PG/OIDC/生成验收；失败先最小复现集中修复。
 6. 一次基线+一次优化后是有目的比较；不得用 CI 时间或单 case 代替全量。
-7. 专属 scratch <=8GiB、scratch/state >=5GiB guard；operator 挂载阻塞不得绕过。
+7. 专属 scratch <=8GiB、scratch/state >=5GiB guard；使用本任务专属0700磁盘目录，8GiB为阶段边界软件预算而非quota；禁止使用/请求tmpfs。
 8. 交付 SHA/diff/命令/耗时/重复次数/证据/风险；本地充分通过才 push/draft PR，父端独立审查后人工决定合并。
 
 ## 验证命令
@@ -27,7 +27,7 @@ Base: `70c59cc97345eb4e1b2cfd01fcc42aaeb10cc2d0`，分支 `feat/local-verificati
 ## 当前记录
 
 M1 计时代码与回归完成，待真实基线。2026-12-08 只读资源：根盘15GiB，RAM62GiB/available40GiB；Node24.22.0，根目录 Go1.25.7/pnpm11.11.0（应从 server/web 核实项目工具链）。现有 capped tmpfs 全属其他任务，不使用。
-请求 operator 挂载 source `starter-local-verification-11my3o3u` 至 `/dev/shm/starter-local-verification-11my3o3u-capped`，size8G uid/gid1000 mode0700。父端确认 sudo 需要密码；等待明确通知后才核实/运行基线，无轮询。
+历史（已撤销）：请求 operator 挂载 source `starter-local-verification-11my3o3u` 至 `/dev/shm/starter-local-verification-11my3o3u-capped`，size8G uid/gid1000 mode0700。父端确认 sudo 需要密码；等待明确通知后才核实/运行基线，无轮询。
 当前没有真实本地全量时间；CI631秒仅线索，不计为本地数据。M2/M3 实现须在基线之后。
 
 M1 检查：`node --test scripts/local-verification.test.mjs` 3/3 通过（包含真实 SIGTERM/withCleanup）；`node --test scripts/preview.test.mjs` 36/36 通过（本次11.755秒，仅开发检查，非全量基线）；`python3 scripts/module-install.test.py` exit0；`bash -n scripts/verify.sh`、runner语法与 `git diff --check` 通过。原始 preview/module-install 开发检查日志在专属私有 `~/.local/state/starter-local-verification-11my3o3u/`。
@@ -35,4 +35,11 @@ M1 检查：`node --test scripts/local-verification.test.mjs` 3/3 通过（包�
 
 计时读法：stderr 的 `starter-stage/v1` start/end 成对输出，shell 顶层阶段使用 epoch 秒和毫秒差（受宿主时钟调整影响）；runner 使用 ISO 时间和 monotonic durationMs。嵌套准备/等待/case/清理耗时包含在外层 e2e 中，不能重复相加；这些是实际墙钟等待，不是 CPU 时间。固定标签与 PID 不含参数、环境或错误正文，原始失败日志/收据格式不变。`fixture-install`/`fixture-compile` 的 start 次数用于统计重复准备；十次 dev fixture 不是十次 production release build。重定向日志须位于专属0700目录，使用 umask077，保留失败原始证据。
 
-下一步：operator 明确完成挂载后，核实 source/target/容量/owner/mode，执行只读 setup；固定 M1 干净提交并记录镜像、缓存状态、空闲资源后运行一次原顺序完整基线。之后才实施 M2/M3，集中验证并固定最终候选。未运行 bash scripts/verify.sh、PG/OIDC/生成全量；AC1/2/3/4（multi-suite部分）/5/6/8 未完成，不能 push 或创建 PR。没有调用独立 Reviewer，也没有声称审查完成。
+下一步（由最新授权覆盖）：禁止创建/请求/复用 tmpfs；显式磁盘模式兼容后核实目录/容量/owner/mode，执行只读 setup；固定 M1 干净提交并记录镜像、缓存状态、空闲资源后运行一次原顺序完整基线。之后才实施 M2/M3，集中验证并固定最终候选。未运行 bash scripts/verify.sh、PG/OIDC/生成全量；AC1/2/3/4（multi-suite部分）/5/6/8 未完成，不能 push 或创建 PR。没有调用独立 Reviewer，也没有声称审查完成。
+
+## 磁盘模式授权（覆盖旧挂载要求）
+
+用户要求不使用tmpfs，空间不足即停；挂载请求撤销。恢复时根盘available=63,296,532,480字节（约58.95GiB）。原16GiB计划额度（scratch8+增量2+两轮证据1+保留5）为计划，非实测峰值或保证。先实施最小显式 `STARTER_PREVIEW_BUILD_MODE=disk` 兼容，再在同一disk配置下测原10suite顺序基线，之后M2/M3。默认模式及CI配置不变。
+Disk必须private owned0700/realpath、拒绝内存文件系统、state/scratch分离、任务scratch用量<=8GiB和至少5GiB空闲；昂贵runner命令及verify阶段前后检查，cleanup不因budget不足被阻止。软件检查不等于quota硬上限，执行中的瞬态增长仍是风险。不得清理共享cache或他人资源。
+
+磁盘兼容开发检查：local-verification5/5、preview36/36通过；语法/diff检查通过。此提交作为原十suite顺序基线候选，suite覆盖与执行顺序未变。新增disk兼容属于两侧共用的前置条件，不计作M2收益。

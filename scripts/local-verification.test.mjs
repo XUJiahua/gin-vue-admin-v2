@@ -55,3 +55,31 @@ test('real runner cancellation still completes withCleanup and records the faile
  const rows=errors.trim().split('\n').map(s=>JSON.parse(s))
  assert.equal(rows.length,2);assert.equal(rows[1].status,'failed')
 })
+
+test('explicit disk budget rejects low space, excess usage, memory filesystems and unknown mode; default keeps bounded tmpfs contract',async()=>{
+ const {checkBuildBudget}=await import('./runtime-env/build.mjs')
+ const disk={type:0xef53,bsize:4096,blocks:100*1024**3/4096,bavail:20*1024**3/4096}
+ assert.doesNotThrow(()=>checkBuildBudget(disk,{mode:'disk',used:8*1024**3}))
+ assert.throws(()=>checkBuildBudget(disk),/bounded tmpfs/)
+ assert.throws(()=>checkBuildBudget(disk,{mode:'unknown'}),/unknown/)
+ assert.throws(()=>checkBuildBudget(disk,{mode:'disk',used:8*1024**3+1}),/8GiB/)
+ assert.throws(()=>checkBuildBudget({...disk,bavail:5*1024**3/4096-1},{mode:'disk'}),/low disk/)
+ for(const type of [0x1021994,0x858458f6])assert.throws(()=>checkBuildBudget({...disk,type},{mode:'disk'}),/memory filesystems/)
+ assert.doesNotThrow(()=>checkBuildBudget({...disk,type:0x1021994,blocks:8*1024**3/4096}))
+ assert.throws(()=>checkBuildBudget({...disk,type:0x1021994}),/bounded tmpfs/)
+})
+
+test('disk budget refuses unsafe and overlapping paths without repairing them, before expensive commands',async t=>{
+ const {budget}=await import('./runtime-env/build.mjs'),{run}=await import('./runtime-env/core.mjs')
+ const root=await fs.mkdtemp(join(tmpdir(),'starter-disk-budget-'));t.after(()=>fs.rm(root,{recursive:true,force:true}))
+ const saved={};for(const key of ['STARTER_PREVIEW_BUILD_MODE','STARTER_PREVIEW_HOME','STARTER_PREVIEW_BUILD_HOME'])saved[key]=process.env[key]
+ t.after(()=>{for(const [k,v] of Object.entries(saved))if(v===undefined)delete process.env[k];else process.env[k]=v})
+ process.env.STARTER_PREVIEW_BUILD_MODE='disk';process.env.STARTER_PREVIEW_HOME=join(root,'state')
+ const scratch=join(root,'scratch');await fs.mkdir(scratch,{mode:0o700});await fs.mkdir(join(root,'state'),{mode:0o700})
+ process.env.STARTER_PREVIEW_BUILD_HOME=scratch;await budget(scratch)
+ await fs.chmod(scratch,0o755);await assert.rejects(budget(scratch),/owned0700/)
+ await assert.rejects(run('bash',['-c','touch "$1"','test',join(root,'unexpected')]),/owned0700/)
+ await assert.rejects(fs.stat(join(root,'unexpected')));assert.equal((await fs.stat(scratch)).mode&0o777,0o755)
+ await fs.chmod(scratch,0o700);await fs.symlink(scratch,join(root,'link'));await assert.rejects(budget(join(root,'link')),/owned0700/)
+ process.env.STARTER_PREVIEW_HOME=join(scratch,'state');await assert.rejects(budget(scratch),/separate/)
+})

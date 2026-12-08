@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+setup_script="$PWD/scripts/preview-setup.mjs"
 # EXIT observes the original status; commands remain under errexit (no if/|| wrapper).
 active_stage=''
 stage_end() {
@@ -17,7 +18,9 @@ stage() {
   active_stage=$1 active_category=$2 stage_started=$EPOCHREALTIME
   shift 2
   printf '{"format":"starter-stage/v1","event":"start","stage":"%s","category":"%s","startedAtEpoch":%s}\n' "$active_stage" "$active_category" "$stage_started" >&2
+  if [[ "${STARTER_PREVIEW_BUILD_MODE:-}" == disk ]]; then node "$setup_script" --budget-only >/dev/null; fi
   "$@"
+  if [[ "${STARTER_PREVIEW_BUILD_MODE:-}" == disk ]]; then node "$setup_script" --budget-only >/dev/null; fi
   stage_end 0
 }
 stage preview-tests test node --test scripts/preview.test.mjs
