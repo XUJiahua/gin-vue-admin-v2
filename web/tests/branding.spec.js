@@ -30,9 +30,11 @@ test('008-B production initial HTML and routed brand keep special text literal',
     await info.attach('initial-production-brand', { body: JSON.stringify({ javascriptEnabled: false, title: await initialPage.title(), description: await description.getAttribute('content'), name: application.name }), contentType: 'application/json' })
   } finally { await initialContext.close() }
   await page.goto('/#/starter/projects')
+  const languageControl = page.locator('details.starter-tools-disclosure').getByRole('combobox')
   for (const language of ['en-US', 'zh-CN']) {
     await tools(page)
-    await page.locator('select').selectOption(language)
+    await expect(languageControl).toHaveAccessibleName(/^(语言|Language)$/)
+    await languageControl.selectOption(language)
     await expect(page.locator('.starter-login-brand')).toHaveText(application.name[language])
     if (application.subtitle[language]) await expect(page.locator('.starter-login-description')).toHaveText(application.subtitle[language])
     await expect(page).toHaveTitle((language === 'en-US' ? 'Sign in' : '登录') + ' · ' + application.name[language])
@@ -43,7 +45,8 @@ test('008-B production initial HTML and routed brand keep special text literal',
   await expect(page.getByRole('heading', { name: '项目管理', exact: true })).toBeVisible()
   for (const language of ['zh-CN', 'en-US']) {
     await tools(page)
-    await page.locator('select').selectOption(language)
+    await expect(languageControl).toHaveAccessibleName(/^(语言|Language)$/)
+    await languageControl.selectOption(language)
     const name = application.name[language], heading = language === 'en-US' ? 'Projects' : '项目管理'
     await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible()
     await expect(page.getByRole('link', { name, exact: true })).toBeVisible()
