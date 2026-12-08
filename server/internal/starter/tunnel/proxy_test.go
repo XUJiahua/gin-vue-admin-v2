@@ -89,7 +89,7 @@ func TestProxyPreservesPublicAuthorityWhileVerifyingPrivateSNI(t *testing.T) {
 			return nil, errors.New("destination changed")
 		}
 		return (&net.Dialer{}).DialContext(ctx, n, upstream.Listener.Addr().String())
-	}, roots)
+	}, roots, nil)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -126,7 +126,7 @@ func TestProxyRejectsWrongUpstreamCertificateAndUntrustedHost(t *testing.T) {
 	}
 	proxy, e := newApplicationProxy(target, func(ctx context.Context, n, addr string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, n, upstream.Listener.Addr().String())
-	}, roots)
+	}, roots, nil)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -152,7 +152,7 @@ func TestProxyRejectsDeclaredOversizeBeforeDialAndPreservesGzip(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	proxy, e := newApplicationProxy(target, func(context.Context, string, string) (net.Conn, error) { dials.Add(1); return nil, io.ErrClosedPipe }, nil)
+	proxy, e := newApplicationProxy(target, func(context.Context, string, string) (net.Conn, error) { dials.Add(1); return nil, io.ErrClosedPipe }, nil, nil)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -173,7 +173,7 @@ func TestProxyRejectsDeclaredOversizeBeforeDialAndPreservesGzip(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	proxy, e = newApplicationProxy(target, (&net.Dialer{}).DialContext, nil)
+	proxy, e = newApplicationProxy(target, (&net.Dialer{}).DialContext, nil, nil)
 	if e != nil {
 		t.Fatal(e)
 	}

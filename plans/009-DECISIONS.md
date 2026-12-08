@@ -1471,3 +1471,11 @@ Verification: go test -run '^TestPrivateProxyDiagnostic' -count=1 -timeout=30s
 unit uses an immediate in-memory failed dial, not a socket or cancellation.
 No scripts/verify.sh/full13/CI at this explicitly limited development step.
 This improves diagnosability; it is not a fix or retrospective cause for503.
+
+Implementation detail: the internal proxy constructor accepts a finite-class
+failure callback. The existing Module.Observe event is gateway_proxy_failed;
+proxy_error_class, request_context, root_context, lease_state and lease_reason
+are serialized only by the existing private runtime logger. The gateway captures
+its generated UUID directly, rather than reading a caller or upstream header.
+A compile-only runtime package check validates that logger wiring; no runtime
+application, SQL fixture or network listener is started for these units.

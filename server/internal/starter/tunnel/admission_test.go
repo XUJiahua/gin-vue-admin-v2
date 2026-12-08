@@ -339,7 +339,7 @@ func TestProxyEarlyRejectAndDialFailureCloseSlowBodyWithoutDrain(t *testing.T) {
 				t.Fatal(e)
 			}
 			var dials atomic.Int64
-			proxy, e := newApplicationProxy(target, func(context.Context, string, string) (net.Conn, error) { dials.Add(1); return nil, ErrTarget }, nil)
+			proxy, e := newApplicationProxy(target, func(context.Context, string, string) (net.Conn, error) { dials.Add(1); return nil, ErrTarget }, nil, nil)
 			if e != nil {
 				t.Fatal(e)
 			}

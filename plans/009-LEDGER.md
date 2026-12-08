@@ -2331,3 +2331,19 @@ with successful Transport200; it does not explain the CI503. The flagged Worker
 is not restarted. Root implements this separately authorized defensive log change
 on an isolated67c branch, without a probe replay, PR/source update or new CI.
 Current required gate stays red and historical32 acceptance stays frozen.
+
+Private-proxy diagnostic development checks (isolated67c branch):
+go test -run '^TestPrivateProxyDiagnostic' -count=1 -timeout=30s -v
+./internal/starter/tunnel: exit0,3/3 ordinary deterministic units,2.481s outer;
+stdoutSHA87d941b88c3ab758d8a05ddb863cffe904d17d9a14986f0608c5d3c33cf3bef7.
+The actual ErrorHandler path uses an immediate local failed-dial function without
+opening a socket. Enabled/disabled observation returns identical status/headers/
+body; tests also cover finite state classes, active/unknown lease normalization,
+failure-time snapshots and no request-hint/raw-error disclosure. No caller is
+cancelled, no interleaving schedule or prior C probe is executed.
+Runtime logger compile only (go test -c ./internal/starter/runtime): exit0,
+3.180s outer, no tests executed. gofmt/diff checks pass. This is diagnosability
+only, not a reproduction or repair of the latest required CI503; PR head and old
+32AC are untouched, no push/CI/Ready/merge. Full delivery remains blocked.
+Exact command/cwd/argv hashes and results remain outside the source tree in
+proxy-diagnostic-67c6ce05/development-results.json.

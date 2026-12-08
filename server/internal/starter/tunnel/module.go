@@ -31,6 +31,10 @@ type ModuleEvent struct {
 	Generation                       int64
 	Connection                       uint64
 	ContextState                     string
+	ProxyErrorClass                  string
+	RequestContextState              string
+	RootContextState                 string
+	LeaseState, LeaseReason          string
 	Authorization                    AuthorizationTimings
 	ProviderStatus                   int
 	ProviderProtocolCode             uint32
@@ -454,8 +458,9 @@ func (m *Module) gateway(w http.ResponseWriter, r *http.Request) {
 	admissionDeadline := time.Now().Add(admissionWindow)
 	defer ownGatewayBody(w, r)()
 	noStore(w)
-	w.Header().Set("X-Request-ID", uuid.NewString())
-	w.Header().Set("X-Starter-Tunnel-Request-ID", w.Header().Get("X-Request-ID"))
+	requestID := uuid.NewString()
+	w.Header().Set("X-Request-ID", requestID)
+	w.Header().Set("X-Starter-Tunnel-Request-ID", requestID)
 	if !headersWithinBudget(r) {
 		http.Error(w, "headers too large", 431)
 		return
@@ -553,7 +558,7 @@ func (m *Module) gateway(w http.ResponseWriter, r *http.Request) {
 		m.gatewayReject(w, e, "target_configuration")
 		return
 	}
-	proxy, e := newApplicationProxy(target, m.broker.Dialer(machineKey(agent)), m.options.UpstreamRoots)
+	proxy, e := newApplicationProxy(target, m.broker.Dialer(machineKey(agent)), m.options.UpstreamRoots, m.proxyFailureObserver(requestID, r.Context(), lease))
 	if e != nil {
 		m.gatewayReject(w, e, "proxy_configuration")
 		return
