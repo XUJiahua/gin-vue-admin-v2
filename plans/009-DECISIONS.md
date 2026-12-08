@@ -1009,3 +1009,48 @@ default-off process checks after reconciliation. Source pre-backup HTTP200 still
 proves the original token is valid; actual target old-token rejection remains.
 Previous83/8b/12e results accurately retain their original deliberate negative
 control behavior, not rewritten as this tightened procedure. No product change.
+
+## Finite signed browser package prerequisite, outside readiness
+
+The repeated browser0-case environment failures now have a finite marker:
+package_index never completed before readiness, with apt/http/gpgv/store alive
+at104s and33MiB lists. Do not raise readiness, retry0, HTTP10s,1GiB/1CPU or
+change Chrome149/pinned official base. Parent supplied an independently owned
+public-only signed bundle: READY SHA3bb1302ac750e290f0acaba54ad9428285557f44dc64cf828558f35cb8e7b3c3;
+manifest SHA0c487d91673f4972cc890c6de7c9eae1af9ac73cb67938838ba057b61197c651.
+This is dependency evidence, not product/SSO/reconnect acceptance.
+
+Before implementation adopt a finite source-owned verifier and preparation
+recipe, never execute a verifier/script from a cache directory. Pin the exact
+public browser image/keyring and libnss3/libnss3-tools2:3.98-1ubuntu0.3 deb
+size/SHA. Signature trust is the original image's Ubuntu archive keyring
+SHA80a36b0a6de2f69f49d2df75ef473ccde121e9e190b9ea01d20a4f63778d5c31.
+Normal gpgv validates InRelease, Release validates compressed+decoded main/amd64
+Packages, and those signed records validate both debs. Normal CA HTTPS only.
+Compressed files <=2MiB, decoded index <=16MiB, public cache aggregate <=6MiB.
+Unknown files/paths, symlinks, missing data, changed hashes/versions or expired
+signed metadata fail closed. No trusted=yes/AllowUnauthenticated/force install.
+
+A separate prepare command imports the exact provided operator bundle as DATA
+or fetches official archive/security noble metadata and two pinned packages for
+CI. It writes an owned immutable cache containing ONLY8 required public data
+files (manifest/keyring/2 InRelease/2 Packages.xz/2 debs). Original13 operator
+files are unchanged; prototype verify.cjs/Release/status copies are not mounted
+or executed. CI extracts the public keyring from an exact owned stopped
+network-none pinned-image container, records full identity and removes it in
+finally. No parent private path/key or other-task cache dependency in CI.
+
+Browser compartment gains exactly one public data bind plus a source-pinned
+verifier file; pre-start provenance rechecks filenames/hash and private-resource
+intersection. The in-container verifier checks the ORIGINAL system keyring,
+all signatures/hashes, then normal APT local-file install with a finite URI-plan
+check rejecting any external fetch. Existing source files/root keyring remain
+unchanged. Keep normal private NSS CA import, cap drop and Chrome startup.
+New tunnel browser-setup bridge becomes internal because preparation no longer
+needs Internet; no generic network-mode switch. Baseline005 trusted browser
+keeps its original permitted host-network path, with the same finite public
+bundle/local install. Existing identities/denominators remain unchanged.
+Prepare explicitly once in the CI preview-manager/strict-tls/tunnel jobs before
+TLS/tunnel allocations; default-off product has no new package/network demand.
+Add negative cache/deb/mount tests and a real fresh source-controlled offline
+install proof before claiming the new reconnect or full suite passed.

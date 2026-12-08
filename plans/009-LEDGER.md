@@ -1824,3 +1824,21 @@ origin/main remains867f41b2029b1178b19e9296257160c415921213; no integration.
 Current independent32 evidence requirements are indexed in009-ACCEPTANCE.md;
 M0 NOT VERIFIED entries remain their historical initial state. Final same-Source
 M5/CI/independent review remain outstanding.
+
+Frozen b2dd complete PG race exit0/93.52s with explicit task race DSN,
+rawbf780e8a0ad22b133cab35643e20ebcb591c5eb8c5397b8d990db445d5e6d24a;
+nested remotedialer race+vet0/16.64s raw4ef0d8b17aaad6161ae47ac7d40440cdcf527719d08a3a08310c61ba0786e61f.
+PG snapshot mutant0/6.13s, baseline passed and exact split-snapshot mutant
+rejected; report SHA21ccd024a8d891f9f2b9894d66281516be8d4c7ec8d9353c56f9136b7d6d96e6,
+baselinef2d7cd304e863e5ab855d7cde7cb1f775d608b85eb7b45f83d5b3e78634df8fd,
+mutant79bde3c43da9b459e1bff323d0d44f9491b42399c4b9e531033b1dcfefbafe2e.
+Generated complete replay/28+14+three policy mutants exit0/203.98s,
+raw6b3a48cc7c1d6604e6b406e68d1030dc1c7d3f33672033ee5a81a7a23398796a.
+Each frozen checkout clean/HEAD unchanged and removed; implementation advanced
+to7674 while generated ran, not a7674 pass. Go1.27.2/Node24.22.0/pnpm10.34.8
+actually recorded. Final candidate still needs same-Source convergence.
+
+Read provided operator APT READY and manifest and recomputed both hashes exactly
+as recorded in DECISIONS; source-owned adoption follows docs-first. Operator
+positive/negative offline tests remain parent's dependency proofs, not this
+Worker's product tests. No edits to operator bundle or other-task caches.
