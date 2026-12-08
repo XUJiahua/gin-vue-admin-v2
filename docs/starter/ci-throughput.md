@@ -57,3 +57,5 @@ measured execution and queue separately, control PRs and final source/proof link
 Performance targets (full >=20% improvement, reference20–25min; docs1–3min execution)
 are measured goals rather than SLA or p95 claims. A green gate still requires
 independent human/parent review before merge; delivery remains Draft.
+
+TEST ONLY / DO NOT MERGE: derived documentation-lane execution control.
