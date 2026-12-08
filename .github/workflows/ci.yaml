@@ -1054,6 +1054,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
           go-version-file: server/go.mod
@@ -1123,9 +1124,11 @@ jobs:
           path: ${{ runner.temp }}/fresh-package
       - name: Validate immutable preparation and recreate clean downstream
         run: |
+          bash scripts/ci-step.sh <<'STARTER_CI_STAGE'
           python3 scripts/ci-fresh-package.py unpack --fixture "$RUNNER_TEMP/starter-fresh" --out "$RUNNER_TEMP/fresh-package"
           cd "$RUNNER_TEMP/starter-fresh/application/web"
           corepack pnpm install --frozen-lockfile
+          STARTER_CI_STAGE
       - name: Execute independent downstream acceptance
         run: |
           bash scripts/ci-step.sh <<'STARTER_CI_STAGE'
@@ -1204,9 +1207,11 @@ jobs:
           path: ${{ runner.temp }}/fresh-package
       - name: Validate immutable preparation and recreate clean downstream
         run: |
+          bash scripts/ci-step.sh <<'STARTER_CI_STAGE'
           python3 scripts/ci-fresh-package.py unpack --fixture "$RUNNER_TEMP/starter-fresh" --out "$RUNNER_TEMP/fresh-package"
           cd "$RUNNER_TEMP/starter-fresh/application/web"
           corepack pnpm install --frozen-lockfile
+          STARTER_CI_STAGE
       - name: Execute independent downstream acceptance
         run: |
           bash scripts/ci-step.sh <<'STARTER_CI_STAGE'
@@ -1297,9 +1302,11 @@ jobs:
           path: ${{ runner.temp }}/fresh-package
       - name: Validate immutable preparation and recreate clean downstream
         run: |
+          bash scripts/ci-step.sh <<'STARTER_CI_STAGE'
           python3 scripts/ci-fresh-package.py unpack --fixture "$RUNNER_TEMP/starter-fresh" --out "$RUNNER_TEMP/fresh-package"
           cd "$RUNNER_TEMP/starter-fresh/application/web"
           corepack pnpm install --frozen-lockfile
+          STARTER_CI_STAGE
       - name: Execute independent downstream acceptance
         run: |
           bash scripts/ci-step.sh <<'STARTER_CI_STAGE'
@@ -1378,9 +1385,11 @@ jobs:
           path: ${{ runner.temp }}/fresh-package
       - name: Validate immutable preparation and recreate clean downstream
         run: |
+          bash scripts/ci-step.sh <<'STARTER_CI_STAGE'
           python3 scripts/ci-fresh-package.py unpack --fixture "$RUNNER_TEMP/starter-fresh" --out "$RUNNER_TEMP/fresh-package"
           cd "$RUNNER_TEMP/starter-fresh/application/web"
           corepack pnpm install --frozen-lockfile
+          STARTER_CI_STAGE
       - name: Execute independent downstream acceptance
         run: |
           bash scripts/ci-step.sh <<'STARTER_CI_STAGE'
@@ -1459,9 +1468,11 @@ jobs:
           path: ${{ runner.temp }}/fresh-package
       - name: Validate immutable preparation and recreate clean downstream
         run: |
+          bash scripts/ci-step.sh <<'STARTER_CI_STAGE'
           python3 scripts/ci-fresh-package.py unpack --fixture "$RUNNER_TEMP/starter-fresh" --out "$RUNNER_TEMP/fresh-package"
           cd "$RUNNER_TEMP/starter-fresh/application/web"
           corepack pnpm install --frozen-lockfile
+          STARTER_CI_STAGE
       - name: Execute independent downstream acceptance
         run: |
           bash scripts/ci-step.sh <<'STARTER_CI_STAGE'
@@ -1540,9 +1551,11 @@ jobs:
           path: ${{ runner.temp }}/fresh-package
       - name: Validate immutable preparation and recreate clean downstream
         run: |
+          bash scripts/ci-step.sh <<'STARTER_CI_STAGE'
           python3 scripts/ci-fresh-package.py unpack --fixture "$RUNNER_TEMP/starter-fresh" --out "$RUNNER_TEMP/fresh-package"
           cd "$RUNNER_TEMP/starter-fresh/application/web"
           corepack pnpm install --frozen-lockfile
+          STARTER_CI_STAGE
       - name: Execute independent downstream acceptance
         run: |
           bash scripts/ci-step.sh <<'STARTER_CI_STAGE'

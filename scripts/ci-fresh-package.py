@@ -7,11 +7,14 @@ import re
 from pathlib import Path
 import shutil
 import stat
+import sys
 import subprocess
 
 ROOT=Path(__file__).resolve().parents[1]
 def run(*args,cwd=None):
-    return subprocess.check_output(args,cwd=cwd or ROOT,stderr=subprocess.PIPE).decode().strip()
+    try:return subprocess.check_output(args,cwd=cwd or ROOT,stderr=subprocess.PIPE).decode().strip()
+    except subprocess.CalledProcessError as error:
+        sys.stderr.buffer.write(error.stderr or b'');raise
 def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def ordinary(p):
     if p.is_symlink() or not p.is_file():raise ValueError('ordinary preparation file required')
@@ -26,6 +29,7 @@ def main():
     if args.command=='pack':
         report=json.loads((fixture/'report.json').read_text());repo=Path(report['application']);release=Path(report['release'])
         assert report['foundationCommit']==foundation and report['applicationCommit']==run('git','rev-parse','HEAD',cwd=repo)
+        if run('git','rev-parse','--is-shallow-repository',cwd=repo)!='false':raise ValueError('self-contained preparation requires complete Git ancestry')
         assert not run('git','status','--porcelain','--untracked-files=no',cwd=repo)
         artifact(release,report['applicationCommit'])
         out.mkdir(mode=0o700);(out/'release').mkdir()

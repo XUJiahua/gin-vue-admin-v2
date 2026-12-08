@@ -1,0 +1,17 @@
+{
+  "runId": 47968099580,
+  "jobId": 147148955013,
+  "job": "delivery",
+  "rawLogSHA256": "b4c40acb032f2ecb257e6c27ed216a5aa517fe61bdb56a147f2ef50b124a36f3",
+  "toolCacheMessages": [
+    "2026-12-08T02:12:51.6114594Z Cache hit for: setup-go-Linux-x64-ubuntu26-go-1.26.10-e8918905c0132087f230e66c70f48e1b7ebb7fb9b66aba82657aafa487c32cff",
+    "2026-12-08T02:12:54.7838323Z Cache Size: ~234 MB (245057334 B)",
+    "2026-12-08T02:12:56.5513959Z Cache restored successfully",
+    "2026-12-08T02:12:56.5631316Z Cache restored from key: setup-go-Linux-x64-ubuntu26-go-1.26.10-e8918905c0132087f230e66c70f48e1b7ebb7fb9b66aba82657aafa487c32cff",
+    "2026-12-08T02:13:01.0083564Z Cache hit for: node-cache-Linux-x64-pnpm-c82ac8ec9d4c75ab8819f3880b7f1a35f76eecc9bbdbab52711d8a19352655fb",
+    "2026-12-08T02:13:02.5099586Z Cache Size: ~46 MB (48479241 B)",
+    "2026-12-08T02:13:03.2713644Z Cache restored successfully",
+    "2026-12-08T02:13:03.2742064Z Cache restored from key: node-cache-Linux-x64-pnpm-c82ac8ec9d4c75ab8819f3880b7f1a35f76eecc9bbdbab52711d8a19352655fb"
+  ],
+  "timingSource": "step start/end in frozen API metadata; cache messages timestamps are separate from application execution"
+}
