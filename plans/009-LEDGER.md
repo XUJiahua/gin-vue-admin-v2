@@ -1980,3 +1980,35 @@ then installed privately. No Docker/browser/PG/build/full gate ran for these
 development checks. PR body CLI edit exit1, exact REST body-only PATCH exit0,
 Draft/open/c144 head unchanged at that metadata write. Old c144 matrix TN32 now
 explicit INTEGRATION_PENDING, older31 rows remain historical c144/F5 only.
+
+f69 merge candidate actual local24 stages all exit0, outerexit0, summary9762e0393e78676251b2f43edc6ea750273f445e88c0a693d21dc0df2e7ce581,
+outer596b71ed745c97720d70fd25dbd785d067d896546162a242545404d97c8cf13e;
+formal local13/capacity never started. Both source review axes approved f69 only.
+PR48080642228 actual13=12passed+1permissions failed,13cleanup; remoteBuild85ce8709
+capacity directly passed and independently parent checked, not localab7 evidence.
+Exact finite first error proof76011d293264c691807db0ec2f59456f45b15ebe746c06109debc43f6fb191dd:
+reader login SSO button click Timeout10000ms before reader form/me/matrix.
+
+Oldc144/F5 diagnostic: initial auxiliary business heading setup failed before
+the target (retained, not original bug); corrected actual navigation natural
+switch exit0/6.12s/raw165319ac2183e7f97733aa92f0c64baff6af57bb8522b96dedbc09739bb6300c.
+Actual401/provider200 ordered same-document target red exit1/14.68s/rawd2d81fec923dd2de449d84cfd9becd8e196cde6d2098d2abd9c9f0fbefa52cf1,
+report7bc62b41ee084005bb24a730a537eabad105caffe94322f658b5ba22f88807f7,
+0callback errors/pending/held, owned context closed. Document controls both real
+reader binding true but commands exit2/inconclusive (Fetch old-ID continuation
+errors): keep9b69da4c02241d9f80f1718052bdb5690378c8c61e7b883660242171ede2c612
+and13e9af17333cfba780e2b7986da5677493b6f3ec011856c9e263d47483e0a62f.
+Findings1759684bf45d67fa591fd2988268cdca24468c921ea1569eb51862e6106abeab.
+No response/status/body/identity value was modified; no material/DOM screenshot,
+seed, business write, production/auth/protocol edit or new topology. One mistaken
+hand-filled coordination SHA was explicitly withdrawn for actual calculated
+aa9796a579f739181056b203351f7b46e48cb0b3248175c35a28c058bf8fbbcd.
+
+User conditional normal-merge authority is parent-coordinated only after exact
+head acceptance; Worker never Ready/merge/deploy. Actual main e255 user-accepted
+PR25 now requires a consolidated integration, not importing unmerged008 or
+editing its workspace/resources. Readonly fetch exit0; merge-tree e255/f69 exit1
+identified ten content conflicts, no actual merge yet. Migration source proves
+full-filename ledger identity, so both0011 filenames can coexist without SQL
+rewrites. Before implementation DECISIONS records narrow helper regression and
+integration/evidence-reuse limits; oldf69/c144 results keep exact ownership.

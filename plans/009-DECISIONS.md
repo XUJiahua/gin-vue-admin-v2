@@ -1153,3 +1153,59 @@ All c144/F5 automated gates, 24 ordinary captures and parent manual PASS remain
 historical evidence at that exact Source/Build, not integration-head acceptance.
 TN32 is INTEGRATION_PENDING. Keep its live07020b75 preview and exact Source lease
 until explicit owned lifecycle retirement is needed; parent contexts are closed.
+
+## Reader account-switch repair and actual main e255 integration
+
+User's long-term visible-progress-and-validation instruction now permits explicit
+source/dependency equivalence references without relabelling old Source/Build
+evidence. f69's24 local stages completed naturally; no local13/capacity replay.
+PR CI13 really executed at remote Build85ce8709:12 passed including capacity,
+one reader/connect permission case failed before reader login. Its first error
+is the original10s SSO button click timeout, not a role/API/protocol assertion.
+No old245/registry/provider root cause is assigned to that failure.
+
+Bounded diagnostics used only owned old070/c144/F5 and source-equivalent operator
+bytes/modes. Natural account switch did not reproduce. Real old protected401
+responses preceding real provider200/count1 in the same document reproduced the
+exact button timeout with Login shell present. Both document-boundary controls
+completed real reader binding, but old Fetch continuation errors kept their full
+commands inconclusive. Preserve those failures, never call their cleanup unknowns
+green. Stop that CDP control rather than expanding an interception controller.
+
+Choose a smaller actual browser/HTTP lifecycle regression: real Login SFC,
+request client, session controller and hash router, synthetic noncredential HTTP
+fixture. Own response gates and explicit finish/close observations must join every
+request and browser/server; unknown state fails and retains evidence. The test
+must fail with the original same-document login helper and pass by changing only
+its document boundary. No shallow mock of goto counts, retry/sleep/first/force,
+no auth/permission weakening. Original10s target, real downstream subject binding
+and403 matrix remain. Only acceptance login setup may reset its old document;
+normal production login/session behavior does not change. A minimal real account
+switch on the existing owned preview follows the green; no new topology/seed or
+business write, and it retains the actual old runtime Source/Build classification.
+
+Main actually advanced to `e25578219383661e34636c4e12dcbaed18916b3e` after user
+accepted PR25. Merge exactly this main, retaining its branding/UI/i18n/query and
+010 receipt additions, not reverting it or implementing011 layout work. Its182
+changed paths include production UI, list-query Go code, generator contracts and
+an added customer-index migration: whole-product equivalence to f69 no longer
+applies. SQL ledger versions are complete filenames, not numeric prefixes;
+keep both distinct0011 customer-index/tunnel filenames and their exact bytes,
+never renumber or rewrite history. No new tunnel schema/privilege is introduced.
+
+Resolve actual merge hunks by both intents: main presentation/query/producer case
+identity changes plus009 module registration, own finite image/APT/owner/cleanup
+guards, one-snapshot authorization, control-cookie profile and lifecycle wiring.
+Keep immutable image verification; do not introduce arbitrary image overrides to
+resolve the baseline PG pin difference. Record any finite pin choice with evidence.
+Tunnel's first UI scope remains Chinese; main bilingual foundation is preserved,
+and the acceptance operator must select its Chinese presentation preference
+explicitly without forcing auth/application readiness or roles.
+
+Development verification is limited to the red/green browser seam, source/receipt/
+CI graph/installer checks and affected Go migration/runtime/generator contracts.
+Consolidate merge plus repair before one frozen candidate, two-axis review and
+applicable final CI. Reuse only explicitly unchanged layers/old evidence; new
+main UI/migration integration and changed CI producers still need actual coverage.
+Worker stays Draft/no Ready/no merge/no deployment; any conditional normal merge
+after acceptance is coordinated by the parent at an exact head.
