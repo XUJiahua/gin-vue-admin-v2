@@ -1947,3 +1947,13 @@ Fix only test media selection: active solely for forced-colors; normal/control b
 
 Corrected baseline replay: independent0663a2a764623b28fa9fe65dcb23f1e405633742 checkout, declared two-file test overlay from06d49bc5726ac4636599b3c7dc2363af39277209, CSS original SHA0bdfe07f7ab5370cc5cba4f5841282b913b9e3719d8a82fbe7139a4a1eb8250c unchanged/HEAD unchanged/diff exact two test paths. Actual test exit1/8.19s/rawbf1638df6b626ffa8ec7588f1e713474e592b6375b5e395d44db31920d3ca9a2; proof-runner0 means valid expected red, not a passing test. Actual normal/control mediafalse,false with original normal3cycles9early shadows red, transition-only control3cycles0early shadows green; forced mediatrueseparate3cycles green. All non-shadow/inner/outline/44px checks pass. Summary SHA6b9fa9afdd5f0fe97a32fea10140482a668271cec44e28554019ba2056617455, component summary SHAfc753abb8bb6fc2440d427f930101b25e1860ed1d8aa65dee84335ddeca222d9, raw/test-overlay checkout retained. Prior invalid short placeholder in coordination message withdrawn; only full actual hashes above apply.
 06d fixed-CSS corrected-media regression+lint actual exit0/10.74s/rawccd01ac306376fe548698dd502f982a72eec88108c93f2b3c781d2fd3f15cd9f,clean/unchanged/source checkout removed; each of normal/control/forced3cycles12focused samples shadow none, actual mediafalse/false/true, all outline/inner/44px checks pass, strict browser exit/server close. Add this independent finite test to frontendCI/fullverify serial command. Next sameSource immutable artifact and original formal UI case, then full25/flat13/bothCI/visual32; no transfer from this component layer.
+
+Main70 integration opened by parent final compatibility evidence: exact70c59cc9
+merge-tree exit1 with workflow/preview.test/require-starter-gates conflicts, no
+actual merge performed by parent. Worker initial git status exit0/empty; read
+fixed main history, AGENT/AGENTS, README/architecture/operations and010 CI design,
+inventory/classifier/receipt/DAG. Existing c144 automated24+independent full13 and
+parent final manual visual/demo proof ee63da7e879beba610c987addca7c0af8688d805537e964943edc508abcfde40
+remain c144/F5 only. Before implementation DECISIONS records bounded merge scope,
+no schema/permissions impact, task-only dual-event push exception and affected
+checks. New integration candidate and TN32 are pending; no Ready/merge/deploy.

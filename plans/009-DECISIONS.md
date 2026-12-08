@@ -1114,3 +1114,42 @@ Build a separate actual RecordEditor+ElementPlus+starter-application styles+tunn
 Controlled component result066 supports the box-shadow transition mechanism: with identical editor/styles/browser/keyboard, original normal still9early shadows/3stable none; test-only transitionProperty box-shadow->none gives3cycles all focused points shadow none, with outline/inner/min44 checks unchanged. Forced-colors also passes. Product change is limited to focused module input wrappers: transition-property:none alongside the existing shadow:none in native:has and fallback:focus-within rules. Only the actually observed lone wrapper box-shadow transition is stopped while focused; unfocused interactions, visible outer ring, inner-ring suppression, forced-colors, keyboard, layout and all auth/resource behavior stay as before. This is not a global animation disable. Original formal UI assertion remains exact none and must be rerun on a new immutable artifact.
 
 066 control interpretation above is superseded by the media-confound correction in LEDGER. Correct baseline replay must use an independent066 checkout with only the explicit media-observation test overlay and no production CSS changes, recording both overlay hashes/diff paths and actual media per sample. Current branch repair stays provisional until that counterfactual comparison is real.
+
+## Exact main70 integration (2026-12-08, before merge)
+
+Parent final compatibility check found real content conflicts against exact main
+`70c59cc97345eb4e1b2cfd01fcc42aaeb10cc2d0` (PR28 CI throughput and PR31 staged
+execution): workflow, preview gate regression and require-starter-gates. Integrate
+that commit with a merge, never rewrite 009 history. Read its AGENT/AGENTS,
+ci-throughput/010 decisions, inventory, classifier, suite receipts and split DAG.
+The explicit 009 user contract still preserves existing branding/module and all
+security/budget/acceptance boundaries. No business/schema/grant changes belong to
+this integration; no 008 functionality is imported or edited.
+
+Keep main's finite docs/full classifier, independent classification, exact active
+and inactive job inventory, complete source ancestry, private stage stdin isolation,
+independent discovery/raw/index/attempt receipts and split fresh/delivery jobs.
+Append tunnel to full inventory and gate needs, with needs [changes, release] and
+the same full-lane condition. Preserve original 13 tunnel identities and existing
+minimum/whole restore/nested/provenance/APT/cleanup checks. Add the existing finite
+suite receipt validator after tunnel execution, anchored to the verified shared
+artifact Source/Build/binary hash; do not create a second runner or controller.
+
+Main intentionally removes general feature-push duplication. This task explicitly
+requires both push and PR evidence: retain main push plus only the exact
+feat/starter-tunnel-module branch push exception, preserve PR event filtering,
+Source+event+ref concurrency isolation and cancel-in-progress:false. No other
+feature/fix push exception. Update the finite graph/event regression and CI docs
+to explain this bounded exception, not silently choose either complete workflow.
+
+Development checks: node --check on affected modules; node --test of ci-lanes,
+ci-suite-evidence and preview gate regression; Python ci-fresh-package unit tests;
+actionlint and YAML parse if available; targeted existing artifact/Source and
+receipt negatives as needed. Consolidate before freezing one new candidate for
+the existing parameterized full verification sequence, real 13, both event CI
+and independent reviews/visual assessment. Do not run full gates per small edit.
+
+All c144/F5 automated gates, 24 ordinary captures and parent manual PASS remain
+historical evidence at that exact Source/Build, not integration-head acceptance.
+TN32 is INTEGRATION_PENDING. Keep its live07020b75 preview and exact Source lease
+until explicit owned lifecycle retirement is needed; parent contexts are closed.
