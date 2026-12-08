@@ -1277,3 +1277,27 @@ synthetic public documents; actual locale precedence remains covered by main loc
 units and real UI CI. This storage check does not claim locale rendering or OIDC. Keep
 all owned contexts/requests joined. Current a896 CI runs finish naturally; concentrate
 these seam fixes once before the next frozen candidate/review/required CI.
+
+
+8969 review closes constructor/migration/save source findings but retains the
+locale finding: the separate tunnel-revocation administrator factory was missed
+by the earlier browser-file-only enumeration. The storage-function regression
+never proved every callsite; withdraw any such inferred coverage. Read-only full
+scripts/runtime-env tunnel and web/tests/tunnel callsite enumeration finds the
+inherited primary context, UI-role administrator context, and revocation role/
+membership administrator context; only the latter still lacks configuration.
+Expose that existing acceptance-only factory for a bounded actual-call regression,
+not a generic context/plugin API. Use the existing070/c144/F5 browser in a new
+factory-owned context; actual operator Keycloak binding must pass while
+native public preference is missing on old code, then present on configured code.
+No Fetch interception, seed/material/business write/new topology; the old runtime
+Source/Build remains explicit. Factory configuration and newPage/login must stay
+inside cleanup ownership: failure finally closes; success transfers exact context
+to liveRevocation's existing finally. Keep all role/member/10s/status assertions.
+
+The permanent existing native login regression also invokes this exact factory
+with real owned browser contexts and finite configure/newPage injected failures;
+each must reject the exact injected error only after an actual context close event.
+This verifies actual callsite reachability/cleanup, with no fake authentication.
+The separate real operator login check supplies the positive identity/preferences
+proof at old runtime Source/Build; neither layer claims new-head role withdrawal.

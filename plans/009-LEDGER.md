@@ -2113,3 +2113,44 @@ plans/README unchanged; syntax/diff checks0. No007/008/source resources or old
 preview DB modified, no old24/13/capacity rerun, no retry/timeout/assertion relaxation.
 All these are dirty review-fix development checks; new frozen candidate/review and
 both required CI still pending, current a896 runs finish naturally, no cancellation.
+
+
+8969 Standards source-only APPROVE/constructorP2 closed; Spec source-only REVISE,
+migration/saveP2 closed but localeP2 incomplete at independent tunnel-revocation
+administrator. Earlier storage function green did not prove that actual callsite.
+Full source enumeration now includes primary/default, UI-role admin and separate
+revocation role/member admin; only that last remaining setup needs the same
+finite preference. Before code DECISIONS bounds actual factory login/storage
+red-green and owned-context transfer/failure finally; no other gate repeat.
+
+
+Remaining locale P2 actual factory proof: exported existing administrator without
+behavior change first; its whole-file hash matches the explicit export-only
+8969 overlay. One real operator Keycloak binding on retained070/c144/F5 succeeded,
+but native control preference absent caused exact red exit1/3.91, raw
+016960e879e70475ebb6e68752af8195fc012ef7eb401bdda7d9d5ffb18f4a3c,
+summary8ab1a4eaa5cfaa98b6ee638b970a4260a0b9fe8ad3a58c0216b97c3df41cd2f7.
+That red awaited context.close; its first cleanup oracle was pages-empty, not the
+later close-event observer. Do not retrospectively claim a recorded close event.
+
+Actual same factory now configures finite public preferences before newPage/login,
+under finally; failure closes, success explicitly transfers to liveRevocation's
+existing finally. No role/member/body/status/deadline/identity logic change. Real
+operator positive green and configure/newPage injected failures used actual owned
+browser contexts and actual close-event observations:
+- login: exit0, 3.71s, raw 3c1c8693d8bf604ba37531ce6d22caa509b59e2a7066f043e53a6248e821b01b, summary 3a55acaeee770f3e0955cdd048053fe9e16af2dd7c9e865e74601e078bccb2a2.
+- configure-failure: exit0, 0.68s, raw 42b50ab9343e89793da5eb137e8ad91886937092cc85d259a4d665a25aeb884b, summary f06f6184b1447c6066cd373791d8f1462010c77d37fc1912cc8553d717260e03.
+- page-failure: exit0, 0.67s, raw 34d064d5da309451dd7896e047b594be9aad8f331482e7d46bd486cd4f48c38d, summary 0917f2d0b4f93e59aa3937390e3b95958c4072a161012d162f6282adf54a6dc5.
+- actual-admin-factory-component: exit0/5.26s, raw 7f0614a8dae9f8e37e0dbbce14194e271673d1d63dae8f62e47a15f48a3ae922.
+- actual-admin-factory-lint: exit0/3.0s, raw bc747ff63796ccd13121a1ba814df6bb20aaa217d0725b0b86ec1ae10d5f71aa.
+Permanent existing native regression also calls this exact factory for real
+context configure/newPage failures, requires the exact injected error and close
+event before rejection, no fake auth. Original Login/HTTP isolation and14 finite
+origin/context preference checks remain. Static whole-runtime/tunnel-suite scan
+has19 context/login entries, only primary/default, UI-admin and revocation-admin
+constructors on the tunnel path; three other baseline browser helpers stay outside
+this suite. No additional explicit tunnel constructors found by that scan. Inventory
+SHA e6df01f47f1ec77dc3b114a8a4725057d9b4d185220adacff7d63ce536c59c67. No new topology/seed/material/business
+write/DB changes, no old24/13/capacity repeat. Old preview/lease retained. Actual new-
+head role/member revocation and whole13 remain newCI evidence, not setup proof.
+/home/jiahua/.local/state/starter-tunnel-module-11my3o3u/integration-e255-development/remaining-locale-factory-fix.json SHA 02973602efac0eb2463518f369c78c36af7b9e80ef7703f956ef44ba7479588a.

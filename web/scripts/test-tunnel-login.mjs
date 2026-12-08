@@ -12,6 +12,7 @@ import vue from '@vitejs/plugin-vue'
 import { chromium } from '@playwright/test'
 import { nativeBrowserProcessGone } from './native-browser-process.mjs'
 import { enterTunnelLogin, configureTunnelPresentation } from '../../scripts/runtime-env/tunnel-login.mjs'
+import { administrator } from '../../scripts/runtime-env/tunnel-revocation.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const signal = () => { let resolve; const promise = new Promise(r => { resolve = r }); return { promise, resolve } }
@@ -128,5 +129,22 @@ test('account switch isolates old protected responses from actual Login provider
   }
   assert.deepEqual(report.presentation.map(({ target, navigatorLanguage, preference }) => ({ target, navigatorLanguage, preference })), Array.from({ length: 2 }, () => documents.map(([target]) => ({ target, navigatorLanguage: 'en-US', preference: ['control', 'a', 'b'].includes(target) ? 'zh-CN' : null }))).flat())
   assert.deepEqual(report.presentationContextsClosed, ['primary', 'administrative'])
+  // Exercise the actual role/member factory, not just its preference function.
+  report.administratorSetupFailures = []
+  for (const failure of ['configure', 'newPage']) {
+    let child, closed = false
+    const sentinel = Error('owned synthetic administrator setup failure')
+    const owner = { async newContext(options) {
+      child = await browser.newContext(options); child.once('close', () => { closed = true })
+      if (failure === 'configure') child.addInitScript = async () => { throw sentinel }
+      else child.newPage = async () => { throw sentinel }
+      return child
+    } }
+    try {
+      await assert.rejects(administrator({ browser: owner, c: { origins: publicOrigins } }), error => error === sentinel)
+      assert.equal(closed, true)
+      report.administratorSetupFailures.push({ failure, exactFactoryStage: true, contextClosedBeforeRejection: closed })
+    } finally { await child?.close() }
+  }
   assert.deepEqual(report.pageErrors, [])
 })

@@ -1,16 +1,21 @@
 // Acceptance only: real live authority changes on one fresh owned Dataset.
 import assert from 'node:assert/strict'
 import {TunnelBrowser} from './tunnel-browser.mjs'
+import {configureTunnelPresentation} from './tunnel-login.mjs'
 import {operatorIdPRequest} from './tunnel-idp-operator.mjs'
 import {run} from './core.mjs'
 
 const modes=Object.freeze({role:403,membership:403,account:401,logout:401,expiry:401,database:503,provider:503})
 const status=page=>page.evaluate(async()=>{try{const r=await fetch('/?revocation-proof',{cache:'no-store'});await r.body.cancel();return r.status}catch{return null}})
 
-async function administrator(h){
- const context=await h.browser.newContext();context.setDefaultTimeout(10000)
- const admin=Object.assign(new TunnelBrowser(),h,{context,page:await context.newPage(),owned:[]})
- try{await admin.login('operator');return admin}catch(error){await context.close();throw error}
+export async function administrator(h){
+ const context=await h.browser.newContext({locale:'zh-CN'})
+ let transferred=false
+ try{
+  context.setDefaultTimeout(10000);await configureTunnelPresentation(context,h.c.origins)
+  const admin=Object.assign(new TunnelBrowser(),h,{context,page:await context.newPage(),owned:[]})
+  await admin.login('operator');transferred=true;return admin
+ }finally{if(!transferred)await context.close()}
 }
 async function role(admin,remove){
  return admin.page.evaluate(async remove=>{
