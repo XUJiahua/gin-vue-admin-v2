@@ -64,8 +64,9 @@ for (const language of ['zh-CN', 'en-US']) for (const width of [1440, 1280, 390,
     await region.focus(); await page.keyboard.press('End')
     expect(await region.evaluate(node => node.scrollTop + node.clientHeight >= node.scrollHeight - 2)).toBe(true)
     await page.screenshot({ path: info.outputPath(theme + '-about.png'), fullPage: true, animations: 'disabled' })
-    await page.keyboard.press('Escape'); await expect(button).toBeFocused()
+    // Closing resumes the existing preview poll; measure About only while open.
     page.off('request', count); expect(requests).toBe(0)
+    await page.keyboard.press('Escape'); await expect(button).toBeFocused()
     await noNotice(page)
   }
   await page.emulateMedia({ forcedColors: 'none' })

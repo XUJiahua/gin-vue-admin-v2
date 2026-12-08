@@ -127,7 +127,6 @@ html.dark:has(.starter-application) { color-scheme: dark; }
 /* Teleported dialogs carry both public root classes on the same element. */
 .starter-form-dialog.starter-application, .starter-application .starter-form-dialog {
   max-block-size: calc(100dvh - 1.5rem);
-  margin-block: .75rem;
   overflow: auto;
   scroll-padding-block: 1rem;
 }

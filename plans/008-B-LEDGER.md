@@ -51,3 +51,16 @@ M4：固定新head完整本地适用门禁/CI/恢复/性能/加密roundtrip，18
 - 展示旧→新映射单列TEST-MAPPING；原69/28+14/query12不删减。新增品牌生产任务/404与
   SVG浏览器探针待新Build执行。native辅助仅新增可选env端口/display，原默认接口保留；
   About文本oracle沿实际应用声明，增加真实应用名Orca朗读；不冒充已执行。
+
+## M2 前置观察与修正（不套到后续源码）
+
+- clean d9cb137f的新embedded Build1ecb57d4，artifact d88a6ac9…，sourceHash485cf9b5…；
+  320中文单项真实生产品牌任务passed，按该次case单列，不宣称全suite。
+- 独立新preview32441为本任务Dataset，显式仅sample provision25条客户。双语14张生产图
+  capture geometry无overflow/无notice；实际看图发现新增margin-block让EP align-center弹窗
+  被拉伸，属于本轮实现回退，删除该margin保留公开EP居中行为；后续新Source/Build重验。
+- 首轮完整module-quality继续保留原红：品牌测试在关闭About后把恢复preview轮询计成
+  About打开期间请求，trace网络尾部为__starter/preview，PreviewVersion明确在paused=false
+  check。只把零请求测量区间止于关闭前，保留原modal pause/resume测试，不改产品轮询。
+- 增加独立prepare-branding-application.py，只在新的派生worktree改有限品牌声明与静态资产，
+  在前/后逐字核九receipt，不手补生成页面；尚未声称其生产/原生验收通过。
