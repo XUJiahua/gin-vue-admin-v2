@@ -28,13 +28,13 @@
   .tunnel-card dd, .tunnel-summary dd { margin-block-end: .6rem; }
 }
 
-/* One input-component ring; its inner control must not add a second ring. */
-.tunnel-page .el-input__wrapper:has(.el-input__inner:focus-visible) { box-shadow: none; outline: 3px solid var(--el-color-primary); outline-offset: 2px; }
+/* One immediate input-component ring; an old border shadow must not animate alongside it. */
+.tunnel-page .el-input__wrapper:has(.el-input__inner:focus-visible) { box-shadow: none; transition-property: none; outline: 3px solid var(--el-color-primary); outline-offset: 2px; }
 @supports selector(:has(*)) {
   .tunnel-page .el-input__wrapper:has(.el-input__inner:focus-visible) .el-input__inner { outline: none; }
 }
 @supports not selector(:has(*)) {
-  .tunnel-page .el-input__wrapper:focus-within { box-shadow: none; }
+  .tunnel-page .el-input__wrapper:focus-within { box-shadow: none; transition-property: none; }
   .tunnel-page .el-input__inner:focus-visible { outline: 3px solid var(--el-color-primary); outline-offset: 2px; }
 }
 @media (forced-colors: active) {
