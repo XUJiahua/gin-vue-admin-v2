@@ -139,8 +139,40 @@ PostgreSQL verify-full. The CA is never installed on the host. Strict automation
 uses a dedicated container browser with ordinary CA/NSS trust. Result metadata
 records the exact browser image ID/reference and actual browser version; a local
 image override does not prove the default CI image was downloaded or verified.
+Before creating strict-TLS test identities, explicitly prepare its browser dependencies
+once for the task:
+
+```bash
+export STARTER_PREVIEW_TASK=starter-my-task
+node scripts/preview-setup.mjs --suite oidc-embedded --prepare-images --json
+```
+
+The existing setup boundary builds `runtime-env/browser-dependencies.Dockerfile`
+from the fixed Playwright base, installing only libnss3-tools/util-linux. It sends
+the Dockerfile through stdin with an empty filesystem context: no source, CA,
+account or credential enters the image. Public package/build output is readable
+on stderr; normal `--json` stdout remains structured. There is no implicit build,
+pull or package installation in probes or case startup. Missing dependencies fail
+with the explicit preparation command, including for an existing image override.
+
+The private task `browser-image.json` records the independent manager/allocation/task
+labels, base reference and actual base image ID, recipe SHA256 and derived image ID.
+Each case selects that immutable derived ID, creates a fresh container and imports
+only its own CA into a fresh NSS database. Runtime evidence reports the derived ID
+and recipe/base metadata separately from its actual RepoDigests; it never presents
+the derived image as the official base. `STARTER_PREVIEW_BROWSER_IMAGE` remains an
+explicit pre-existing-image override; unrecorded overrides do not claim a recipe
+or base provenance. This is traceability for a task image, not a claim that evolving
+public apt repositories produce identical image bytes across tasks.
+
+Existing `preview-cleanup.mjs` removes only the recorded task tag after owned test
+cleanup, checking the exact image ID and independent labels. It never uses force,
+prunes shared caches or removes the official base. A foreign identity fails
+cleanup; Docker retains shared/referenced content rather than forcing removal.
+Interrupted preparation retains its intent for exact cleanup.
+
 Trusted-browser startup emits only a fixed `starter-browser-startup/v1` diagnostic:
-last observed CA/apt-update/apt-install/NSS/Chrome/CDP phase, container running/exit
+last observed CA/NSS/Chrome/CDP phase (historical apt markers remain readable), container running/exit
 state and a finite CDP failure category. On failure it rechecks container ownership
 and reads at most80 log lines into memory; only the final16KiB is inspected for the
 fixed phase marker. Raw bytes and error details are never printed or uploaded by

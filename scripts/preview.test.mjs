@@ -397,3 +397,50 @@ test('trusted browser startup diagnostics expose only bounded fixed enums, never
  assert.equal(cdpFailureKind({name:'TimeoutError',message:'cookie-secret'}),'timeout')
  assert.equal(cdpFailureKind({message:'PRIVATE KEY'}),'fetch-failed')
 })
+
+test('explicit task browser preparation builds once from an empty context and rejects foreign recipe/image cleanup',async t=>{
+ const {browserBase,browserImage,prepareBrowserImage,cleanupBrowserImage}=await import('./runtime-env/browser-image.mjs'),root=await temp(t)
+ const priorTask=process.env.STARTER_PREVIEW_TASK,priorOverride=process.env.STARTER_PREVIEW_BROWSER_IMAGE
+ process.env.STARTER_PREVIEW_TASK='browser-image-regression';delete process.env.STARTER_PREVIEW_BROWSER_IMAGE
+ t.after(()=>{if(priorTask===undefined)delete process.env.STARTER_PREVIEW_TASK;else process.env.STARTER_PREVIEW_TASK=priorTask;if(priorOverride===undefined)delete process.env.STARTER_PREVIEW_BROWSER_IMAGE;else process.env.STARTER_PREVIEW_BROWSER_IMAGE=priorOverride})
+ const baseId='sha256:'+'a'.repeat(64),derivedId='sha256:'+'b'.repeat(64),calls=[];let image
+ const execute=async(command,args,options={})=>{
+  assert.equal(command,'docker');calls.push(args)
+  if(args[0]==='build'){
+   assert.equal(args.at(-1),'-');assert.match(options.input.toString(),new RegExp('^FROM '+browserBase.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')))
+   assert.doesNotMatch(options.input.toString(),/COPY|ADD|ca\.crt|password|STARTER_E2E/)
+   const labels={};for(let n=0;n<args.length;n++)if(args[n]==='--label'){const [key,...value]=args[n+1].split('=');labels[key]=value.join('=')}
+   image={Id:derivedId,RepoTags:[args[args.indexOf('--tag')+1]+':latest'],RepoDigests:[],Config:{Labels:labels}};return Buffer.alloc(0)
+  }
+  if(args[0]==='image'&&args[1]==='rm'){assert.equal(args.length,3);assert.equal(args[2]+':latest',image.RepoTags[0]);image=null;return Buffer.from('removed')}
+  if(args.at(-1)===browserBase)return Buffer.from(JSON.stringify([{Id:baseId}]))
+  assert.ok(image,'no implicit pull or missing-image recovery');return Buffer.from(JSON.stringify([image]))
+ }
+ await assert.rejects(browserImage(root,{execute}),/not prepared/);assert.equal(calls.length,0)
+ const prepared=await prepareBrowserImage(root,{execute});assert.equal(prepared.imageId,derivedId);assert.equal(prepared.baseImageId,baseId);assert.equal(prepared.source,'task-prepared browser dependency image')
+ const again=await prepareBrowserImage(root,{execute});assert.deepEqual(again,prepared);assert.equal(calls.filter(a=>a[0]==='build').length,1)
+ assert.deepEqual(await browserImage(root,{execute}),prepared)
+ assert.equal((await fs.stat(join(root,'browser-image.json'))).mode&0o777,0o600)
+ const labels={...image.Config.Labels};image.Config.Labels['starter.allocation']='foreign'
+ await assert.rejects(browserImage(root,{execute}),/identity mismatch/);await assert.rejects(cleanupBrowserImage(root,{execute}),/identity mismatch/)
+ assert.equal(calls.filter(a=>a[1]==='rm').length,0);image.Config.Labels=labels
+ image.Config.Labels['starter.browser.recipe']='c'.repeat(64);await assert.rejects(browserImage(root,{execute}),/recipe identity mismatch/)
+ image.Config.Labels['starter.browser.recipe']=prepared.recipeSHA256
+ image.Id=baseId;await assert.rejects(browserImage(root,{execute}),/identity mismatch/);image.Id=derivedId
+ process.env.STARTER_PREVIEW_TASK='foreign-task';await assert.rejects(cleanupBrowserImage(root,{execute}),/record identity mismatch/);process.env.STARTER_PREVIEW_TASK='browser-image-regression'
+ assert.equal((await cleanupBrowserImage(root,{execute})).status,'removed');assert.equal((await cleanupBrowserImage(root,{execute})).status,'already-absent')
+ assert.equal(calls.filter(a=>a[1]==='rm').length,1);assert.equal(calls.some(a=>a.includes('--force')),false)
+})
+
+test('case browser has no package installation fallback and explicit override provenance stays distinct',async t=>{
+ const {browserImage}=await import('./runtime-env/browser-image.mjs'),root=await temp(t),source=await fs.readFile('scripts/runtime-env/trusted-browser.mjs','utf8')
+ const script=source.split('const script=`')[1].split('`\n const image=')[0]
+ assert.doesNotMatch(script,/apt-get|apt-update|apt-install/);assert.match(script,/command -v certutil/);assert.match(script,/command -v setpriv/);assert.match(script,/exit 78/)
+ assert.match(script,/certutil -A/);assert.match(script,/cp \/tls\/ca.crt/);assert.match(source,/n<240/)
+ const actualScript=Function('uid','gid','port','return `'+script+'`')(1000,1000,31691)
+ await run('/bin/bash',['-n'],{input:actualScript})
+ await assert.rejects(run('/bin/bash',['-c',actualScript],{env:{...process.env,PATH:root}}),error=>error.exitCode===78&&String(error.cause).includes('explicitly run preview-setup'))
+ const explicit=await browserImage(root,{override:'custom-browser:prepared',execute:async(command,args)=>{assert.deepEqual(args,['image','inspect','custom-browser:prepared']);return Buffer.from(JSON.stringify([{Id:'sha256:'+'f'.repeat(64)}]))}})
+ assert.match(explicit.source,/recipe not provided/);assert.equal(Object.hasOwn(explicit,'baseReference'),false)
+ await assert.rejects(browserImage(root,{override:'user:password@registry/image',execute:()=>{throw Error('must not inspect')}}),/credential-free/)
+})
