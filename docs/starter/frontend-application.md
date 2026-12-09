@@ -31,7 +31,7 @@ session/controller是唯一凭据写入口；业务client独立于旧Axios singl
 公共展示接口、应用品牌、图标/状态/表格与真实大字读屏的重放入口见[视觉系统维护](visual-system.md)。视觉层不读取token或重新加载membership；modal状态只暂停预览提示轮询，不改变导航/认证/权限guard。
 
 
-当前默认业务页（customers/projects/workorders/attachments）以真实 RouterLink 进入可寻址详情 `/<module>/:id`，保留 tenant 和查询/页位置；≥64rem 时详情为列表旁的非模态面板，以下为整页。普通列表由服务端返回授权范围内 data+meta，显示真实行范围与hasMore；手机使用卡片与可见的排序控件，全部字段在详情可达。表单使用错误汇总与行内错误、分组帮助、字段定位、显式409版本对照和unknown写入锁，有修改时关闭先确认。
+当前默认业务页（customers/projects/workorders/attachments）以真实 RouterLink 进入可寻址详情 `/<module>/:id`，保留 tenant 和查询/页位置；≥64rem 时详情为列表旁的非模态面板，以下为整页。普通列表由服务端返回授权范围内 data+meta（limit、offset、hasMore、count、countCapped），显示真实行范围、有上限的总数与hasMore；手机使用卡片与可见的排序控件，全部字段在详情可达。表单使用错误汇总与行内错误、分组帮助、字段定位、显式409版本对照和unknown写入锁，有修改时关闭先确认。
 
 页面声明 `sharedView: true`（仅可见入口页，覆盖其 navOwner 隐藏详情）后，路由 meta.view 为入口名：同一视图内的查询变化和列表↔详情移动不重挂载组件，旧响应由页面内请求序号丢弃；视图或 tenant 变化仍开启新 view epoch，权限 fingerprint 变化仍清除保护视图，dirty 草稿离开前仍确认。只对自身监听路由变化的页面开启；members、access、home 不声明。成员与角色页继续专用管理流程，两语言文本不改变提交值/账号/角色/权限。
 

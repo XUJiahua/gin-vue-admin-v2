@@ -28,7 +28,7 @@
           <template #cell-updatedAt="{ row }"><RecordTime list :value="row.updatedAt" /></template>
           <template #actions="{ row }"><RecordMenu :name="displayName(row)" :disabled="crud.busy.value" :items="menuItems(row)" @select="key => onMenu(key, row)" /></template>
         </StarterDataTable>
-        <StarterPager v-if="crud.rows.value.length || crud.offset.value" :offset="crud.offset.value" :count="crud.rows.value.length" :has-more="crud.hasMore.value" :disabled="crud.busy.value" @page="crud.page" />
+        <StarterPager v-if="crud.rows.value.length || crud.offset.value" :offset="crud.offset.value" :count="crud.rows.value.length" :has-more="crud.hasMore.value" :total="crud.count.value" :disabled="crud.busy.value" @page="crud.page" />
       </section>
       <StarterRecordDetail v-if="crud.isDetail.value" :crud="crud" :display-name="displayName" :back-label="t('crud.return', { module: moduleLabel })" :loading-label="t('crud.loading', { module: singular })">
         <template #default="{ record }"><slot name="detail" :record="record" /></template>

@@ -11,7 +11,8 @@ for (const module of ['customers', 'projects', 'attachments', 'workorders']) tes
   }
   await page.goto(`/#/starter/${module}?tenant=alpha&q=R1%20Page&sort=${field}&direction=asc&offset=0`)
   await expect(page.getByRole('link', { name: 'R1 Page 00', exact: true }).filter({ visible: true })).toBeVisible()
-  await expect(page.getByRole('status').filter({ hasText: '1–20' })).toBeVisible()
+  // The count is authorized and filtered server-side: exactly the 41 seeded rows.
+  await expect(page.getByRole('status').filter({ hasText: '第 1–20 条，共 41 条' })).toBeVisible()
   let intercepted = 0, secondPage
   await page.route(`**/starter/tenants/alpha/${module}?*`, async route => {
     if (new URL(route.request().url()).searchParams.get('offset') !== '20') return route.continue()
@@ -26,6 +27,7 @@ for (const module of ['customers', 'projects', 'attachments', 'workorders']) tes
   await expect(page).toHaveURL(/offset=20/)
   expect(intercepted).toBe(1)
   await expect(page.getByRole('status').filter({ hasText: '21–40' })).toHaveCount(0)
+  await expect(page.getByRole('status').filter({ hasText: '共 41 条' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'R1 Page 00', exact: true }).filter({ visible: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '下一页', exact: true })).toBeDisabled()
   await page.screenshot({ path: info.outputPath('failed-next-page.png'), fullPage: true, animations: 'disabled' })
