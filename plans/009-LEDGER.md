@@ -2366,3 +2366,22 @@ and missing mock manager.root; corrected to current contracts without relaxing
 checks. Initial signed-package tests used the default empty state; the original
 task-owned signed data cache is verified separately. No network cancellation
 probe, original 13 replay, resource cleanup, CI rerun or acceptance transfer.
+
+The unfinished snapshot draft was deliberately completed on the rebased base,
+not resumed through the flagged probe. Existing observer gets a finite typed
+error-chain snapshot; Error/Unwrap/Is/As remain intact and exact sentinel errors
+(including context cancellation/deadline) pass through unchanged. Therefore some
+failure metadata may remain unknown; no cause or cancellation owner is inferred.
+The connection error is copied before existing cleanup, not read later by the
+logger. Deeper snapshots win. The private Module event whitelists all four new
+fields and does not change the public proxy response.
+
+Deterministic in-memory validation: three transport snapshot tests passed with
+race enabled (no sockets/protocol schedules); four private proxy diagnostic
+tests passed with race enabled, including unchanged HTTP output, finite values
+and classification/Is/As preservation. No DB/browser/WSS/cancellation probe,
+additional worker, new protocol/API or changed timeout/admission policy.
+The third-party original source receipt and finite allowed-file inventory stay
+unchanged; only existing overlay hashes are updated. This remains diagnostic
+coverage, not a fix or reproduction of historical503. Final integrated acceptance
+and applicable CI remain pending; old Source-specific32 accepts are untouched.

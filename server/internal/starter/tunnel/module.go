@@ -35,6 +35,10 @@ type ModuleEvent struct {
 	RequestContextState              string
 	RootContextState                 string
 	LeaseState, LeaseReason          string
+	TransportOperation               string
+	SessionContextState              string
+	StreamContextState               string
+	ConnectionErrorClass             string
 	Authorization                    AuthorizationTimings
 	ProviderStatus                   int
 	ProviderProtocolCode             uint32

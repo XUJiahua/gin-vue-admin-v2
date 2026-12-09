@@ -313,14 +313,14 @@ func (s *Session) serverConnectContext(ctx context.Context, proto, address strin
 	// gate has no worker and never participates in the shared receive loop.
 	select {
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return nil, snapshotFailure(ctx.Err(), "connect_submit", s, nil)
 	case <-s.ctx.Done():
 		return nil, ErrClosed
 	case s.connectGate <- struct{}{}:
 	}
 	defer func() { <-s.connectGate }()
 	if e := ctx.Err(); e != nil {
-		return nil, e
+		return nil, snapshotFailure(e, "connect_submit", s, nil)
 	}
 	if s.ctx.Err() != nil {
 		return nil, ErrClosed
@@ -337,8 +337,9 @@ func (s *Session) serverConnectContext(ctx context.Context, proto, address strin
 	}
 	deadline, _ := ctx.Deadline()
 	if e = s.conn.WriteMessageContext(ctx, websocket.BinaryMessage, deadline, msg.Bytes()); e != nil {
+		failure := snapshotFailure(e, "connect_submit", s, conn)
 		conn.Close()
-		return nil, e
+		return nil, failure
 	}
 	return conn, nil
 }

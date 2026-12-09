@@ -10,6 +10,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/tunnel/transportevent"
 )
 
 // Pure state fixture: no cancellation, timers, sockets or workers are started.
@@ -94,7 +96,7 @@ func TestPrivateProxyDiagnosticSnapshotsFailureTime(t *testing.T) {
 	request.err = context.DeadlineExceeded
 	root.err = context.Canceled
 	lease.reason = "authorization_deadline"
-	observe("deadline")
+	observe("deadline", context.DeadlineExceeded)
 	if event.RequestContextState != "deadline" || event.RootContextState != "cancelled" || event.LeaseState != "ended" || event.LeaseReason != "authorization_deadline" {
 		t.Fatal("observer used construction-time state or guessed cancellation owner")
 	}
@@ -136,5 +138,57 @@ func TestPrivateProxyDiagnosticFiniteClassesAndStates(t *testing.T) {
 	}
 	if state, reason := diagnosticLeaseSnapshot(nil); state != "unknown" || reason != "unknown" {
 		t.Fatal("missing lease inferred ended")
+	}
+}
+
+// Deliberately untrusted structural provider: only finite fields may be observed.
+type fixedTransportSnapshot struct {
+	cause                                  error
+	operation, session, stream, connection string
+}
+
+func (e *fixedTransportSnapshot) Error() string { return e.cause.Error() }
+func (e *fixedTransportSnapshot) Unwrap() error { return e.cause }
+func (e *fixedTransportSnapshot) TunnelFailureSnapshot() (string, string, string, string) {
+	return e.operation, e.session, e.stream, e.connection
+}
+
+func TestPrivateProxyDiagnosticTransportSnapshotWhitelistsAndPreservesClassification(t *testing.T) {
+	for _, operation := range []string{"connect_submit", "stream_write", "stream_read"} {
+		for _, state := range []string{"active", "cancelled", "deadline"} {
+			for _, connection := range []string{"none", "eof", "sync_removed", "closed_pipe", "connection_closed", "cancelled", "deadline", "frame_limit", "buffer_limit", "queue_limit", "stream_limit", "protocol", "credit"} {
+				original := &net.OpError{Op: "fixed", Err: context.Canceled}
+				failure := &fixedTransportSnapshot{cause: original, operation: operation, session: state, stream: state, connection: connection}
+				before, code := transportevent.Classify(original)
+				after, gotCode := transportevent.Classify(failure)
+				var typed *net.OpError
+				if before != after || code != gotCode || !errors.Is(failure, context.Canceled) || !errors.As(failure, &typed) || typed != original || failure.Error() != original.Error() {
+					t.Fatal("diagnostic error changed classification/chain")
+				}
+				op, s, c, e := diagnosticTransportSnapshot(failure)
+				if op != operation || s != state || c != state || e != connection {
+					t.Fatal("finite snapshot was lost")
+				}
+			}
+		}
+	}
+	for _, failure := range []error{nil, errors.New("private canary"), &fixedTransportSnapshot{cause: errors.New("private canary"), operation: "private canary", session: "private canary", stream: "private canary", connection: "private canary"}} {
+		op, s, c, e := diagnosticTransportSnapshot(failure)
+		if op != "unknown" || s != "unknown" || c != "unknown" || e != "unknown" {
+			t.Fatal("missing/untrusted evidence did not remain unknown")
+		}
+	}
+	failure := &fixedTransportSnapshot{cause: context.Canceled, operation: "stream_read", session: "active", stream: "active", connection: "eof"}
+	var event ModuleEvent
+	m := &Module{root: context.Background(), options: ModuleOptions{Observe: func(e ModuleEvent) { event = e }}}
+	m.proxyFailureObserver("owned-correlation", context.Background(), &Lease{ctx: context.Background()})("cancelled", failure)
+	failure.operation = "untrusted later state"
+	failure.connection = "closed_pipe"
+	if event.TransportOperation != "stream_read" || event.SessionContextState != "active" || event.StreamContextState != "active" || event.ConnectionErrorClass != "eof" {
+		t.Fatal("observer retained mutable diagnostic state")
+	}
+	encoded, _ := json.Marshal(event)
+	if strings.Contains(string(encoded), "untrusted") {
+		t.Fatal("unbounded diagnostic metadata escaped")
 	}
 }

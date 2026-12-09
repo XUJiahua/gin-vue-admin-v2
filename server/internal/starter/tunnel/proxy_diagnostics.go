@@ -49,22 +49,59 @@ func diagnosticLeaseSnapshot(lease *Lease) (state, reason string) {
 
 // Only gateway supplies requestID (its own generated correlation), not a header
 // or upstream. The proxy passes a finite class, never the original error.
-func (m *Module) proxyFailureObserver(requestID string, request context.Context, lease *Lease) func(string) {
+func (m *Module) proxyFailureObserver(requestID string, request context.Context, lease *Lease) func(string, error) {
 	if m.options.Observe == nil {
 		return nil
 	}
-	return func(code string) {
+	return func(code string, err error) {
 		state, reason := diagnosticLeaseSnapshot(lease)
+		operation, session, stream, connection := diagnosticTransportSnapshot(err)
 		m.options.Observe(ModuleEvent{
-			At:                  time.Now().UTC(),
-			Kind:                "gateway_proxy_failed",
-			Reason:              "transport_failure",
-			RequestID:           requestID,
-			ProxyErrorClass:     proxyDiagnosticClass(code),
-			RequestContextState: diagnosticContextState(request),
-			RootContextState:    diagnosticContextState(m.root),
-			LeaseState:          state,
-			LeaseReason:         reason,
+			At:                   time.Now().UTC(),
+			Kind:                 "gateway_proxy_failed",
+			Reason:               "transport_failure",
+			RequestID:            requestID,
+			ProxyErrorClass:      proxyDiagnosticClass(code),
+			RequestContextState:  diagnosticContextState(request),
+			RootContextState:     diagnosticContextState(m.root),
+			LeaseState:           state,
+			LeaseReason:          reason,
+			TransportOperation:   operation,
+			SessionContextState:  session,
+			StreamContextState:   stream,
+			ConnectionErrorClass: connection,
 		})
 	}
+}
+
+type transportFailureSnapshot interface {
+	TunnelFailureSnapshot() (operation, session, stream, connection string)
+}
+
+func diagnosticTransportSnapshot(err error) (operation, session, stream, connection string) {
+	var details transportFailureSnapshot
+	if !errors.As(err, &details) {
+		return "unknown", "unknown", "unknown", "unknown"
+	}
+	operation, session, stream, connection = details.TunnelFailureSnapshot()
+	switch operation {
+	case "connect_submit", "stream_write", "stream_read":
+	default:
+		operation = "unknown"
+	}
+	contextState := func(state string) string {
+		switch state {
+		case "active", "cancelled", "deadline":
+			return state
+		default:
+			return "unknown"
+		}
+	}
+	session, stream = contextState(session), contextState(stream)
+	switch connection {
+	case "none", "eof", "sync_removed", "closed_pipe", "connection_closed", "cancelled", "deadline", "frame_limit", "buffer_limit", "queue_limit", "stream_limit", "protocol", "credit":
+	default:
+		connection = "unknown"
+	}
+	return
 }

@@ -1530,3 +1530,15 @@ Old 67c/cecd CI and manual results retain their Source/Build attribution. The
 latest historical proxy_cancelled remains unexplained; this rebase is not a
 behavioral cancellation fix and does not authorize restarting its interrupted
 probe. The separate unfinished error-snapshot draft is retained independently.
+
+### Resume the unfinished finite error snapshot on the integrated base
+
+Complete only the previously authorized defensive diagnostic draft: retain the
+existing error chain's finite operation, session/stream context and connection
+error snapshot before cleanup, without changing HTTP, authentication, deadlines,
+queues, protocol, retries or workers. Ordinary memory tests must preserve error
+text, Is/As, finite transport classification, raw sentinel identity and immutable
+pre-cleanup values; absent/deeper evidence remains unknown or wins respectively.
+No interrupted network/cancellation probe, new diagnostic endpoint, CI rerun or
+causal claim about historical503. Keep the original transport provenance source
+and exact allowed file set; update only the reviewed overlay hashes.

@@ -18,7 +18,7 @@ import (
 
 // No runtime route is registered here. The trusted gateway adapter must resolve
 // its session, authorize the app and bind a live Lease before invoking this handler.
-func newApplicationProxy(target Target, dial func(context.Context, string, string) (net.Conn, error), roots *x509.CertPool, onFailure func(string)) (http.Handler, error) {
+func newApplicationProxy(target Target, dial func(context.Context, string, string) (net.Conn, error), roots *x509.CertPool, onFailure func(string, error)) (http.Handler, error) {
 	if target.PublicHost() == "" || dial == nil {
 		return nil, ErrTarget
 	}
@@ -92,7 +92,7 @@ func newApplicationProxy(target Target, dial func(context.Context, string, strin
 			ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
 				code, _ := transportevent.Classify(err)
 				if onFailure != nil {
-					onFailure(code)
+					onFailure(code, err)
 				}
 				w.Header().Set("X-Starter-Tunnel-Error", "proxy_"+code)
 				var tooLarge *http.MaxBytesError

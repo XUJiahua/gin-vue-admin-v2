@@ -1563,3 +1563,76 @@ func (c *starterPrivateLogCapture) contains(text string) bool {
 	defer c.mu.Unlock()
 	return strings.Contains(c.buffer.String(), text)
 }
+
+// Memory-only diagnostic checks. No sockets, cancellation or protocol schedule.
+type snapshotStateContext struct {
+	context.Context
+	state error
+}
+
+func (c *snapshotStateContext) Err() error { return c.state }
+
+func TestStarterFailureSnapshotPreservesErrorContracts(t *testing.T) {
+	for _, sentinel := range []error{context.Canceled, context.DeadlineExceeded, io.EOF, io.ErrUnexpectedEOF, io.ErrClosedPipe, net.ErrClosed, ErrClosed, ErrProtocol, ErrFrameLimit, ErrBufferLimit, ErrQueueLimit, ErrStreamLimit, ErrCredit} {
+		if got := snapshotFailure(sentinel, "stream_read", nil, nil); got != sentinel {
+			t.Fatal("raw sentinel identity changed")
+		}
+	}
+	original := &net.OpError{Op: "fixed", Err: context.Canceled}
+	got := snapshotFailure(original, "stream_write", nil, nil)
+	var network *net.OpError
+	if got.Error() != original.Error() || !errors.Is(got, context.Canceled) || !errors.As(got, &network) || network != original || errors.Unwrap(got) != original {
+		t.Fatal("error meaning/chain changed")
+	}
+	details := got.(failureSnapshot)
+	op, session, stream, connection := details.TunnelFailureSnapshot()
+	if op != "stream_write" || session != "unknown" || stream != "unknown" || connection != "unknown" {
+		t.Fatal("absent evidence invented state")
+	}
+	outer := fmt.Errorf("fixed outer: %w", got)
+	if snapshotFailure(outer, "connect_submit", nil, nil) != outer {
+		t.Fatal("outer snapshot replaced deeper evidence")
+	}
+	if snapshotFailure(nil, "stream_read", nil, nil) != nil {
+		t.Fatal("successful error path changed")
+	}
+}
+
+func TestStarterFailureSnapshotFreezesPreCleanupState(t *testing.T) {
+	sessionCtx := &snapshotStateContext{Context: context.Background()}
+	streamCtx := &snapshotStateContext{Context: context.Background()}
+	session := &Session{ctx: sessionCtx}
+	conn := &connection{ctx: streamCtx, err: io.EOF}
+	original := errors.Join(errors.New("private diagnostic canary"), context.Canceled)
+	got := snapshotFailure(original, "stream_read", session, conn)
+	// Simulate later state mutation without executing cleanup, timers or workers.
+	sessionCtx.state = context.Canceled
+	streamCtx.state = context.DeadlineExceeded
+	conn.err = io.ErrClosedPipe
+	op, s, c, e := got.(failureSnapshot).TunnelFailureSnapshot()
+	if op != "stream_read" || s != "active" || c != "active" || e != "eof" {
+		t.Fatal("failure snapshot read cleanup-time state")
+	}
+	later := snapshotFailure(original, "connect_submit", session, conn)
+	op, s, c, e = later.(failureSnapshot).TunnelFailureSnapshot()
+	if op != "connect_submit" || s != "cancelled" || c != "deadline" || e != "closed_pipe" {
+		t.Fatal("current boundary evidence missing")
+	}
+}
+
+func TestStarterFailureSnapshotFiniteValues(t *testing.T) {
+	for _, row := range []struct {
+		err  error
+		want string
+	}{{nil, "none"}, {io.EOF, "eof"}, {errCloseSyncConnections, "sync_removed"}, {io.ErrClosedPipe, "closed_pipe"}, {ErrClosed, "connection_closed"}, {net.ErrClosed, "connection_closed"}, {context.Canceled, "cancelled"}, {context.DeadlineExceeded, "deadline"}, {ErrFrameLimit, "frame_limit"}, {ErrBufferLimit, "buffer_limit"}, {ErrQueueLimit, "queue_limit"}, {ErrStreamLimit, "stream_limit"}, {ErrProtocol, "protocol"}, {ErrCredit, "credit"}, {errors.New("untrusted"), "unknown"}} {
+		if connectionFailureClass(row.err) != row.want {
+			t.Fatal("finite connection error classification changed")
+		}
+	}
+	ctx := &snapshotStateContext{Context: context.Background(), state: errors.New("untrusted")}
+	got := snapshotFailure(errors.New("untrusted"), "untrusted operation", &Session{ctx: ctx}, &connection{ctx: ctx, err: errors.New("untrusted")})
+	op, s, c, e := got.(failureSnapshot).TunnelFailureSnapshot()
+	if op != "unknown" || s != "unknown" || c != "unknown" || e != "unknown" || failureContextState(nil) != "unknown" {
+		t.Fatal("untrusted metadata escaped finite classes")
+	}
+}

@@ -88,3 +88,14 @@ log/environment overlay repair are recorded in the task ledger.
 Finite privacy regressions retain the negative close-text observation. An isolated child explicitly selects Debug level and the legacy environment; real WSS DATA round trip and separately injected bounded error-control text are checked only as booleans after a later successful processing fence. No raw capture/marker/secret is output. Log capture is mutex-protected; no Starter/platform logger configuration is changed.
 
 Legacy environment privacy patch: remove only Session init's automatic CATTLE_TUNNEL_DATA_DEBUG activation. Actual real WSS incoming bounded Error text became visible at explicitly selected Debug level with that flag, while DATA and normal close text were not visible. Exported PrintTunnelData remains false by default for source compatibility; Starter has no enabling setting. Server raw Info error entries are not changed under an unproved leakage claim. No wire, budgets, HA or worker change. Historical negative and red observations are retained in009-LEDGER; synthetic child reports booleans only.
+
+## Private finite failure snapshots
+
+At existing connect-submit and stream read/write failure returns, preserve a
+finite operation/context/connection-error snapshot before local cleanup. The
+wrapper preserves original Error/Unwrap and errors.Is/As; a deeper existing
+snapshot is not replaced. Raw sentinels (including EOF and context cancellation)
+remain identical, so those paths may have unknown diagnostic metadata. No wire
+field, cancellation, deadline, queue, buffer or worker behavior changes.
+Memory-only tests cover immutable snapshots, finite values and error contracts;
+they do not reproduce a network failure or identify a cancellation initiator.

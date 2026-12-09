@@ -87,6 +87,7 @@ func (c *connection) Close() error {
 }
 func (c *connection) Read(b []byte) (int, error) {
 	n, err := c.buffer.Read(b)
+	err = snapshotFailure(err, "stream_read", c.session, c)
 	if n > 0 {
 		c.consumed.Add(uint64(n))
 		c.scheduleCredit()
@@ -98,7 +99,7 @@ func (c *connection) Write(b []byte) (int, error) {
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
 	if err := c.Err(); err != nil {
-		return 0, errors.Join(io.ErrClosedPipe, err)
+		return 0, snapshotFailure(errors.Join(io.ErrClosedPipe, err), "stream_write", c.session, c)
 	}
 	ctx := c.ctx
 	cancel := func() {}
@@ -114,12 +115,13 @@ func (c *connection) Write(b []byte) (int, error) {
 			n = MaxDataPayload
 		}
 		if e := c.window.reserve(ctx, n); e != nil {
-			return total, e
+			return total, snapshotFailure(e, "stream_write", c.session, c)
 		}
 		msg := newMessage(c.connID, b[:n])
 		if e := c.session.writeData(ctx, deadline, msg); e != nil {
+			failure := snapshotFailure(e, "stream_write", c.session, c)
 			c.Close()
-			return total, e
+			return total, failure
 		}
 		metrics.AddSMTotalTransmitBytesOnWS(c.session.clientKey, float64(n+len(msg.header(0))))
 		total += n
@@ -205,4 +207,99 @@ func (a addr) Network() string {
 
 func (a addr) String() string {
 	return a.address
+}
+
+// Fixed private failure metadata; no diagnostic state is sent on the wire.
+type failureSnapshot interface {
+	TunnelFailureSnapshot() (operation, session, stream, connection string)
+}
+
+type failureWithSnapshot struct {
+	cause                                  error
+	operation, session, stream, connection string
+}
+
+func (e *failureWithSnapshot) Error() string { return e.cause.Error() }
+func (e *failureWithSnapshot) Unwrap() error { return e.cause }
+func (e *failureWithSnapshot) TunnelFailureSnapshot() (string, string, string, string) {
+	return e.operation, e.session, e.stream, e.connection
+}
+
+func failureContextState(ctx context.Context) string {
+	if ctx == nil {
+		return "unknown"
+	}
+	switch err := ctx.Err(); {
+	case err == nil:
+		return "active"
+	case errors.Is(err, context.Canceled):
+		return "cancelled"
+	case errors.Is(err, context.DeadlineExceeded):
+		return "deadline"
+	default:
+		return "unknown"
+	}
+}
+
+func connectionFailureClass(err error) string {
+	switch {
+	case err == nil:
+		return "none"
+	case errors.Is(err, io.EOF):
+		return "eof"
+	case errors.Is(err, errCloseSyncConnections):
+		return "sync_removed"
+	case errors.Is(err, io.ErrClosedPipe):
+		return "closed_pipe"
+	case errors.Is(err, ErrClosed), errors.Is(err, net.ErrClosed):
+		return "connection_closed"
+	case errors.Is(err, context.Canceled):
+		return "cancelled"
+	case errors.Is(err, context.DeadlineExceeded):
+		return "deadline"
+	case errors.Is(err, ErrFrameLimit):
+		return "frame_limit"
+	case errors.Is(err, ErrBufferLimit):
+		return "buffer_limit"
+	case errors.Is(err, ErrQueueLimit):
+		return "queue_limit"
+	case errors.Is(err, ErrStreamLimit):
+		return "stream_limit"
+	case errors.Is(err, ErrProtocol):
+		return "protocol"
+	case errors.Is(err, ErrCredit):
+		return "credit"
+	default:
+		return "unknown"
+	}
+}
+
+func snapshotFailure(err error, operation string, session *Session, conn *connection) error {
+	if err == nil {
+		return nil
+	}
+	var deeper failureSnapshot
+	if errors.As(err, &deeper) {
+		return err
+	}
+	// Preserve direct equality, including io.Copy/ReadAll/TLS EOF branches.
+	// These errors carry no new snapshot; observers must leave it unknown.
+	switch err {
+	case context.Canceled, context.DeadlineExceeded, io.EOF, io.ErrUnexpectedEOF, io.ErrClosedPipe, net.ErrClosed, ErrClosed, ErrProtocol, ErrFrameLimit, ErrBufferLimit, ErrQueueLimit, ErrStreamLimit, ErrCredit:
+		return err
+	}
+	switch operation {
+	case "connect_submit", "stream_write", "stream_read":
+	default:
+		operation = "unknown"
+	}
+	f := &failureWithSnapshot{cause: err, operation: operation, session: "unknown", stream: "unknown", connection: "unknown"}
+	if session != nil {
+		f.session = failureContextState(session.ctx)
+	}
+	if conn != nil {
+		f.stream = failureContextState(conn.ctx)
+		f.connection = connectionFailureClass(conn.Err())
+	}
+	return f
 }
