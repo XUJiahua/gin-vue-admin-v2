@@ -2584,3 +2584,25 @@ Successful/discovery attempts remain byte-shape compatible. Two memory unit case
 cover valid location, foreign-file/invalid bounds and payload non-disclosure;
 selection, retry0 and result completeness guards are unchanged. This is not a
 fix or retrospective cause for the CI timeout.
+
+
+### Fieldmatrix fixture outside the existing string contract
+
+The two original cases reproduce atde15, first POST assertion :19, actual400
+versus expected200. The fixture sends an interior newline in notes. Generated
+validText explicitly rejects all Unicode controls, and its unchanged frontend
+validator matches; all other values fit the declared bounds and body limit.
+Do not loosen this existing input contract or alter generator/SQL. Keep the old
+newline input as an explicit400 negative control, then use a legal500-character
+notes value with every other extreme unchanged. The valid request must still200,
+all ten fields/groups,2 viewports, editor width, exact summary/amount and overflow
+assertions remain; additionally require exact notes in the real editor. Existing
+pre-wrap display support is unchanged, not a new multiline input contract.
+
+Reuse an isolated child worktree of the original generated fieldmatrix app; copy
+only this root fixture, commit it, verify every emitted product SHA before/after,
+then run both original cases once. Old2fail producer report is preserved. The
+finite failed-attempt position now actually identifies this assertion without
+exporting its raw message. The reporting tests total24 including the real generic
+timeout-plus-secondary-location shape; this supersedes the earlier planned two
+new units count (three were needed).
