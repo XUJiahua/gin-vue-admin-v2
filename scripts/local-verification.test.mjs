@@ -136,6 +136,7 @@ class Environment{
  async releaseDevSource(r,runId){if(r!==ref||!runId||stats.allocations.some(x=>x.state!=='destroyed'))throw Error('live source release');stats.released=true}
 }
 mock.module(${JSON.stringify(new URL('./preview-setup.mjs',import.meta.url).href)},{namedExports:{setup:async()=>{if(fault==='preflight')throw Error('deliberate setup failure');return {status:'passed'}}}});
+mock.module(${JSON.stringify(new URL('./runtime-env/native-browser-temp.mjs',import.meta.url).href)},{namedExports:{nativeBrowserTemp:async root=>{if(root!==state)throw Error('foreign native browser root');return state}}});
 mock.module(${JSON.stringify(new URL('./runtime-env/environment.mjs',import.meta.url).href)},{namedExports:{Environment,describe:d=>({instanceId:d.instanceId})}});
 process.env.STARTER_PREVIEW_HOME=state;delete process.env.STARTER_E2E_SUITE;
 process.argv=['node','--suite','app,frontend-integration,roles','--source','a'.repeat(40)];

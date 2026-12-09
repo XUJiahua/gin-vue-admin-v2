@@ -2385,3 +2385,11 @@ The third-party original source receipt and finite allowed-file inventory stay
 unchanged; only existing overlay hashes are updated. This remains diagnostic
 coverage, not a fix or reproduction of historical503. Final integrated acceptance
 and applicable CI remain pending; old Source-specific32 accepts are untouched.
+
+First immutable integrated verify at0a052def stopped in the multi-suite runner
+unit before product execution. Its mock manager used the long inherited TMPDIR
+as a real native browser root, triggering the production socket-path guard.
+The unit has no browser and now explicitly mocks that boundary, still requiring
+its exact owned root. Dedicated native-temp guards are unchanged. First full
+verify failure/clean immutable checkout retained externally (raw7cba26230793a93b
+df7772b264149b278b3e2656ca27e12512ca5cde6482d1f0); no case was skipped or relabelled.
