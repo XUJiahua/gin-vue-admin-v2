@@ -2456,3 +2456,13 @@ assertions, case identities and timeouts stay. Product source/SQL/CSS unchanged.
 Correct worktree pnpm lint passed; a preceding --dir invocation from the repo
 root selected the root package manager11 instead of web10.34.8 and ran0 lint,
 recorded as invocation error, not a product failure.
+
+
+Original visual diagnostics on e1 artifact with2e driver: consumer case failed
+at starter-visual:38 after dirty Escape left confirmation active; clipboard case
+failed at :249 after all clipboard fallback/copy/paste assertions, waiting for the
+removed return link. Each actualcase1, no retry, cleanup success. Preserve both
+failures. Explicit cancel-retains-draft plus discard precede About; detail close
+replaces the obsolete link. No product changes.2e original OIDC first case and
+generated dual-instance case both passed in a frozen run (raw1670d29f698f89c164
+53837be0ec6752a62eb4a2a82d9b50abd6fc9df85197bf); not strict-TLS evidence.

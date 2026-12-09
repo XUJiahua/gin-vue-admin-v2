@@ -1599,3 +1599,16 @@ second-instance-under-backdrop test seam. Do not hide/remove dialogs or suppress
 strict duplicate checks; choose the actual component/region. No business/auth,
 CSS, generated-product bytes or deadlines change. Validate affected original
 cases against one new immutable candidate; old red records remain original.
+
+
+### Rebase follow-up: original visual consumers
+
+The original consumer case reaches About while the new shared drawer's dirty
+dismissal confirmation is still modal. Explicitly choose Continue Editing and
+require the original draft value, then Cancel and Leave before opening About.
+Clipboard fallback reaches its full-ID and real copy/paste assertions, then fails
+at the retired return link; close the actual detail panel and retain all malformed
+identifier/overflow assertions. These are test-only presentation adaptations.
+Use one immutable candidate for affected original cases and the rich generated
+qualitytasks producer. Do not alter production, auth, clipboard permissions,
+timeouts, original case identities or acceptance thresholds.
