@@ -16,7 +16,7 @@ import (
 	"unicode/utf8"
 )
 
-const Version = "starter-crud/v1"
+const Version = "starter-crud/v2"
 const Policy = "tenant-permissions-v1"
 
 type Field struct {
@@ -50,14 +50,17 @@ func (f Field) GoType() string {
 }
 
 type Manifest struct {
-	Contract     string  `json:"contract"`
-	Name         string  `json:"name"`
-	Version      int     `json:"version"`
-	Label        string  `json:"label"`
-	Policy       string  `json:"policy"`
-	Migration    string  `json:"migration"`
-	Fields       []Field `json:"fields"`
-	DisplayField string  `json:"displayField,omitempty"`
+	Contract     string            `json:"contract"`
+	Name         string            `json:"name"`
+	Version      int               `json:"version"`
+	Label        string            `json:"label"`
+	Policy       string            `json:"policy"`
+	Migration    string            `json:"migration"`
+	Fields       []Field           `json:"fields"`
+	DisplayField string            `json:"displayField,omitempty"`
+	Locales      map[string]Locale `json:"locales"`
+	Query        *QuerySpec        `json:"query"`
+	Presentation *Presentation     `json:"presentation"`
 	Acceptance   struct {
 		Create json.RawMessage `json:"create"`
 		Update json.RawMessage `json:"update"`
@@ -80,6 +83,9 @@ func validLabel(s string) bool {
 }
 func Decode(data []byte) (Manifest, error) {
 	var m Manifest
+	if !utf8.Valid(data) {
+		return m, fmt.Errorf("manifest must be UTF-8")
+	}
 	if len(data) > 65536 {
 		return m, fmt.Errorf("manifest exceeds 64 KiB")
 	}
@@ -190,6 +196,9 @@ func (m Manifest) Validate() error {
 			return fmt.Errorf("unsupported type for %s", f.Name)
 		}
 	}
+	if err := m.validatePresentation(); err != nil {
+		return err
+	}
 	if m.DisplayField != "" {
 		found := false
 		for _, f := range m.Fields {
@@ -256,15 +265,15 @@ func (m Manifest) ValidateValues(data []byte) error {
 
 // DisplayFields orders only the static view; storage and DTO field order are unchanged.
 func (m Manifest) DisplayFields() []Field {
-	fields := make([]Field, 0, len(m.Fields))
-	for _, f := range m.Fields {
-		if f.Name == m.DisplayField {
-			fields = append(fields, f)
-		}
+	fields := []Field{}
+	if m.Presentation == nil {
+		return fields
 	}
-	for _, f := range m.Fields {
-		if f.Name != m.DisplayField {
-			fields = append(fields, f)
+	for _, name := range m.Presentation.Columns {
+		for _, field := range m.Fields {
+			if field.Name == name {
+				fields = append(fields, field)
+			}
 		}
 	}
 	return fields
@@ -272,7 +281,7 @@ func (m Manifest) DisplayFields() []Field {
 
 // TableMinWidth keeps one outer keyboard scroll region; column sizing is static.
 func (m Manifest) TableMinWidth() int {
-	width := 340 + len(m.Fields)*120
+	width := 340 + len(m.DisplayFields())*120
 	if m.DisplayField != "" {
 		width += 80
 	}

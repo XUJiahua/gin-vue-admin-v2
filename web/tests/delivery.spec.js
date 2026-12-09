@@ -1,3 +1,4 @@
+import { signOut } from './helpers/account.js'
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 const password = process.env.STARTER_E2E_PERSONAS ? JSON.parse(readFileSync(process.env.STARTER_E2E_PERSONAS, 'utf8')).password : 'starter-delivery-ci-password'
@@ -27,7 +28,7 @@ test('release frontend at root uses real API and private customer CRUD', async (
   const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'Release browser customer', exact: true }) })
   await expect(row).toBeVisible()
   await row.getByRole('button', { name: '删除', exact: true }).click()
-  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认/i }).click()
+  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认|保存/i }).click()
   await expect(row).toHaveCount(0)
   const files = await page.request.get('/api/starter/tenants/alpha/attachments', { headers: await headers(page) })
   const attachment = (await files.json()).data.find((item) => item.name === 'restore-ci.txt')
@@ -49,7 +50,7 @@ test('ungranted account stays empty and local logout revokes the old token', asy
   await expect(page.getByText('当前租户尚无可用业务，请联系管理员。')).toBeVisible()
   const auth = await headers(page)
   expect((await page.request.get('/api/starter/tenants/alpha/projects', { headers: auth })).status()).toBe(403)
-  await page.getByRole('button', { name: '退出登录' }).click()
+  await signOut(page)
   await expect(page).toHaveURL(/#\/login/)
   expect((await page.request.get('/api/starter/me', { headers: auth })).status()).toBe(401)
 })

@@ -1,14 +1,14 @@
 <template>
   <StarterViewport><div id="userLayout" class="starter-application starter-login">
     <header class="starter-login-header">
-      <div class="starter-login-brand"><Logo /><span>{{ $GIN_VUE_ADMIN.appName }}</span></div>
-      <div class="starter-login-tools"><IconAction :icon="appStore.isDark ? Sunny : Moon" :label="appStore.isDark ? '切换主题：使用浅色' : '切换主题：使用深色'" @click="appStore.toggleTheme(!appStore.isDark)" /><AboutLicense /></div>
+      <div class="starter-login-brand"><ApplicationBrand /></div>
+      <ToolsDisclosure :label="t('shell.tools')"><div class="starter-login-tools"><LanguagePicker /><IconAction :icon="appStore.isDark ? Sunny : Moon" :label="appStore.isDark ? t('shell.light') : t('shell.dark')" @click="appStore.toggleTheme(!appStore.isDark)" /><AboutLicense /></div></ToolsDisclosure>
     </header>
     <main class="starter-login-main"><section class="starter-login-panel">
-      <h1>登录</h1><p class="starter-login-description">A management platform using Golang and Vue</p>
+      <h1>{{ t('common.signIn') }}</h1><p v-if="applicationSubtitle" class="starter-login-description">{{ applicationSubtitle }}</p>
             <div v-if="epochs.status === 'auth-unknown' || recoveryBusy" role="alert" class="mb-6">
-              <p id="login-auth-recovery-hint" class="mb-3">认证变更结果未知。请先结束先前会话，再重新选择登录方式。</p>
-              <el-button native-type="button" :loading="recoveryBusy" :disabled="recoveryBusy" aria-describedby="login-auth-recovery-hint" @click="retryEndSession">重试结束会话</el-button>
+              <p id="login-auth-recovery-hint" class="mb-3">{{ t('login.recovery') }}</p>
+              <el-button native-type="button" :loading="recoveryBusy" :disabled="recoveryBusy" aria-describedby="login-auth-recovery-hint" @click="retryEndSession">{{ t('login.endSession') }}</el-button>
             </div>
             <p v-if="recoveryMessage" role="status" class="mb-6">{{ recoveryMessage }}</p>
             <el-form
@@ -19,23 +19,23 @@
               :validate-on-rule-change="false"
               @keyup.enter="submitForm"
             >
-              <el-form-item prop="username" label="用户名" class="mb-6">
-                <el-input
+              <el-form-item prop="username" :label="t('login.username')" class="mb-6">
+                <el-input class="starter-control"
                   v-model="loginFormData.username"
                   autocomplete="username" autocapitalize="none" autocorrect="off" :spellcheck="false"
                   size="large"
-                  placeholder="请输入用户名"
+                  :placeholder="t('login.usernameHint')"
                   suffix-icon="user"
                 />
               </el-form-item>
-              <el-form-item prop="password" label="密码" class="mb-6">
-                <el-input
+              <el-form-item prop="password" :label="t('login.password')" class="mb-6">
+                <el-input class="starter-control"
                   v-model="loginFormData.password"
                   autocomplete="current-password"
                   show-password
                   size="large"
                   type="password"
-                  placeholder="请输入密码"
+                  :placeholder="t('login.passwordHint')"
                 />
               </el-form-item>
               <el-form-item
@@ -46,16 +46,16 @@
                 <div class="flex w-full justify-between">
                   <el-input
                     v-model="loginFormData.captcha"
-                    placeholder="请输入验证码"
+                    :placeholder="t('login.captcha')"
                     size="large"
-                    class="flex-1 mr-5"
+                    class="starter-control flex-1 mr-5"
                   />
                   <div class="w-1/3 h-11 bg-[#c3d4f2] rounded">
                     <img
                       v-if="picPath"
                       class="w-full h-full"
                       :src="picPath"
-                      alt="请输入验证码"
+                      :alt="t('login.captcha')"
                       @click="loginVerify()"
                     />
                   </div>
@@ -68,21 +68,27 @@
                   size="large"
                   :disabled="loginLocked"
                   @click="submitForm"
-                  >登 录</el-button
+                  >{{ t('login.submit') }}</el-button
                 >
               </el-form-item>
 
             </el-form>
             <div v-if="starterProviders.length" class="flex flex-col gap-3 mb-4">
-              <el-divider>企业统一登录</el-divider>
+              <el-divider>{{ t('login.sso') }}</el-divider>
               <el-button v-for="provider in starterProviders" :key="provider.id" :disabled="loginLocked" @click="startSSO(provider)">
-                使用 {{ provider.label }} 登录
+                {{ t('login.provider', { provider: provider.label }) }}
               </el-button>
             </div>
     </section></main>
   </div></StarterViewport>
 </template>
 <script setup>
+import { locale, t } from '@/starter/locale'
+import { applicationSubtitle } from '@/starter/branding'
+import ApplicationBrand from '@/components/starter/ApplicationBrand.vue'
+import { errorText } from '@/starter/page'
+import ToolsDisclosure from '@/components/starter/ToolsDisclosure.vue'
+import LanguagePicker from '@/components/starter/LanguagePicker.vue'
 import StarterViewport from '@/components/starter/StarterViewport.vue'
   import request from '@/api/starter/client'
   import { epochs, session } from '@/starter/session'
@@ -93,11 +99,10 @@ import StarterViewport from '@/components/starter/StarterViewport.vue'
   import { Sunny, Moon } from '@element-plus/icons-vue'
   import { useAppStore } from '@/pinia'
   const appStore = useAppStore()
-  import { computed, reactive, ref, onMounted } from 'vue'
+  import { computed, reactive, ref, onMounted, watch } from 'vue'
   import { getStarterProviders, passwordLogin, endStarterSession } from '@/api/starter/auth'
   import { ElMessage } from 'element-plus'
   import { useRouter } from 'vue-router'
-  import Logo from '@/components/logo/index.vue'
 
   defineOptions({
     name: 'Login'
@@ -115,8 +120,8 @@ import StarterViewport from '@/components/starter/StarterViewport.vue'
     try {
       await session.recoverLogout(endStarterSession)
       clearContext()
-      recoveryMessage.value = '已结束先前会话，请重新选择登录方式。'
-    } catch (err) { ElMessage.error(err.message) }
+      recoveryMessage.value = t('login.recovered')
+    } catch (err) { ElMessage.error(err.response?.status === 401 ? t('login.invalidCredentials') : errorText(err)) }
     finally { recoveryBusy.value = false }
   }
   onMounted(async () => {
@@ -131,20 +136,20 @@ import StarterViewport from '@/components/starter/StarterViewport.vue'
       clearContext()
       window.location.assign(provider.loginUrl)
     }
-    catch (err) { ElMessage.error(err.message) }
+    catch (err) { ElMessage.error(err.response?.status === 401 ? t('login.invalidCredentials') : errorText(err)) }
   }
   const captchaRequiredLength = ref(6)
   // 验证函数
   const checkUsername = (rule, value, callback) => {
     if (value.length < 5) {
-      return callback(new Error('请输入正确的用户名'))
+      return callback(new Error(t('login.invalidUsername')))
     } else {
       callback()
     }
   }
   const checkPassword = (rule, value, callback) => {
     if (value.length < 6) {
-      return callback(new Error('请输入正确的密码'))
+      return callback(new Error(t('login.invalidPassword')))
     } else {
       callback()
     }
@@ -155,14 +160,14 @@ import StarterViewport from '@/components/starter/StarterViewport.vue'
     }
     const sanitizedValue = (value || '').replace(/\s+/g, '')
     if (!sanitizedValue) {
-      return callback(new Error('请输入验证码'))
+      return callback(new Error(t('login.captcha')))
     }
     if (!/^\d+$/.test(sanitizedValue)) {
-      return callback(new Error('验证码须为数字'))
+      return callback(new Error(t('login.captchaDigits')))
     }
     if (sanitizedValue.length < captchaRequiredLength.value) {
       return callback(
-        new Error(`请输入至少${captchaRequiredLength.value}位数字验证码`)
+        new Error(t('login.captchaLength', { length: captchaRequiredLength.value }))
       )
     }
     if (sanitizedValue !== value) {
@@ -182,7 +187,7 @@ import StarterViewport from '@/components/starter/StarterViewport.vue'
     picPath.value = ele.data?.picPath
     loginFormData.captchaId = ele.data?.captchaId
     loginFormData.openCaptcha = ele.data?.openCaptcha
-    } catch (err) { if (!err.stale && current === captchaSeq) ElMessage.error(err.message || '验证码暂不可用，请重试') }
+    } catch (err) { if (!err.stale && current === captchaSeq) ElMessage.error(errorText(err)) }
   }
   loginVerify()
 
@@ -202,6 +207,10 @@ import StarterViewport from '@/components/starter/StarterViewport.vue'
     captcha: [{ validator: checkCaptcha, trigger: 'blur' }]
   })
 
+  watch(locale, () => {
+    const invalid = loginForm.value?.fields?.filter(field => field.validateState === 'error').map(field => field.prop) || []
+    if (invalid.length) loginForm.value.validateField(invalid).catch(() => {})
+  })
   const login = async () => {
     try {
       await passwordLogin(loginFormData)
@@ -209,7 +218,7 @@ import StarterViewport from '@/components/starter/StarterViewport.vue'
       const redirect = router.currentRoute.value.query.redirect
       await router.replace(typeof redirect === 'string' && (redirect === '/starter' || redirect.startsWith('/starter/')) && router.resolve(redirect).name !== 'StarterNotFound' ? redirect : '/starter')
       return true
-    } catch (err) { ElMessage.error(err.message); return false }
+    } catch (err) { ElMessage.error(err.response?.status === 401 || (err.response?.status === 200 && err.response.data?.code === 7) ? t('login.invalidCredentials') : errorText(err)); return false }
   }
   const submitForm = () => {
     if (loginLocked.value) return
@@ -219,7 +228,7 @@ import StarterViewport from '@/components/starter/StarterViewport.vue'
         // 未通过前端静态验证
         ElMessage({
           type: 'error',
-          message: '请正确填写登录信息',
+          message: t('login.invalid'),
           showClose: true
         })
         return false
@@ -243,7 +252,7 @@ import StarterViewport from '@/components/starter/StarterViewport.vue'
 <style scoped>
 .starter-login { min-block-size: 100%; }
 .starter-login-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; padding: 1rem 1.5rem; border-block-end: 1px solid var(--starter-border); background: var(--starter-surface); }
-.starter-login-brand, .starter-login-tools { display: flex; align-items: center; gap: .5rem; }
+.starter-login-brand, .starter-login-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; max-inline-size: 100%; }
 .starter-login-brand { font-weight: 700; font-size: 1.125rem; min-inline-size: 0; }
 .starter-login-main { display: grid; justify-items: center; padding: clamp(1rem, 5vw, 4rem) .75rem; }
 .starter-login-panel { inline-size: min(100%, 28rem); box-sizing: border-box; padding: clamp(1rem, 4vw, 2rem); border: 1px solid var(--starter-border); border-radius: var(--starter-radius); background: var(--starter-surface); }

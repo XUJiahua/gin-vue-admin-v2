@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 const c=JSON.parse(readFileSync(process.argv[2])),require=createRequire(c.package)
 const {chromium}=require('@playwright/test'),browser=await chromium.connectOverCDP(c.endpoint,{artifactsDir:c.artifacts,isLocal:true})
 try{
- const context=await browser.newContext({baseURL:c.origin}),page=await context.newPage()
+ const context=await browser.newContext({baseURL:c.origin,locale:'zh-CN'}),page=await context.newPage()
  const local=await context.request.post('/api/base/login',{data:{username:'local.bob',password:c.password}});assert.equal(local.status(),200);const token=(await local.json()).data.token;assert.ok(token)
  const headers={'x-token':token}
  for(const [module,data] of [['projects',{title:'Bob private'}],['customers',{name:'Bob customer',phone:'peer-contact'}]])assert.equal((await context.request.post('/api/starter/tenants/alpha/'+module,{headers,data})).status(),200)

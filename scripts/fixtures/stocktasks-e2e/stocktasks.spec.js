@@ -69,8 +69,9 @@ test('module contribution discovers stocktasks; explicit command grant preserves
   await row.getByRole('button', { name: '启用库存任务', exact: true }).click()
   const activatedResponse = await activated
   expect(activatedResponse.status()).toBe(200)
+  expect((await activatedResponse.json()).data.enabled).toBe(true)
   await testInfo.attach('stocktasks-alice-activation-request', { body: Buffer.from(JSON.stringify({ actor: personas.subjects.alice, method: activatedResponse.request().method(), url: activatedResponse.url(), status: activatedResponse.status(), recordId: record.id })), contentType: 'application/json' })
-  await expect(row.getByRole('cell', { name: 'true', exact: true })).toBeVisible()
+  await expect(row.getByRole('cell', { name: '是', exact: true })).toBeVisible()
   expect((await page.request.post(endpoint + '/' + record.id + '/activate', { headers: { 'x-token': alice }, data: { version: record.version } })).status()).toBe(409)
   const context = await browser.newContext({ baseURL: new URL(page.url()).origin }), reader = await context.newPage()
   try {

@@ -1,3 +1,4 @@
+import { signOut } from './helpers/account.js'
 import { test, expect } from './support/owned-browser.js'
 import { changeLiveAccount as accountState } from '../../scripts/runtime-env/account-state.mjs'
 const cookieName = process.env.STARTER_E2E_STRICT_TLS === '1' ? '__Host-starter_session' : 'starter_session'
@@ -40,7 +41,7 @@ test('external-only Keycloak browser login, scoped CRUD, CSRF rejection and logo
   expect(denied.data?.token).toBeFalsy()
   await oidcSignIn(page, 'oidc-alice')
   await expect(page.getByRole('heading', { name: '项目管理' })).toBeVisible()
-  await expect(page.getByText('暂无可访问的项目')).toBeVisible()
+  await expect(page.getByText('暂无记录')).toBeVisible()
   await expect(page.getByText('Bob private')).toHaveCount(0)
   const session = (await page.context().cookies()).find((c) => c.name === cookieName)
   expect(session?.httpOnly).toBe(true)
@@ -79,17 +80,17 @@ test('external-only Keycloak browser login, scoped CRUD, CSRF rejection and logo
   await page.getByRole('navigation', { name: '业务导航' }).getByRole('link', { name: '项目管理', exact: true }).click()
   await page.getByRole('button', { name: '新建项目' }).click()
   await page.getByRole('dialog').getByRole('textbox').fill('OIDC project')
-  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认/i }).click()
+  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认|保存/i }).click()
   await expect(page.getByRole('cell', { name: 'OIDC project', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '编辑', exact: true }).click()
   await page.getByRole('dialog').getByRole('textbox').fill('OIDC revised')
-  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认/i }).click()
+  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认|保存/i }).click()
   await expect(page.getByRole('cell', { name: 'OIDC revised', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '删除', exact: true }).click()
-  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认/i }).click()
-  await expect(page.getByText('暂无可访问的项目')).toBeVisible()
+  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认|保存/i }).click()
+  await expect(page.getByText('暂无记录')).toBeVisible()
   await expect(page.getByRole('dialog')).not.toBeVisible()
-  await page.getByRole('button', { name: '退出登录' }).click()
+  await signOut(page)
   await expect(page).toHaveURL(/#\/login/)
   const old = await page.request.get('/api/starter/me', { headers: { Cookie: `${cookieName}=${session.value}` } })
   expect(old.status()).toBe(401)
@@ -167,7 +168,7 @@ test('password and Keycloak share local role management; external roles grant no
   const validPlatformPreview = { kind: 'role', expectedRevision: platform.namespace.revision, role: { name: 'Uncommitted platform draft', enabled: true, version: 0, permissions: {} } }
   for (const headers of [{}, { Origin: 'https://foreign.example' }]) expect((await page.request.post('/api/starter/access/platform/roles/preview', { headers, data: validPlatformPreview })).status()).toBe(403)
   await assertRealmAdministrator(page.request, '00000000-0000-0000-0000-000000000003')
-  const peerContext = await browser.newContext({ baseURL: new URL(page.url()).origin }), peer = await peerContext.newPage()
+  const peerContext = await browser.newContext({ locale: 'zh-CN', baseURL: new URL(page.url()).origin }), peer = await peerContext.newPage()
   const local = await peer.request.post('/api/base/login', { data: { username: 'local.bob', password: (process.env.STARTER_E2E_PASSWORD || 'starter-e2e-password') } })
   const logged = await local.json(); expect(logged.code).toBe(0)
   const localHeaders = { 'x-token': logged.data.token }
@@ -197,7 +198,7 @@ test('password and Keycloak share local role management; external roles grant no
   }
   await grant(true)
   // Independent request context has no external Cookie: actually test password JWT policy.
-  const localContext = await browser.newContext({ baseURL: origin })
+  const localContext = await browser.newContext({ locale: 'zh-CN', baseURL: origin })
   expect((await localContext.request.get('/api/starter/tenants/alpha/access/roles', { headers: localHeaders })).status()).toBe(200)
   expect((await peer.request.get(endpoint + '/roles')).status()).toBe(200)
   const passwordCaps = (await (await localContext.request.get('/api/starter/capabilities', { headers: localHeaders })).json()).data

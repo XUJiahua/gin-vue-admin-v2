@@ -74,3 +74,12 @@ M3开发检查10/10通过（含前置错误零分配），preview36/36通过；�
 R2已关闭原两阻断；新增单点兼容由父端/Reviewer确认：CI通过pnpm/action-setup安装PATH工具，Corepack缓存仍可能冷。按批准范围在旧f606运行刚进入首suite准备时精确SIGTERM owned runner PID1610736，保留optimized-r1/cancellation.json与exit1/index failed；所有已分配资源清理成功，registry无undestroyed，scratch仅build.lock。两次取消候选均不计成功性能样本，未启动专项。
 仅调整pnpm探测：web cwd、相同禁网/无autoPin env/signal，先PATH pnpm --version；正确10.34.8不调用Corepack；只有真实spawn pnpm ENOENT或成功但版本不符才一次离线Corepack回退。signal aborted优先；权限、guard ENOENT、命令失败、取消和timeout原样传播。pnpm命令纳入同一disk前后guard。冷缓存回归限定Corepack禁网错误原因且无包文件，允许其空元目录，避免任意启动/guard失败假通过。
 最小4/4、完整local15/15、preview36/36、真实disk setup、语法/diff通过。新候选冻结后只请求Reviewer核实这一兼容补丁关闭，不扩新功能；最终独立证据目录optimized-final。原成功基线仍为13dd4013，性能比较需明确最终含两轮修复/更多预热，任何超出两轮的新阻断报告父端，不自动第三轮。
+
+## PR32 与当前 main 的冲突整合
+
+用户于2026-12-09授权解决冲突并合并。将 origin/main `de0bc4b4` 合入原候选 `e3a67629`。
+唯一文本冲突位于 verify.sh：保留本PR阶段计时、前置检查与单次多suite复用，同时保留main新增的
+product-experience，置于presentation之后；setup选择及回归同步为11个suite。无业务权限或schema变化，
+不改CI门禁。历史58case/10suite与11%测量仍只描述原候选，不冒充合并后基线。
+轻量验证：bash语法、local-verification/preview测试及module-install已通过，diff检查通过。
+下一步固定merge候选执行完整verify，独立检查冲突保留意图，推送PR分支并等待同HEAD starter-gate通过后按用户授权合并。

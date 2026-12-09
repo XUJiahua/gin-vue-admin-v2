@@ -1,6 +1,19 @@
 // Reporting classification never changes test selection or assertions.
 const mockedProjects=new Set(['frontend-integration','presentation'])
 const injectedTitles=new Set([
+ '008-B fault-injected-live delayed login chrome still opens the mobile language control',
+ '008-B fault-injected-live configured logo 404 falls back in both public consumers',
+ 'R1 SP2 fault-injected-live customers failed next page never relabels old records',
+ 'R1 SP2 fault-injected-live projects failed next page never relabels old records',
+ 'R1 SP2 fault-injected-live attachments failed next page never relabels old records',
+ 'R1 SP2 fault-injected-live workorders failed next page never relabels old records',
+ 'R1 SP2 fault-injected-live generated columns subset page failure has no stale range',
+ 'PX09 fault-injected-live committed create with lost response locks the draft against replay',
+ 'PX09 fault-injected-live committed create with gateway 502 locks the draft against replay',
+ 'PX09 fault-injected-live committed create with internal 500 locks the draft against replay',
+ 'fault-injected-live unmodified rich product commit followed by gateway 502 never replays POST',
+ 'fault-injected-live committed role create with gateway 502 locks confirmation until manual resolution',
+ 'fault-injected-live committed membership create with gateway 502 keeps the form locked after reading',
  'fault-injected-live clipboard denial and malformed display values retain exact identifiers',
  'fault-injected-live unknown enum stays identifiable and is never silently replaced',
  'fault-injected-live late detail response cannot restore revoked data or navigation ownership',

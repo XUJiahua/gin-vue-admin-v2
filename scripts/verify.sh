@@ -23,7 +23,7 @@ stage() {
   if [[ "${STARTER_PREVIEW_BUILD_MODE:-}" == disk ]]; then node "$setup_script" --budget-only >/dev/null; fi
   stage_end 0
 }
-stage environment preparation node "$setup_script" --suite app,frontend-integration,presentation,roles,workorders,admin-boundary,members,attachments,provisioning,customers
+stage environment preparation node "$setup_script" --suite app,frontend-integration,presentation,product-experience,roles,workorders,admin-boundary,members,attachments,provisioning,customers
 stage backend-format test bash scripts/verify-backend.sh --format-only
 stage verification-tests test node --test scripts/local-verification.test.mjs
 stage preview-tests test node --test scripts/preview.test.mjs
@@ -37,6 +37,6 @@ stage module-install test python3 scripts/module-install.test.py
   stage browser-check preparation corepack pnpm exec node --input-type=module -e 'import {chromium} from "@playwright/test"; const browser=await chromium.launch(); await browser.close()'
   stage backend test bash ../scripts/verify-backend.sh
   stage build preparation corepack pnpm run build
-  stage e2e-dev-suites test corepack pnpm run test:e2e --suite app,frontend-integration,presentation,roles,workorders,admin-boundary,members,attachments,provisioning,customers
+  stage e2e-dev-suites test corepack pnpm run test:e2e --suite app,frontend-integration,presentation,product-experience,roles,workorders,admin-boundary,members,attachments,provisioning,customers
 )
 stage generated test bash scripts/verify-generated.sh

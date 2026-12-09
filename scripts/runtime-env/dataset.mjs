@@ -30,7 +30,7 @@ export async function createDataset(instance, build, fixture, {empty=false}={}) 
  await saveDataset(d); instance.dataset=d; await saveState(instance)
  d.dataDirectory=join(path,'pgdata');await fs.mkdir(d.dataDirectory,{mode:0o700})
  const env={...process.env,POSTGRES_PASSWORD:d.passwords.operator}
- d.containerId=(await run('docker',['run','-d','--name',d.containerName,'--label','task='+d.task,'--label','starter.manager='+d.managerId,'--label','starter.dataset='+datasetId,'--label','starter.allocation='+d.allocationId,'--memory=512m','--cpus=1','--pids-limit=128','--user',`${process.getuid()}:${process.getgid()}`,'-v',d.dataDirectory+':/var/lib/postgresql/data','-p','127.0.0.1::5432','-e','POSTGRES_PASSWORD','-e','POSTGRES_USER=operator','postgres:17'],{env})).toString().trim()
+ d.containerId=(await run('docker',['run','-d','--name',d.containerName,'--label','task='+d.task,'--label','starter.manager='+d.managerId,'--label','starter.dataset='+datasetId,'--label','starter.allocation='+d.allocationId,'--memory=512m','--cpus=1','--pids-limit=128','--user',`${process.getuid()}:${process.getgid()}`,'-v',d.dataDirectory+':/var/lib/postgresql/data','-p','127.0.0.1::5432','-e','POSTGRES_PASSWORD','-e','POSTGRES_USER=operator','postgres@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a'],{env})).toString().trim()
  await saveDataset(d); instance.dataset=d; await saveState(instance)
  for(let n=0;n<90;n++) { try {await run('docker',['exec',d.containerId,'pg_isready','-h','127.0.0.1','-U','operator','-d','postgres']);await sql(d,'SELECT 1;'); break} catch(e) {if(n===89)throw e; await new Promise(r=>setTimeout(r,500))} }
  const c=await inspectDataset(d), port=c.NetworkSettings.Ports['5432/tcp'][0].HostPort

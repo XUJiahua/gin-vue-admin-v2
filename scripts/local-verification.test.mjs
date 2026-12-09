@@ -84,9 +84,9 @@ test('disk budget refuses unsafe and overlapping paths without repairing them, b
  process.env.STARTER_PREVIEW_HOME=join(scratch,'state');await assert.rejects(budget(scratch),/separate/)
 })
 
-test('verify names all ten suites once, in the original order',async()=>{
+test('verify names all eleven suites once, in main order',async()=>{
  const text=await fs.readFile(new URL('./verify.sh',import.meta.url),'utf8')
- assert.deepEqual([...text.matchAll(/run test:e2e --suite ([a-z,-]+)/g)].map(m=>m[1].split(',')),[['app','frontend-integration','presentation','roles','workorders','admin-boundary','members','attachments','provisioning','customers']])
+ assert.deepEqual([...text.matchAll(/run test:e2e --suite ([a-z,-]+)/g)].map(m=>m[1].split(',')),[['app','frontend-integration','presentation','product-experience','roles','workorders','admin-boundary','members','attachments','provisioning','customers']])
 })
 
 test('real multi-suite runner preserves inventories, isolated allocations and earlier failures despite later passes',async t=>{

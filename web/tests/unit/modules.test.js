@@ -54,3 +54,7 @@ test('navigation ownership rejects unsafe graphs and preserves independent entry
  assert.equal(navigationPages(registered, context, 'a').length, 1)
  assert.throws(() => collectPages([{ ...module, pages: [detail] }, { id: 'other', pages: [page] }]))
 })
+test('compiled page titles require both supported languages with bounded text', () => {
+  defineModule({ ...module, pages: [{ ...page, titles: { 'zh-CN': '组件', 'en-US': 'Widgets' } }] })
+  for (const titles of [{ 'zh-CN': '组件' }, { 'zh-CN': '组件', 'en-US': '' }, { 'zh-CN': '组件', 'en-US': 'Widgets', 'fr-FR': 'Widgets' }]) assert.throws(() => defineModule({ ...module, pages: [{ ...page, titles }] }))
+})
