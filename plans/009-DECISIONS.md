@@ -1842,3 +1842,14 @@ This is a test-readiness contract correction, not proof that late focus caused
 the historical CI red; the bounded controls did not reproduce that cause.
 Permissions/schema/runtime unchanged. Verify the existing original case and lint
 with the same CI-version headless shell, then required CI and narrow review.
+
+Correction before publication:41e's custom all-subtree animation wait fails with
+AbortError in the original local case. It overcouples structural readiness to
+every field transition; do not swallow that failure or change product animation.
+Remove the custom promise/RAF/animation traversal. Reuse Playwright's existing
+scrollIntoViewIfNeeded stability check on both actual drawers; preserve all
+pre/post relations, keyboard and normal click. This checks stable geometry,
+not a claim that every callback or CSS animation is finished. The documented
+contract is https://playwright.dev/docs/actionability (press has no Stable check;
+scrollIntoViewIfNeeded does). No added options/deadline/force/loop or services.
+41e failure remains as a test-readiness implementation failure, not CI causality.

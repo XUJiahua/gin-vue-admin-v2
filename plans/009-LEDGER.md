@@ -2687,3 +2687,11 @@ the wait. After actual finite animations settle, both descriptions must still
 match and mutations remain0 before the original keyboard action. Any rejected
 animation fails; no hidden/forced click, time budget or production code changes.
 This does not promote either non-reproducing control into historical causality.
+
+41e original case fails locally23.19s/raw26d9fae1d2a0a455e4f0e42bbdf94886d67b000487259ec02958ee59c59b276a,
+at the new locator.evaluate208 with AbortError from the animation wait, actual1
+and cleanup success. Retain it; no historical CI defect was reproduced. Replace
+that overly broad custom wait with native scrollIntoViewIfNeeded on both real
+drawers, which checks stable geometry before the existing keyboard action.
+No promise rejection is swallowed; the custom promise mechanism is removed.
+All initial/post-wait ID/description/zero-mutation and real selection checks stay.
