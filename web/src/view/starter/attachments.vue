@@ -48,7 +48,8 @@
   </StarterCrudView>
 </template>
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref } from 'vue'
+import { session } from '@/starter/session'
 import { invalidResponse, validRecordId } from '@/starter/records'
 import { locale, t } from '@/starter/locale'
 import { formatFileSize, formatNumber } from '@/starter/format'
@@ -96,6 +97,8 @@ const uploadDisabled = computed(() => crud.busy.value || uploading.value || !cru
 const fileProblem = file => !file || file.size < 1 ? 'empty' : file.size > 5 * 1024 * 1024 ? 'tooLarge' : !file.name.trim() || [...file.name].length > 200 || /[\p{Cc}/\\]/u.test(file.name) || ['.', '..'].includes(file.name) ? 'badName' : ''
 const queueStatus = computed(() => { const done = queue.value.filter(item => item.state === 'done').length, failed = queue.value.filter(item => item.state === 'failed').length; return uploading.value ? t('attachments.uploadingStatus', { done, total: queue.value.length }) : queue.value.length ? t('attachments.uploadedStatus', { done, failed }) : '' })
 let queueKey = 0
+let uploadViewActive = true
+onBeforeUnmount(() => { uploadViewActive = false })
 function onDrop(event) { dragOver.value = false; pickFiles(event.dataTransfer?.files) }
 // Files upload one at a time in order; each gets its own result and none is retried automatically.
 async function pickFiles(list) {
@@ -103,6 +106,8 @@ async function pickFiles(list) {
   if (fileInput.value) fileInput.value.value = ''
   if (!files.length || uploadDisabled.value) return
   const target = crud.tenant.value
+  const stamp = session.capture()
+  const current = () => uploadViewActive && session.current(stamp) && crud.tenant.value === target
   // reactive(): the loop below mutates these items, and the queue must re-render each change.
   const items = files.map(file => reactive({ key: ++queueKey, name: file.name, file, state: fileProblem(file) ? 'failed' : 'waiting', message: fileProblem(file) ? t(`attachments.problem.${fileProblem(file)}`) : '', progress: 0 }))
   queue.value = [...queue.value.filter(item => item.state === 'uploading' || item.state === 'waiting'), ...items]
@@ -110,16 +115,18 @@ async function pickFiles(list) {
   let last = null
   try {
     for (const item of items.filter(entry => entry.state === 'waiting')) {
-      if (crud.tenant.value !== target) { item.state = 'failed'; item.message = t('attachments.problem.tenantChanged'); continue }
+      if (!current() || !crud.available.value || !crud.canCreate.value || crud.outcomeUnknown.value) {
+        item.state = 'stopped'; item.message = t('attachments.problem.stopped'); continue
+      }
       item.state = 'uploading'
-      try {
-        const response = await api.uploadAttachment(target, item.file, progress => { item.progress = progress })
-        item.state = 'done'; last = response?.data
-      } catch (err) { item.state = 'failed'; item.message = errorText(err) }
-      item.file = null
+      // Reuse the same uncertain-write lock as edits. A failed response cannot certify rollback.
+      const saved = await crud.mutate(() => api.uploadAttachment(target, item.file, progress => { item.progress = progress }), target, { reload: false })
+      if (saved) { item.state = 'done'; last = saved }
+      else { item.state = 'failed'; item.message = errorText(crud.failure.value.err) }
     }
-  } finally { uploading.value = false }
-  if (crud.tenant.value === target) await crud.load()
+  } finally { uploading.value = false; for (const item of items) item.file = null }
+  if (!current()) return
+  await crud.load()
   if (last && items.length === 1) crud.setResult('uploaded', { ...last, name: last.name || items[0].name })
 }
 // Server decides previewability from bytes; the client only offers it for likely types.

@@ -108,7 +108,7 @@ export function useCrudPage(options) {
   }
   async function loadDetail() {
     const current = ++detailRequest
-    if (!isDetail.value) { detail.value = null; focusedDetailId = ''; return }
+    if (!isDetail.value) { detail.value = null; detailLoading.value = false; focusedDetailId = ''; return }
     if (!available.value || !tenant.value || !canRead.value) return
     const known = rows.value.find((row) => row.id === routeId.value)
     if (known) detail.value = known; else { detail.value = null; detailLoading.value = true }

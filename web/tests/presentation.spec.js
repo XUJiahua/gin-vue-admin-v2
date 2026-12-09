@@ -13,13 +13,18 @@ async function context(page) {
 }
 
 test('tabs mark only the committed full tenant location as current', async ({ page }) => {
-  test.skip(!openPageTabs, 'open-page tabs are disabled in web/application.json')
   await context(page)
   await page.goto('/#/starter/projects?tenant=alpha')
   await expect(page.getByRole('heading', { name: '项目管理' })).toBeVisible()
   await page.goto('/#/starter/projects?tenant=beta')
   await expect(page.getByRole('combobox', { name: '当前租户', exact: true })).toHaveValue('beta')
   const tabs = page.getByRole('navigation', { name: '已打开页面' })
+  if (!openPageTabs) {
+    await expect(tabs).toHaveCount(0)
+    await page.getByRole('combobox', { name: '当前租户', exact: true }).selectOption('alpha')
+    await expect(page).toHaveURL(/tenant=alpha$/)
+    return
+  }
   await expect(tabs.getByRole('link', { name: '项目管理', exact: true })).toHaveCount(2)
   await expect(tabs.locator('a[aria-current=page]')).toHaveCount(1)
   await expect(tabs.locator('a[aria-current=page]')).toHaveAttribute('href', /tenant=beta$/)
@@ -95,7 +100,6 @@ test('011 tenant header reflects only dirty-guard committed locations', async ({
 })
 
 test('011 page tabs stay real links with keyboard scrolling, close and current location', async ({ page }) => {
-  test.skip(!openPageTabs, 'open-page tabs are disabled in web/application.json')
   await context(page); await page.setViewportSize({ width: 320, height: 900 })
   await page.goto('/#/starter/projects?tenant=alpha')
   await expect(page.getByRole('heading', { name: '项目管理', exact: true })).toBeVisible()
@@ -107,6 +111,12 @@ test('011 page tabs stay real links with keyboard scrolling, close and current l
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
   }
   const tabs = page.getByRole('navigation', { name: '已打开页面', exact: true })
+  if (!openPageTabs) {
+    await expect(tabs).toHaveCount(0)
+    await expect(page).toHaveURL(/workorders\?tenant=alpha$/)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    return
+  }
   await expect(tabs.getByRole('link')).toHaveCount(5)
   await expect(tabs.getByRole('tab')).toHaveCount(0)
   const current = tabs.locator('a[aria-current=page]')
@@ -123,6 +133,13 @@ test('011 page tabs stay real links with keyboard scrolling, close and current l
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 
+async function tabToLogout(page) {
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('combobox', { name: '语言', exact: true })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: '退出登录', exact: true })).toBeFocused()
+}
+
 test('011 R1 fallback failed logout restores focus and requires explicit recovery', async ({ page }) => {
   await page.addInitScript(() => { delete HTMLElement.prototype.popover })
   await context(page)
@@ -131,7 +148,7 @@ test('011 R1 fallback failed logout restores focus and requires explicit recover
   await page.route('**/api/r1-business', route => { business++; return route.fulfill({ json: { code: 0 } }) })
   await page.goto('/#/starter/projects?tenant=alpha')
   const trigger = page.getByRole('button', { name: '账号 gva:alice', exact: true })
-  await trigger.focus(); await page.keyboard.press('Enter'); await page.keyboard.press('Tab')
+  await trigger.focus(); await page.keyboard.press('Enter'); await tabToLogout(page)
   await expect(page.getByRole('button', { name: '退出登录', exact: true })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page.getByText('退出结果未知，已锁定操作，请重试退出。', { exact: true })).toBeVisible()
@@ -141,7 +158,7 @@ test('011 R1 fallback failed logout restores focus and requires explicit recover
   expect(await page.evaluate(async () => { const { default: request } = await import('/src/api/starter/client.js'); try { await request({ url: '/r1-business', method: 'post' }); return 'accepted' } catch { return 'locked' } })).toBe('locked')
   expect(business).toBe(0); expect(logouts).toBe(1)
   // Continue from the restored focus; neither a click nor an automatic replay.
-  await page.keyboard.press('Space'); await page.keyboard.press('Tab')
+  await page.keyboard.press('Space'); await tabToLogout(page)
   await expect(page.getByRole('button', { name: '退出登录', exact: true })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/#\/login/); expect(logouts).toBe(2)
@@ -155,12 +172,14 @@ test('011 R1 fallback mocked dirty cancellation retains input and returns accoun
   await page.goto('/#/starter/projects?tenant=alpha')
   const draft = page.getByRole('searchbox', { name: '查找项目', exact: true })
   await draft.fill('R1 retained input')
+  // Settle the search navigation before injecting the independent dirty-state seam.
+  await expect.poll(() => page.evaluate(() => new URLSearchParams(location.hash.split('?')[1]).get('q'))).toBe('R1 retained input')
   // Explicit mocked dirty-state seam: normal business dialogs trap focus and
   // must not be bypassed to manufacture a production header interaction.
   await page.evaluate(async () => { const { application } = await import('/src/starter/context.js'); application.dirty = true })
   await info.attach('dirty-seam', { body: 'Mocked application dirty state with a real inline input; ordinary modal editor reachability is not claimed.', contentType: 'text/plain' })
   const before = page.url(), trigger = page.getByRole('button', { name: '账号 gva:alice', exact: true })
-  await trigger.focus(); await page.keyboard.press('Enter'); await page.keyboard.press('Tab'); await page.keyboard.press('Enter')
+  await trigger.focus(); await page.keyboard.press('Enter'); await tabToLogout(page); await page.keyboard.press('Enter')
   const confirmation = page.getByRole('dialog', { name: '退出登录', exact: true })
   await expect(confirmation).toBeVisible()
   await confirmation.getByRole('button', { name: '取消', exact: true }).focus(); await page.keyboard.press('Enter')
@@ -168,7 +187,7 @@ test('011 R1 fallback mocked dirty cancellation retains input and returns accoun
   await expect(page.locator('.account-panel')).toBeHidden(); await expect(draft).toHaveValue('R1 retained input')
   expect(page.url()).toBe(before); expect(logouts).toBe(0)
   expect(await page.evaluate(async () => (await import('/src/starter/context.js')).application.dirty)).toBe(true)
-  await page.keyboard.press('Space'); await page.keyboard.press('Tab')
+  await page.keyboard.press('Space'); await tabToLogout(page)
   await expect(page.getByRole('button', { name: '退出登录', exact: true })).toBeFocused()
   await page.keyboard.press('Escape'); await expect(trigger).toBeFocused(); expect(logouts).toBe(0)
 })
@@ -180,7 +199,7 @@ test('011 R1 native successful logout hands focus over before original authentic
   await page.goto('/#/starter/projects?tenant=alpha')
   expect(await page.evaluate(() => Object.hasOwn(HTMLElement.prototype, 'popover'))).toBe(true)
   const trigger = page.getByRole('button', { name: '账号 gva:alice', exact: true })
-  await trigger.focus(); await page.keyboard.press('Enter'); await page.keyboard.press('Tab')
+  await trigger.focus(); await page.keyboard.press('Enter'); await tabToLogout(page)
   await expect(page.locator('.account-panel')).toHaveAttribute('popover', 'auto')
   await expect(page.getByRole('button', { name: '退出登录', exact: true })).toBeFocused()
   await page.keyboard.press('Enter'); await expect.poll(() => Boolean(logout)).toBe(true)

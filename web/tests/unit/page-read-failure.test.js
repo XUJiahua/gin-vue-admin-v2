@@ -7,6 +7,25 @@ import { readPage } from '../../src/starter/records.js'
 // Execute the actual renderer load function, without the outer router's epoch
 // remount masking its local stale-record behavior. This is not a live E2E claim.
 const consumers = ['src/starter/crud.js']
+test('returning to the list clears a pending detail loader even after its stale response ends', async () => {
+  const source = await readFile(new URL('../../src/starter/crud.js', import.meta.url), 'utf8')
+  const loadSource = source.match(/async function loadDetail\(\) \{[\s\S]*?\n {2}\}/)[0]
+  const ref = value => ({ value })
+  const response = Promise.withResolvers()
+  const scope = { detailRequest: 0, isDetail: ref(true), detail: ref(null), detailLoading: ref(false), focusedDetailId: '',
+    available: ref(true), tenant: ref('alpha'), canRead: ref(true), rows: ref([]), routeId: ref('pending'),
+    options: { api: { get: () => response.promise } }, recordValue: row => row }
+  const load = vm.runInNewContext('(' + loadSource + ')', scope)
+  const pending = load()
+  assert.equal(scope.detailLoading.value, true)
+  scope.isDetail.value = false
+  await load()
+  assert.equal(scope.detailLoading.value, false)
+  response.resolve({ data: { id: 'pending' } })
+  await pending
+  assert.equal(scope.detail.value, null)
+  assert.equal(scope.detailLoading.value, false)
+})
 for (const file of consumers) test(`R1 SP2 actual renderer load clears failed-page records: ${file}`, async () => {
   const source = await readFile(new URL('../../' + file, import.meta.url), 'utf8')
   // Shared useCrudPage keeps loadList indented inside the composable.

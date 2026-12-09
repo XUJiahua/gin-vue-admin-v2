@@ -74,6 +74,20 @@
 - 阶段 2（有上限的计数、生成器 v5）：分支 `feat/ui-generator-v5-count`，叠在阶段 1 之上。
 - 阶段 3–6（合并）：分支 `feat/ui-shell-members-attachments`，叠在阶段 2 之上；决策 1–18 全部实现（见上），阶段 1 遗留 P2 一并完成。冻结预览用于并行验收。
 
+## PR #40 审查修复（2026-12-09）
+
+范围：共享 CRUD 详情加载状态、附件队列的未知结果与视图生命周期、工作台测试精确定位；受影响验收中的菜单关闭与账号键盘路径、标签栏配置断言，以及注入 mocked dirty 前等待搜索导航提交。
+排除：业务权限模型、API、schema/迁移、生成器协议、视觉重设计；权限矩阵保持原有 read/create/update/delete 与 tenant/owner 限制，schema 无变化。
+
+验收标准：
+1. 未缓存详情请求结束前返回列表，过期响应结束后列表仍可操作。
+2. 上传出现未知结果后锁住新上传，剩余队列不发送，人工确认结束核对后可重新选文件。
+3. 离开页面、切换租户/会话或权限失效后不再发送队列剩余请求；不自动重试。
+4. 工作台测试分别精确匹配模块入口与新建入口，frontend-integration 通过。
+5. 默认关闭标签栏时执行缺席与导航断言，不 skip；开启时保留原断言；账号键盘路径包含语言选择器，附件菜单明确关闭后重开。
+
+验证：先运行 Node 状态回归、受影响 app/attachments/frontend-integration case 与 lint；候选提交冻结后完整 `bash scripts/verify.sh`（运行逻辑变化，适用完整本地验收），生成精确重放与权限变异随完整入口执行。使用独立验收端口，保留已有 preview；CI/starter-gate 仍须在最终 HEAD 执行。状态：修复及独立 Standards/Spec 增量复核已完成；Node 状态回归 51/51、lint、frontend-integration、未知上传/离页上传浏览器回归、只读下载及 dirty 退出取消最小复现通过。完整验收按最终候选执行；结果留存在本任务私有 state `/home/jiahua/.local/state/starter-pr40-verify/`，最终 SHA、命令结果与未覆盖专项在交付回复报告。
+
 ## 后续待办
 
 - 后续独立需求：成员邀请制。

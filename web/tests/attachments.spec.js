@@ -76,7 +76,8 @@ test('tenant reader downloads but cannot upload, rename or revoke', async ({ pag
   await openMenu(page, 'Imported private.txt')
   for (const name of ['重命名', '撤销']) await expect(menuItem(page, name)).toBeDisabled()
   await expect(menuItem(page, '下载')).toBeEnabled()
-  await page.keyboard.press('Escape')
+  await openMenu(page, 'Imported private.txt')
+  await expect(menuItem(page, '下载')).toBeHidden()
   expect(await downloadedBytes(page, row(page, 'Imported private.txt'), 'Imported private.txt')).toBe('Reviewed legacy attachment bytes\n')
   const denied = await page.request.post('/api/starter/tenants/alpha/attachments', { headers: await headers(page), multipart: { file: { name: 'denied.txt', mimeType: 'text/plain', buffer: Buffer.from('deny') } } })
   expect(denied.status()).toBe(403)
@@ -111,4 +112,43 @@ test('stale attachment editor refreshes without overwriting the newer version', 
   await expect(row(page, 'Newer name.txt')).toBeVisible()
   const latest = (await (await page.request.get(`/api/starter/tenants/alpha/attachments/${original.id}`, { headers: auth })).json()).data
   expect(latest).toMatchObject({ name: 'Newer name.txt', version: original.version + 1 })
+})
+
+test('unknown upload locks new uploads and stops the remaining files until outcome review', async ({ page }) => {
+  await signIn(page)
+  let posts = 0
+  await page.route('**/api/starter/tenants/alpha/attachments', route => {
+    if (route.request().method() !== 'POST') return route.continue()
+    posts++
+    return route.fulfill({ status: 500, json: { code: 7, error: { key: 'internal' } } })
+  })
+  const upload = page.getByLabel('上传附件', { exact: true })
+  await upload.setInputFiles(['first.txt', 'second.txt'].map(name => ({ name, mimeType: 'text/plain', buffer: Buffer.from(name) })))
+  await expect(page.getByText('提交结果未知，服务端可能已经保存。当前草稿已锁定，不会再次提交。请核对记录或联系管理员。', { exact: true })).toBeVisible()
+  await expect(upload).toBeDisabled()
+  expect(posts).toBe(1)
+  await page.getByRole('button', { name: '结束未知提交核对', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '确定', exact: true }).click()
+  await expect(upload).toBeEnabled()
+  expect(posts).toBe(1)
+})
+
+test('leaving attachments while an upload is pending stops the remaining queue', async ({ page }) => {
+  await signIn(page)
+  let held, posts = 0
+  await page.route('**/api/starter/tenants/alpha/attachments', route => {
+    if (route.request().method() !== 'POST') return route.continue()
+    posts++
+    if (posts === 1) { held = route; return }
+    return route.fulfill({ json: { code: 0, data: {} } })
+  })
+  await page.getByLabel('上传附件', { exact: true }).setInputFiles(['first.txt', 'second.txt'].map(name => ({ name, mimeType: 'text/plain', buffer: Buffer.from(name) })))
+  await expect.poll(() => Boolean(held)).toBe(true)
+  await page.getByRole('navigation').getByRole('link', { name: '项目管理', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '项目管理' })).toBeVisible()
+  const response = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/attachments'))
+  await held.fulfill({ json: { code: 0, data: {} } })
+  await (await response).finished()
+  await page.waitForLoadState('networkidle')
+  expect(posts).toBe(1)
 })

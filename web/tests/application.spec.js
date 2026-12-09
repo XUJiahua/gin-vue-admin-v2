@@ -74,7 +74,7 @@ test('one declaration supplies navigation, home, title and deep links without ad
   await context(page); await page.goto('/#/starter')
   await expect(page.getByRole('main')).toHaveCount(1)
   await expect(page.getByRole('navigation').getByRole('link', { name: '客户管理' })).toBeVisible()
-  await page.getByRole('main').getByRole('link', { name: '客户管理' }).click()
+  await page.getByRole('main').getByRole('link', { name: '客户管理', exact: true }).click()
   await expect(page.getByRole('heading', { name: '客户管理' })).toBeVisible()
   await expect(page).toHaveTitle(/客户管理/)
   await page.reload(); await expect(page.getByRole('heading', { name: '客户管理' })).toBeVisible()
@@ -473,4 +473,17 @@ for (const failure of ['logout', 'password']) test(`login UI recovers unknown ${
     await expect(page).toHaveURL(/\/recovery-sso$/)
     expect(calls).toEqual([...initial, 'logout-2', 'logout-3', 'logout-4', 'sso-redirect'])
   }
+})
+
+test('returning from a pending detail keeps the shared list usable', async ({ page }) => {
+  await context(page)
+  const id = '11111111-1111-4111-8111-111111111111'
+  let held
+  await page.route('**/api/starter/tenants/alpha/customers/' + id, route => { held = route })
+  await page.goto('/#/starter/customers/' + id + '?tenant=alpha')
+  await expect.poll(() => Boolean(held)).toBe(true)
+  await page.getByRole('button', { name: '关闭详情', exact: true }).click()
+  await held.fulfill({ status: 404, json: { code: 7, error: { key: 'not_found' } } })
+  await expect(page.getByRole('button', { name: '新建客户', exact: true })).toBeEnabled()
+  await expect(page.getByRole('button', { name: '刷新数据', exact: true })).toBeEnabled()
 })
