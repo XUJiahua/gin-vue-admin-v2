@@ -2533,3 +2533,27 @@ The English no-enum mobile fixture has the identical exact-name mismatch at its
 return anchor; include its actual visible arrow while retaining return/filter
 assertions. One original inventory producer validates its three cases. No new
 behavior change beyond the committed-path editor dismissal.
+
+
+### Current CI fresh downstream boundary
+
+417CI fresh-runtime ordinary result has four actual cases: normal command times
+out, read-only command fails, other two pass. The current generated contribution
+places activate only in the existing detail-actions slot; module:stocktasks's own
+fixture already follows detail, while web/tests/fresh-application still expects
+the command inside a list row and expects a read-only command before opening any
+record. Adapt only these two original UI call sites: open the real detail, retain
+exact command, observe one successful POST/updated state, close before tenant
+switch; reader opens a real record and still requires disabled command. No grant
+or product UI changes. Existing retention deliberately fails the first case and
+requires exactly one of four failures; the unrelated read-only oracle can violate
+that requirement. Do not weaken the negative-control assertions or assume its
+whole cause until it runs correctly.
+
+Reuse the existing fresh6df prepared application/release source, with only root's
+committed shared-CRUD lifecycle fix and this exact fresh fixture copied into its
+foundation. All installed generated contribution files must retain their original
+bytes. Make an explicit derived child commit/build/report (do not rewrite old
+producer report), then original runtime4 and retention once serially via existing
+Environment. Preview-manager's separate verify-draft-and-update failure still
+needs its own actual original-case local evidence; do not merge these causes.
