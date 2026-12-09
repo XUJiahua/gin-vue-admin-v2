@@ -13,6 +13,25 @@ const source='a'.repeat(40),suite='module:stocktasks',buildId=randomUUID(),sourc
 const full10={app:3,'frontend-integration':27,presentation:1,roles:4,workorders:5,'admin-boundary':4,members:4,attachments:4,provisioning:2,customers:4}
 // Current 008 producer adds safe-error mocks, administrative write faults and product experience.
 const full11={...full10,'frontend-integration':30,roles:5,members:5,'product-experience':13}
+test('failed attempt diagnostics retain only the exact spec location and finite class',()=>{
+ const raw={suites:[{specs:[{file:'generated.spec.js',tests:[{results:[{retry:0,status:'timedOut',duration:30000,error:{message:'private selector/token/body',stack:'private stack',location:{file:'/owned/source/web/tests/generated.spec.js',line:211,column:19}}}]}]}]}]}
+ const attempt=caseResults(raw)[0].attempts[0]
+ assert.deepEqual(attempt,{retry:0,status:'timedOut',duration:30000,failure:{kind:'timeout',location:{file:'generated.spec.js',line:211,column:19}}})
+ assert.ok(!JSON.stringify(attempt).includes('private'))
+})
+test('foreign or invalid failure locations stay unknown; successful attempts are unchanged',()=>{
+ const wrap=result=>({suites:[{specs:[{file:'generated.spec.js',tests:[{results:[result]}]}]}]})
+ for(const location of [{file:'/foreign/secret.txt',line:1,column:1},{file:'generated.spec.js',line:0,column:1},{file:'generated.spec.js',line:1,column:1000001},null]){
+  const attempt=caseResults(wrap({retry:0,status:'failed',error:{name:'untrusted-error-name',message:'sensitive payload',location}}))[0].attempts[0]
+  assert.deepEqual(attempt.failure,{kind:'unknown',location:null})
+ }
+ assert.deepEqual(caseResults(wrap({retry:0,status:'passed',duration:1,error:{message:'unused'}}))[0].attempts[0],{retry:0,status:'passed',duration:1})
+})
+test('a generic test timeout retains the reported same-spec blocked action location',()=>{
+ const result={retry:0,status:'timedOut',error:{message:'Test timeout exceeded'},errors:[{location:{file:'/private/helper.js',line:1,column:1}},{message:'private locator',location:{file:'/owned/web/tests/generated.spec.js',line:222,column:7}}]}
+ const raw={suites:[{specs:[{file:'generated.spec.js',tests:[{results:[result]}]}]}]}
+ assert.deepEqual(caseResults(raw)[0].attempts[0].failure,{kind:'timeout',location:{file:'generated.spec.js',line:222,column:7}})
+})
 async function fixture(request={[suite]:2}){
  const home=await fs.mkdtemp(join(tmpdir(),'ci-suite-')),records={}
  const write=async(p,v)=>{await fs.mkdir(join(p,'..'),{recursive:true});const bytes=JSON.stringify(v);await fs.writeFile(p,bytes);return sha(bytes)}

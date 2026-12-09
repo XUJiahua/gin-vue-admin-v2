@@ -1714,3 +1714,19 @@ modality: name the actual 新建项目 dialog and exact 项目名称 input, pres
 original refresh/version/focus/no-replay assertion. Reuse417 product artifact with
 new operator helper, explicitly binding their different Sources; next currentCI
 will rebuild current Source itself. No extra live-preview round or blocked probe.
+
+
+CurrentCI additionally has fieldmatrix2 failures before UI depth and the same
+dual-instance timeout. The exact dual-instance case passes locally again atca8
+(23.41s, retry0, cleanupsuccess); do not declare its CI cause fixed or raise its
+timeout. The keyless ordinary result currently drops every first assertion
+location, so a next natural run cannot distinguish the timeout boundary.
+
+Minimal test-report-only attribution: failed attempts may include a finite class
+and a structured error location only when it belongs to that exact discovered
+spec file. Emit the known spec path, bounded positive line/column, or null; no
+message, stack, selector, URL, body, identity, credentials or arbitrary error name.
+Successful/discovery attempts remain byte-shape compatible. Two memory unit cases
+cover valid location, foreign-file/invalid bounds and payload non-disclosure;
+selection, retry0 and result completeness guards are unchanged. This is not a
+fix or retrospective cause for the CI timeout.
