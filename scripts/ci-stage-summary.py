@@ -2,6 +2,10 @@
 import json, os, re, sys
 from pathlib import Path
 
+VERIFY_STAGES=frozenset(['environment','backend-format','ci-wiring-tests','verification-tests',
+    'preview-tests','module-install','frontend-install','test-state','lint-starter',
+    'browser-check','backend','build','tunnel-components','e2e-dev-suites','generated'])
+
 def summary(directory, code):
     with (directory/'stage.log').open('rb') as log:
         log.seek(0, 2)
@@ -22,8 +26,18 @@ def summary(directory, code):
         if line.isdecimal() and kind in ['node','python3','bash','go','corepack','pnpm','git','other']:
             location={'commandLine':int(line),'commandKind':kind}
     counts={name:int(value) for name,value in re.findall(r'^# (tests|pass|fail|cancelled|skipped) ([0-9]{1,9})$',tail,re.M)}
+    failed_stage={}
+    if code:
+        for line in tail.splitlines():
+            try: event=json.loads(line)
+            except (ValueError,RecursionError): continue
+            if (isinstance(event,dict) and event.get('format')=='starter-stage/v1'
+                and event.get('event')=='end' and event.get('status')=='failed'
+                and type(event.get('exitCode')) is int and event['exitCode']!=0
+                and isinstance(event.get('stage'),str) and event['stage'] in VERIFY_STAGES):
+                failed_stage={'failedStage':event['stage']}
     return {'format':'starter-ci-stage/v1','status':'failed' if code else 'passed','exitCode':code,
-            **location,'errorClasses':classes or (['unclassified'] if code else []),
+            **location,**failed_stage,'errorClasses':classes or (['unclassified'] if code else []),
             'tapCounts':counts,'logTailTruncated':size>256*1024}
 
 if __name__=='__main__':

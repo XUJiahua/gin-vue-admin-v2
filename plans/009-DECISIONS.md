@@ -1775,3 +1775,19 @@ independent restore once on the corrected profile after the currently running
 4507 full verification naturally completes; no cancellation or resource overlap.
 The final corrected frozen candidate also requires complete verify/explicit PG
 under the repo matrix, and exact final CI;4507 is not relabeled as that Source.
+
+### Keyless CI early-failure stage boundary
+
+The exact39da downstream package passes the local pure verification prefix in
+both tmpfs and disk modes, while its CI early assertion remains unlocated. Do
+not infer a product fix. Extend only the existing bounded stage-log summary to
+retain a failed stage from the existing timing records, restricted to the finite
+verify.sh stage names. Unknown/malformed stages produce no such field; success
+does not expose it. No raw error, source payload, identity, URL, argv or token.
+
+AC1: preserve the original command exit and all existing classification fields.
+AC2: a real ci-step fixture failure exposes only an allowlisted failed stage.
+AC3: malformed/unknown stage names and success expose no extra stage value.
+No permission/schema/runtime/protocol/budget/CI DAG changes. Verify with ordinary
+in-memory summary tests and the existing private stage command test; no new
+services, retry, browser or cancellation experiment is required for this change.

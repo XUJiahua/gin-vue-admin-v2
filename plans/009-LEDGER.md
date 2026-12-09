@@ -2634,3 +2634,21 @@ Incremental Spec review caught the actual Go restore oracle's remaining baseline
 purpose check before runtime. Require exactly tunnel-restore-dataset there too;
 task, Dataset, allocation and manager comparisons remain mandatory. The earlier
 db82 source-only revision is not reported as a successful real restore.
+
+### Keyless CI early-failure attribution
+
+39da real independent PG17 restore passes, both server versions170012, two
+cleanup successes and source cleanup success. CI generated dual-instance fails
+at generated.spec.js207 exact option click; fresh-verify fails early before any
+case with only assertion classification. The downloaded original prepared
+package/digests validate; its pure prefix passes locally in tmpfs and disk modes.
+These outcomes do not identify either CI cause. Add only the allowlisted failed
+verify stage to the existing bounded private-log summary, with negative privacy
+tests and original exit preservation; old failures remain unchanged.
+
+The two new stage-boundary tests first failed against the existing summary
+(2 failures, rawSHA d42bfe13fd309a7ad9e47973f30e57178d310fbc8c8fcf9e7cfce19f265706cf;
+the outer reporting shell exited0, not a green unittest). After preserving only
+allowlisted failed timing stages, all4 PublicStageSummary tests pass, including
+the real private ci-step command/exit7 and malformed/unknown/success negatives.
+This improves attribution only; it does not resolve the historical CI assertion.
