@@ -28,4 +28,4 @@ runs:
         PY
         setup_args=(--json)
         if [[ -n "$STARTER_PREVIEW_IMAGE_SUITES" ]]; then setup_args+=(--suite "$STARTER_PREVIEW_IMAGE_SUITES" --prepare-images); fi
-        STARTER_PREVIEW_HOME="$preview_state" STARTER_PREVIEW_BUILD_HOME="$preview_build" node scripts/preview-setup.mjs "${setup_args[@]}"
+        STARTER_PREVIEW_HOME="$preview_state" STARTER_PREVIEW_BUILD_HOME="$preview_build" STARTER_PREVIEW_TASK="$preview_source" node scripts/preview-setup.mjs "${setup_args[@]}"

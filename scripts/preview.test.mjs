@@ -376,11 +376,34 @@ test('keyless CI setup reaches real private directory and disk budget preparatio
  assert.ok(prefix.includes('mkdir -m 0700'));assert.ok(script.includes('node scripts/preview-setup.mjs'))
  const env={...process.env,RUNNER_TEMP:p,GITHUB_RUN_ID:'123',GITHUB_RUN_ATTEMPT:'1',GITHUB_JOB:'keyless-setup',GITHUB_ENV:join(p,'github-env'),STARTER_PREVIEW_IMAGE_SUITES:''}
  delete env.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY
+ delete env.STARTER_PREVIEW_TASK
  await run('bash',['-euo','pipefail','-c',prefix],{env})
  const state=join(p,'starter-preview-state'),build=join(p,'starter-preview-build')
  for(const path of [state,build])assert.equal((await fs.stat(path)).mode&0o777,0o700)
  const result=JSON.parse(await run(process.execPath,['scripts/preview-setup.mjs','--budget-only','--json'],{env:{...env,STARTER_PREVIEW_HOME:state,STARTER_PREVIEW_BUILD_HOME:build,STARTER_PREVIEW_BUILD_MODE:'disk'}}))
  assert.equal(result.status,'passed');assert.ok(result.checks.some(value=>value.includes('software budget')))
+ // Execute the whole real composite shell from an initially missing TASK.
+ // Only the privileged mount boundary and final Node entry point are stubbed.
+ const runner=join(p,'runner'),bin=join(p,'bin'),mountArgs=join(p,'mount-args.json')
+ for(const path of [runner,bin])await fs.mkdir(path,{mode:0o700})
+ await fs.writeFile(join(bin,'sudo'),'#!/bin/bash\n[[ "$1" == mount ]] || exit 99\nshift\nexec "$STUB_BIN/mount" "$@"\n',{mode:0o700})
+ await fs.writeFile(join(bin,'mount'),`#!/bin/bash
+python3 -c 'import json,os,sys;open(os.environ["STUB_MOUNT_ARGS"],"w").write(json.dumps(sys.argv[1:]))' "$@"
+`,{mode:0o700})
+ await fs.writeFile(join(bin,'node'),`#!/bin/bash
+python3 -c 'import json,os,sys;print(json.dumps({"task":os.environ.get("STARTER_PREVIEW_TASK"),"state":os.environ.get("STARTER_PREVIEW_HOME"),"build":os.environ.get("STARTER_PREVIEW_BUILD_HOME"),"args":sys.argv[1:]}))' "$@"
+`,{mode:0o700})
+ const initial={...env,PATH:bin+':'+env.PATH,RUNNER_TEMP:runner,GITHUB_ENV:join(runner,'github-env'),STARTER_PREVIEW_IMAGE_SUITES:'oidc-embedded',STUB_BIN:bin,STUB_MOUNT_ARGS:mountArgs}
+ assert.equal(Object.hasOwn(initial,'STARTER_PREVIEW_TASK'),false)
+ const received=JSON.parse(await run('bash',['-euo','pipefail','-c',script],{env:initial})),task='starter-preview-123-1-keyless-setup'
+ assert.equal(received.task,task,'same-step setup must receive the newly generated task, not only later GITHUB_ENV consumers')
+ assert.equal(received.state,join(runner,'starter-preview-state'));assert.equal(received.build,join(runner,'starter-preview-build'))
+ assert.deepEqual(received.args,['scripts/preview-setup.mjs','--json','--suite','oidc-embedded','--prepare-images'])
+ const exported=Object.fromEntries((await fs.readFile(initial.GITHUB_ENV,'utf8')).trim().split('\n').map(line=>line.split('=')))
+ assert.deepEqual(exported,{STARTER_PREVIEW_HOME:received.state,STARTER_PREVIEW_BUILD_HOME:received.build,STARTER_PREVIEW_TASK:task})
+ const mounted=JSON.parse(await fs.readFile(mountArgs,'utf8')),ownership=JSON.parse(await fs.readFile(join(received.state,'mount-ownership.json'),'utf8'))
+ assert.equal(mounted.at(-2),task);assert.equal(mounted.at(-1),received.build)
+ assert.equal(ownership.source,task);assert.equal(ownership.path,received.build)
 })
 
 test('trusted browser startup diagnostics expose only bounded fixed enums, never raw output or error details',async()=>{
