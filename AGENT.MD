@@ -24,7 +24,9 @@
 - 不直接读取 node_modules 实现；查官方文档、锁文件或项目调用。
 - 项目规则保持简短稳定；业务需求与决策按主题写入 aiDoc/memory 并更新索引。
 - 默认按 `AGENTS.md` 的 Default execution workflow 分阶段执行：开发跑受影响检查，候选冻结后跑交付验证；不要求用户反复声明。
-- 交付时运行 scripts/verify.sh 及适用 PostgreSQL/Keycloak/生成/delivery/evolution 门禁，提交证据与风险。
+- 最终本地验收按根 `AGENTS.md` 矩阵及 `docs/starter/operations.md`：纯文档检查 diff/链接/一致性；有限 CI 事件/命令接线与说明政策变更，且不改变验证执行与安全行为时，运行受影响 Node 回归和可用的现有语法/接线检查。
+- 业务/auth/schema/运行时/构建身份/资源隔离清理/case或receipt安全断言/runner执行行为变化仍须完整 `bash scripts/verify.sh` 及适用 PostgreSQL/Keycloak/生成/delivery/evolution 等专项；工具脚本不一概豁免。混合取更严要求，不确定默认完整本地验收。
+- 在现有任务/PR 记录选择理由、实际命令/结果与未覆盖项；所有 PR 仍须精确最终 HEAD 的全部适用完整 CI/starter-gate 与 merge 前独立源码 review，完整 verify 入口和 CI 执行不变。
 - 许可证、署名与品牌维护见 `aiDoc/relations/licensing-and-branding.md`；不设原样保留或必须展示的默认保护。
 
 旧动态管理产品、Casbin/active-role 切换和在线生成链已退役。当前 access 模块提供本地动态角色；密码/OIDC 同一本地 Principal 同权，不信任外部角色。只支持当前新安装和后续追加迁移；历史 SQL/contract 仅保留字节证明，不能伪造 ledger 或自动 drop 数据。

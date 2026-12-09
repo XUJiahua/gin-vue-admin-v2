@@ -58,7 +58,15 @@ test('real YAML graph and exact gate inventory agree; original acceptance comman
  for(const id of ['fresh-runtime','fresh-verify','fresh-oidc'])assert.match(jobs.split(`  ${id}:\n`)[1].split(/^  [\w-]+:/m)[0],/name: Independently require complete declared suite receipts\n        run: node scripts\/ci-suite-evidence.mjs/,'receipt guard must be a separate step outside stage stdin')
  const frozen=JSON.parse(readFileSync('plans/010-BASELINE.json','utf8'))
  for(const id of frozen.jobs.filter(id=>id!=='starter-gate'))assert.ok(inventory.full.includes(id),'original job retained: '+id)
- assert.match(wf,/branches: \[main\]/);assert.doesNotMatch(wf,/paths-ignore|types:.*edited/)
+ // Pin the entire trigger block: Draft opened already runs CI; Ready at the same SHA must not rerun it.
+ assert.equal(wf.match(/^on:\n([\s\S]*?)(?=^\S)/m)[1].trimEnd(),[
+  '  pull_request:',
+  '    types: [opened, synchronize, reopened]',
+  '  push:',
+  '    branches: [main]',
+  '  workflow_dispatch:',
+ ].join('\n'))
+ assert.doesNotMatch(wf,/paths-ignore|types:.*edited/)
 })
 
 test('unknown inventory format is rejected',()=>{const original=inventory.format;try{inventory.format='unknown';assert.throws(()=>requireAllNeeds({},'full'),/inventory/)}finally{inventory.format=original}})
