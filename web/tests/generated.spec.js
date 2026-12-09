@@ -4,9 +4,14 @@ import { writeFile } from 'node:fs/promises'
 // real DOM clicks for controls under another instance's modal backdrop.
 async function rowAction(page, scope, name, action, force = false) {
   const trigger = scope.getByRole('button', { name: `“${name}”的更多操作`, exact: true }).filter({ visible: true })
+  const controls = await trigger.getAttribute('aria-controls')
+  expect(controls).toBeTruthy()
   if (force) await trigger.evaluate((button) => button.click()); else await trigger.click()
-  const item = page.getByRole('menuitem', { name: action, exact: true }).filter({ visible: true })
-  if (force) await item.evaluate((element) => element.click()); else await item.click()
+  // Each instance owns a different teleported menu. The test seam deliberately invokes its
+  // real command even when another drawer's focus trap has hidden that menu.
+  const item = page.locator(`[id="${controls}"]`).getByRole('menuitem', { name: action, exact: true, includeHidden: force })
+  if (force) { await expect(item).toHaveCount(1); await item.evaluate((element) => element.click()) }
+  else await item.click()
 }
 async function signIn(page, username = 'alice') {
   await page.goto('/#/starter/workorders')
@@ -175,10 +180,10 @@ test('two generated instances in one Vue app isolate description IDs through lif
   // No DOM nodes/inputs are copied or inserted and no component state is exposed.
   await rowAction(page, first, '双实例上下文工单', '编辑', true)
   const dialogs = page.getByRole('dialog', { name: /^(编辑|新建)工单$/, exact: true, includeHidden: true })
-  await expect(dialogs).toHaveCount(2)
   const firstDialog = dialogs.filter({ has: page.locator('.enum-hint').filter({ hasText: firstCaption }) })
   const secondDialog = dialogs.filter({ has: page.locator('.enum-hint').filter({ hasText: secondCaption }) })
   await expect(firstDialog).toBeVisible(); await expect(secondDialog).toBeVisible()
+  await expect(dialogs).toHaveCount(2)
   // Keep the actual dialog elements across field updates, when their hint disappears.
   const a = await firstDialog.elementHandle(), b = await secondDialog.elementHandle()
   const relation = (dialog) => dialog.evaluate((root) => {

@@ -131,7 +131,10 @@ test('stale preview retains editor; matrix remains keyboard accessible at a narr
   await page.setViewportSize({ width: 390, height: 844 })
   const matrix = page.getByRole('region', { name: '角色权限矩阵', exact: true })
   await matrix.focus(); await expect(matrix).toBeFocused()
-  await expect(page.getByRole('columnheader', { name: '业务权限', exact: true })).toBeVisible()
+  for (const name of ['模块', '读取', '新建', '修改', '删除', '其他权限']) await expect(matrix.getByRole('columnheader', { name, exact: true })).toBeVisible()
+  const readScope = matrix.getByRole('combobox', { name: 'projects.read', exact: true })
+  await expect(readScope).toHaveValue('own')
+  await readScope.focus(); await expect(readScope).toBeFocused()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   const directory = process.env.STARTER_UI_EVIDENCE_DIR
   if (directory) { await mkdir(directory, { recursive: true }); await page.screenshot({ path: `${directory}/roles-390.png`, fullPage: true, animations: 'disabled' }) }

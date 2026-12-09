@@ -60,7 +60,12 @@ const props = defineProps({
 })
 const summaryId = useId(), summaryEl = ref(null), formEl = ref(null)
 // Form dialogs start at the first field (WAI-ARIA APG dialog pattern).
-function focusFirst() { formEl.value?.$el.querySelector('input:not([disabled]), textarea:not([disabled]), select:not([disabled])')?.focus() }
+function focusFirst() {
+  const form = formEl.value?.$el
+  // A user may already be editing during the enter animation; do not close their select.
+  if (!form || form.contains(document.activeElement)) return
+  form.querySelector('input:not([disabled]), textarea:not([disabled]), select:not([disabled])')?.focus()
+}
 const summary = computed(() => props.crud.fieldErrors.value)
 async function focusField(field) {
   await nextTick()

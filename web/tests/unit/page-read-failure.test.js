@@ -67,3 +67,17 @@ test('shared list loader drops a stale response when a newer query starts first'
   assert.deepEqual(scope.rows.value.map(row => row.id), ['new'])
   assert.equal(scope.listLoading.value, false)
 })
+
+test('drawer animation completion never steals focus from a field already being used', async () => {
+  const source = await readFile(new URL('../../src/components/starter/StarterRecordEditor.vue', import.meta.url), 'utf8')
+  const focusSource = source.match(/function focusFirst\(\) \{[^\n]*\}/)?.[0] || source.match(/function focusFirst\(\) \{[\s\S]*?\n\}/)?.[0]
+  assert.ok(focusSource)
+  let focused = 0, inside = true
+  const form = { contains: () => inside, querySelector: () => ({ focus: () => { focused++ } }) }
+  const focusFirst = vm.runInNewContext('(' + focusSource + ')', { formEl: { value: { $el: form } }, document: { activeElement: {} } })
+  focusFirst()
+  assert.equal(focused, 0, 'an already active select must stay open when the drawer finishes its animation')
+  inside = false
+  focusFirst()
+  assert.equal(focused, 1, 'a newly opened editor still receives initial field focus')
+})

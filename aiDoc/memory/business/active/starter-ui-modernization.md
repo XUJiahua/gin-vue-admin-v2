@@ -76,7 +76,7 @@
 
 ## PR #40 审查修复（2026-12-09）
 
-范围：共享 CRUD 详情加载状态、附件队列的未知结果与视图生命周期、工作台测试精确定位；受影响验收中的菜单关闭与账号键盘路径、标签栏配置断言，以及注入 mocked dirty 前等待搜索导航提交。
+范围：共享 CRUD 详情加载状态、附件队列的未知结果与视图生命周期、工作台测试精确定位；受影响验收中的菜单关闭与账号键盘路径、标签栏配置断言，以及注入 mocked dirty 前等待搜索导航提交。完整验收发现的详情/对照/矩阵定位同步纳入，生成组件抽屉不抢已有字段焦点，双实例菜单按各自 aria-controls 调用真实命令。
 排除：业务权限模型、API、schema/迁移、生成器协议、视觉重设计；权限矩阵保持原有 read/create/update/delete 与 tenant/owner 限制，schema 无变化。
 
 验收标准：
@@ -85,8 +85,9 @@
 3. 离开页面、切换租户/会话或权限失效后不再发送队列剩余请求；不自动重试。
 4. 工作台测试分别精确匹配模块入口与新建入口，frontend-integration 通过。
 5. 默认关闭标签栏时执行缺席与导航断言，不 skip；开启时保留原断言；账号键盘路径包含语言选择器，附件菜单明确关闭后重开。
+6. 抽屉动画完成不抢占已有字段焦点；生成双实例测试按菜单归属操作并验证各自提示/描述 ID。
 
-验证：先运行 Node 状态回归、受影响 app/attachments/frontend-integration case 与 lint；候选提交冻结后完整 `bash scripts/verify.sh`（运行逻辑变化，适用完整本地验收），生成精确重放与权限变异随完整入口执行。使用独立验收端口，保留已有 preview；CI/starter-gate 仍须在最终 HEAD 执行。状态：修复及独立 Standards/Spec 增量复核已完成；Node 状态回归 51/51、lint、frontend-integration、未知上传/离页上传浏览器回归、只读下载及 dirty 退出取消最小复现通过。完整验收按最终候选执行；结果留存在本任务私有 state `/home/jiahua/.local/state/starter-pr40-verify/`，最终 SHA、命令结果与未覆盖专项在交付回复报告。
+验证：先运行 Node 状态回归、受影响 app/attachments/frontend-integration case 与 lint；候选提交冻结后完整 `bash scripts/verify.sh`（运行逻辑变化，适用完整本地验收），生成精确重放与权限变异随完整入口执行。使用独立验收端口，保留已有 preview；CI/starter-gate 仍须在最终 HEAD 执行。状态：修复及独立 Standards/Spec 增量复核已完成；Node 状态回归 52/52、lint、frontend-integration、未知上传/离页上传浏览器回归、只读下载及 dirty 退出取消最小复现通过；补充工单 5/5、客户体验 13/13、角色矩阵最小复现通过。完整验收按最终候选执行；结果留存在本任务私有 state `/home/jiahua/.local/state/starter-pr40-verify/`，最终 SHA、命令结果与未覆盖专项在交付回复报告。
 
 ## 后续待办
 
