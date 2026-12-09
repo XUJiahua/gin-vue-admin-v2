@@ -106,52 +106,20 @@ browser traces. A dedicated deliberate-failure control verifies those diagnostic
 still exist and hash correctly after successful cleanup; its internally failed
 case remains failed.
 
-CI additionally exports the retained private diagnostics **after cleanup** using
-`.github/actions/preview-evidence`. Before running CI, an evidence operator creates
-an RSA key of at least3072 bits outside the checkout, keeps the private key in an
-owned0700 directory/0600 file, and configures the **public** SPKI PEM as repository
-Actions variable `STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY` (Settings > Secrets and
-variables > Actions > Variables). For example, in a new private operator directory:
+CI setup and tests require no diagnostic public/private keys or repository variables.
+`ci-step.sh` publishes a bounded `starter-ci-stage/v1` summary to the job log and
+GitHub step summary: exit status, command-file line, command kind, finite error
+classifications and available TAP counts. Command arguments, assertion values and
+raw text are never copied to that summary. The enclosing Actions step names the
+phase; its line number refers to the retained `stage.sh` command file. Classification
+is best effort over the last256KiB; no match is reported as `unclassified`.
+Existing structured suite reports remain the detailed case/receipt evidence.
 
-```bash
-umask 077
-openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out operator-private.pem
-openssl pkey -in operator-private.pem -pubout -out operator-public.pem
-gh variable set STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY --repo OWNER/REPO < operator-public.pem
-```
-
-The private key stays with that operator; it is never a CI secret, app credential,
-or build input. This test-diagnostics key grants no application/IdP/database access.
-Missing/invalid public-key configuration fails the export explicitly and leaves
-the original local diagnostics intact. The dedicated tmpfs remains a separate
-external operator prerequisite above; this exporter never mounts or elevates.
-The workflow reads the repository `vars` context at each call and passes an explicit
-`evidence-public-key` input. Composite actions read only `inputs` and validate
-SPKI/RSA3072+ before setup creates directories/mounts. Empty, malformed, weak and
-private keys fail; `required: true` alone does not enforce runtime presence.
-See GitHub's [action input metadata](https://docs.github.com/en/actions/reference/workflows-and-actions/metadata-syntax#inputs)
-and [workflow context availability](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#context-availability).
-
-Each `private-preview-evidence-JOB` artifact contains an authenticated AES256-GCM
-ciphertext and an RSA-OAEP-SHA256 wrapped key. The envelope binds repository-run
-event/job, complete controller commit/SourceHash, recipient fingerprint and payload
-hash. Its encrypted manifest retains each original relative path, exact bytes/hash
-and a portable opaque filename, including failed attempts and cleanup failures.
-Only finite diagnostic families are exported: runtime credentials/private folders,
-source/build payloads and Git checkouts are excluded. Raw logs, traces and dumps
-stay encrypted in GitHub artifacts, retained seven days; ordinary checked result
-artifacts remain separate. Download before expiry and decrypt locally:
-
-```bash
-gh run download RUN_ID --repo OWNER/REPO --name private-preview-evidence-delivery --dir encrypted-bundle
-node scripts/decrypt-preview-evidence.mjs --bundle encrypted-bundle --key /absolute/operator-private.pem --out /new/private/decrypted-attempt
-```
-
-Decryption requires a new output directory and validates ciphertext authentication,
-recipient and all manifest/file hashes. It writes owned0700/0600 opaque files plus
-`manifest.json`, without restoring arbitrary original paths. Keep this directory
-private because traces/raw logs can contain test session data. A new passing run
-does not replace or repair any missing evidence from an earlier run.
+Raw command output, browser results, traces, screenshots and dumps remain private
+on the runner; they are not exported. Runner destruction makes those bytes
+unavailable. Reproduce a failure in a new task-owned environment when deeper
+forensics are needed. Existing encrypted artifacts and external operator keys are
+untouched; decrypt older artifacts using the tooling from their historical commit.
 
 Suite IDs stay logical identifiers such as `module:stocktasks`. Disk directories
 use `suite-` plus lowercase UTF-8 hex; `runs/RUN/suites.json` records the reversible
@@ -162,12 +130,8 @@ Python delivery creates both the `oracles/` family and its per-attempt directory
 explicitly as0700. Its bridge creates one child only under an existing private
 owned parent; it never relies on `mkdir(parents=True)` applying a leaf mode to
 implicit parents. Existing wrong-mode/owner/symlink paths fail without repair.
-Export also refuses an unsafe family, leaves its original bytes/modes intact,
-and records a unique private detailed log/hash plus bounded family/mode/ownership
-and source/run metadata. CI may upload that bounded failure summary separately;
-it never substitutes plaintext raw diagnostics or converts an export failure to
-success. Operators must review exact task ownership before any manual correction
-of an older directory; the ordinary manager/exporter never chmods a rejected root.
+Operators must review exact task ownership before any manual correction of an
+older directory; the ordinary manager never repairs a rejected root.
 
 An explicit `up --tls --fixture roles-basic` provisions per-instance local TLS,
 a private CA and a dedicated HTTPS IdP; it uses production Secure Cookies and
@@ -175,6 +139,49 @@ PostgreSQL verify-full. The CA is never installed on the host. Strict automation
 uses a dedicated container browser with ordinary CA/NSS trust. Result metadata
 records the exact browser image ID/reference and actual browser version; a local
 image override does not prove the default CI image was downloaded or verified.
+Before creating strict-TLS test identities, explicitly prepare its browser dependencies
+once for the task:
+
+```bash
+export STARTER_PREVIEW_TASK=starter-my-task
+node scripts/preview-setup.mjs --suite oidc-embedded --prepare-images --json
+```
+
+The existing setup boundary builds `runtime-env/browser-dependencies.Dockerfile`
+from the fixed Playwright base, installing only libnss3-tools/util-linux. It sends
+the Dockerfile through stdin with an empty filesystem context: no source, CA,
+account or credential enters the image. Public package/build output is readable
+on stderr; normal `--json` stdout remains structured. There is no implicit build,
+pull or package installation in probes or case startup. Missing dependencies fail
+with the explicit preparation command, including for an existing image override.
+
+The private task `browser-image.json` records the independent manager/allocation/task
+labels, base reference and actual base image ID, recipe SHA256 and derived image ID.
+Each case selects that immutable derived ID, creates a fresh container and imports
+only its own CA into a fresh NSS database. Runtime evidence reports the derived ID
+and recipe/base metadata separately from its actual RepoDigests; it never presents
+the derived image as the official base. `STARTER_PREVIEW_BROWSER_IMAGE` remains an
+explicit pre-existing-image override; unrecorded overrides do not claim a recipe
+or base provenance. This is traceability for a task image, not a claim that evolving
+public apt repositories produce identical image bytes across tasks.
+
+Existing `preview-cleanup.mjs` removes only the recorded task tag after owned test
+cleanup, checking the exact image ID and independent labels. It never uses force,
+prunes shared caches or removes the official base. A foreign identity fails
+cleanup; Docker retains shared/referenced content rather than forcing removal.
+Interrupted preparation retains its intent for exact cleanup.
+
+Trusted-browser startup emits only a fixed `starter-browser-startup/v1` diagnostic:
+last observed CA/NSS/Chrome/CDP phase (historical apt markers remain readable), container running/exit
+state and a finite CDP failure category. On failure it rechecks container ownership
+and reads at most80 log lines into memory; only the final16KiB is inspected for the
+fixed phase marker. Raw bytes and error details are never printed or uploaded by
+this diagnostic. Missing/truncated markers report `unknown`; log capture failure
+reports `unavailable` without replacing the original startup failure. Successful
+CDP readiness reports `none` with `logStatus: not-read`. Phase observations narrow
+where startup stopped; they do not establish why a command stalled. The existing
+readiness budget, CA/NSS verification and per-case resource cleanup still apply.
+
 The default CA certificate is a seven-day local fixture, not a public certificate.
 Public route configuration remains an external operator action.
 

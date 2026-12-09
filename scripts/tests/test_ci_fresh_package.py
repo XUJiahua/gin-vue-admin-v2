@@ -93,4 +93,32 @@ class StageLogging(unittest.TestCase):
    stopped=subprocess.run(['bash','scripts/ci-step.sh'],input=b'false; echo MUST_NOT_EXECUTE\n',cwd=SOURCE,env={**os.environ,'STARTER_PREVIEW_HOME':directory},capture_output=True)
    self.assertEqual(stopped.returncode,1)
    self.assertTrue(all(b'MUST_NOT_EXECUTE' not in p.read_bytes() for p in state.glob('oracles/ci-stage-*/stage.log')))
+class PublicStageSummary(unittest.TestCase):
+ def test_real_assertion_failure_is_useful_bounded_and_private(self):
+  with tempfile.TemporaryDirectory(prefix='ci-summary-') as directory:
+   state=Path(directory);state.chmod(0o700)
+   fixture=state/'failure.test.cjs'
+   fixture.write_text("const test=require('node:test');const assert=require('node:assert/strict');test('private-password-cookie',()=>assert.equal('password-secret','cookie-secret'))")
+   summary=state/'github-summary'
+   command=f'node --test --test-reporter=tap {fixture}\nprintf MUST_NOT_EXECUTE\n'.encode()
+   result=subprocess.run(['bash','scripts/ci-step.sh'],input=command,cwd=SOURCE,env={**os.environ,'STARTER_PREVIEW_HOME':directory,'GITHUB_STEP_SUMMARY':str(summary)},capture_output=True)
+   self.assertEqual(result.returncode,1)
+   public=result.stdout+result.stderr+summary.read_bytes()
+   for secret in [b'password-secret',b'cookie-secret',b'private-password-cookie',b'MUST_NOT_EXECUTE']:
+    self.assertNotIn(secret,public)
+   report=json.loads(result.stdout.splitlines()[0])
+   self.assertEqual(report['commandLine'],1);self.assertEqual(report['commandKind'],'node')
+   self.assertIn('assertion',report['errorClasses']);self.assertEqual(report['tapCounts']['fail'],1)
+   self.assertLess(len(public),2048)
+   log=next(state.glob('oracles/ci-stage-*/stage.log'))
+   self.assertIn(b'password-secret',log.read_bytes());self.assertNotIn(b'MUST_NOT_EXECUTE',log.read_bytes())
+   self.assertEqual(log.stat().st_mode&0o777,0o600)
+ def test_summary_failure_preserves_original_exit_and_unknown_command_does_not_leak(self):
+  with tempfile.TemporaryDirectory(prefix='ci-summary-') as directory:
+   Path(directory).chmod(0o700)
+   result=subprocess.run(['bash','scripts/ci-step.sh'],input=b'PRIVATE_COOKIE_COMMAND\n',cwd=SOURCE,env={**os.environ,'STARTER_PREVIEW_HOME':directory,'GITHUB_STEP_SUMMARY':directory},capture_output=True)
+   self.assertEqual(result.returncode,127);self.assertNotIn(b'PRIVATE_COOKIE_COMMAND',result.stdout+result.stderr)
+   report=json.loads(result.stdout.splitlines()[0]);self.assertEqual(report['commandKind'],'other')
+   self.assertIn('missing-dependency',report['errorClasses'])
+
 if __name__=='__main__':unittest.main()

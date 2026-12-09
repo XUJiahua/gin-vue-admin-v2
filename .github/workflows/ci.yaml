@@ -65,8 +65,6 @@ jobs:
         with:
           package_json_file: web/package.json
       - uses: ./.github/actions/preview-setup
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - name: Freeze exact source and build one shared embedded artifact
         run: node scripts/preview.mjs build --source "$(git rev-parse HEAD)" --out "$RUNNER_TEMP/shared-release" > "$RUNNER_TEMP/release-result.json"
       - name: Replay identical frozen source and build metadata
@@ -85,10 +83,6 @@ jobs:
             ${{ runner.temp }}/replay-result.json
       - uses: ./.github/actions/preview-cleanup
         if: always()
-      - uses: ./.github/actions/preview-evidence
-        if: always()
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
 
   preview-manager:
     needs: [changes, release]
@@ -109,8 +103,6 @@ jobs:
         with:
           package_json_file: web/package.json
       - uses: ./.github/actions/preview-setup
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - uses: actions/download-artifact@v4
         with:
           name: starter-shared-embedded
@@ -135,10 +127,6 @@ jobs:
       - run: node scripts/verify-preview-retention.mjs
       - uses: ./.github/actions/preview-cleanup
         if: always()
-      - uses: ./.github/actions/preview-evidence
-        if: always()
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -183,7 +171,6 @@ jobs:
           package_json_file: web/package.json
       - uses: ./.github/actions/preview-setup
         with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
           image-suites: oidc-embedded
       - uses: actions/download-artifact@v4
         with:
@@ -194,10 +181,6 @@ jobs:
         run: node scripts/test-e2e.mjs --suite oidc-embedded --artifact "$RUNNER_TEMP/shared-release/manifest.json"
       - uses: ./.github/actions/preview-cleanup
         if: always()
-      - uses: ./.github/actions/preview-evidence
-        if: always()
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -282,8 +265,6 @@ jobs:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
       - uses: ./.github/actions/preview-setup
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - run: pnpm install --frozen-lockfile
         working-directory: web
       - run: pnpm run test:state
@@ -321,10 +302,6 @@ jobs:
           STARTER_UI_EVIDENCE_DIR: ${{ runner.temp }}/starter-application-ui
       - uses: ./.github/actions/preview-cleanup
         if: always()
-      - uses: ./.github/actions/preview-evidence
-        if: always()
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -367,7 +344,6 @@ jobs:
           node-version: '24'
       - uses: ./.github/actions/preview-setup
         with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
           image-suites: oidc
       - run: pnpm install --frozen-lockfile
         working-directory: web
@@ -377,10 +353,6 @@ jobs:
         working-directory: web
       - uses: ./.github/actions/preview-cleanup
         if: always()
-      - uses: ./.github/actions/preview-evidence
-        if: always()
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -419,8 +391,6 @@ jobs:
         with:
           node-version: '24'
       - uses: ./.github/actions/preview-setup
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - run: pnpm install --frozen-lockfile
         working-directory: web
       - run: bash scripts/verify-generated.sh
@@ -434,10 +404,6 @@ jobs:
           STARTER_E2E_SUITE: workorders
       - uses: ./.github/actions/preview-cleanup
         if: always()
-      - uses: ./.github/actions/preview-evidence
-        if: always()
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -477,8 +443,6 @@ jobs:
         with:
           node-version: '24'
       - uses: ./.github/actions/preview-setup
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - run: pnpm install --frozen-lockfile
         working-directory: web
       - run: pnpm exec playwright install --with-deps chromium
@@ -489,10 +453,6 @@ jobs:
           STARTER_E2E_SUITE: 'admin-boundary'
       - uses: ./.github/actions/preview-cleanup
         if: always()
-      - uses: ./.github/actions/preview-evidence
-        if: always()
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -531,8 +491,6 @@ jobs:
         with:
           node-version: '24'
       - uses: ./.github/actions/preview-setup
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - run: pnpm install --frozen-lockfile
         working-directory: web
       - run: pnpm exec playwright install --with-deps chromium
@@ -543,10 +501,6 @@ jobs:
           STARTER_E2E_SUITE: 'members'
       - uses: ./.github/actions/preview-cleanup
         if: always()
-      - uses: ./.github/actions/preview-evidence
-        if: always()
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -585,8 +539,6 @@ jobs:
         with:
           node-version: '24'
       - uses: ./.github/actions/preview-setup
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - run: pnpm install --frozen-lockfile
         working-directory: web
       - run: pnpm exec playwright install --with-deps chromium
@@ -597,10 +549,6 @@ jobs:
           STARTER_E2E_SUITE: 'attachments'
       - uses: ./.github/actions/preview-cleanup
         if: always()
-      - uses: ./.github/actions/preview-evidence
-        if: always()
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -639,8 +587,6 @@ jobs:
         with:
           node-version: '24'
       - uses: ./.github/actions/preview-setup
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - run: pnpm install --frozen-lockfile
         working-directory: web
       - run: pnpm exec playwright install --with-deps chromium
@@ -651,10 +597,6 @@ jobs:
           STARTER_E2E_SUITE: 'provisioning'
       - uses: ./.github/actions/preview-cleanup
         if: always()
-      - uses: ./.github/actions/preview-evidence
-        if: always()
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -693,8 +635,6 @@ jobs:
         with:
           node-version: '24'
       - uses: ./.github/actions/preview-setup
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - run: pnpm install --frozen-lockfile
         working-directory: web
       - run: pnpm exec playwright install --with-deps chromium
@@ -705,10 +645,6 @@ jobs:
           STARTER_E2E_SUITE: 'customers'
       - uses: ./.github/actions/preview-cleanup
         if: always()
-      - uses: ./.github/actions/preview-evidence
-        if: always()
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -760,8 +696,6 @@ jobs:
         with:
           node-version: '24'
       - uses: ./.github/actions/preview-setup
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - run: pnpm install --frozen-lockfile
         working-directory: web
       - run: pnpm exec playwright install --with-deps chromium
@@ -786,10 +720,6 @@ jobs:
           STARTER_CI_STAGE
       - uses: ./.github/actions/preview-cleanup
         if: always()
-      - uses: ./.github/actions/preview-evidence
-        if: always()
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -842,8 +772,6 @@ jobs:
         with:
           node-version: '24'
       - uses: ./.github/actions/preview-setup
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - run: pnpm install --frozen-lockfile
         working-directory: web
       - run: python3 -m unittest discover -s scripts/tests -v
@@ -854,10 +782,6 @@ jobs:
       - run: git diff --exit-code
       - uses: ./.github/actions/preview-cleanup
         if: always()
-      - uses: ./.github/actions/preview-evidence
-        if: always()
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -923,7 +847,6 @@ jobs:
           node-version: '24'
       - uses: ./.github/actions/preview-setup
         with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
           image-suites: module-quality
       - run: pnpm install --frozen-lockfile
         working-directory: web
@@ -947,10 +870,6 @@ jobs:
           STARTER_CI_STAGE
       - uses: ./.github/actions/preview-cleanup
         if: always()
-      - uses: ./.github/actions/preview-evidence
-        if: always()
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -1001,7 +920,6 @@ jobs:
           node-version: '24'
       - uses: ./.github/actions/preview-setup
         with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
           image-suites: module:qualitytasks,module:inventory
       - run: pnpm install --frozen-lockfile
         working-directory: web
@@ -1029,10 +947,6 @@ jobs:
           STARTER_CI_STAGE
       - uses: ./.github/actions/preview-cleanup
         if: always()
-      - uses: ./.github/actions/preview-evidence
-        if: always()
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -1088,8 +1002,6 @@ jobs:
         with:
           node-version: '24'
       - uses: ./.github/actions/preview-setup
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - run: pnpm install --frozen-lockfile
         working-directory: web
       - name: Prepare and build downstream once
@@ -1109,10 +1021,6 @@ jobs:
           git diff --exit-code
       - uses: ./.github/actions/preview-cleanup
         if: always()
-      - uses: ./.github/actions/preview-evidence
-        if: always()
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
   fresh-runtime:
     needs: [changes, fresh-prepare]
     if: needs.changes.outputs.lane == 'full'
@@ -1134,8 +1042,6 @@ jobs:
         with:
           node-version: '24'
       - uses: ./.github/actions/preview-setup
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - run: pnpm install --frozen-lockfile
         working-directory: web
       - run: pnpm exec playwright install --with-deps chromium
@@ -1166,10 +1072,6 @@ jobs:
           STARTER_CI_STAGE
       - uses: ./.github/actions/preview-cleanup
         if: always()
-      - uses: ./.github/actions/preview-evidence
-        if: always()
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -1220,8 +1122,6 @@ jobs:
         with:
           node-version: '24'
       - uses: ./.github/actions/preview-setup
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - run: pnpm install --frozen-lockfile
         working-directory: web
       - run: pnpm exec playwright install --with-deps chromium
@@ -1253,10 +1153,6 @@ jobs:
           STARTER_CI_STAGE
       - uses: ./.github/actions/preview-cleanup
         if: always()
-      - uses: ./.github/actions/preview-evidence
-        if: always()
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -1318,8 +1214,6 @@ jobs:
         with:
           node-version: '24'
       - uses: ./.github/actions/preview-setup
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - run: pnpm install --frozen-lockfile
         working-directory: web
       - run: pnpm exec playwright install --with-deps chromium
@@ -1348,10 +1242,6 @@ jobs:
           STARTER_CI_STAGE
       - uses: ./.github/actions/preview-cleanup
         if: always()
-      - uses: ./.github/actions/preview-evidence
-        if: always()
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -1401,8 +1291,6 @@ jobs:
         with:
           node-version: '24'
       - uses: ./.github/actions/preview-setup
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - run: pnpm install --frozen-lockfile
         working-directory: web
       - run: pnpm exec playwright install --with-deps chromium
@@ -1431,10 +1319,6 @@ jobs:
           STARTER_CI_STAGE
       - uses: ./.github/actions/preview-cleanup
         if: always()
-      - uses: ./.github/actions/preview-evidence
-        if: always()
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -1485,7 +1369,6 @@ jobs:
           node-version: '24'
       - uses: ./.github/actions/preview-setup
         with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
           image-suites: oidc
       - run: pnpm install --frozen-lockfile
         working-directory: web
@@ -1517,10 +1400,6 @@ jobs:
           STARTER_CI_STAGE
       - uses: ./.github/actions/preview-cleanup
         if: always()
-      - uses: ./.github/actions/preview-evidence
-        if: always()
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -1571,8 +1450,6 @@ jobs:
         with:
           node-version: '24'
       - uses: ./.github/actions/preview-setup
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - run: pnpm install --frozen-lockfile
         working-directory: web
       - run: pnpm exec playwright install --with-deps chromium
@@ -1600,10 +1477,6 @@ jobs:
           STARTER_CI_STAGE
       - uses: ./.github/actions/preview-cleanup
         if: always()
-      - uses: ./.github/actions/preview-evidence
-        if: always()
-        with:
-          evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

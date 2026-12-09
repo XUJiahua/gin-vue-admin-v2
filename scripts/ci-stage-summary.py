@@ -1,0 +1,36 @@
+"""Bounded classification, never a raw-log redactor or credential exporter."""
+import json, os, re, sys
+from pathlib import Path
+
+def summary(directory, code):
+    with (directory/'stage.log').open('rb') as log:
+        log.seek(0, 2)
+        size=log.tell()
+        log.seek(max(0,size-256*1024))
+        tail=log.read(256*1024).decode('utf-8',errors='replace')
+    classes=[name for name, pattern in [
+        ('assertion',r'AssertionError|ERR_ASSERTION|expect\('),
+        ('timeout',r'TimeoutError|timed out|timeout exceeded'),
+        ('missing-dependency',r'command not found|ModuleNotFoundError|ERR_MODULE_NOT_FOUND'),
+        ('permission',r'Permission denied|EACCES'),
+        ('syntax',r'SyntaxError|syntax error'),
+    ] if re.search(pattern,tail)] if code else []
+    location={}
+    marker=directory/'failure.tsv'
+    if marker.exists():
+        line,kind=marker.read_text().strip().split('\t')
+        if line.isdecimal() and kind in ['node','python3','bash','go','corepack','pnpm','git','other']:
+            location={'commandLine':int(line),'commandKind':kind}
+    counts={name:int(value) for name,value in re.findall(r'^# (tests|pass|fail|cancelled|skipped) ([0-9]{1,9})$',tail,re.M)}
+    return {'format':'starter-ci-stage/v1','status':'failed' if code else 'passed','exitCode':code,
+            **location,'errorClasses':classes or (['unclassified'] if code else []),
+            'tapCounts':counts,'logTailTruncated':size>256*1024}
+
+if __name__=='__main__':
+    result=summary(Path(sys.argv[1]),int(sys.argv[2]))
+    text=json.dumps(result,sort_keys=True)
+    print(text)
+    print('Raw diagnostics remain private on the runner; unavailable after runner destruction. Reproduce in a new owned environment for details.')
+    if os.environ.get('GITHUB_STEP_SUMMARY'):
+        with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as output:
+            output.write('\n```json\n'+text+'\n```\nRaw diagnostics remain runner-local and are lost when the runner is destroyed.\n')
