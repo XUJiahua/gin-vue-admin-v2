@@ -42,6 +42,7 @@ stage module-install test python3 scripts/module-install.test.py
   stage browser-check preparation corepack pnpm exec node --input-type=module -e 'import {chromium} from "@playwright/test"; const browser=await chromium.launch(); await browser.close()'
   stage backend test bash ../scripts/verify-backend.sh
   stage build preparation corepack pnpm run build
+  stage tunnel-components test node --test --test-concurrency=1 scripts/test-tunnel-material.mjs scripts/test-quality-navigation.mjs scripts/test-native-browser-temp.mjs scripts/native-browser-process.test.mjs scripts/test-tunnel-focus.mjs scripts/test-tunnel-login.mjs
   stage e2e-dev-suites test corepack pnpm run test:e2e --suite app,frontend-integration,presentation,product-experience,roles,workorders,admin-boundary,members,attachments,provisioning,customers
 )
 stage generated test bash scripts/verify-generated.sh

@@ -1,8 +1,10 @@
+import tunnel from './tunnel'
 import workorders from './workorders'
 import { collectPages, defineModule } from './registry'
 export const pages = collectPages([
   defineModule({ id: 'projects', pages: [{ name: 'StarterProjects', descriptions: { 'zh-CN': '跟踪项目与负责人。', 'en-US': 'Track projects and their owners.' }, path: 'projects', title: '项目管理', icon: 'Folder', order: 10, entry: 'dataAccessible', sharedView: true, component: () => import('@/view/starter/projects.vue') }, { name: 'StarterProjectDetail', path: 'projects/:id', title: '项目详情', titles: { 'zh-CN': '项目详情', 'en-US': 'Projects details' }, icon: 'Folder', order: 11, entry: 'dataReadable', hidden: true, navOwner: 'StarterProjects', component: () => import('@/view/starter/projects.vue') } ] }),
   workorders,
+  tunnel,
   defineModule({ id: 'identity', group: 'admin', pages: [{ name: 'StarterAccount', path: 'account', title: '我的账号', icon: 'User', order: 90, entry: 'account', component: () => import('@/view/starter/identity/account.vue') }] }),
   defineModule({ id: 'platform', group: 'admin', pages: [
     { name: 'StarterPlatformAccounts', path: 'platform/accounts', title: '账号', icon: 'User', order: 10, entry: 'platformAccounts', component: () => import('@/view/starter/identity/accounts.vue') },

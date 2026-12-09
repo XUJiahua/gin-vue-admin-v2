@@ -1507,3 +1507,26 @@ merge/deploy/resource cleanup. First run graph/diff, CI/runner syntax and units,
 then affected Go/frontend checks; evaluate final local acceptance by the new base
 matrix. Any unfinished failure-snapshot draft remains untested until deliberately
 completed on the integrated base; do not import it as a finished repair.
+
+### UI-base reconciliation after replay
+
+The exact UI base eff01b57 is now an ancestor of the tunnel branch. Preserve
+its shared CRUD record drawer, account/navigation shell, generator v5 contracts,
+keyless CI and PR-only feature-branch trigger policy. The historical feature-push
+and ready_for_review event exceptions are superseded, not restored. The tunnel
+job remains mandatory with its original 13 identities, independent receipt,
+minimum grants, restore, nested module and provenance checks.
+
+Baseline Dataset keeps the reviewed PG16 metadata chain; tunnel/minimum/restore
+keep PG17. The explicit preflight selects the three fixed tunnel images without
+an arbitrary image override or replacing per-allocation verification. Offline Go
+probes read the project's actual minimum from go.mod rather than accepting an
+older installed compiler. Installer fingerprints are recomputed only against the
+reviewed five wiring files, with an identical fixture and the tunnel namespace
+still reserved. Constructor detail assertions use the new exact record heading
+and complementary region, retaining caption/neutral/CRUD behavior.
+
+Old 67c/cecd CI and manual results retain their Source/Build attribution. The
+latest historical proxy_cancelled remains unexplained; this rebase is not a
+behavioral cancellation fix and does not authorize restarting its interrupted
+probe. The separate unfinished error-snapshot draft is retained independently.

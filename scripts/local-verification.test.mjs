@@ -124,6 +124,7 @@ mock.module(${JSON.stringify(new URL('./runtime-env/core.mjs',import.meta.url).h
 mock.module(${JSON.stringify(new URL('./runtime-env/source.mjs',import.meta.url).href)},{namedExports:{...source,checkoutSource:async(_,dir)=>fs.mkdir(dir,{mode:0o700})}});
 mock.module(${JSON.stringify(new URL('./runtime-env/evidence.mjs',import.meta.url).href)},{namedExports:{...evidence,publishServiceLogs:async()=>[],secureEvidence:async()=>{}}});
 class Environment{
+ root=state;
  async init(){} async status(){return stats.allocations} async select(id){return stats.allocations.find(x=>x.instanceId===id)}
  async prepareRun(commit,fixture,o){
   core.throwIfCancelled();
@@ -189,7 +190,9 @@ test('preflight requires only images for selected suites; missing images never p
  assert.deepEqual(requiredImages('oidc'),['quay.io/keycloak/keycloak@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43'])
  assert.deepEqual(requiredImages('embedded,module:stocktasks'),['postgres@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a'])
  assert.deepEqual(requiredImages('oidc-embedded').slice(0,2),['postgres@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a','quay.io/keycloak/keycloak@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43'])
- assert.throws(()=>requiredImages('tunnel'),/unknown/)
+ const {fixtureImageReference}=await import('./runtime-env/tunnel-images.mjs')
+ assert.deepEqual(requiredImages('tunnel'),['postgres','keycloak','browser'].map(fixtureImageReference))
+ assert.throws(()=>requiredImages('unknown'),/unknown/)
  const calls=[],missing=image=>Object.assign(new Error('docker failed'),{exitCode:1,stdout:Buffer.from('[]'),cause:'Error: No such image: '+image})
  const execute=async(name,args)=>{calls.push(args);throw missing(args.at(-1))}
  await assert.rejects(checkImages('oidc',{execute}),/required image missing/);assert.equal(calls.length,1)
@@ -230,7 +233,7 @@ test('actual --home/root overrides env in overlap checks and full setup child gu
   assert.equal(cli.status,1);assert.match(JSON.parse(cli.stderr).error,/separate directories/)
  }
  for(const name of ['node','flock','docker','python3','tar','openssl','curl'])await fs.writeFile(join(bin,name),'#!/bin/sh\necho v24.22.0\n',{mode:0o700})
- await fs.writeFile(join(bin,'go'),'#!/bin/sh\n[ "$GOTOOLCHAIN" = local ] || exit 91\necho "go version go1.26.10 linux/amd64"\n',{mode:0o700})
+ await fs.writeFile(join(bin,'go'),'#!/bin/sh\n[ "$GOTOOLCHAIN" = local ] || exit 91\necho "go version go1.27.2 linux/amd64"\n',{mode:0o700})
  await fs.writeFile(join(bin,'pnpm'),'#!/bin/sh\necho 11.0.0\n',{mode:0o700})
  await fs.writeFile(join(bin,'corepack'),'#!/bin/sh\n[ "$COREPACK_ENABLE_NETWORK" = 0 ] || exit 92\necho 10.34.8\n',{mode:0o700})
  process.env.PATH=bin+':'+saved.PATH;process.env.STARTER_PREVIEW_HOME=scratch
@@ -248,11 +251,11 @@ test('tool probes never install: cold Go fails without writes, cached project Go
   assert.equal(options.env.GOTOOLCHAIN,'local');assert.equal(options.env.GOPROXY,'off');assert.equal(options.env.COREPACK_ENABLE_NETWORK,'0')
   if(name==='corepack')return Buffer.from('10.34.8')
   if(args[0]==='env')return Buffer.from(cache+'\nlinux\namd64\n')
-  return Buffer.from(options.env.PATH.startsWith(cache)?'go version go1.26.10 linux/amd64':'go version go1.25.7 linux/amd64')
+  return Buffer.from(options.env.PATH.startsWith(cache)?'go version go1.27.2 linux/amd64':'go version go1.25.7 linux/amd64')
  }
  await assert.rejects(probeToolchains({execute}),/not installed locally/);assert.deepEqual(await fs.readdir(cache),[]);assert.equal(calls.length,2)
- const executable=join(cache,'golang.org/toolchain@v0.0.1-go1.26.10.linux-amd64/bin/go');await fs.mkdir(join(executable,'..'),{recursive:true,mode:0o700});await fs.writeFile(executable,'#!/bin/sh\nexit 0\n',{mode:0o700})
- assert.equal((await probeToolchains({execute})).go,'go version go1.26.10 linux/amd64')
+ const executable=join(cache,'golang.org/toolchain@v0.0.1-go1.27.2.linux-amd64/bin/go');await fs.mkdir(join(executable,'..'),{recursive:true,mode:0o700});await fs.writeFile(executable,'#!/bin/sh\nexit 0\n',{mode:0o700})
+ assert.equal((await probeToolchains({execute})).go,'go version go1.27.2 linux/amd64')
  for(const exitCode of [7,124]){const error=Object.assign(new Error('deliberate command failure/timeout'),{exitCode});await assert.rejects(probeToolchains({execute:async()=>{throw error}}),e=>e===error)}
 })
 
@@ -260,7 +263,7 @@ test('real cold Corepack cache fails offline without installing package manager'
  const {probeToolchains}=await import('./preview-setup.mjs'),{run}=await import('./runtime-env/core.mjs')
  const cache=await fs.mkdtemp(join(tmpdir(),'starter-offline-corepack-'));t.after(()=>fs.rm(cache,{recursive:true,force:true}))
  await assert.rejects(probeToolchains({execute:async(name,args,options)=>{
-  if(name==='go')return Buffer.from('go version go1.26.10 linux/amd64')
+  if(name==='go')return Buffer.from('go version go1.27.2 linux/amd64')
   if(name==='pnpm')throw Object.assign(new Error('missing executable'),{code:'ENOENT',syscall:'spawn pnpm'})
   return run(name,args,{...options,env:{...options.env,COREPACK_HOME:cache}})
  }}),error=>error.exitCode===1&&/Network access disabled/.test(String(error.cause)))
@@ -275,7 +278,7 @@ test('PATH pnpm offline probe accepts installed version before cold Corepack; fa
  for(const pathVersion of ['10.34.8','11.0.0',null]){
   const calls=[],execute=async(name,args,options)=>{
    calls.push(name);assert.equal(options.env.COREPACK_ENABLE_NETWORK,'0');assert.equal(options.env.COREPACK_ENABLE_AUTO_PIN,'0')
-   if(name==='go')return Buffer.from('go version go1.26.10 linux/amd64')
+   if(name==='go')return Buffer.from('go version go1.27.2 linux/amd64')
    assert.equal(options.cwd.href,new URL('../web/',import.meta.url).href)
    if(name==='pnpm'){assert.deepEqual(args,['--version']);if(pathVersion===null)throw missing();return Buffer.from(pathVersion)}
    if(pathVersion==='10.34.8')assert.fail('cold Corepack must not be invoked when PATH pnpm is correct')
@@ -284,17 +287,17 @@ test('PATH pnpm offline probe accepts installed version before cold Corepack; fa
   assert.equal((await probeToolchains({execute})).pnpm,'10.34.8');assert.equal(calls.filter(x=>x==='corepack').length,pathVersion==='10.34.8'?0:1)
  }
  const unavailable=Object.assign(new Error('offline Corepack has no cached package'),{exitCode:1})
- await assert.rejects(probeToolchains({execute:async name=>{if(name==='go')return Buffer.from('go version go1.26.10 linux/amd64');if(name==='pnpm')throw missing();throw unavailable}}),e=>e===unavailable)
+ await assert.rejects(probeToolchains({execute:async name=>{if(name==='go')return Buffer.from('go version go1.27.2 linux/amd64');if(name==='pnpm')throw missing();throw unavailable}}),e=>e===unavailable)
 })
 
 test('pnpm cancellation, timeout, permission and guard errors propagate without fallback',async()=>{
  const {probeToolchains}=await import('./preview-setup.mjs')
  const errors=[Object.assign(new Error('permission denied'),{code:'EACCES'}),Object.assign(new Error('guard path missing'),{code:'ENOENT',syscall:'lstat'}),Object.assign(new Error('command exit'),{exitCode:7}),new DOMException('deadline','TimeoutError')]
- for(const error of errors){let fallback=0;await assert.rejects(probeToolchains({execute:async name=>{if(name==='go')return Buffer.from('go version go1.26.10 linux/amd64');if(name==='pnpm')throw error;fallback++;assert.fail('unexpected fallback')}}),e=>e===error);assert.equal(fallback,0)}
+ for(const error of errors){let fallback=0;await assert.rejects(probeToolchains({execute:async name=>{if(name==='go')return Buffer.from('go version go1.27.2 linux/amd64');if(name==='pnpm')throw error;fallback++;assert.fail('unexpected fallback')}}),e=>e===error);assert.equal(fallback,0)}
  const controller=new AbortController(),reason=new Error('cancelled before probe');controller.abort(reason)
  await assert.rejects(probeToolchains({signal:controller.signal,execute:async()=>assert.fail('started after abort')}),e=>e===reason)
  const during=new AbortController(),cancelled=new Error('cancelled during pnpm')
- await assert.rejects(probeToolchains({signal:during.signal,execute:async name=>{if(name==='go')return Buffer.from('go version go1.26.10 linux/amd64');if(name==='pnpm'){during.abort(cancelled);throw Object.assign(new Error('missing executable during cancellation'),{code:'ENOENT',syscall:'spawn pnpm'})}assert.fail('fallback after cancellation')}}),e=>e===cancelled)
+ await assert.rejects(probeToolchains({signal:during.signal,execute:async name=>{if(name==='go')return Buffer.from('go version go1.27.2 linux/amd64');if(name==='pnpm'){during.abort(cancelled);throw Object.assign(new Error('missing executable during cancellation'),{code:'ENOENT',syscall:'spawn pnpm'})}assert.fail('fallback after cancellation')}}),e=>e===cancelled)
 })
 
 test('verify explicitly reports unavailable PostgreSQL checks without changing execution', async () => {

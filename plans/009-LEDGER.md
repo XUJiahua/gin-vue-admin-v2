@@ -2356,3 +2356,13 @@ romantic-stingray, not rebase that UI branch. Source checkpoint/unfinished patch
 and old private/ordinary evidence retained. UI base changes include shared CRUD,
 generator v5, count/owner DTOs, account/navigation and no-private-key CI. This
 entry records integration scope before implementation, not new acceptance.
+
+UI-base rebase completed locally, with a recovery branch preserving cecd.
+Affected development checks: 52 frontend state tests, lint, production build,
+installer plan/apply/doctor and refusal tests, 15 local-verification tests, CI
+inventory/receipt and tunnel attribution tests passed. Initial local-verification
+failures exposed the old synthetic Go version, newly supported tunnel selection
+and missing mock manager.root; corrected to current contracts without relaxing
+checks. Initial signed-package tests used the default empty state; the original
+task-owned signed data cache is verified separately. No network cancellation
+probe, original 13 replay, resource cleanup, CI rerun or acceptance transfer.
