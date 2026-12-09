@@ -12,9 +12,9 @@ import {absentInspect} from './runtime-env/containers.mjs'
 export function requiredImages(raw){
  const selected=selectSuites(raw),images=new Set()
  for(const name of selected){
-  if(name!=='smoke'&&(suites[name]?.kind==='artifact'||name.startsWith('module:')))images.add('postgres:17')
-  if(['oidc','oidc-embedded'].includes(name))images.add('quay.io/keycloak/keycloak:26.8.2')
-  if(name==='oidc-embedded')images.add(process.env.STARTER_PREVIEW_BROWSER_IMAGE||'mcr.microsoft.com/playwright:v1.61.1-noble')
+  if(name!=='smoke'&&(suites[name]?.kind==='artifact'||name.startsWith('module:')))images.add('postgres@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a')
+  if(['oidc','oidc-embedded'].includes(name))images.add('quay.io/keycloak/keycloak@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43')
+  if(name==='oidc-embedded')images.add(process.env.STARTER_PREVIEW_BROWSER_IMAGE||'mcr.microsoft.com/playwright@sha256:cf0daee9b994042e011bc29f20cdff1a9f682a039b43fcd738f7d8a9d3bcd9d6')
  }
  return [...images]
 }

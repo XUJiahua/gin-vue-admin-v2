@@ -83,3 +83,7 @@ product-experience，置于presentation之后；setup选择及回归同步为11�
 不改CI门禁。历史58case/10suite与11%测量仍只描述原候选，不冒充合并后基线。
 轻量验证：bash语法、local-verification/preview测试及module-install已通过，diff检查通过。
 下一步固定merge候选执行完整verify，独立检查冲突保留意图，推送PR分支并等待同HEAD starter-gate通过后按用户授权合并。
+
+整合检查另发现main运行镜像已固定digest而setup仍用旧tag；仅同步setup三个默认引用及其回归，保留browser override。
+`c9f27f03`本地完整verify已exit0，11suite及生成两shape28+14/3mutants通过；该本地结果绑定c9f，
+镜像小修后运行受影响回归，最终精确HEAD由完整CI starter-gate验证，不将旧SHA结果冒充新SHA。
