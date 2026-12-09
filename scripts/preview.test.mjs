@@ -415,6 +415,8 @@ test('default-product fault cases retain explicit serialized classification with
  assert.ok(caseResults({...raw,specs:raw.specs.map(spec=>({...spec,tests:[{projectName:'presentation',results:[]}]}))}).every(row=>row.networkMode==='mocked'))
  const internal=caseResults({specs:[{title:'PX09 fault-injected-live committed create with internal 500 locks the draft against replay',tests:[{projectName:'product-experience',results:[]}]}]})
  assert.equal(internal[0].networkMode,'fault-injected-live')
+ const uploads=caseResults({specs:['unknown upload locks new uploads and stops the remaining files until outcome review','leaving attachments while an upload is pending stops the remaining queue'].map(title=>({title,tests:[{projectName:'attachments',results:[]}]}))})
+ assert.ok(uploads.every(row=>row.networkMode==='fault-injected-live'))
 })
 
 test('upload fault regressions retain fault provenance while workspace navigation stays live',async()=>{

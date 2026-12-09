@@ -2420,3 +2420,20 @@ The current1ff CI is neither cancelled nor relabelled; the local correction will
 be checked with exactly the existing formal UI case, retry0, after current local
 verification naturally completes. No new live-preview diagnostic round or
 cancellation/protocol probe.
+
+New CI1ff run48352908644 exposed source integration failures, separate from
+old503: preview-manager148479439377 fails exact additional-case inventory;
+evolution148478257860 fails full Create-vs-Get row equality at the new owner
+display field; fresh-prepare148478257685 reports only assertion in the safe
+stage summary. No private key/cipher was used. Exact stocktasks compare anchor
+is source-proven stale, but its retrospective first-error line is unknown.
+Register four exact new UI additions with project/mode checks, classify two
+synthetic upload cases explicitly, snapshot actual read DTOs before/after business
+evolution while requiring known owner and preserving every other field, and
+update the exact single generated slot anchor. All product code/SQL/auth unchanged.
+38 preview units passed; actual affected discovery/fresh producer/evolution are
+required before the next push. The original UI case at e1cd84f0 passed once with
+retry0/cleanup success (outer208.58s), raw7a06680decbbce7d604d1c0fc383fcc9bfb8d25140d4aeec3d02698148c8b9bb.
+Full verify at07944f09 also passed1082.99s with explicit task PG and clean removed
+checkout, raw2d1f243c8978cea9ec4649c3a59391271dcef88062eea5d1cba4269131ec47b0.
+Both results keep their original Source/Build; no final-source acceptance inferred.

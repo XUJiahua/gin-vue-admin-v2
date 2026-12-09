@@ -1555,3 +1555,27 @@ confirmation, final beta URL and editor unmount assertions. No product change,
 new privilege, altered13 identity, injected ready state, retry or deadline.
 Current published1ff CI proceeds naturally; first validate only the affected
 original UI case on one new immutable artifact after current local verify cleanup.
+
+### New CI integration seams (run48352908644, no historical503 attribution)
+
+Actual preview-manager failure is the exact additional-inventory guard: the UI
+base adds four cases. Register only these exact file/title/project/network-mode
+rows; preserve the original reviewed row identities and reject unknown additions.
+The two synthetic upload outcomes are classified fault-injected-live, the
+existing frontend pending-detail case stays mocked, and the workspace shortcut
+keeps its existing customers/live classification. No case is removed or skipped.
+
+Actual evolution failure compares a Create return (not hydrated for display)
+with Get after the generator's new owner-display enrichment. Take a real Get
+snapshot before evolution, require its exact owner display from the known local
+fixture, and compare every other field against Create. After Activate likewise
+verify the mutation response against an actual hydrated read, then retain full
+read equality, audit rollback, grants, stale version and checksum assertions.
+Do not change product DTO/auth/owner resolution to make the oracle pass.
+
+Fresh-prepare ordinary logs establish only an assertion failure. Source shows
+the command extension's exact generated compare slot anchor gained 'changed';
+adapt the one exact anchor, preserving its count guard and single command's
+read+write Decision/version/audit semantics. Confirm with the actual affected
+producer, not a claimed retrospective line attribution. No new controller,
+protocol probe, timeout/retry change or broad local13/capacity rerun.
