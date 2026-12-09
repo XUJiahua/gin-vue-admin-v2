@@ -1612,3 +1612,13 @@ identifier/overflow assertions. These are test-only presentation adaptations.
 Use one immutable candidate for affected original cases and the rich generated
 qualitytasks producer. Do not alter production, auth, clipboard permissions,
 timeouts, original case identities or acceptance thresholds.
+
+
+Correction after actual mobile verification: the narrow detail does retain its
+return link, whose exact accessible name now includes the visible left arrow:
+“← 返回工单列表”. The previous hypothesis that it was replaced by the desktop
+close button was wrong; c45 clipboard failed precisely at that replacement.
+Use the actual exact mobile link in both original cases; retain the desktop
+close button and all return-state assertions. c45 other five selected cases pass,
+including desktop CRUD, danger contrast, literal brand, English320 and guarded
+draft/About. No product or artifact changes; recheck only the two mobile cases.

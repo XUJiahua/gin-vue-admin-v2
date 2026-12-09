@@ -2466,3 +2466,13 @@ failures. Explicit cancel-retains-draft plus discard precede About; detail close
 replaces the obsolete link. No product changes.2e original OIDC first case and
 generated dual-instance case both passed in a frozen run (raw1670d29f698f89c164
 53837be0ec6752a62eb4a2a82d9b50abd6fc9df85197bf); not strict-TLS evidence.
+
+
+Correction after actual mobile verification: the narrow detail does retain its
+return link, whose exact accessible name now includes the visible left arrow:
+“← 返回工单列表”. The previous hypothesis that it was replaced by the desktop
+close button was wrong; c45 clipboard failed precisely at that replacement.
+Use the actual exact mobile link in both original cases; retain the desktop
+close button and all return-state assertions. c45 other five selected cases pass,
+including desktop CRUD, danger contrast, literal brand, English320 and guarded
+draft/About. No product or artifact changes; recheck only the two mobile cases.
