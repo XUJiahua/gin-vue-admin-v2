@@ -1,6 +1,7 @@
 import { signOut, openAccount } from './helpers/account.js'
 import { mkdir } from 'node:fs/promises'
 import { test, expect } from '@playwright/test'
+import { openPageTabs } from './helpers/shell.js'
 import { translate } from '../src/starter/locales/messages.js'
 const me = { principal: { subject: 'gva:alice' }, memberships: ['alpha', 'beta'].map((tenantId) => ({ tenantId, readScope: 'own', writeScope: 'own' })) }
 const effective = (tenantId, actions) => ({ namespace: { id: `tenant:${tenantId}`, kind: 'tenant', tenantId }, membership: { enabled: true, readScope: 'own', writeScope: 'own' }, permissions: {}, profiles: [], actions })
@@ -138,8 +139,7 @@ test('late old-view 401 invalidates the same session after tenant navigation', a
   await page.route('**/api/starter/tenants/alpha/projects*', (route) => { delayed = route })
   await page.goto('/#/starter/projects')
   await expect.poll(() => Boolean(delayed)).toBe(true)
-  await page.getByRole('combobox', { name: '当前租户' }).press('Enter')
-  await page.getByRole('option', { name: 'beta', exact: true }).click()
+  await page.getByRole('combobox', { name: '当前租户' }).selectOption('beta')
   await expect(page).toHaveURL(/tenant=beta/)
   await delayed.fulfill({ status: 401, json: { code: 401, msg: 'expired' } })
   await expect(page).toHaveURL(/#\/login/)
@@ -169,8 +169,7 @@ test('A B A rejects first A payload even with identical tenant string', async ({
   })
   await page.goto('/#/starter/projects'); await expect.poll(() => Boolean(first)).toBe(true)
   for (const tenant of ['beta', 'alpha']) {
-    await page.getByRole('combobox', { name: '当前租户' }).press('Enter')
-    await page.getByRole('option', { name: tenant, exact: true }).click()
+    await page.getByRole('combobox', { name: '当前租户' }).selectOption(tenant)
     await expect(page).toHaveURL(new RegExp(`tenant=${tenant}`))
   }
   await expect(page.getByRole('cell', { name: '最新A', exact: true })).toBeVisible()
@@ -183,7 +182,6 @@ test('320px with 200 percent text and dark theme retains task access', async ({ 
   await page.setViewportSize({ width: 320, height: 900 }); await context(page); await page.goto('/#/starter')
   // Historical CSS stress case; native Firefox textZoom is verified separately.
   await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
-  await page.locator('details.starter-tools-disclosure > summary').click()
   await page.getByRole('button', { name: '切换主题：使用深色' }).click()
   await expect(page.locator('html')).toHaveClass(/dark/)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
@@ -216,13 +214,21 @@ test('browser Back and closing current tab keep dirty navigation atomic', async 
   await page.getByRole('button', { name: '继续编辑' }).click()
   await page.evaluate(() => window.closeAttempt)
   await expect(page).toHaveURL(committed)
-  await expect(page.getByRole('navigation', { name: '已打开页面' }).getByRole('link', { name: '客户管理' })).toHaveCount(1)
+  if (openPageTabs) await expect(page.getByRole('navigation', { name: '已打开页面' }).getByRole('link', { name: '客户管理' })).toHaveCount(1)
   await page.getByRole('dialog', { name: '新建客户' }).getByRole('button', { name: '取消', exact: true }).click()
   // Cancelling a dirty editor asks before discarding the draft.
   await page.getByRole('dialog').filter({ has: page.getByRole('button', { name: '继续编辑', exact: true }) }).getByRole('button', { name: '离开', exact: true }).click()
-  await page.getByRole('button', { name: '关闭客户管理', exact: true }).click()
+  // The tabs bar is optional (off by default); the same exported close action is exercised either way.
+  if (openPageTabs) await page.getByRole('button', { name: '关闭客户管理', exact: true }).click()
+  else await page.evaluate(async () => {
+    const { default: router } = await import('/src/router/index.js')
+    const { application } = await import('/src/starter/context.js')
+    const { closeApplicationTab } = await import('/src/starter/navigation.js')
+    await closeApplicationTab(router, application.tabs.find((t) => t.fullPath === router.currentRoute.value.fullPath))
+  })
   await expect(page).toHaveURL(/starter\/projects/)
-  await expect(page.getByRole('navigation', { name: '已打开页面' }).getByRole('link', { name: '客户管理' })).toHaveCount(0)
+  if (openPageTabs) await expect(page.getByRole('navigation', { name: '已打开页面' }).getByRole('link', { name: '客户管理' })).toHaveCount(0)
+  else await expect(page.getByRole('navigation', { name: '已打开页面' })).toHaveCount(0)
 })
 
 test('confirmed role reduction removes draft with unchanged membership; management grants no projects', async ({ page }) => {

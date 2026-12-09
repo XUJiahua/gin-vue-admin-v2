@@ -39,10 +39,18 @@ test('mapped legacy customer stays private; owner CRUD and tenant switch', async
   await page.getByRole('dialog').getByRole('button', { name: '删除', exact: true }).click()
   await expect(page.getByRole('status').filter({ hasText: '已删除客户“Revised customer”。' })).toBeVisible()
   await expect(row(page, 'Revised customer')).toHaveCount(0)
-  await page.getByRole('combobox', { name: '当前租户' }).press('Enter')
-  await page.getByRole('option', { name: 'beta', exact: true }).click()
+  await page.getByRole('combobox', { name: '当前租户' }).selectOption('beta')
   await expect(row(page, 'Beta customer')).toBeVisible()
   await expect(row(page, 'Imported customer')).toHaveCount(0)
+})
+test('workspace New shortcut opens the editor once and drops the flag', async ({ page }) => {
+  await signIn(page)
+  // Slow the list so the shortcut runs while the page is still loading.
+  await page.route('**/api/starter/tenants/alpha/customers?*', async (route) => { await new Promise((resolve) => setTimeout(resolve, 600)); await route.continue() })
+  await page.goto('/#/starter')
+  await page.getByRole('link', { name: '在客户管理中新建', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: '新建客户', exact: true })).toBeVisible()
+  await expect(page).not.toHaveURL(/create=/)
 })
 test('tenant reader can read contacts but cannot mutate', async ({ page }) => {
   await signIn(page, 'reader')

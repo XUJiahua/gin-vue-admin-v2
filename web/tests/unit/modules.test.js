@@ -83,3 +83,21 @@ test('view epoch: shared-view query and detail moves keep the view; other views 
   const m1 = nextView({ view: '', tenant: 'a' }, members, 'a')
   assert.equal(nextView({ view: m1.view, tenant: 'a' }, { ...members, fullPath: members.fullPath + '&offset=20' }, 'a').changed, true)
 })
+
+test('navigation groups are declared per module and default to business', async () => {
+  const { collectPages, defineModule } = await import('../../src/starter/modules/registry.js')
+  const page = (name, path) => ({ name, path, title: name, icon: 'Folder', order: 1, entry: 'dataAccessible', component: () => null })
+  const pages = collectPages([{ id: 'alpha', pages: [page('StarterAlpha', 'alpha')] }, { id: 'beta', group: 'admin', pages: [page('StarterBeta', 'beta')] }])
+  assert.deepEqual(pages.map((p) => p.group), ['business', 'admin'])
+  assert.throws(() => defineModule({ id: 'gamma', group: 'other', pages: [page('StarterGamma', 'gamma')] }), /导航分组/)
+})
+
+test('open-page tabs are pruned to pages the confirmed context still allows', async () => {
+  const { allowedTabs } = await import('../../src/starter/modules/registry.js')
+  const pages = collectPages([module])
+  const context = (read) => ({ memberships: [{ tenantId: 'a', readScope: 'tenant', writeScope: 'tenant' }], capabilities: { enabledModules: ['widgets'], namespaces: [{ namespace: { id: 'tenant:a', kind: 'tenant', tenantId: 'a' }, actions: { widgets: read ? { read: 'own' } : {} } }] } })
+  const tabs = [{ key: '/starter/widgets:a', fullPath: '/starter/widgets?tenant=a' }, { key: '/starter/widgets:b', fullPath: '/starter/widgets?tenant=b' }, { key: '/starter/gone:a', fullPath: '/starter/gone?tenant=a' }]
+  const resolve = (path) => path.startsWith('/starter/widgets') ? 'StarterWidgets' : undefined
+  assert.deepEqual(allowedTabs(tabs, pages, context(true), resolve).map((tab) => tab.key), ['/starter/widgets:a'])
+  assert.deepEqual(allowedTabs(tabs, pages, context(false), resolve), [])
+})

@@ -14,3 +14,11 @@ export async function signOut(page, english = false) {
   const panel = await openAccount(page)
   await panel.getByRole('button', { name: english ? 'Sign out' : '退出登录', exact: true }).click()
 }
+
+// Language is switched from the account menu only; the menu closes again afterwards.
+export async function chooseLanguage(page, language) {
+  const panel = await openAccount(page)
+  await panel.getByRole('combobox', { name: /^(语言|Language)$/ }).selectOption(language)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: /^(账号 |Account )/ })).toHaveAttribute('aria-expanded', 'false')
+}

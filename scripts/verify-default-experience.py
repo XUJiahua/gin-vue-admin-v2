@@ -29,7 +29,7 @@ def run(args, cwd=ROOT):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--out', required=True)
-    parser.add_argument('--module', choices=['qualitytasks', 'inventory'], default='qualitytasks')
+    parser.add_argument('--module', choices=['qualitytasks', 'inventory', 'fieldmatrix'], default='qualitytasks')
     parser.add_argument('--columns-subset', action='store_true', help='Independent legal qualitytasks displayField omitted from columns regression')
     args = parser.parse_args()
     global COMMAND_LOGS

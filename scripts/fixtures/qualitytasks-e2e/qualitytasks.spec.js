@@ -8,6 +8,13 @@ async function rowAction(page, name, action) {
   await page.getByRole('button', { name: `“${name}”的更多操作`, exact: true }).filter({ visible: true }).click()
   await page.getByRole('menuitem', { name: action, exact: true }).filter({ visible: true }).click()
 }
+// Language is switched from the account menu; the tabs bar is an optional, off-by-default shell feature.
+async function chooseLanguage(page, language) {
+  const trigger = page.getByRole('button', { name: /^(账号 |Account )/ })
+  if (await trigger.getAttribute('aria-expanded') !== 'true') await trigger.click()
+  await page.locator('.account-panel').getByRole('combobox', { name: /^(语言|Language)$/ }).selectOption(language)
+  await page.keyboard.press('Escape')
+}
 async function login(page, user = 'alice') {
   await page.goto('/#/starter/qualitytasks')
   await page.getByPlaceholder('请输入用户名').fill(personas.usernames[user])
@@ -92,9 +99,9 @@ test('hidden detail deep link, refresh, Back, invalid IDs and dirty tenant cance
   // Wide viewports show the detail beside the list; the list itself is the return path.
   await expect(page.getByRole('main').getByRole('link', { name: '质量任务编号 Q-006', exact: true })).toHaveAttribute('aria-current', 'true')
   await expect(page.getByRole('button', { name: '关闭详情', exact: true })).toBeVisible()
-  const current = page.getByRole('navigation', { name: '已打开页面' }).locator('a[aria-current="page"]')
-  await expect(current).toHaveText('产品质量任务详情')
-  await expect(current).toHaveAttribute('href', new RegExp(record.id + '\\?tenant=alpha$'))
+  // Location lives in the URL; the optional tabs bar is off by default.
+  await expect(page).toHaveURL(new RegExp(record.id + '\\?tenant=alpha$'))
+  await expect(page.getByRole('navigation', { name: '已打开页面' })).toHaveCount(0)
   await page.reload()
   await expect(page.getByRole('heading', { name: '质量任务编号 Q-006', exact: true })).toBeVisible()
   await expect(page.getByRole('complementary').getByText('质量任务编号 Q-006', { exact: true })).toBeVisible()
@@ -123,12 +130,9 @@ test('hidden detail deep link, refresh, Back, invalid IDs and dirty tenant cance
     await expect(page.getByRole('alert')).toContainText(id === 'invalid' ? '请求内容无效' : '记录不存在')
   }
   await page.goto('/#/starter/qualitytasks?tenant=alpha')
-  await page.getByRole('combobox', { name: '当前租户' }).press('Enter')
-  await page.getByRole('listbox').getByRole('option', { name: 'beta', exact: true }).click()
+  await page.getByRole('combobox', { name: '当前租户' }).selectOption('beta')
   await expect(page).toHaveURL(/tenant=beta/)
-  const tabs = page.getByRole('navigation', { name: '已打开页面' })
-  await expect(tabs.locator('a[aria-current=page]')).toHaveCount(1)
-  await expect(tabs.locator('a[aria-current=page]')).toHaveAttribute('href', /tenant=beta$/)
+  await expect(page.getByRole('combobox', { name: '当前租户' })).toHaveValue('beta')
   await expect(page.getByRole('cell', { name: '质量任务编号 Q-006', exact: true })).toHaveCount(0)
 
 })
@@ -257,7 +261,7 @@ test('unmodified rich product bilingual 65-row query, read-only deep link and re
     const response = await page.request.post('/api/starter/tenants/alpha/qualitytasks', { headers: { 'x-token': token }, data: { title: `Product ${String(i).padStart(2, '0')}`, status: i % 2 ? 'open' : 'closed', priority: 2, urgent: false } })
     expect(response.status()).toBe(200)
   }
-  await page.getByRole('combobox', { name: '语言', exact: true }).selectOption('en-US')
+  await chooseLanguage(page, 'en-US')
   await page.getByRole('searchbox', { name: 'Search Product quality tasks', exact: true }).fill('Product')
   await page.getByRole('searchbox', { name: 'Search Product quality tasks', exact: true }).press('Enter')
   await page.getByRole('columnheader', { name: /Full business task name/ }).getByRole('button').click()
@@ -269,7 +273,7 @@ test('unmodified rich product bilingual 65-row query, read-only deep link and re
   const timings = [], writes = []
   page.on('request', request => { if (request.url().includes('/qualitytasks') && ['POST', 'PATCH', 'DELETE'].includes(request.method())) writes.push(request.method()) })
   for (const language of ['zh-CN', 'en-US']) {
-    await page.getByRole('combobox', { name: /语言|Language/, exact: true }).selectOption(language)
+    await chooseLanguage(page, language)
     for (let i = 0; i < 20; i++) {
       const query = i % 2 ? 'Product' : 'Product 0'
       const input = page.getByRole('searchbox', { name: language === 'zh-CN' ? '查找产品质量任务' : 'Search Product quality tasks', exact: true })

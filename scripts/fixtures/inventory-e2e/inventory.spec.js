@@ -9,12 +9,11 @@ async function login(page, user = 'alice') {
   await expect(page.getByRole('heading', { name: '库存管理', exact: true })).toBeVisible()
 }
 async function useLanguage(page, language) {
-  // Language is switched from the global entry only; narrow layouts keep it in the tools disclosure.
-  const tools = page.locator('details.starter-tools-disclosure > summary')
-  const narrow = await tools.isVisible()
-  if (narrow) await tools.click()
-  await page.getByRole('combobox', { name: /^(语言|Language)$/ }).selectOption(language)
-  if (narrow) await tools.click()
+  // Language is switched from the account menu only.
+  const trigger = page.getByRole('button', { name: /^(账号 |Account )/ })
+  if (await trigger.getAttribute('aria-expanded') !== 'true') await trigger.click()
+  await page.locator('.account-panel').getByRole('combobox', { name: /^(语言|Language)$/ }).selectOption(language)
+  await page.keyboard.press('Escape')
 }
 for (const width of [1280, 320]) test(`no-enum default product boolean filter, detail and bilingual CRUD at ${width}`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 })

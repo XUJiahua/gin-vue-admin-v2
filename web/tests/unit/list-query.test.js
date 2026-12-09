@@ -44,3 +44,12 @@ test('list metadata count is optional, validated when present and never trusted 
     assert.throws(() => readPage({ data: [], meta: { ...base, ...bad } }))
   }
 })
+
+test('owner display is validated: exact shape, former members carry no name', async () => {
+  const { ownerValue } = await import('../../src/starter/records.js')
+  assert.deepEqual(ownerValue({ id: 'x' }), { id: 'x' })
+  assert.deepEqual(ownerValue({ owner: { name: 'A', former: false } }).owner, { name: 'A', former: false })
+  for (const owner of [null, { name: 'A' }, { name: 1, former: false }, { name: 'A', former: true }, { name: '', former: false, username: 'leak' }]) {
+    assert.throws(() => ownerValue({ owner }))
+  }
+})

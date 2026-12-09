@@ -1,4 +1,6 @@
 import { test, expect } from '@playwright/test'
+import { openPageTabs } from './helpers/shell.js'
+import { chooseLanguage } from './helpers/account.js'
 
 for (const module of ['customers', 'projects', 'attachments', 'workorders']) test(`R1 SP2 fault-injected-live ${module} failed next page never relabels old records`, async ({ page }, info) => {
   await login(page)
@@ -93,7 +95,7 @@ test('PX05 real 65-row authorized query restores sorting and page after detail',
   await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
   await page.getByRole('button', { name: '关闭详情', exact: true }).click()
   await expect(page).toHaveURL(/offset=20/)
-  await expect(page.getByRole('navigation', { name: '已打开页面' }).getByRole('link', { name: '客户管理', exact: true })).toHaveCount(1)
+  if (openPageTabs) await expect(page.getByRole('navigation', { name: '已打开页面' }).getByRole('link', { name: '客户管理', exact: true })).toHaveCount(1)
   await expect(page.getByRole('link', { name, exact: true })).toBeVisible()
   await page.getByRole('searchbox', { name: '查找客户' }).fill('no-match')
   await page.getByRole('searchbox', { name: '查找客户' }).press('Enter')
@@ -183,7 +185,7 @@ test('PX11 language switches only from the global entry and the editor follows i
   await expect(dialog.getByRole('combobox', { name: '语言', exact: true })).toHaveCount(0)
   await dialog.getByRole('button', { name: '取消', exact: true }).click()
   await page.getByRole('dialog').filter({ hasText: '离开' }).getByRole('button', { name: '离开', exact: true }).click()
-  await page.getByRole('combobox', { name: '语言', exact: true }).selectOption('en-US')
+  await chooseLanguage(page, 'en-US')
   await expect(page.locator('html')).toHaveAttribute('lang', 'en-US')
   await page.getByRole('button', { name: 'New customer', exact: true }).click()
   await expect(dialog.getByRole('textbox', { name: 'Customer name (required)', exact: true })).toHaveValue('')
@@ -207,11 +209,9 @@ test('PX03 PX14 desktop actions and compact identifiers leave room for mobile cu
   await expect(page.getByRole('columnheader', { name: '完整标识' })).toHaveCount(0)
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 900 })
-    const tools = page.locator('details.starter-tools-disclosure > summary')
-    await tools.click()
-    await page.getByRole('combobox', { name: /语言|Language/, exact: true }).selectOption('en-US')
+    await chooseLanguage(page, 'en-US')
+    // Header tools stay visible on narrow screens; no extra disclosure.
     await expect(page.getByRole('button', { name: 'Refresh permissions', exact: true })).toBeVisible()
-    await tools.click()
     await expect(page.getByRole('searchbox', { name: 'Search Customers' })).toBeVisible()
     const headerHeight = await page.locator('.application-header').evaluate(element => element.getBoundingClientRect().height)
     expect(headerHeight).toBeLessThan(220)
@@ -224,7 +224,9 @@ test('PX03 PX14 desktop actions and compact identifiers leave room for mobile cu
     if (!/direction=desc/.test(page.url())) await page.getByRole('button', { name: /^Sort direction/ }).click()
     await expect(page).toHaveURL(/sort=name.*direction=desc/)
     await card.getByRole('link', { name: 'Imported customer', exact: true }).click()
-    await expect(page.getByRole('heading', { level: 1, name: 'Imported customer', exact: true })).toBeVisible()
+    // One page h1 (the module); the record name heads the detail section.
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
+    await expect(page.getByRole('heading', { level: 2, name: 'Imported customer', exact: true })).toBeVisible()
     await page.getByRole('link', { name: 'Back to Customers' }).click()
     await expect(page).toHaveURL(/sort=name.*direction=desc/)
   }

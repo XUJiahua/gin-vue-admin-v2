@@ -20,7 +20,7 @@ for (const file of consumers) test(`R1 SP2 actual renderer load clears failed-pa
   const scope = { available: ref(true), tenant: ref('alpha'), canRead: ref(true), loading: ref(false), failure: ref(null), detail: ref(null), isDetail: ref(false), requestId: 0,
     route: { query: { offset: '20' }, params: {} }, sortFields: ['id'], filterOptions: {}, filterValues: ref({}),
     offset: ref(0), searchText: ref(''), sortField: ref('id'), direction: ref('asc'), rows: ref(Array.from({ length: 20 }, (_, i) => ({ id: 'old-' + i }))), count: ref(null), hasMore: ref(true),
-    readListQuery: () => ({ offset: 20, query: { q: '', sort: 'id', direction: 'asc' } }), api: { list }, options: { api: { list }, recordValue: row => row, sortFields: ['id'] }, listLoading: ref(false), listLoaded: ref(false), showList: ref(true), defaultSort: { sort: 'id', direction: 'asc' }, PAGE_SIZE: 20, listRequest: 0, returnFocusId: '', listCustomers: list, readPage, customerRecord: row => row, recordValue: row => row }
+    readListQuery: () => ({ offset: 20, query: { q: '', sort: 'id', direction: 'asc' } }), api: { list }, recordValue: row => row, options: { api: { list }, recordValue: row => row, sortFields: ['id'] }, listLoading: ref(false), listLoaded: ref(false), showList: ref(true), defaultSort: { sort: 'id', direction: 'asc' }, PAGE_SIZE: 20, listRequest: 0, returnFocusId: '', listCustomers: list, readPage, customerRecord: row => row }
   scope.readQuery = () => { scope.offset.value = 20; return scope.readListQuery() }
   const load = vm.runInNewContext('(' + loadSource + ')', scope)
   await load()
@@ -39,7 +39,7 @@ test('shared list loader drops a stale response when a newer query starts first'
   const list = (tenant, offset, query) => new Promise(resolve => resolvers.push(() => resolve({ data: [{ id: query.q }], meta: { limit: 20, offset: 0, hasMore: false } })))
   let q = 'old'
   const scope = { available: ref(true), tenant: ref('alpha'), canRead: ref(true), showList: ref(true), listLoading: ref(false), listLoaded: ref(false), failure: ref(null), rows: ref([]), count: ref(null), hasMore: ref(false),
-    isDetail: ref(false), returnFocusId: '', listRequest: 0, PAGE_SIZE: 20, readPage, options: { api: { list }, recordValue: row => row },
+    isDetail: ref(false), returnFocusId: '', listRequest: 0, PAGE_SIZE: 20, readPage, recordValue: row => row, options: { api: { list }, recordValue: row => row },
     readQuery: () => ({ offset: 0, query: { q, sort: 'id', direction: 'asc' } }) }
   const load = vm.runInNewContext('(' + loadSource + ')', scope)
   const first = load(); q = 'new'; const second = load()

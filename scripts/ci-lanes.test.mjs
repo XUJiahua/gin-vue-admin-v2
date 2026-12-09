@@ -82,11 +82,11 @@ test('full verification guard and parallel shape jobs preserve current 008 accep
  assert.deepEqual(chunk('fresh-verify').match(/ci-suite-evidence\.mjs[^\n]*--suite ([\w,-]+)/)[1].split(','),required)
  const frontend=chunk('frontend');assert.match(frontend,/STARTER_E2E_SUITE: 'product-experience'/)
  const shapes=chunk('default-shape')
- for(const command of ['python3 scripts/verify-default-experience.py --out "$RUNNER_TEMP/starter-default-product"','python3 scripts/verify-default-experience.py --module inventory --out "$RUNNER_TEMP/starter-noenum-product"','python3 scripts/verify-default-experience.py --columns-subset --out "$RUNNER_TEMP/starter-columns-subset-product"']){
+ for(const command of ['python3 scripts/verify-default-experience.py --out "$RUNNER_TEMP/starter-default-product"','python3 scripts/verify-default-experience.py --module inventory --out "$RUNNER_TEMP/starter-noenum-product"','python3 scripts/verify-default-experience.py --columns-subset --out "$RUNNER_TEMP/starter-columns-subset-product"','python3 scripts/verify-default-experience.py --module fieldmatrix --out "$RUNNER_TEMP/starter-fieldmatrix-product"']){
   assert.ok(shapes.includes(command),command);assert.equal(wf.split(command).length-1,1,'exactly one shape producer')
  }
- assert.equal((shapes.match(/bash scripts\/ci-step.sh <<'STARTER_CI_STAGE'/g)||[]).length,4,'three shapes and unchanged-source stage use private stdin-isolated runner')
- for(const out of ['starter-default-product','starter-noenum-product','starter-columns-subset-product']){
+ assert.equal((shapes.match(/bash scripts\/ci-step.sh <<'STARTER_CI_STAGE'/g)||[]).length,5,'four shapes and unchanged-source stage use private stdin-isolated runner')
+ for(const out of ['starter-default-product','starter-noenum-product','starter-columns-subset-product','starter-fieldmatrix-product']){
   assert.ok(shapes.includes('${{ runner.temp }}/'+out+'/report.json'))
   assert.ok(shapes.includes('${{ runner.temp }}/'+out+'/independent-verification.json'))
  }
@@ -96,7 +96,7 @@ test('full verification guard and parallel shape jobs preserve current 008 accep
 test('CI image preparation is explicit and limited to suites that require cached runtime images',()=>{
  const wf=readFileSync('.github/workflows/ci.yaml','utf8'),jobs=wf.split('\njobs:\n')[1]
  const chunk=id=>jobs.split(`  ${id}:\n`)[1].split(/^  [\w-]+:/m)[0]
- const selections={keycloak:'oidc','strict-tls':'oidc-embedded','module-quality':'module-quality','default-shape':'module:qualitytasks,module:inventory','fresh-oidc':'oidc'}
+ const selections={keycloak:'oidc','strict-tls':'oidc-embedded','module-quality':'module-quality','default-shape':'module:qualitytasks,module:inventory,module:fieldmatrix','fresh-oidc':'oidc'}
  for(const [job,suites] of Object.entries(selections))assert.ok(chunk(job).includes('image-suites: '+suites),'explicit image preparation for '+job)
  const action=readFileSync('.github/actions/preview-setup/action.yml','utf8')
  assert.match(action,/STARTER_PREVIEW_IMAGE_SUITES: \$\{\{ inputs.image-suites \}\}/)

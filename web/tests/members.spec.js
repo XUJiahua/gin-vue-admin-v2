@@ -9,7 +9,8 @@ async function signIn(page, username = 'alice') {
   await page.getByRole('button', { name: /登\s*录/ }).click()
   await expect(page.getByRole('heading', { name: '项目管理' })).toBeVisible()
 }
-const memberRow = (page) => page.getByRole('row').filter({ has: page.getByRole('cell', { name: target, exact: true }) })
+// Rows show a display name plus the compact identifier; the full value is the copy action's name.
+const memberRow = (page) => page.getByRole('row').filter({ has: page.getByRole('button', { name: `复制标识 ${target}`, exact: true }) })
 async function acknowledge(page) { await page.getByRole('dialog').getByText(confirmation, { exact: true }).click() }
 async function choose(page, field, value) {
   const control = page.getByRole('dialog').getByRole('combobox', { name: field })

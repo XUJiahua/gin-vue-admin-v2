@@ -1,4 +1,5 @@
-import { openAccount } from './helpers/account.js'
+import { openAccount, chooseLanguage } from './helpers/account.js'
+import { openPageTabs } from './helpers/shell.js'
 // Product presentation acceptance on the real embedded artifact, separate from 28+14.
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
@@ -49,7 +50,7 @@ async function about(page, close = 'escape') {
 for (const language of ['zh-CN', 'en-US']) test(`011 production shell keeps account and paged detail navigation in ${language}`, async ({ page, context }, info) => {
   await login(page)
   const english = language === 'en-US'
-  await page.locator('details.starter-tools-disclosure').getByRole('combobox', { name: /^(语言|Language)$/ }).selectOption(language)
+  await chooseLanguage(page, language)
   const token = await page.evaluate(() => localStorage.getItem('token'))
   for (let i = 0; i < 25; i++) expect((await page.request.post('/api/starter/tenants/alpha/projects', { headers: { 'x-token': token }, data: { title: `011 Shell ${String(i).padStart(2, '0')}` } })).status()).toBe(200)
   await page.goto('/#/starter/projects?tenant=alpha&q=011&sort=title&direction=asc&offset=0')
@@ -69,15 +70,19 @@ for (const language of ['zh-CN', 'en-US']) test(`011 production shell keeps acco
   await expect(page).toHaveURL(listURL)
   await expect(page.getByRole('link', { name: '011 Shell 20', exact: true }).filter({ visible: true })).toBeVisible()
   const tabs = page.getByRole('navigation', { name: english ? 'Open pages' : '已打开页面', exact: true })
-  await expect(tabs.getByRole('link', { name: english ? 'Projects' : '项目管理', exact: true })).toHaveCount(1)
-  await expect(tabs.locator('a[aria-current=page]')).toHaveAttribute('href', /offset=20/)
+  if (openPageTabs) {
+    await expect(tabs.getByRole('link', { name: english ? 'Projects' : '项目管理', exact: true })).toHaveCount(1)
+    await expect(tabs.locator('a[aria-current=page]')).toHaveAttribute('href', /offset=20/)
+  } else await expect(tabs).toHaveCount(0)
   for (const width of [1440, 1280, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
     await expect(page.locator('.application-context')).toHaveCount(0)
     await expect(page.getByRole('combobox', { name: english ? 'Current tenant' : '当前租户', exact: true })).toBeVisible()
-    await expect(page.locator('.tenant-label')).toContainText('alpha')
+    await expect(page.getByRole('combobox', { name: english ? 'Current tenant' : '当前租户', exact: true })).toHaveValue('alpha')
     const trigger = page.getByRole('button', { name: /^(账号 |Account )/ })
     await trigger.focus(); await page.keyboard.press('Enter')
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('combobox', { name: english ? 'Language' : '语言', exact: true })).toBeFocused()
     await page.keyboard.press('Tab')
     await expect(page.getByRole('button', { name: english ? 'Sign out' : '退出登录', exact: true })).toBeFocused()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -107,7 +112,7 @@ for (const width of [1440, 390, 320]) test(`real chrome, icons and about preserv
     await expect(trigger).toHaveAttribute('aria-expanded', 'false')
     await expect(trigger).toHaveAttribute('aria-label', '打开业务导航')
   }
-  const url = page.url(), tenant = await page.locator('.tenant-label').textContent()
+  const url = page.url(), tenant = await page.getByRole('combobox', { name: '当前租户', exact: true }).inputValue()
   for (const label of ['关于应用', '刷新权限']) {
     await openTools(page)
     const button = page.getByRole('button', { name: label, exact: true })
@@ -142,7 +147,7 @@ for (const width of [1440, 390, 320]) test(`real chrome, icons and about preserv
     if (mode === 'dark') await page.getByRole('button', { name: '切换主题：使用深色' }).click()
     if (mode === 'forced') await page.emulateMedia({ forcedColors: 'active' })
     await about(page, close)
-    expect(page.url()).toBe(url); await expect(page.locator('.tenant-label')).toHaveText(tenant)
+    expect(page.url()).toBe(url); await expect(page.getByRole('combobox', { name: '当前租户', exact: true })).toHaveValue(tenant)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await closeTools(page)
     await page.getByRole('main').focus(); await page.mouse.move(0, 0)

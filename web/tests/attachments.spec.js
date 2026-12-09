@@ -33,6 +33,18 @@ test('mapped legacy bytes stay private; owner uploads, downloads, renames, revok
   await expect(row(page, 'Bob attachment.txt')).toHaveCount(0)
   await expect(row(page, 'Beta attachment.txt')).toHaveCount(0)
   expect(await downloadedBytes(page, row(page, 'Imported private.txt'), 'Imported private.txt')).toBe('Reviewed legacy attachment bytes\n')
+  // Uploads report progress while in flight, then their result.
+  let release
+  const held = new Promise((resolve) => { release = resolve })
+  await page.route('**/api/starter/tenants/alpha/attachments', async (route) => { if (route.request().method() === 'POST') await held; await route.continue() })
+  await page.getByLabel('上传附件', { exact: true }).setInputFiles({ name: 'progress.txt', mimeType: 'text/plain', buffer: Buffer.from('progress bytes') })
+  const progressRow = page.locator('.starter-upload-queue li').filter({ hasText: 'progress.txt' })
+  await expect(progressRow).toContainText('上传中')
+  await expect(page.locator('.starter-upload-queue [role=status]')).toContainText('正在上传')
+  release()
+  await expect(progressRow).toContainText('已上传')
+  await page.unroute('**/api/starter/tenants/alpha/attachments')
+  await page.getByRole('button', { name: '清除上传记录', exact: true }).click()
   // Choosing a file uploads it; the labelled native input is the control.
   await page.getByLabel('上传附件', { exact: true }).setInputFiles({ name: '浏览器.txt', mimeType: 'text/plain', buffer: Buffer.from('Browser upload bytes') })
   await expect(row(page, '浏览器.txt')).toBeVisible()
@@ -51,8 +63,7 @@ test('mapped legacy bytes stay private; owner uploads, downloads, renames, revok
   await expect(row(page, 'Renamed browser.txt')).toHaveCount(0)
   expect((await page.request.get(`/api/starter/tenants/alpha/attachments/${created.id}/content`, { headers: await headers(page) })).status()).toBe(404)
   const select = page.getByRole('combobox', { name: '当前租户' })
-  await select.press('Enter')
-  await page.getByRole('option', { name: 'beta', exact: true }).click()
+  await select.selectOption('beta')
   await expect(row(page, 'Beta attachment.txt')).toBeVisible()
   await expect(row(page, 'Imported private.txt')).toHaveCount(0)
 })
