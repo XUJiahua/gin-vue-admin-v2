@@ -2410,3 +2410,13 @@ wrapped errors retain only their previous As-based network semantics. No caller
 branch or timing is changed. First test invocation had no matching test due to
 a working-directory edit error and is not evidence; the corrected exact test
 then failed as expected before this correction.
+
+Post-rebase operator audit found two source-proven old shell assumptions still
+in the original UI case: always-visible tab bar, and a long-list ElementPlus
+tenant control despite a two-tenant native-select fixture. Adapt only their
+public presentation selection. Canonical navigation/page2 return, dirty confirm,
+actual beta location/editor removal and all write/permission assertions remain.
+The current1ff CI is neither cancelled nor relabelled; the local correction will
+be checked with exactly the existing formal UI case, retry0, after current local
+verification naturally completes. No new live-preview diagnostic round or
+cancellation/protocol probe.

@@ -8,6 +8,7 @@ import {Environment} from './environment.mjs'
 import {TunnelResources} from './tunnel-resources.mjs'
 import {json,write,fail,run} from './core.mjs'
 import {enterTunnelLogin,configureTunnelPresentation,waitForTunnelControlCallback} from './tunnel-login.mjs'
+import {openPageTabs} from '../../web/tests/helpers/shell.js'
 import {finiteBrowserError,viewObservation,observeLaunch,observedResult} from './tunnel-attribution.mjs'
 
 // Test/operator waits are finite; this does not alter any product deadline.
@@ -269,7 +270,9 @@ export class TunnelBrowser {
   await page.getByRole('button',{name:'下一页',exact:true}).click();await page.getByText('第 2 页',{exact:true}).waitFor()
   await page.locator('.tunnel-card').first().getByRole('link',{name:/^查看详情：/}).click();await page.getByRole('link',{name:'返回边缘隧道',exact:true}).click();await page.getByText('第 2 页',{exact:true}).waitFor()
   assert.equal(new URL(page.url()).hash,listHash)
-  const tabs=await page.getByRole('navigation',{name:'已打开页面',exact:true}).getByRole('link',{name:'边缘隧道',exact:true}).count();assert.equal(tabs,1)
+  const tabs=page.getByRole('navigation',{name:'已打开页面',exact:true})
+  if(openPageTabs)assert.equal(await tabs.getByRole('link',{name:'边缘隧道',exact:true}).count(),1)
+  else assert.equal(await tabs.count(),0)
   this.steps.push({step:'canonical tenant list/detail/back; page2 restored without duplicate list tab',passed:true})
   const card=page.locator('.tunnel-card').first(),original=await card.getByRole('heading').textContent()
   await card.getByRole('button',{name:'编辑站点',exact:true}).click()
@@ -400,7 +403,9 @@ export class TunnelBrowser {
   await page.getByRole('button',{name:'刷新详情',exact:true}).click();await page.waitForFunction(()=>[...document.querySelectorAll('.tunnel-editor button')].some(b=>b.textContent.trim()==='保存应用'&&!b.disabled));await page.locator('.tunnel-editor').getByRole('button',{name:'取消',exact:true}).click()
   await this.checkpoint('before confirmed tenant transition')
   await appCard.getByRole('button',{name:'编辑应用',exact:true}).click();await page.getByRole('textbox',{name:'应用名称',exact:true}).fill(app.title+' 未保存租户草稿')
-  const tenantSelect=page.getByRole('combobox',{name:'当前租户',exact:true});await tenantSelect.focus();await tenantSelect.press('ArrowDown');await page.getByRole('option',{name:'beta',exact:true}).click()
+  const tenantSelect=page.getByRole('combobox',{name:'当前租户',exact:true});await tenantSelect.focus()
+  if(await tenantSelect.evaluate(element=>element.tagName==='SELECT'))await tenantSelect.selectOption('beta')
+  else{await tenantSelect.press('ArrowDown');await page.getByRole('option',{name:'beta',exact:true}).click()}
   await page.getByRole('dialog',{name:'离开页面',exact:true}).getByRole('button',{name:'离开',exact:true}).click()
   await page.waitForURL(u=>new URLSearchParams(u.hash.split('?')[1]).get('tenant')==='beta');assert.equal(await page.locator('.tunnel-editor').count(),0)
   this.steps.push({step:'confirmed tenant change unmounts the old unsaved tunnel editor',passed:true})

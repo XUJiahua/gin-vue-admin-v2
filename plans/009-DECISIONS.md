@@ -1542,3 +1542,16 @@ pre-cleanup values; absent/deeper evidence remains unknown or wins respectively.
 No interrupted network/cancellation probe, new diagnostic endpoint, CI rerun or
 causal claim about historical503. Keep the original transport provenance source
 and exact allowed file set; update only the reviewed overlay hashes.
+
+### Remaining shell-oracle integration before final source acceptance
+
+The public application config now makes open-page tabs optional/off; the tunnel
+UI operator must use the same public config as the existing main UI tests,
+checking one list tab when enabled and absence of the tab bar when disabled.
+Canonical URL/page2/detail/back checks remain unconditional. Short tenant lists
+now use a native select; choose its public option through selectOption and keep
+the existing longer-list control path. Both paths retain the real dirty-navigation
+confirmation, final beta URL and editor unmount assertions. No product change,
+new privilege, altered13 identity, injected ready state, retry or deadline.
+Current published1ff CI proceeds naturally; first validate only the affected
+original UI case on one new immutable artifact after current local verify cleanup.
