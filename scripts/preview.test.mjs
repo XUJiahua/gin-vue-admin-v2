@@ -339,34 +339,6 @@ test('suite evidence paths round-trip without NTFS hazards or case-fold collisio
  for(const path of ['module:stocktasks','suite-ff','suite-6170ZZ','../suite-617070'])assert.throws(()=>suiteFromDirectory(path))
 })
 
-test('every CI composite caller passes the workflow public variable through a declared input',async()=>{
- const workflow=await fs.readFile('.github/workflows/ci.yaml','utf8')
- for(const name of ['preview-setup','preview-evidence']){
-  const action=await fs.readFile('.github/actions/'+name+'/action.yml','utf8');assert.match(action,/inputs:\n  evidence-public-key:/);assert.match(action,/required: true/);assert.ok(action.includes('STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY: ${{ inputs.evidence-public-key }}'));assert.equal(/\$\{\{\s*vars\./.test(action),false)
-  let calls=0;for(const block of workflow.split(/\n      - /).slice(1))if(block.startsWith('uses: ./.github/actions/'+name+'\n')){calls++;assert.match(block,/\n        with:\n          evidence-public-key: \$\{\{ vars\.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY \}\}/)}assert.ok(calls>0)
- }
- const {generateKeyPairSync}=await import('node:crypto'),{evidenceRecipient}=await import('./runtime-env/private-evidence.mjs'),weak=generateKeyPairSync('rsa',{modulusLength:2048,publicKeyEncoding:{type:'spki',format:'pem'},privateKeyEncoding:{type:'pkcs8',format:'pem'}})
- assert.throws(()=>evidenceRecipient(weak.publicKey),/3072/);assert.throws(()=>evidenceRecipient(weak.privateKey),/public key/)
- for(const value of ['', 'not a PEM','-----BEGIN PUBLIC KEY-----\ninvalid\n-----END PUBLIC KEY-----'])await assert.rejects(run(process.execPath,['scripts/check-preview-evidence-key.mjs'],{env:{...process.env,STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY:value}}))
-})
-
-test('private raw diagnostics encrypt after cleanup and decrypt with exact hashes without exporting credentials',async t=>{
- const {generateKeyPairSync}=await import('node:crypto'),{exportPrivateEvidence,diagnosticFamilies}=await import('./runtime-env/private-evidence.mjs'),p=await temp(t),root=join(p,'state'),evidence=join(root,'runs','run','suite-6d6f64756c653a73746f636b7461736b73','attempt'),key=generateKeyPairSync('rsa',{modulusLength:3072,publicKeyEncoding:{type:'spki',format:'pem'},privateKeyEncoding:{type:'pkcs8',format:'pem'}})
- await fs.mkdir(evidence,{recursive:true,mode:0o700});const raw=Buffer.from('retained failed result/trace raw private marker');await fs.writeFile(join(evidence,'trace.zip'),raw,{mode:0o600});await fs.writeFile(join(evidence,'error-context.md'),'failed assertion DOM context',{mode:0o600});await fs.writeFile(join(evidence,'raw-result.json'),JSON.stringify({status:'failed',cleanup:'success'}),{mode:0o600});await fs.mkdir(join(root,'instances','owned','private'),{recursive:true,mode:0o700});await fs.writeFile(join(root,'instances','owned','private','control.json'),'private credential marker',{mode:0o600})
- for(const family of diagnosticFamilies){await fs.mkdir(join(root,family),{recursive:true,mode:0o700});await fs.writeFile(join(root,family,'family.log'),'actual '+family,{mode:0o600})}
- await fs.writeFile(join(root,'oracles','runtime.jsonl'),'actual combined oracle runtime log\n',{mode:0o600})
- const bundle=await exportPrivateEvidence(root,key.publicKey,{sourceCommit:'a'.repeat(40),runId:'run',event:'unit',job:'unit'}),keyPath=join(p,'operator-private.pem'),out=join(p,'decrypted');await fs.writeFile(keyPath,key.privateKey,{mode:0o600});await fs.chmod(keyPath,0o600)
- await run(process.execPath,['scripts/check-preview-evidence-key.mjs'],{env:{...process.env,STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY:key.publicKey}})
- assert.equal((await fs.readFile(join(bundle.output,'private-evidence.aesgcm'))).includes(raw),false)
- await run(process.execPath,['scripts/decrypt-preview-evidence.mjs','--bundle',bundle.output,'--key',keyPath,'--out',out])
- const manifest=JSON.parse(await fs.readFile(join(out,'manifest.json'),'utf8'));assert.ok(manifest.entries.some(entry=>entry.path.endsWith('error-context.md')));assert.equal(manifest.entries.some(entry=>entry.path.includes('/private/')),false);const trace=manifest.entries.find(entry=>entry.path.endsWith('trace.zip'));assert.deepEqual(await fs.readFile(join(out,trace.entry)),raw);assert.equal((await fs.stat(join(out,trace.entry))).mode&0o777,0o600);assert.deepEqual(await fs.readFile(join(evidence,'trace.zip')),raw)
- for(const family of diagnosticFamilies){const entry=manifest.entries.find(e=>e.path===family+'/family.log');assert.ok(entry);assert.equal(await fs.readFile(join(out,entry.entry),'utf8'),'actual '+family)}
- assert.equal(await fs.readFile(join(out,manifest.entries.find(e=>e.path==='oracles/runtime.jsonl').entry),'utf8'),'actual combined oracle runtime log\n')
- const payload=join(bundle.output,'private-evidence.aesgcm'),tampered=await fs.readFile(payload);tampered[0]^=1;await fs.writeFile(payload,tampered)
- await assert.rejects(run(process.execPath,['scripts/decrypt-preview-evidence.mjs','--bundle',bundle.output,'--key',keyPath,'--out',join(p,'rejected')]))
- await assert.rejects(exportPrivateEvidence(root,''),/public key/)
-})
-
 test('actual Python delivery producer creates private family and leaf under022/077 without repairing unsafe paths',async t=>{
  const p=await temp(t),module=join(process.cwd(),'scripts/verify-delivery.py'),python="import importlib.util,sys,json,os;os.umask(int(sys.argv[2],8));s=importlib.util.spec_from_file_location('delivery_producer',sys.argv[1]);m=importlib.util.module_from_spec(s);s.loader.exec_module(m);print(json.dumps({'directory':str(m.manager.directory),'family':str(m.ORACLES)}))"
  for(const mask of ['002','022','077']){
@@ -377,13 +349,6 @@ test('actual Python delivery producer creates private family and leaf under022/0
  await assert.rejects(run('python3',['-c',python,module,'022'],{env:{...process.env,PYTHONPATH:join(process.cwd(),'scripts'),PYTHONDONTWRITEBYTECODE:'1',STARTER_PREVIEW_HOME:bad}}));assert.equal((await fs.stat(family)).mode&0o777,0o755)
  const outside=join(p,'outside');await fs.mkdir(outside,{mode:0o700});await fs.symlink(outside,join(p,'alias'))
  await assert.rejects(run('python3',['-c','import sys;from starter_environment import private_directory;private_directory(sys.argv[1])',join(p,'alias','new')],{env:{...process.env,PYTHONPATH:join(process.cwd(),'scripts'),PYTHONDONTWRITEBYTECODE:'1'}}));await assert.rejects(fs.stat(join(outside,'new')))
-})
-
-test('export refuses unsafe family with bounded persistent diagnostics and no permission repair',async t=>{
- const {generateKeyPairSync}=await import('node:crypto'),{exportPrivateEvidence}=await import('./runtime-env/private-evidence.mjs'),p=await temp(t),root=join(p,'state'),family=join(root,'oracles'),keys=generateKeyPairSync('rsa',{modulusLength:3072,publicKeyEncoding:{type:'spki',format:'pem'}});await fs.mkdir(family,{recursive:true,mode:0o700});await fs.chmod(family,0o755);await fs.writeFile(join(family,'original.log'),'original private raw bytes',{mode:0o600})
- await assert.rejects(exportPrivateEvidence(root,keys.publicKey,{sourceCommit:'a'.repeat(40),runId:'family-negative'}),/family oracles refused/)
- const file=(await fs.readdir(root)).find(n=>/^evidence-export-failure-.*\.json$/.test(n)),r=JSON.parse(await fs.readFile(join(root,file),'utf8'));assert.equal(r.family,'oracles');assert.equal(r.mode,'755');assert.equal(r.owned,true);assert.equal(r.sourceCommit,'a'.repeat(40));assert.equal((await fs.stat(family)).mode&0o777,0o755);assert.equal(await fs.readFile(join(family,'original.log'),'utf8'),'original private raw bytes')
- assert.equal(hash(await fs.readFile(join(root,r.privateRawLog))),r.rawSHA256);assert.equal((await fs.stat(join(root,r.privateRawLog))).mode&0o777,0o600)
 })
 
 test('default-product fault cases retain explicit serialized classification without relabelling normal live cases',async()=>{
@@ -401,4 +366,19 @@ test('default-product fault cases retain explicit serialized classification with
  assert.ok(caseResults({...raw,specs:raw.specs.map(spec=>({...spec,tests:[{projectName:'presentation',results:[]}]}))}).every(row=>row.networkMode==='mocked'))
  const internal=caseResults({specs:[{title:'PX09 fault-injected-live committed create with internal 500 locks the draft against replay',tests:[{projectName:'product-experience',results:[]}]}]})
  assert.equal(internal[0].networkMode,'fault-injected-live')
+})
+
+test('keyless CI setup reaches real private directory and disk budget preparation without mounting',async t=>{
+ const p=await temp(t),action=await fs.readFile('.github/actions/preview-setup/action.yml','utf8'),workflow=await fs.readFile('.github/workflows/ci.yaml','utf8')
+ assert.doesNotMatch(action+workflow,/evidence-public-key|STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY|preview-evidence/)
+ assert.match(workflow,/contents: read/);assert.doesNotMatch(workflow,/pull_request_target/)
+ const script=action.split('      run: |\n')[1].split('\n').map(line=>line.slice(8)).join('\n'),prefix=script.split('sudo mount -t tmpfs')[0]
+ assert.ok(prefix.includes('mkdir -m 0700'));assert.ok(script.includes('node scripts/preview-setup.mjs'))
+ const env={...process.env,RUNNER_TEMP:p,GITHUB_RUN_ID:'123',GITHUB_RUN_ATTEMPT:'1',GITHUB_JOB:'keyless-setup',GITHUB_ENV:join(p,'github-env'),STARTER_PREVIEW_IMAGE_SUITES:''}
+ delete env.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY
+ await run('bash',['-euo','pipefail','-c',prefix],{env})
+ const state=join(p,'starter-preview-state'),build=join(p,'starter-preview-build')
+ for(const path of [state,build])assert.equal((await fs.stat(path)).mode&0o777,0o700)
+ const result=JSON.parse(await run(process.execPath,['scripts/preview-setup.mjs','--budget-only','--json'],{env:{...env,STARTER_PREVIEW_HOME:state,STARTER_PREVIEW_BUILD_HOME:build,STARTER_PREVIEW_BUILD_MODE:'disk'}}))
+ assert.equal(result.status,'passed');assert.ok(result.checks.some(value=>value.includes('software budget')))
 })

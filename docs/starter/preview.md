@@ -106,52 +106,20 @@ browser traces. A dedicated deliberate-failure control verifies those diagnostic
 still exist and hash correctly after successful cleanup; its internally failed
 case remains failed.
 
-CI additionally exports the retained private diagnostics **after cleanup** using
-`.github/actions/preview-evidence`. Before running CI, an evidence operator creates
-an RSA key of at least3072 bits outside the checkout, keeps the private key in an
-owned0700 directory/0600 file, and configures the **public** SPKI PEM as repository
-Actions variable `STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY` (Settings > Secrets and
-variables > Actions > Variables). For example, in a new private operator directory:
+CI setup and tests require no diagnostic public/private keys or repository variables.
+`ci-step.sh` publishes a bounded `starter-ci-stage/v1` summary to the job log and
+GitHub step summary: exit status, command-file line, command kind, finite error
+classifications and available TAP counts. Command arguments, assertion values and
+raw text are never copied to that summary. The enclosing Actions step names the
+phase; its line number refers to the retained `stage.sh` command file. Classification
+is best effort over the last256KiB; no match is reported as `unclassified`.
+Existing structured suite reports remain the detailed case/receipt evidence.
 
-```bash
-umask 077
-openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out operator-private.pem
-openssl pkey -in operator-private.pem -pubout -out operator-public.pem
-gh variable set STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY --repo OWNER/REPO < operator-public.pem
-```
-
-The private key stays with that operator; it is never a CI secret, app credential,
-or build input. This test-diagnostics key grants no application/IdP/database access.
-Missing/invalid public-key configuration fails the export explicitly and leaves
-the original local diagnostics intact. The dedicated tmpfs remains a separate
-external operator prerequisite above; this exporter never mounts or elevates.
-The workflow reads the repository `vars` context at each call and passes an explicit
-`evidence-public-key` input. Composite actions read only `inputs` and validate
-SPKI/RSA3072+ before setup creates directories/mounts. Empty, malformed, weak and
-private keys fail; `required: true` alone does not enforce runtime presence.
-See GitHub's [action input metadata](https://docs.github.com/en/actions/reference/workflows-and-actions/metadata-syntax#inputs)
-and [workflow context availability](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#context-availability).
-
-Each `private-preview-evidence-JOB` artifact contains an authenticated AES256-GCM
-ciphertext and an RSA-OAEP-SHA256 wrapped key. The envelope binds repository-run
-event/job, complete controller commit/SourceHash, recipient fingerprint and payload
-hash. Its encrypted manifest retains each original relative path, exact bytes/hash
-and a portable opaque filename, including failed attempts and cleanup failures.
-Only finite diagnostic families are exported: runtime credentials/private folders,
-source/build payloads and Git checkouts are excluded. Raw logs, traces and dumps
-stay encrypted in GitHub artifacts, retained seven days; ordinary checked result
-artifacts remain separate. Download before expiry and decrypt locally:
-
-```bash
-gh run download RUN_ID --repo OWNER/REPO --name private-preview-evidence-delivery --dir encrypted-bundle
-node scripts/decrypt-preview-evidence.mjs --bundle encrypted-bundle --key /absolute/operator-private.pem --out /new/private/decrypted-attempt
-```
-
-Decryption requires a new output directory and validates ciphertext authentication,
-recipient and all manifest/file hashes. It writes owned0700/0600 opaque files plus
-`manifest.json`, without restoring arbitrary original paths. Keep this directory
-private because traces/raw logs can contain test session data. A new passing run
-does not replace or repair any missing evidence from an earlier run.
+Raw command output, browser results, traces, screenshots and dumps remain private
+on the runner; they are not exported. Runner destruction makes those bytes
+unavailable. Reproduce a failure in a new task-owned environment when deeper
+forensics are needed. Existing encrypted artifacts and external operator keys are
+untouched; decrypt older artifacts using the tooling from their historical commit.
 
 Suite IDs stay logical identifiers such as `module:stocktasks`. Disk directories
 use `suite-` plus lowercase UTF-8 hex; `runs/RUN/suites.json` records the reversible
@@ -162,12 +130,8 @@ Python delivery creates both the `oracles/` family and its per-attempt directory
 explicitly as0700. Its bridge creates one child only under an existing private
 owned parent; it never relies on `mkdir(parents=True)` applying a leaf mode to
 implicit parents. Existing wrong-mode/owner/symlink paths fail without repair.
-Export also refuses an unsafe family, leaves its original bytes/modes intact,
-and records a unique private detailed log/hash plus bounded family/mode/ownership
-and source/run metadata. CI may upload that bounded failure summary separately;
-it never substitutes plaintext raw diagnostics or converts an export failure to
-success. Operators must review exact task ownership before any manual correction
-of an older directory; the ordinary manager/exporter never chmods a rejected root.
+Operators must review exact task ownership before any manual correction of an
+older directory; the ordinary manager never repairs a rejected root.
 
 An explicit `up --tls --fixture roles-basic` provisions per-instance local TLS,
 a private CA and a dedicated HTTPS IdP; it uses production Secure Cookies and
