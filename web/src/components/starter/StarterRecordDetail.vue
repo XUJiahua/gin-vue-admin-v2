@@ -6,7 +6,9 @@
   <component :is="split ? 'aside' : 'article'" :class="split ? 'starter-detail-panel' : 'starter-detail-page'" :aria-labelledby="headingId" @keydown.esc="onEscape">
     <RouterLink v-if="!split" class="starter-detail-back" :to="crud.listLocation.value">← {{ backLabel }}</RouterLink>
     <div class="starter-detail-head">
-      <component :is="split ? 'h2' : 'h1'" :id="headingId" :ref="crud.setDetailHeading" tabindex="-1" :title="record ? displayName(record) : undefined">{{ record ? displayName(record) : loadingLabel }}</component>
+      <!-- The page h1 stays the module title; the record name is the panel or page section heading and
+           is not repeated in the field list. -->
+      <h2 :id="headingId" :ref="crud.setDetailHeading" tabindex="-1">{{ record ? displayName(record) : loadingLabel }}</h2>
       <IconAction v-if="split" :icon="Close" :label="t('crud.closeDetail')" @click="crud.closeDetail" />
     </div>
     <div v-if="!record" class="starter-data-skeleton" aria-hidden="true"><span v-for="n in 4" :key="n" /></div>
@@ -15,7 +17,7 @@
       <details class="starter-detail-info">
         <summary>{{ t('crud.recordInfo') }}</summary>
         <dl class="starter-detail-fields">
-          <dt>{{ t('common.owner') }}</dt><dd><EntityId :value="record.ownerId" /></dd>
+          <dt>{{ t('common.owner') }}</dt><dd><OwnerName :owner="record.owner" /><EntityId :value="record.ownerId" /></dd>
           <dt>{{ t('common.updatedAt') }}</dt><dd><RecordTime :value="record.updatedAt" /></dd>
           <dt>{{ t('common.createdAt') }}</dt><dd><RecordTime :value="record.createdAt" /></dd>
           <dt>{{ t('common.version') }}</dt><dd>{{ formatNumber(record.version, locale) }}</dd>
@@ -34,6 +36,7 @@ import { formatNumber } from '@/starter/format'
 import IconAction from './IconAction.vue'
 import EntityId from './EntityId.vue'
 import RecordTime from './RecordTime.vue'
+import OwnerName from './OwnerName.vue'
 import FormActions from './FormActions.vue'
 
 const props = defineProps({ crud: { type: Object, required: true }, displayName: { type: Function, required: true }, backLabel: { type: String, required: true }, loadingLabel: { type: String, required: true } })
@@ -49,8 +52,8 @@ function onEscape(event) { if (split.value && !event.defaultPrevented && !docume
 .starter-detail-back { display: inline-flex; align-items: center; min-block-size: 44px; margin-block-end: .5rem; }
 .starter-detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: .5rem; margin-block-end: 1rem; }
 /* Long names are clamped here; the full value stays in the field list below. */
-.starter-detail-head :is(h1, h2) { margin: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
-.starter-detail-head h1 { font-size: 1.75rem; line-height: 1.3; }
+.starter-detail-head h2 { margin: 0; overflow-wrap: anywhere; }
+.starter-detail-page .starter-detail-head h2 { font-size: 1.5rem; line-height: 1.35; }
 .starter-detail-head h2 { font-size: 1.25rem; line-height: 1.4; font-weight: 650; }
 .starter-detail-head :is(h1, h2):focus-visible { outline: 2px solid var(--starter-focus); outline-offset: 2px; }
 .starter-detail-info { margin-block-start: 1.25rem; border-block-start: 1px solid var(--starter-border); padding-block-start: .5rem; }

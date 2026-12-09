@@ -13,17 +13,18 @@
 
       <p v-if="loading && !rows.length">{{ t('members.loadingMembers') }}</p>
       <el-empty v-else-if="!rows.length && !error" :description="t('members.thisTenantHasNoMembers')" />
-      <ul v-if="rows.length" class="member-cards"><li v-for="row in rows" :key="row.subject" class="starter-panel"><EntityId :value="row.subject" :label="t('members.accountIdentifier')" /><dl><dt>{{ t('members.readScope') }}</dt><dd>{{ scopeLabels[row.readScope] }}</dd><dt>{{ t('members.writeScope') }}</dt><dd>{{ scopeLabels[row.writeScope] }}</dd><dt>{{ t('members.status') }}</dt><dd><StatusBadge :label="revoked(row) ? t('members.revoked') : t('members.active')" :tone="revoked(row) ? 'neutral' : 'success'" /></dd></dl><RowActions><el-button :disabled="!available || loading || unknown || !canManage" @click="open(row)">{{ t('members.edit') }}</el-button><el-button type="danger" :disabled="!available || loading || unknown || revoked(row) || !canManage" @click="open(row, true)">{{ t('members.revoke') }}</el-button></RowActions></li></ul>
+      <ul v-if="rows.length" class="member-cards"><li v-for="row in rows" :key="row.subject" class="starter-panel"><h2 class="member-name">{{ memberName(row) }}</h2><EntityId :value="row.subject" :label="t('members.accountIdentifier')" /><dl><dt>{{ t('members.readScope') }}</dt><dd>{{ scopeLabels[row.readScope] }}</dd><dt>{{ t('members.writeScope') }}</dt><dd>{{ scopeLabels[row.writeScope] }}</dd><dt>{{ t('members.status') }}</dt><dd><StatusBadge :label="revoked(row) ? t('members.revoked') : t('members.active')" :tone="revoked(row) ? 'neutral' : 'success'" /></dd></dl><RowActions><el-button :disabled="!available || loading || unknown || !canManage" @click="open(row)">{{ t('members.edit') }}</el-button><el-button v-if="!row.self" type="danger" :disabled="!available || loading || unknown || revoked(row) || !canManage" @click="open(row, true)">{{ t('members.revoke') }}</el-button></RowActions></li></ul>
       <div v-if="rows.length" class="starter-table-region member-desktop" role="region" :aria-label="t('members.membersHorizontallyScrollable')" tabindex="0">
       <el-table style="min-inline-size: 830px" v-loading="loading" :data="rows" :empty-text="t('members.thisTenantHasNoMembers')" :cell-style="{ padding: '.5rem 0' }">
-        <el-table-column prop="subject" :label="t('members.accountIdentifier')" min-width="330" />
+        <el-table-column :label="t('members.name')" min-width="160"><template #default="{ row }"><span class="member-name">{{ memberName(row) }}</span></template></el-table-column>
+        <el-table-column :label="t('members.accountIdentifier')" min-width="220"><template #default="{ row }"><EntityId :value="row.subject" /></template></el-table-column>
         <el-table-column :label="t('members.readScope')" min-width="120"><template #default="{ row }">{{ scopeLabels[row.readScope] }}</template></el-table-column>
         <el-table-column :label="t('members.writeScope')" min-width="120"><template #default="{ row }">{{ scopeLabels[row.writeScope] }}</template></el-table-column>
         <el-table-column :label="t('members.status')" min-width="100"><template #default="{ row }"><StatusBadge :label="revoked(row) ? t('members.revoked') : t('members.active')" :tone="revoked(row) ? 'neutral' : 'success'" /></template></el-table-column>
         <el-table-column :label="t('members.actions')" width="160">
           <template #default="{ row }"><RowActions>
             <el-button link :disabled="!available || (loading || !canManage)" @click="open(row)">{{ t('members.edit') }}</el-button>
-            <el-button link type="danger" :disabled="!available || (loading || revoked(row) || !canManage)" @click="open(row, true)">{{ t('members.revoke') }}</el-button>
+            <el-button v-if="!row.self" link type="danger" :disabled="!available || (loading || revoked(row) || !canManage)" @click="open(row, true)">{{ t('members.revoke') }}</el-button>
           </RowActions></template>
         </el-table-column>
       </el-table>
@@ -43,7 +44,7 @@
         </el-form-item>
         <p v-if="!editing" class="hint">{{ t('members.enterAnExistingAccountIdentifier') }}</p>
         <template v-if="!revoking">
-          <el-form-item :label="t('members.enableMembership')" :for="`${formPrefix}-enabled`"><input :id="`${formPrefix}-enabled`" v-model="memberEnabled" type="checkbox" role="switch" :aria-label="t('members.enableMembership')" :disabled="!available || loading"></el-form-item>
+          <el-form-item :label="t('members.enableMembership')" :for="`${formPrefix}-enabled`"><input :id="`${formPrefix}-enabled`" v-model="memberEnabled" type="checkbox" role="switch" :aria-label="t('members.enableMembership')" :aria-describedby="editing?.self ? `${formPrefix}-self` : undefined" :disabled="editing?.self || !available || loading"><p v-if="editing?.self" :id="`${formPrefix}-self`" class="starter-field-help">{{ t('members.selfNoRevoke') }}</p></el-form-item>
           <el-form-item :label="t('members.readScope')">
             <el-select class="starter-control" v-model="readScope" :aria-label="t('members.readScope')" :disabled="!available || (loading)"><el-option v-for="(label, value) in scopeLabels" :key="value" :value="value" :label="label" /></el-select>
           </el-form-item>
@@ -97,6 +98,8 @@ useModalPause(dialog)
 useDirty(() => dialog.value && (subject.value !== (editing.value?.subject || '') || readScope.value !== (editing.value?.readScope || 'own') || writeScope.value !== (editing.value?.writeScope || 'none') || memberEnabled.value !== (editing.value?.enabled ?? true) || ack.value))
 let targetTenant = '', requestId = 0
 const revoked = (row) => !row.enabled
+// Display names come from the tenant membership lookup; the identifier stays available beside it.
+const memberName = (row) => (row.displayName || t('owner.unnamed')) + (row.self ? ' ' + t('members.you') : '')
 function handleError(err) {
   failure.value = err
 }

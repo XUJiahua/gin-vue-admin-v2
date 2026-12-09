@@ -6,17 +6,33 @@
     <template #create>
       <!-- Choosing a file uploads it at once; the native input stays the labelled, keyboard-reachable control. -->
       <label :class="['el-button', 'el-button--primary', 'starter-upload', { 'is-disabled': uploadDisabled }]" :for="f.fieldId('file')">{{ t('attachments.upload') }}</label>
-      <input :id="f.fieldId('file')" ref="fileInput" class="starter-visually-hidden starter-file-input" type="file" :aria-describedby="f.helpId('file')" :disabled="uploadDisabled" @change="pickFile">
+      <input :id="f.fieldId('file')" ref="fileInput" class="starter-visually-hidden starter-file-input" type="file" multiple :aria-describedby="f.helpId('file')" :disabled="uploadDisabled" @change="pickFiles($event.target.files)">
       <span :id="f.helpId('file')" class="starter-visually-hidden">{{ t('attachments.fileHelp') }}</span>
+    </template>
+    <template #before-list>
+      <!-- Drop target is a pointer convenience; the labelled file input stays the keyboard path. -->
+      <div v-if="crud.canCreate.value" :class="['starter-dropzone', { 'is-over': dragOver }]" @dragenter.prevent="dragOver = true" @dragover.prevent="dragOver = true" @dragleave.prevent="dragOver = false" @drop.prevent="onDrop">
+        <p>{{ t('attachments.dropHint') }}</p>
+      </div>
+      <section v-if="queue.length" class="starter-upload-queue" :aria-label="t('attachments.uploads')">
+        <ul>
+          <li v-for="item in queue" :key="item.key" :data-state="item.state">
+            <span class="starter-upload-name">{{ item.name }}</span>
+            <progress v-if="item.state === 'uploading'" max="1" :value="item.progress" :aria-label="t('attachments.uploadProgress', { name: item.name })" />
+            <span class="starter-upload-state">{{ t(`attachments.state.${item.state}`) }}{{ item.message ? '：' + item.message : '' }}</span>
+          </li>
+        </ul>
+        <span role="status" class="starter-visually-hidden">{{ queueStatus }}</span>
+        <el-button v-if="!uploading" @click="queue = []">{{ t('attachments.clearUploads') }}</el-button>
+      </section>
     </template>
     <template #cell-sizeBytes="{ row }"><span :title="`${formatNumber(row.sizeBytes, locale)} bytes`">{{ formatFileSize(row.sizeBytes, locale) }}</span></template>
     <template #detail="{ record }"><dl class="starter-detail-fields">
-      <dt>{{ fieldLabel('name') }}</dt><dd>{{ record.name }}</dd>
       <dt>{{ t('attachments.size') }}</dt><dd>{{ formatFileSize(record.sizeBytes, locale) }} ({{ formatNumber(record.sizeBytes, locale) }} bytes)</dd>
       <dt>SHA-256</dt><dd><code>{{ record.sha256 }}</code></dd>
     </dl>
     </template>
-    <template #detail-actions="{ record }"><el-button :disabled="crud.busy.value" @click="download(record)">{{ t('attachments.download') }}</el-button></template>
+    <template #detail-actions="{ record }"><el-button :disabled="crud.busy.value" @click="download(record)">{{ t('attachments.download') }}</el-button><el-button v-if="previewable(record)" :disabled="crud.busy.value" @click="preview(record)">{{ t('attachments.preview') }}</el-button></template>
     <template #editor>
       <el-form-item :label="fieldLabel('name')" :for="f.fieldId('name')" :error="f.hasError('name') ? fieldError('name') : ''">
         <p :id="f.helpId('name')" class="starter-field-help">{{ fieldHelp('name') }}</p>
@@ -24,19 +40,22 @@
         <template #error="{ error: message }"><p :id="f.errorId('name')" class="starter-field-error">{{ message }}</p></template>
       </el-form-item>
     </template>
-    <template #compare="{ record }"><dt>{{ fieldLabel('name') }}</dt><dd>{{ record.name }}</dd></template>
-    <Feedback v-if="fileError" kind="error" :message="t('attachments.fileHelp')" />
+    <template #compare="{ record, changed }"><dt>{{ fieldLabel('name') }}</dt><dd>{{ record.name }}<ChangedMark v-if="changed.includes('name')" /></dd></template>
+    <el-dialog v-model="imagePreview.open" append-to-body class="starter-application starter-image-preview" :title="imagePreview.name" width="min(64rem, calc(100vw - 2rem))" @closed="closePreview">
+      <img v-if="imagePreview.url" :src="imagePreview.url" :alt="imagePreview.name">
+    </el-dialog>
   </StarterCrudView>
 </template>
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { invalidResponse, validRecordId } from '@/starter/records'
 import { locale, t } from '@/starter/locale'
 import { formatFileSize, formatNumber } from '@/starter/format'
 import { useCrudFields, useCrudPage } from '@/starter/crud'
 import * as api from '@/api/starter/attachments'
 import StarterCrudView from '@/components/starter/StarterCrudView.vue'
-import Feedback from '@/components/starter/Feedback.vue'
+import ChangedMark from '@/components/starter/ChangedMark.vue'
+import { errorText } from '@/starter/page'
 const moduleLocales = {"en-US":{"label":"Attachments","singular":"attachment","fields":{"name":{"label":"File name","help":"Enter a clear name so people can find this record."}}},"zh-CN":{"label":"附件","singular":"附件","fields":{"name":{"label":"文件名称","help":"填写清晰的业务名称，便于查找。"}}}}
 const moduleLabel = computed(() => moduleLocales[locale.value].label)
 const singular = computed(() => moduleLocales[locale.value].singular)
@@ -70,21 +89,58 @@ const crud = useCrudPage({
 })
 const f = useCrudFields(crud)
 const enabled = computed(() => crud.capabilities.value.attachments)
-const fileInput = ref(null), fileError = ref(false)
-const uploadDisabled = computed(() => crud.busy.value || !crud.canCreate.value)
-const validFile = file => file && file.size >= 1 && file.size <= 5 * 1024 * 1024 && file.name.trim() && [...file.name].length <= 200 && !/[\p{Cc}/\\]/u.test(file.name) && !['.', '..'].includes(file.name)
-async function pickFile(event) {
-  const selected = event.target.files?.[0]
+const fileInput = ref(null), dragOver = ref(false), queue = ref([]), uploading = ref(false)
+const uploadDisabled = computed(() => crud.busy.value || uploading.value || !crud.canCreate.value)
+const fileProblem = file => !file || file.size < 1 ? 'empty' : file.size > 5 * 1024 * 1024 ? 'tooLarge' : !file.name.trim() || [...file.name].length > 200 || /[\p{Cc}/\\]/u.test(file.name) || ['.', '..'].includes(file.name) ? 'badName' : ''
+const queueStatus = computed(() => { const done = queue.value.filter(item => item.state === 'done').length, failed = queue.value.filter(item => item.state === 'failed').length; return uploading.value ? t('attachments.uploadingStatus', { done, total: queue.value.length }) : queue.value.length ? t('attachments.uploadedStatus', { done, failed }) : '' })
+let queueKey = 0
+function onDrop(event) { dragOver.value = false; pickFiles(event.dataTransfer?.files) }
+// Files upload one at a time in order; each gets its own result and none is retried automatically.
+async function pickFiles(list) {
+  const files = [...(list || [])]
   if (fileInput.value) fileInput.value.value = ''
-  fileError.value = !!selected && !validFile(selected)
-  if (!selected || fileError.value || uploadDisabled.value) return
+  if (!files.length || uploadDisabled.value) return
   const target = crud.tenant.value
-  crud.setTargetTenant(target); crud.form.value = { name: selected.name }
-  const saved = await crud.mutate(() => api.uploadAttachment(target, selected), target)
-  if (saved) crud.setResult('uploaded', { ...saved, name: saved.name || selected.name })
+  // reactive(): the loop below mutates these items, and the queue must re-render each change.
+  const items = files.map(file => reactive({ key: ++queueKey, name: file.name, file, state: fileProblem(file) ? 'failed' : 'waiting', message: fileProblem(file) ? t(`attachments.problem.${fileProblem(file)}`) : '', progress: 0 }))
+  queue.value = [...queue.value.filter(item => item.state === 'uploading' || item.state === 'waiting'), ...items]
+  uploading.value = true
+  let last = null
+  try {
+    for (const item of items.filter(entry => entry.state === 'waiting')) {
+      if (crud.tenant.value !== target) { item.state = 'failed'; item.message = t('attachments.problem.tenantChanged'); continue }
+      item.state = 'uploading'
+      try {
+        const response = await api.uploadAttachment(target, item.file, progress => { item.progress = progress })
+        item.state = 'done'; last = response?.data
+      } catch (err) { item.state = 'failed'; item.message = errorText(err) }
+      item.file = null
+    }
+  } finally { uploading.value = false }
+  if (crud.tenant.value === target) await crud.load()
+  if (last && items.length === 1) crud.setResult('uploaded', { ...last, name: last.name || items[0].name })
 }
-const extraMenu = row => [{ key: 'download', label: t('attachments.download'), disabled: !validRecordId(row.id) }]
-function onMenu(key, row) { if (key === 'download') download(row) }
+// Server decides previewability from bytes; the client only offers it for likely types.
+const previewable = row => /\.(png|jpe?g|gif|webp|pdf)$/i.test(row.name)
+const imagePreview = ref({ open: false, url: '', name: '' })
+function closePreview() { if (imagePreview.value.url) URL.revokeObjectURL(imagePreview.value.url); imagePreview.value = { open: false, url: '', name: '' } }
+async function preview(row) {
+  crud.failure.value = null
+  // Open the tab synchronously so pop-up blockers allow it, then fill it once bytes arrive.
+  const pdf = /\.pdf$/i.test(row.name), tab = pdf ? window.open('', '_blank') : null
+  try {
+    const response = await api.previewAttachment(crud.tenant.value, row)
+    const url = URL.createObjectURL(response.data)
+    if (response.data.type === 'application/pdf') { if (tab) { tab.opener = null; tab.location.href = url } else window.open(url, '_blank', 'noopener'); setTimeout(() => URL.revokeObjectURL(url), 60000) }
+    else { tab?.close(); imagePreview.value = { open: true, url, name: row.name } }
+  } catch (err) {
+    tab?.close()
+    if (err.response?.data instanceof Blob) { try { err.response.data = JSON.parse(await err.response.data.text()) } catch { err.response.data = {} } }
+    crud.failure.value = { err, read: true }
+  }
+}
+const extraMenu = row => [{ key: 'download', label: t('attachments.download'), disabled: !validRecordId(row.id) }, ...(previewable(row) ? [{ key: 'preview', label: t('attachments.preview'), disabled: !validRecordId(row.id) }] : [])]
+function onMenu(key, row) { if (key === 'download') download(row); else if (key === 'preview') preview(row) }
 async function download(row) {
   if (!crud.available.value || !validRecordId(row.id)) return
   crud.failure.value = null
@@ -102,4 +158,16 @@ async function download(row) {
 .starter-upload { min-block-size: 44px; box-sizing: border-box; cursor: pointer; }
 .starter-upload.is-disabled { cursor: not-allowed; opacity: .5; }
 .starter-upload:has(+ .starter-file-input:focus-visible) { outline: 2px solid var(--starter-focus); outline-offset: 2px; }
+.starter-dropzone { border: 2px dashed var(--starter-border); border-radius: var(--starter-radius); padding: 1rem; margin-block-end: 1rem; text-align: center; color: var(--starter-muted); }
+.starter-dropzone.is-over { border-color: var(--starter-accent); background: var(--starter-tint); color: var(--starter-text); }
+.starter-dropzone p { margin: 0; }
+.starter-upload-queue { border: 1px solid var(--starter-border); border-radius: var(--starter-radius); padding: .75rem 1rem; margin-block-end: 1rem; background: var(--starter-surface); }
+.starter-upload-queue ul { list-style: none; margin: 0 0 .5rem; padding: 0; display: grid; gap: .5rem; }
+.starter-upload-queue li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.starter-upload-name { flex: 1 1 12rem; min-inline-size: 0; overflow-wrap: anywhere; }
+.starter-upload-queue progress { inline-size: 8rem; }
+.starter-upload-state { color: var(--starter-muted); font-size: .875rem; }
+li[data-state="done"] .starter-upload-state { color: var(--starter-success); }
+li[data-state="failed"] .starter-upload-state { color: var(--starter-danger); }
+:global(.starter-image-preview img) { display: block; max-inline-size: 100%; max-block-size: 75dvh; margin: 0 auto; object-fit: contain; }
 </style>

@@ -21,6 +21,13 @@
   --starter-space: .5rem;
   --starter-row-padding: .625rem;
   --starter-content-max: 80rem;
+  /* One height and shape for inputs, selects and buttons; 44px minimum target. */
+  --starter-control-height: 2.75rem;
+  --starter-control-radius: .5rem;
+  --starter-control-padding-inline: .75rem;
+  --starter-control-font: var(--el-font-size-base);
+  --el-component-size: var(--starter-control-height);
+  --el-border-radius-base: var(--starter-control-radius);
   --el-bg-color: var(--starter-surface);
   --el-bg-color-overlay: var(--starter-surface);
   --el-bg-color-page: var(--starter-page);
@@ -102,8 +109,9 @@ html.dark:has(.starter-application) { color-scheme: dark; }
   .starter-page { min-inline-size: 0; }
   .starter-crud { max-inline-size: var(--starter-content-max); }
   .starter-crud-layout.has-detail { display: grid; grid-template-columns: minmax(0, 3fr) minmax(20rem, 2fr); gap: 1rem; align-items: start; }
-  .starter-filter { display: grid; gap: .25rem; font-size: .875rem; color: var(--starter-muted); }
-  .starter-filter select { min-block-size: 44px; }
+  /* Field captions above or beside a control share one style. */
+  .starter-filter, .starter-control-label { display: grid; gap: .25rem; font-size: .875rem; color: var(--starter-muted); }
+  .starter-control-label.is-inline { display: flex; align-items: center; gap: .5rem; }
   /* Full-width editors keep a readable line length. */
   &.starter-record-editor .el-drawer__body > *, &.starter-record-editor .el-drawer__footer > * { max-inline-size: 48rem; margin-inline: auto; }
   &.starter-record-editor .el-drawer__close-btn { min-inline-size: 44px; min-block-size: 44px; display: inline-flex; align-items: center; justify-content: center; }
@@ -138,7 +146,14 @@ html.dark:has(.starter-application) { color-scheme: dark; }
   .starter-application, .dark .starter-application { --starter-danger-solid: ButtonFace; --starter-danger-solid-hover: ButtonFace; --starter-danger-solid-active: ButtonFace; --starter-danger-solid-text: ButtonText; }
 }
 
-.starter-application .starter-native-field { font: inherit; min-block-size: max(44px, 2.75rem); border: 1px solid var(--starter-input-border); border-radius: .5rem; padding: .5rem; }
+.starter-application .starter-native-field { font: inherit; font-size: var(--starter-control-font, .875rem); color: var(--starter-text); background-color: var(--starter-surface); box-sizing: border-box; min-block-size: max(44px, var(--starter-control-height)); border: 1px solid var(--starter-input-border); border-radius: var(--starter-control-radius); padding: 0 var(--starter-control-padding-inline); }
+/* Native selects keep native semantics and pickers; only the closed control is drawn to match inputs. */
+.starter-application select.starter-native-field { appearance: none; -webkit-appearance: none; padding-inline-end: 2.25rem; min-inline-size: 7rem; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%238290a4' stroke-width='1.5' d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right .75rem center; background-size: 1rem; }
+.starter-application select.starter-native-field:hover { border-color: var(--starter-accent); }
+.starter-application select.starter-native-field:disabled { cursor: not-allowed; opacity: .6; }
+@media (forced-colors: active) { .starter-application select.starter-native-field { appearance: auto; -webkit-appearance: auto; background-image: none; padding-inline-end: var(--starter-control-padding-inline); } }
 @media (forced-colors: active) {
   .starter-application .starter-control:focus-within { outline: 2px solid Highlight; outline-offset: 2px; }
 }

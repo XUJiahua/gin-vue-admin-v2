@@ -3,8 +3,13 @@ const validPath = (path) => typeof path === 'string' && /^[a-z][a-z0-9-]*$/.test
 const icons = new Set(['Folder', 'Tickets', 'User', 'Paperclip', 'UserFilled', 'Box'])
 export function defineModule(module) {
   if (!/^[a-z][a-z0-9]*$/.test(module.id) || !Array.isArray(module.pages)) throw Error('非法模块声明')
+  // Navigation group: business data pages or administration. Generated modules default to business.
+  if (module.group !== undefined && !['business', 'admin'].includes(module.group)) throw Error('非法导航分组')
   for (const page of module.pages) {
     if (page.titles !== undefined && (!page.titles || typeof page.titles !== 'object' || Object.keys(page.titles).sort().join(',') !== 'en-US,zh-CN' || Object.values(page.titles).some(value => typeof value !== 'string' || !value.trim() || value.length > 120))) throw Error('页面标题翻译不完整')
+    // Optional one-line workspace description in both languages.
+    if (page.descriptions !== undefined && (!page.descriptions || typeof page.descriptions !== 'object' || Object.keys(page.descriptions).sort().join(',') !== 'en-US,zh-CN' || Object.values(page.descriptions).some(value => typeof value !== 'string' || !value.trim() || [...value].length > 120))) throw Error('非法页面说明')
+    if (page.createShortcut !== undefined && page.createShortcut !== false) throw Error('createShortcut 只能为 false')
     if (page.sharedView !== undefined && (page.sharedView !== true || page.hidden || page.navOwner !== undefined)) throw Error('sharedView 只能声明在可见入口页')
     if (!validPath(page.path) || (page.hidden !== undefined && typeof page.hidden !== 'boolean') || !/^Starter[A-Za-z][A-Za-z0-9]*$/.test(page.name) || !page.title || !entries.has(page.entry) || !icons.has(page.icon) || typeof page.component !== 'function') throw Error('非法页面声明')
   }
@@ -33,7 +38,7 @@ export function collectPages(modules) {
       // query changes and list <-> detail moves keep the view epoch. Such pages must reload on route
       // changes and discard stale reads themselves. Everything else starts a new view per URL.
       const owner = p.navOwner ? m.pages.find((item) => item.name === p.navOwner) : p
-      return { ...p, module: m.id, view: owner.sharedView ? owner.name : '' }
+      return { ...p, module: m.id, group: m.group || 'business', view: owner.sharedView ? owner.name : '' }
     })
   }).sort((a, b) => a.order - b.order)
 }
@@ -60,4 +65,13 @@ export function navigationLocation(pages, routeName, context, tenant) {
 export function nextView(current, route, tenant) {
   const view = route.meta?.view || route.fullPath
   return { view, changed: current.view !== view || current.tenant !== tenant }
+}
+
+// Open-page tabs the context still allows; resolve maps a tab path to its route name.
+export function allowedTabs(tabs, pages, context, resolve) {
+  return tabs.filter((tab) => {
+    const tenant = tab.key.slice(tab.key.lastIndexOf(':') + 1)
+    const page = pages.find((item) => item.name === resolve(tab.fullPath))
+    return !!page && canEnter(page, context, tenant)
+  })
 }

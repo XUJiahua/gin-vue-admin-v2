@@ -1,6 +1,6 @@
 <!-- Page skeleton for a business module on useCrudPage: header actions, outcome notices, search, table/cards,
      pager, addressable detail and editor. Pages supply only module-specific parts through slots:
-     cell-<key> (list cells), query (extra filters), detail (business fields, own <dl>), detail-actions (extra buttons),
+     cell-<key> (list cells), query (extra filters), before-list (content above the list, e.g. upload), detail (business fields, own <dl>), detail-actions (extra buttons),
      editor (form fields), compare (conflict comparison of one record), unknown-row (unknown-write row). -->
 <template>
   <PageContainer class="starter-crud" :title="title || t('crud.title', { module: moduleLabel })">
@@ -16,6 +16,7 @@
     <Feedback v-else-if="!crud.canRead.value" kind="info" :message="t('crud.noRead', { module: moduleLabel })" />
     <div v-else :class="['starter-crud-layout', { 'has-detail': crud.isDetail.value && crud.split.value }]">
       <section v-if="crud.showList.value" class="starter-crud-list" :aria-label="moduleLabel">
+        <slot name="before-list" />
         <StarterListQuery :searchable="searchable" :model-value="crud.searchText.value" @update:model-value="crud.setSearchText" :label="t('crud.search', { module: moduleLabel })" :placeholder="searchPlaceholder" :help="t('crud.searchHint')" :active="crud.hasFilters.value" @input="crud.scheduleSearch" @submit="crud.submitSearch" @reset="crud.resetQuery">
           <slot name="query" />
           <StarterSortSelect class="starter-crud-narrow" :fields="sortFields" :label="sortLabel" :sort="crud.sortField.value" :direction="crud.direction.value" @sort="crud.sortBy" />
@@ -41,7 +42,7 @@
     </div>
     <StarterRecordEditor :crud="crud" :title="crud.editing.value ? (editorTitle || t('crud.edit', { module: singular })) : t('crud.create', { module: singular })" :field-id="fieldId" :field-error="fieldError" :display-name="displayName" :size="editorSize">
       <slot name="editor" />
-      <template #compare="{ record }"><dl class="starter-detail-fields"><slot name="compare" :record="record" /></dl></template>
+      <template #compare="{ record, changed }"><dl class="starter-detail-fields"><slot name="compare" :record="record" :changed="changed" /></dl></template>
     </StarterRecordEditor>
     <slot />
   </PageContainer>

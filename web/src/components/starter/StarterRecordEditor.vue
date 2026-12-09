@@ -22,8 +22,8 @@
       <el-button v-if="!crud.comparison.value" :disabled="!crud.available.value || crud.saving.value" @click="crud.compareCurrent">{{ t('crud.compare') }}</el-button>
       <template v-else>
         <div class="starter-conflict-compare">
-          <section><h3>{{ t('crud.mine') }}</h3><slot name="compare" :record="crud.form.value" /></section>
-          <section><h3>{{ t('crud.theirs') }}</h3><slot name="compare" :record="crud.comparison.value" /></section>
+          <section><h3>{{ t('crud.mine') }}</h3><slot name="compare" :record="crud.form.value" :changed="crud.conflictFields.value" /></section>
+          <section><h3>{{ t('crud.theirs') }}</h3><slot name="compare" :record="crud.comparison.value" :changed="crud.conflictFields.value" /></section>
         </div>
         <FormActions>
           <el-button type="primary" :disabled="crud.saving.value" @click="crud.keepMine">{{ t('crud.keepMine') }}</el-button>
@@ -82,5 +82,6 @@ async function submit() {
 .starter-conflict { margin-block-end: 1rem; background: var(--starter-tint); }
 .starter-conflict p { margin-block: 0 .75rem; }
 .starter-conflict-compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .75rem; }
+:deep(.starter-changed) { display: inline-block; margin-inline-start: .375rem; padding: 0 .375rem; border: 1px solid var(--starter-warning); border-radius: .25rem; color: var(--starter-warning); font-size: .75rem; }
 .starter-conflict-compare h3 { margin: 0 0 .25rem; font-size: .875rem; color: var(--starter-muted); }
 </style>

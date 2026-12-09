@@ -1,7 +1,6 @@
 <template>
   <StarterCrudView :crud="crud" :module-label="moduleLabel" :singular="singular" :columns="columns" :sort-fields="sortFields" :sort-label="sortLabel" :display-name="displayName"
     :search-placeholder="t('crud.searchBy', { field: fieldLabel('title') })" :field-id="f.fieldId" :field-error="fieldError">
-    <template #detail="{ record }"><dl class="starter-detail-fields"><dt>{{ fieldLabel('title') }}</dt><dd>{{ valueText(record.title) }}</dd></dl></template>
     <template #editor>
       <el-form-item :label="fieldLabel('title')" :for="f.fieldId('title')" :error="f.hasError('title') ? fieldError('title') : ''">
         <p :id="f.helpId('title')" class="starter-field-help">{{ fieldHelp('title') }}</p>
@@ -9,7 +8,7 @@
         <template #error="{ error: message }"><p :id="f.errorId('title')" class="starter-field-error">{{ message }}</p></template>
       </el-form-item>
     </template>
-    <template #compare="{ record }"><dt>{{ fieldLabel('title') }}</dt><dd>{{ valueText(record.title) }}</dd></template>
+    <template #compare="{ record, changed }"><dt>{{ fieldLabel('title') }}</dt><dd>{{ valueText(record.title) }}<ChangedMark v-if="changed.includes('title')" /></dd></template>
   </StarterCrudView>
 </template>
 <script setup>
@@ -19,6 +18,7 @@ import { locale, t } from '@/starter/locale'
 import { useCrudFields, useCrudPage } from '@/starter/crud'
 import * as api from '@/api/starter/projects'
 import StarterCrudView from '@/components/starter/StarterCrudView.vue'
+import ChangedMark from '@/components/starter/ChangedMark.vue'
 // Only translated text resources are data; DTO and UI structure are explicit below.
 const moduleLocales = {"en-US":{"label":"Projects","singular":"project","fields":{"title":{"label":"Project name","help":"Enter a clear name so people can find this record."}}},"zh-CN":{"label":"项目","singular":"项目","fields":{"title":{"label":"项目名称","help":"填写清晰的业务名称，便于查找。"}}}}
 const moduleLabel = computed(() => moduleLocales[locale.value].label)

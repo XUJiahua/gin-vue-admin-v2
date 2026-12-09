@@ -1,9 +1,10 @@
+import { watch } from 'vue'
 import { t } from './locale'
 import { session } from './session'
 import { ElMessageBox } from 'element-plus'
 import { application, chooseTenant, commitNavigation, refreshContext } from './context'
 import { pages } from './modules'
-import { canEnter } from './modules/registry'
+import { allowedTabs, canEnter } from './modules/registry'
 import { pauseForModal } from './presentation'
 let navigationSeq = 0
 let confirmation = null
@@ -25,7 +26,12 @@ export function cancelNavigationConfirmation() {
   confirmation = null; cancelConfirmation = null
   ElMessageBox.close()
 }
+// Remove open-page tabs whose page the confirmed context no longer allows (permission or tenant loss).
+export function pruneApplicationTabs(router, context = application.context) {
+  application.tabs = allowedTabs(application.tabs, pages, context, (path) => router.resolve(path).name)
+}
 export function installApplicationNavigation(router) {
+  watch(() => application.context?.capabilities.fingerprint, (now, before) => { if (before && now !== before) pruneApplicationTabs(router) })
   router.beforeEach(async (to) => {
     if (!to.meta.starterBusiness && !application.location) return true
     const seq = ++navigationSeq

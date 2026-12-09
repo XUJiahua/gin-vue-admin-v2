@@ -5,7 +5,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId,
 import { useRoute, useRouter } from 'vue-router'
 import { actionScope, canAct } from '@/starter/permissions'
 import { isUnknownMutation } from '@/starter/errors'
-import { readPage, invalidResponse, validRecordId } from '@/starter/records'
+import { readPage, invalidResponse, validRecordId, ownerValue } from '@/starter/records'
 import { refreshContext } from '@/starter/context'
 import { usePageContext, confirmAction, useDirty, usePageLoader, errorText } from '@/starter/page'
 import { useModalPause } from '@/starter/presentation'
@@ -50,6 +50,7 @@ export function useCrudPage(options) {
   const defaultSort = options.defaultSort || { sort: 'updatedAt', direction: 'desc' }
   const filterOptions = options.filterOptions || {}
 
+  const recordValue = (row) => options.recordValue(ownerValue(row))
   const rows = ref([]), offset = ref(0), hasMore = ref(false), count = ref(null), listLoading = ref(false), listLoaded = ref(false)
   const detail = ref(null), detailLoading = ref(false)
   const failure = shallowRef(null), outcomeUnknown = ref(false), unknownRows = ref(null)
@@ -80,6 +81,8 @@ export function useCrudPage(options) {
     return err.stale ? '' : err.queryInvalid ? t('error.invalidQuery') : err.invalidResponse ? t('error.invalidResponse') : read && !err.response ? t('common.readFailed') : errorText(err)
   })
   const dirty = computed(() => editorOpen.value && JSON.stringify(form.value) !== originalForm)
+  // Fields whose saved value differs from my input, for the side-by-side conflict comparison.
+  const conflictFields = computed(() => comparison.value ? Object.keys(form.value).filter((key) => JSON.stringify(form.value[key]) !== JSON.stringify(comparison.value[key])) : [])
   useModalPause(editorOpen)
   useDirty(() => dirty.value)
 
@@ -97,7 +100,7 @@ export function useCrudPage(options) {
       const state = readQuery()
       const page = readPage(await options.api.list(tenant.value, state.offset, state.query), { limit: PAGE_SIZE, offset: state.offset })
       if (current !== listRequest) return
-      rows.value = page.rows.map(options.recordValue); hasMore.value = page.hasMore; count.value = page.count; listLoaded.value = true
+      rows.value = page.rows.map(recordValue); hasMore.value = page.hasMore; count.value = page.count; listLoaded.value = true
     } catch (err) { if (current === listRequest) { rows.value = []; hasMore.value = false; count.value = null; failure.value = { err, read: true } } }
     finally { if (current === listRequest) listLoading.value = false }
     if (current === listRequest && returnFocusId && !isDetail.value) { const id = returnFocusId; returnFocusId = ''; await nextTick(); rowLinks.get(id)?.focus() }
@@ -109,7 +112,7 @@ export function useCrudPage(options) {
     const known = rows.value.find((row) => row.id === routeId.value)
     if (known) detail.value = known; else { detail.value = null; detailLoading.value = true }
     try {
-      const value = options.recordValue((await options.api.get(tenant.value, routeId.value)).data)
+      const value = recordValue((await options.api.get(tenant.value, routeId.value)).data)
       if (current === detailRequest) detail.value = value
     } catch (err) { if (current === detailRequest) { detail.value = null; failure.value = { err, read: true } } }
     finally { if (current === detailRequest) detailLoading.value = false }
@@ -125,6 +128,14 @@ export function useCrudPage(options) {
   watch(() => route.fullPath, () => { result.value = null })
   usePageLoader(load)
   onMounted(load)
+  // Workspace "New" shortcut: open the editor once, then drop the flag from the URL.
+  onMounted(async () => {
+    if (route.query.create !== '1') return
+    const query = { ...route.query }
+    delete query.create
+    await router.replace({ query })
+    if (canCreate.value) openEditor()
+  })
   onBeforeUnmount(() => clearTimeout(searchTimer))
 
   function pushQuery(next, { replace = false } = {}) {
@@ -163,8 +174,10 @@ export function useCrudPage(options) {
   const setDetailHeading = (el) => { detailHeading.value = el }
   const rowLink = (id) => (el) => { if (el) rowLinks.set(id, el.$el || el); else rowLinks.delete(id) }
 
+  // List or detail loading does not block opening the editor (buttons stay disabled meanwhile);
+  // pending saves and unknown outcomes do.
   function openEditor(row = null) {
-    if (busy.value) return
+    if (!available.value || saving.value || outcomeUnknown.value) return
     editing.value = row ? { ...row } : null; targetTenant = tenant.value
     form.value = options.toForm(row); originalForm = JSON.stringify(form.value)
     failure.value = null; fieldErrors.value = []; conflict.value = false; comparison.value = null; unknownRows.value = null; editorOpen.value = true
@@ -211,7 +224,7 @@ export function useCrudPage(options) {
   async function compareCurrent() {
     if (!editing.value || !available.value || loading.value) return
     saving.value = true
-    try { comparison.value = options.recordValue((await options.api.get(targetTenant, editing.value.id)).data) } catch (err) { failure.value = { err, read: true } } finally { saving.value = false }
+    try { comparison.value = recordValue((await options.api.get(targetTenant, editing.value.id)).data) } catch (err) { failure.value = { err, read: true } } finally { saving.value = false }
   }
   // Keep my input and adopt the current version; the write is never replayed automatically.
   function keepMine() { if (!comparison.value) return; editing.value = { ...comparison.value }; comparison.value = null; conflict.value = false; failure.value = null }
@@ -226,7 +239,7 @@ export function useCrudPage(options) {
     if (!canRead.value || !available.value || loading.value) return
     saving.value = true
     const q = [...String(options.unknownQuery ? options.unknownQuery(form.value) : '').trim()].slice(0, 100).join('')
-    try { unknownRows.value = readPage(await options.api.list(targetTenant, 0, { q, sort: options.sortFields.includes('createdAt') ? 'createdAt' : 'id', direction: 'desc' })).rows.map(options.recordValue) }
+    try { unknownRows.value = readPage(await options.api.list(targetTenant, 0, { q, sort: options.sortFields.includes('createdAt') ? 'createdAt' : 'id', direction: 'desc' })).rows.map(recordValue) }
     catch (err) { failure.value = { err, read: true } } finally { saving.value = false }
   }
   async function finishUnknown() { try { await confirmAction(t('crud.closeUnknown'), t('crud.finishUnknown')); outcomeUnknown.value = false; unknownRows.value = null; return true } catch { return false } }
@@ -248,7 +261,7 @@ export function useCrudPage(options) {
     searchText, sortField, direction, filterValues, scheduleSearch, submitSearch, sortBy, page, resetQuery, closeDetail,
     setDetailHeading, rowLink, dismissResult, setSearchText, setResult, mutate, targetTenant: () => targetTenant, setTargetTenant: (value) => { targetTenant = value },
     // editor
-    editorOpen, editing, form, fieldErrors, conflict, comparison, saving, dirty, openEditor, save, closeEditor, beforeEditorClose,
+    editorOpen, editing, form, fieldErrors, conflict, comparison, conflictFields, saving, dirty, openEditor, save, closeEditor, beforeEditorClose,
     compareCurrent, keepMine, useTheirs,
     // outcomes
     failure, error, result, outcomeUnknown, unknownRows, recoverReading, inspectUnknown, finishUnknown, destroy, copyId, load

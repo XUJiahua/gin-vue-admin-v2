@@ -5,7 +5,6 @@
     :disabled-message="enabled ? '' : t('customers.disabled')" :forbidden-message="t('customers.noAccess')">
     <template #cell-phone="{ row }">{{ row.phone || t('common.notProvided') }}</template>
     <template #detail="{ record }"><dl class="starter-detail-fields">
-      <dt>{{ t('customers.name') }}</dt><dd>{{ record.name }}</dd>
       <dt>{{ t('customers.phone') }}</dt><dd>{{ record.phone || t('common.notProvided') }}</dd>
     </dl>
     </template>
@@ -16,9 +15,9 @@
         <template #error="{ error: message }"><p :id="f.errorId(field)" class="starter-field-error">{{ message }}</p></template>
       </el-form-item>
     </template>
-    <template #compare="{ record }">
-      <dt>{{ t('customers.name') }}</dt><dd>{{ record.name }}</dd>
-      <dt>{{ t('customers.phone') }}</dt><dd>{{ record.phone || t('common.notProvided') }}</dd>
+    <template #compare="{ record, changed }">
+      <dt>{{ t('customers.name') }}</dt><dd>{{ record.name }}<ChangedMark v-if="changed.includes('name')" /></dd>
+      <dt>{{ t('customers.phone') }}</dt><dd>{{ record.phone || t('common.notProvided') }}<ChangedMark v-if="changed.includes('phone')" /></dd>
     </template>
   </StarterCrudView>
 </template>
@@ -29,6 +28,7 @@ import { t } from '@/starter/locale'
 import { useCrudFields, useCrudPage } from '@/starter/crud'
 import { getCustomer, listCustomers, createCustomer, updateCustomer, deleteCustomer } from '@/api/starter/customers'
 import StarterCrudView from '@/components/starter/StarterCrudView.vue'
+import ChangedMark from '@/components/starter/ChangedMark.vue'
 const api = { list: listCustomers, get: getCustomer, create: (tenant, v) => createCustomer(tenant, v.name, v.phone), update: (tenant, row, v) => updateCustomer(tenant, row, v.name, v.phone), remove: deleteCustomer }
 const singular = computed(() => t('customers.singular'))
 const sortFields = ['id', 'name', 'createdAt', 'updatedAt']

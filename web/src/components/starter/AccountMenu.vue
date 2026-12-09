@@ -3,6 +3,7 @@
     <button ref="trigger" type="button" class="account-trigger" :aria-label="t('shell.accountMenu', { name })" :aria-controls="id" :aria-expanded="opened" :popovertarget="nativePopover ? id : undefined" :style="{ anchorName: anchor }" @focus="dismissActionHints" @click="toggleFallback"><el-icon aria-hidden="true"><User /></el-icon></button>
     <div ref="panel" :id="id" class="account-panel" :popover="nativePopover ? 'auto' : undefined" :hidden="!nativePopover && !opened" :style="{ positionAnchor: anchor, '--account-top': top, '--account-end': end }" @beforetoggle="beforeToggle" @toggle="onToggle">
       <p>{{ t('shell.account') }}<strong>{{ name }}</strong></p>
+      <div v-if="$slots.default" class="account-settings"><slot /></div>
       <el-button :disabled="busy" :loading="busy" @click="signOut">{{ t('shell.logout') }}</el-button>
     </div>
   </div>
@@ -54,6 +55,7 @@ onUnmounted(() => {
 .account-panel { position: fixed; inset: auto; inset-block-start: var(--account-top); inset-inline-end: var(--account-end); box-sizing: border-box; inline-size: min(18rem, calc(100dvw - 1rem)); max-block-size: calc(100dvh - 1rem); margin: 0; padding: 1rem; border: 1px solid var(--starter-border); border-radius: .75rem; background: var(--starter-surface); color: var(--starter-text); box-shadow: 0 .5rem 1.5rem #09142626; overflow: auto; z-index: 2006; }
 .account-panel p { margin: 0 0 .75rem; overflow-wrap: anywhere; }
 .account-panel strong { display: block; }
+.account-settings { border-block: 1px solid var(--starter-border); padding-block: .75rem; margin-block-end: .75rem; }
 @supports (position-area: block-end) {
   .account-panel[popover] { inset: auto; position-area: block-end span-inline-start; position-try-fallbacks: flip-block, flip-inline; margin-block-start: .5rem; }
 }

@@ -9,7 +9,6 @@
     <template #cell-status="{ row }"><StatusBadge :label="enumText('status', row.status)" :tone="enumTone('status', row.status)" /></template>
     <template #detail="{ record }">
       <dl class="starter-detail-fields">
-        <dt>{{ fieldLabel('title') }}</dt><dd>{{ valueText('title', record.title) }}</dd>
         <dt>{{ fieldLabel('status') }}</dt><dd><StatusBadge :label="enumText('status', record.status)" :tone="enumTone('status', record.status)" /></dd>
         <dt>{{ fieldLabel('priority') }}</dt><dd>{{ valueText('priority', record.priority) }}</dd>
         <dt>{{ fieldLabel('urgent') }}</dt><dd>{{ valueText('urgent', record.urgent) }}</dd>
@@ -45,11 +44,11 @@
         </el-form-item>
       </fieldset>
     </template>
-    <template #compare="{ record }">
-      <dt>{{ fieldLabel('title') }}</dt><dd>{{ valueText('title', record.title) }}</dd>
-      <dt>{{ fieldLabel('status') }}</dt><dd>{{ valueText('status', record.status) }}</dd>
-      <dt>{{ fieldLabel('priority') }}</dt><dd>{{ valueText('priority', record.priority) }}</dd>
-      <dt>{{ fieldLabel('urgent') }}</dt><dd>{{ valueText('urgent', record.urgent) }}</dd>
+    <template #compare="{ record, changed }">
+      <dt>{{ fieldLabel('title') }}</dt><dd>{{ valueText('title', record.title) }}<ChangedMark v-if="changed.includes('title')" /></dd>
+      <dt>{{ fieldLabel('status') }}</dt><dd>{{ valueText('status', record.status) }}<ChangedMark v-if="changed.includes('status')" /></dd>
+      <dt>{{ fieldLabel('priority') }}</dt><dd>{{ valueText('priority', record.priority) }}<ChangedMark v-if="changed.includes('priority')" /></dd>
+      <dt>{{ fieldLabel('urgent') }}</dt><dd>{{ valueText('urgent', record.urgent) }}<ChangedMark v-if="changed.includes('urgent')" /></dd>
     </template>
   </StarterCrudView>
 </template>
@@ -61,9 +60,10 @@ import { formatNumber } from '@/starter/format'
 import { useCrudFields, useCrudPage } from '@/starter/crud'
 import * as api from '@/api/starter/generated/workorders'
 import StarterCrudView from '@/components/starter/StarterCrudView.vue'
+import ChangedMark from '@/components/starter/ChangedMark.vue'
 import StatusBadge from '@/components/starter/StatusBadge.vue'
 // Only translated text resources are emitted as data; DTO and UI structure are compiled below.
-const moduleLocales = {"en-US":{"label":"Work orders","fields":{"priority":{"label":"Priority","help":"Enter the business quantity or level for this record."},"status":{"label":"Status","help":"Choose the state that matches the business progress.","enumLabels":{"closed":"Closed","in_progress":"In progress","open":"Open and awaiting review"}},"title":{"label":"Title","help":"Use a clear business name so people can find this record."},"urgent":{"label":"Urgent","help":"Indicate whether this property applies to the record."}},"groups":{"details":"Details"}},"zh-CN":{"label":"工单","fields":{"priority":{"label":"优先级","help":"填写本条记录的业务数量或级别。"},"status":{"label":"状态","help":"选择符合当前业务进度的状态。","enumLabels":{"closed":"已关闭","in_progress":"处理中","open":"待处理"}},"title":{"label":"标题","help":"填写清晰的业务名称，便于查找。"},"urgent":{"label":"紧急","help":"明确本条记录是否具备此属性。"}},"groups":{"details":"基本信息"}}}
+const moduleLocales = {"en-US":{"label":"Work orders","description":"Record and follow up on work items.","fields":{"priority":{"label":"Priority","help":"Enter the business quantity or level for this record."},"status":{"label":"Status","help":"Choose the state that matches the business progress.","enumLabels":{"closed":"Closed","in_progress":"In progress","open":"Open and awaiting review"}},"title":{"label":"Title","help":"Use a clear business name so people can find this record."},"urgent":{"label":"Urgent","help":"Indicate whether this property applies to the record."}},"groups":{"details":"Details"}},"zh-CN":{"label":"工单","description":"记录和跟进待处理事项。","fields":{"priority":{"label":"优先级","help":"填写本条记录的业务数量或级别。"},"status":{"label":"状态","help":"选择符合当前业务进度的状态。","enumLabels":{"closed":"已关闭","in_progress":"处理中","open":"待处理"}},"title":{"label":"标题","help":"填写清晰的业务名称，便于查找。"},"urgent":{"label":"紧急","help":"明确本条记录是否具备此属性。"}},"groups":{"details":"基本信息"}}}
 const moduleLabel = computed(() => moduleLocales[locale.value].label)
 const fieldLabel = field => moduleLocales[locale.value].fields[field].label
 function constraintText(field) {
