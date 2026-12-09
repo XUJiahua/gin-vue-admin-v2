@@ -29,18 +29,32 @@ const injectedTitles=new Set([
  'fresh embedded workorder page uses Chinese captions and identifiable unknown status',
  'two generated instances in one Vue app isolate description IDs through lifecycle changes'
 ])
+const actionStates=[
+ ['not-found',/element\(s\) not found/i],
+ ['not-visible',/Received:\s*hidden|element is not visible/i],
+ ['not-enabled',/Received:\s*disabled|element is not enabled/i],
+ ['pointer-blocked',/intercepts pointer events/i],
+ ['unstable',/element is not stable/i],
+ ['detached',/element was detached|element is not attached/i],
+ ['ambiguous',/strict mode violation/i]
+]
 function failureDiagnostic(spec,result){
  if(!['failed','timedOut','interrupted'].includes(result.status))return {}
  const errors=[result.error,...(Array.isArray(result.errors)?result.errors.slice(0,8):[])].filter(Boolean)
  const error=errors[0],message=typeof error?.message==='string'?error.message.slice(0,2048).replace(/\x1b\[[0-9;]*m/g,''):''
  const kind=result.status==='timedOut'||error?.name==='TimeoutError'?'timeout':error?.name==='AssertionError'||message.includes('expect(')?'assertion':'unknown'
  const expected=typeof spec.file==='string'?spec.file.replaceAll('\\','/'):'',bounded=n=>Number.isSafeInteger(n)&&n>0&&n<=1000000
- let location=null
+ let location=null,actionState
  for(const detail of errors){
   const at=detail.location,file=typeof at?.file==='string'?at.file.replaceAll('\\','/'):''
-  if(expected&&(file===expected||file.endsWith('/'+expected))&&bounded(at.line)&&bounded(at.column)){location={file:spec.file,line:at.line,column:at.column};break}
+  if(expected&&(file===expected||file.endsWith('/'+expected))&&bounded(at.line)&&bounded(at.column)){
+   location={file:spec.file,line:at.line,column:at.column}
+   const text=typeof detail.message==='string'?detail.message.slice(0,2048).replace(/\x1b\[[0-9;]*m/g,''):''
+   actionState=actionStates.find(([,pattern])=>pattern.test(text))?.[0]
+   break
+  }
  }
- return {failure:{kind,location}}
+ return {failure:{kind,location,...(actionState?{actionState}:{})}}
 }
 export function caseResults(raw,project){
  const rows=[]

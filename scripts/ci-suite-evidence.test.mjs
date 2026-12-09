@@ -32,6 +32,28 @@ test('a generic test timeout retains the reported same-spec blocked action locat
  const raw={suites:[{specs:[{file:'generated.spec.js',tests:[{results:[result]}]}]}]}
  assert.deepEqual(caseResults(raw)[0].attempts[0].failure,{kind:'timeout',location:{file:'generated.spec.js',line:222,column:7}})
 })
+test('same-spec framework action states expose only finite enums without private text',()=>{
+ const examples=[['element(s) not found','not-found'],['Received: hidden','not-visible'],['element is not enabled','not-enabled'],['subtree intercepts pointer events','pointer-blocked'],['element is not stable','unstable'],['element was detached','detached'],['strict mode violation','ambiguous']]
+ for(const [message,expected] of examples){
+  const error={message:message+' private-cookie https://private.invalid/secret',location:{file:'/owned/generated.spec.js',line:211,column:27}}
+  const raw={specs:[{file:'generated.spec.js',tests:[{results:[{status:'failed',error}]}]}]}
+  const failure=caseResults(raw)[0].attempts[0].failure
+  assert.equal(failure.actionState,expected);assert.deepEqual(failure.location,{file:'generated.spec.js',line:211,column:27})
+  assert.ok(!JSON.stringify(failure).includes('private'))
+ }
+})
+test('action state never comes from a foreign or unlocated error or successful result',()=>{
+ for(const result of [{status:'failed',error:{message:'Received: hidden',location:{file:'foreign.spec.js',line:1,column:1}}},{status:'failed',error:{message:'element(s) not found'}},{status:'passed',error:{message:'Received: hidden',location:{file:'generated.spec.js',line:1,column:1}}}]){
+  const raw={specs:[{file:'generated.spec.js',tests:[{results:[result]}]}]}
+  assert.equal(caseResults(raw)[0].attempts[0].failure?.actionState,undefined)
+ }
+})
+test('bounded secondary action state preserves the primary timeout kind and original errors',()=>{
+ const result={status:'timedOut',error:{message:'Test timeout exceeded'},errors:[{message:'element was detached',location:{file:'generated.spec.js',line:212,column:1}}]},before=JSON.stringify(result)
+ const raw={specs:[{file:'generated.spec.js',tests:[{results:[result]}]}]}
+ assert.deepEqual(caseResults(raw)[0].attempts[0].failure,{kind:'timeout',location:{file:'generated.spec.js',line:212,column:1},actionState:'detached'})
+ assert.equal(JSON.stringify(result),before)
+})
 async function fixture(request={[suite]:2}){
  const home=await fs.mkdtemp(join(tmpdir(),'ci-suite-')),records={}
  const write=async(p,v)=>{await fs.mkdir(join(p,'..'),{recursive:true});const bytes=JSON.stringify(v);await fs.writeFile(p,bytes);return sha(bytes)}

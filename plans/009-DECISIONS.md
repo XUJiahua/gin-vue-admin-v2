@@ -1807,3 +1807,22 @@ All instance ID/description/lifecycle/no-mutation assertions, case identity,
 deadline and original single-instance keyboard checks remain. No permission,
 schema, runtime or budget impact. Validate the original named case and lint,
 then exact-head CI; keep all previous failed/passed Sources separately.
+
+### Finite action-state attribution for keyless CI
+
+E9 CI fails the new own-list visibility assertion at generated.spec211, before
+click. Same-version original and two bounded state schedules pass locally; the
+already-expanded ArrowDown precondition also passes once. Do not apply a focus,
+select-toggle or product fix without a demonstrated defect.
+
+Extend only the existing failureDiagnostic formatter: an error with the existing
+same-spec location may additionally map bounded framework text to a fixed enum
+(not-found/not-visible/not-enabled/pointer-blocked/unstable/detached/ambiguous).
+Unknown/foreign errors add no field. Preserve kind/location, success shape,
+selection, retry/deadline, original case and receipt/safety semantics. Never
+export error text, locator, DOM, URL, values, arbitrary error names or payload.
+AC1: finite known classes survive with no sensitive text. AC2: unknown and
+foreign positions stay unknown. AC3: original identity/receipt regression suite
+remains green. Verification is pure formatter units and syntax; no browser or
+service is needed for this diagnostic-only delta. Final exact-head CI remains
+required; this does not explain or repair historical CI failures.

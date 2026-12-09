@@ -2665,3 +2665,18 @@ The production tree and feature branch exclude that controlled CSS overlay.
 Bind the first select's own list by aria-controls and add visibility/enabled
 preconditions to the existing real click. No forced/hidden click, removed
 assertion, timing budget or product behavior change. Original CI failure remains.
+
+E9 real CI dual-instance failure is now a visibility assertion at211, not its
+click. A single test-only239b already-expanded precondition run passes23.29s
+(raw e1c56041daa93560f9bcfaeab28bc0014d6acb91982c927367b8d6b2d02b8c91),
+expanded=true/mutations0 before original Enter. No product/select behavior is
+changed. Preserve these non-reproductions and the CI red. The next diagnostic
+delta only maps bounded same-spec framework error text to fixed action-state
+enums in the existing result formatter, with pure privacy/unknown/receipt tests.
+
+Three pure regressions first returned childexit1 (1pass/2fail), rawSHA
+29dfb871b328a91bbc7e3903c92a186404926b53011b0ae1eb25d2a79c4df650.
+After the finite same-spec mapping, the entire existing receipt suite passes
+27/27, including unchanged rejection matrices. Syntax and diff checks pass.
+Unknown messages keep their prior shape and no original error object is mutated.
+This remains reporting only, not a repair or explanation of either CI failure.
