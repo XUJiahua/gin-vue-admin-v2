@@ -1479,3 +1479,31 @@ are serialized only by the existing private runtime logger. The gateway captures
 its generated UUID directly, rather than reading a caller or upstream header.
 A compile-only runtime package check validates that logger wiring; no runtime
 application, SQL fixture or network listener is started for these units.
+
+
+## Resume PR26 on accepted UI modernization base (2026-12-10)
+
+User explicitly requests rebasing the tunnel branch onto romantic-stingray,
+feat/ui-shell-members-attachments at eff01b57f6d4a77cf9a967d0da818e11fb1e15d5.
+Last committed tunnel checkpoint is cecd47c8e10c6aab8d1dfaa0d516bc61eebfef33.
+Preserve merge topology with rebase-merges; retain both business/UI and optional
+advanced-module intent. Scope includes adapting shared CRUD/generator v5,
+account/navigation controls, verifier identities and the new no-private-key CI
+policy. Existing auth/tenant/owner, schema checksums, finite transport,13 case
+identities, cleanup and independent minimum/restore gates remain requirements.
+Permission matrix unchanged; schema impact limited to retaining the existing
+append-only tunnel migration without collisions. No new business behavior.
+
+AC1: exact UI commit is ancestor of completed feature head; conflicts resolved.
+AC2: new UI/CRUD/count/owner/member/upload contracts and generator v5 survive.
+AC3: default-off tunnel registration and original acceptance/security gates survive.
+AC4: no obsolete cipher/key CI dependency is restored; diagnostics remain finite.
+AC5: affected development checks precede immutable final delivery verification;
+historical passes retain their original Source/Build and do not approve new head.
+
+Preserve old checkpoints and unfinished diagnostics separately. Do not restart the
+flagged Worker/probe, weaken assertions or change budgets to obtain green. No main
+merge/deploy/resource cleanup. First run graph/diff, CI/runner syntax and units,
+then affected Go/frontend checks; evaluate final local acceptance by the new base
+matrix. Any unfinished failure-snapshot draft remains untested until deliberately
+completed on the integrated base; do not import it as a finished repair.

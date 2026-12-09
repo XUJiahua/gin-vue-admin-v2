@@ -2347,3 +2347,12 @@ only, not a reproduction or repair of the latest required CI503; PR head and old
 32AC are untouched, no push/CI/Ready/merge. Full delivery remains blocked.
 Exact command/cwd/argv hashes and results remain outside the source tree in
 proxy-diagnostic-67c6ce05/development-results.json.
+
+
+2026-12-10 context restored from committed cecd plus hashed external evidence.
+Current-head historical push failure remains unresolved; parallel PR success does
+not supersede it. New user direction is explicit: rebase tunnel onto UI branch
+romantic-stingray, not rebase that UI branch. Source checkpoint/unfinished patch
+and old private/ordinary evidence retained. UI base changes include shared CRUD,
+generator v5, count/owner DTOs, account/navigation and no-private-key CI. This
+entry records integration scope before implementation, not new acceptance.
