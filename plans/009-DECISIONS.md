@@ -1791,3 +1791,19 @@ AC3: malformed/unknown stage names and success expose no extra stage value.
 No permission/schema/runtime/protocol/budget/CI DAG changes. Verify with ordinary
 in-memory summary tests and the existing private stage command test; no new
 services, retry, browser or cancellation experiment is required for this change.
+
+### Dual-instance field oracle binds its own popup
+
+The CI failure is now localized to the global option click at generated.spec207.
+The original case passes with the exact CI-version headless shell; a single
+test-only controlled two-second enter/actual-finish schedule also passes with two
+animations, first combobox focus and visible list preserved. Do not change
+product focus/transition code or claim historical CI cause closure.
+
+Correct the source-visible locator ambiguity only: when two generated selects
+coexist, select the first field's list through its actual aria-controls binding,
+require that list visible and the exact option enabled, then keep the real click.
+All instance ID/description/lifecycle/no-mutation assertions, case identity,
+deadline and original single-instance keyboard checks remain. No permission,
+schema, runtime or budget impact. Validate the original named case and lint,
+then exact-head CI; keep all previous failed/passed Sources separately.

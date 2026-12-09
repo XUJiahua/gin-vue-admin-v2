@@ -2652,3 +2652,16 @@ the outer reporting shell exited0, not a green unittest). After preserving only
 allowlisted failed timing stages, all4 PublicStageSummary tests pass, including
 the real private ci-step command/exit7 and malformed/unknown/success negatives.
 This improves attribution only; it does not resolve the historical CI assertion.
+
+### Dual-instance oracle scope correction, not a focus fix
+
+8be original case with the same Chrome149.0.7827.55 headless-shell passes once
+(23.01s, raw b84e954ace531b32f78965b4ba19b635f9b6cd6aed73984863b4cc55d590b817).
+Independent test-only94793 controlled enter schedule also passes once (24.39s,
+raw a06dc393ce6f6f5781cf09e0646fa5ef0d35f354422e545291759608ee4ded56):
+two actual animations; before/after first focus, combobox focus and visible list
+all true. This does not reproduce or explain CI; stop the focus-fix hypothesis.
+The production tree and feature branch exclude that controlled CSS overlay.
+Bind the first select's own list by aria-controls and add visibility/enabled
+preconditions to the existing real click. No forced/hidden click, removed
+assertion, timing budget or product behavior change. Original CI failure remains.

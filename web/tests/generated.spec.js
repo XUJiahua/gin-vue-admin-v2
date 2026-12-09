@@ -205,12 +205,15 @@ test('two generated instances in one Vue app isolate description IDs through lif
   for (const [value, caption] of [[initial.first, firstCaption], [initial.second, secondCaption]]) {
     expect(value).toMatchObject({ ownId: value.id, ownText: caption, resolvedText: caption, resolvesOwn: true, occurrences: 1 })
   }
-  // Two modal editors are open; the top one keeps keyboard focus, so drive the lower editor's own
-  // select through its real click handlers instead of keyboard input.
-  const firstCombo = firstDialog.getByRole('combobox', { name: '状态', includeHidden: true })
-  await firstCombo.evaluate((input) => input.closest('.el-select__wrapper').click())
-  const firstList = page.locator(`[id="${await firstCombo.getAttribute('aria-controls')}"]`)
-  await firstList.getByRole('option', { name: '已关闭', exact: true, includeHidden: true }).evaluate((option) => option.click())
+  const firstStatus = firstDialog.getByRole('combobox', { name: '状态', includeHidden: true })
+  await firstStatus.press('Enter')
+  const popupId = await firstStatus.getAttribute('aria-controls')
+  expect(popupId).toBeTruthy()
+  const firstList = page.locator(`[id="${popupId}"]`)
+  await expect(firstList).toBeVisible()
+  const closedOption = firstList.getByRole('option', { name: '已关闭', exact: true })
+  await expect(closedOption).toBeEnabled()
+  await closedOption.click()
   await expect.poll(() => relation(a)).toMatchObject({ id: null, ownId: null })
   await expect.poll(() => relation(b)).toEqual(initial.second)
   expect(await page.evaluate((id) => document.getElementById(id) === null, initial.first.id)).toBe(true)
