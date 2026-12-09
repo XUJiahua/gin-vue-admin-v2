@@ -2523,3 +2523,13 @@ original generated test already supplies a real router/drawer red regression;
 its accepted list move must hide the editor before Back. Validate that test, plus
 the existing dirty browser-Back cancellation case, lint/state/build. Schema and
 permission matrices unchanged. No new framework, endpoint or global registry.
+
+
+Shared editor correction is green on the complete original generated detail
+case (be03 root, exact child, all generated product SHA still unchanged), plus
+the original browser Back/current-tab dirty cancellation case at exactbe03
+(21.65s exit0, clean/unchanged/checkout removed). Web state52 and lint pass.
+The English no-enum mobile fixture has the identical exact-name mismatch at its
+return anchor; include its actual visible arrow while retaining return/filter
+assertions. One original inventory producer validates its three cases. No new
+behavior change beyond the committed-path editor dismissal.

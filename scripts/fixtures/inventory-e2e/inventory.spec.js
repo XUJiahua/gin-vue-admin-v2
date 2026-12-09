@@ -54,7 +54,7 @@ for (const width of [1280, 320]) test(`no-enum default product boolean filter, d
   await expect(dialog).toBeHidden()
   expect(updates).toBe(1)
   if (width >= 1024) await page.getByRole('button', { name: 'Close details', exact: true }).click()
-  else await page.getByRole('link', { name: 'Back to Inventory', exact: true }).click()
+  else await page.getByRole('link', { name: '← Back to Inventory', exact: true }).click()
   await expect(page).toHaveURL(/filter.enabled=false/)
   await expect(detail.filter({ visible: true })).toHaveCount(0)
 })
