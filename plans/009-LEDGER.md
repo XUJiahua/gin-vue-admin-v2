@@ -2500,3 +2500,26 @@ sidebar is also complementary. Scope only the exact record.title region; do not
 change the UI or infer that sidebar persistence is a navigation failure. Recheck
 only this original case on the unchanged generated child product. Preserve the
 27a follow-up and original10/2 reports.
+
+
+### Confirmed shared-view editor lifecycle defect
+
+The2a original generated detail case reaches list URL with the named detail gone,
+but the dirty editor is still visible (failure :128). Source useCrudPage keeps
+its editor across shared-view id/query moves; only its notice resets on route
+commit. Ranked explanations: (1) persistent shared component retains editor state,
+matching source and the completed-navigation snapshot; (2) drawer exit animation
+would eventually hide it, contradicted by timeout and editorOpen having no path
+reset; (3) navigation did not commit, contradicted by exact list URL and absent
+named detail. Original Back then meets another dirty guard. No cancellation or
+gateway inference is involved.
+
+Minimal production correction: at the existing committed route.fullPath watcher,
+close the editor as existing closeEditor does, without changing its draft data,
+unknown-outcome flags, authorizations, epochs or request lifetimes. A rejected
+navigation leaves route.fullPath unchanged, so Continue Editing retains its draft.
+Do not react to permission refresh or proposed URL/hash independently. The exact
+original generated test already supplies a real router/drawer red regression;
+its accepted list move must hide the editor before Back. Validate that test, plus
+the existing dirty browser-Back cancellation case, lint/state/build. Schema and
+permission matrices unchanged. No new framework, endpoint or global registry.
