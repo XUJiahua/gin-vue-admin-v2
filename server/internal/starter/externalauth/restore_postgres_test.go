@@ -109,7 +109,7 @@ func restoreOwned(t *testing.T, d restoreDataset) {
 		t.Fatal("unsafe dedicated restore container")
 	}
 	labels := rows[0].Config.Labels
-	for k, v := range map[string]string{"task": d.Task, "purpose": "baseline-dataset", "starter.dataset": d.DatasetID, "starter.allocation": d.AllocationID, "starter.manager": d.ManagerID} {
+	for k, v := range map[string]string{"task": d.Task, "purpose": "tunnel-restore-dataset", "starter.dataset": d.DatasetID, "starter.allocation": d.AllocationID, "starter.manager": d.ManagerID} {
 		if v == "" || labels[k] != v {
 			t.Fatal("recovery container ownership mismatch")
 		}

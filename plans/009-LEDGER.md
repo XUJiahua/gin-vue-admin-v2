@@ -2629,3 +2629,8 @@ independent restore once on the corrected profile after the currently running
 4507 full verification naturally completes; no cancellation or resource overlap.
 The final corrected frozen candidate also requires complete verify/explicit PG
 under the repo matrix, and exact final CI;4507 is not relabeled as that Source.
+
+Incremental Spec review caught the actual Go restore oracle's remaining baseline
+purpose check before runtime. Require exactly tunnel-restore-dataset there too;
+task, Dataset, allocation and manager comparisons remain mandatory. The earlier
+db82 source-only revision is not reported as a successful real restore.
