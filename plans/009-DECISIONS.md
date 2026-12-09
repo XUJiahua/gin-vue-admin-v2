@@ -1826,3 +1826,19 @@ foreign positions stay unknown. AC3: original identity/receipt regression suite
 remains green. Verification is pure formatter units and syntax; no browser or
 service is needed for this diagnostic-only delta. Final exact-head CI remains
 required; this does not explain or repair historical CI failures.
+
+### Concurrent-editor structural test waits for completed entrance
+
+The new shared StarterRecordEditor has an opened callback; CSS visibility alone
+is not its completed entrance. This case's purpose is two-instance description
+and lifecycle isolation, not input while two modal entrances are in progress.
+Keep all initial ID assertions before the new precondition. Then allow the actual
+two-frame CSS start, await only finite running animations on both real editor
+overlays, require unchanged description relations and no mutations, and perform
+the existing keyboard/real option click. Animation rejection remains a test
+failure. No sleeps, retry, extra deadline, disabled motion or product hook.
+
+This is a test-readiness contract correction, not proof that late focus caused
+the historical CI red; the bounded controls did not reproduce that cause.
+Permissions/schema/runtime unchanged. Verify the existing original case and lint
+with the same CI-version headless shell, then required CI and narrow review.

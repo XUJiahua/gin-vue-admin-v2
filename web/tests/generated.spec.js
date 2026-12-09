@@ -205,6 +205,17 @@ test('two generated instances in one Vue app isolate description IDs through lif
   for (const [value, caption] of [[initial.first, firstCaption], [initial.second, secondCaption]]) {
     expect(value).toMatchObject({ ownId: value.id, ownText: caption, resolvedText: caption, resolvesOwn: true, occurrences: 1 })
   }
+  // Visibility precedes the shared drawers' opened callbacks. This structural case
+  // operates on completed entrances; initial description identities were checked above.
+  await firstDialog.evaluate(async () => {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    const overlays = [...document.querySelectorAll('.starter-record-editor')].map(editor => editor.closest('.el-overlay') || editor)
+    const animations = [...new Set(overlays.flatMap(overlay => overlay.getAnimations({ subtree: true })))].filter(animation => animation.playState === 'running' && Number.isFinite(animation.effect?.getComputedTiming().endTime))
+    await Promise.all(animations.map(animation => animation.finished))
+  })
+  expect(await relation(a)).toEqual(initial.first)
+  expect(await relation(b)).toEqual(initial.second)
+  expect(mutations).toBe(0)
   const firstStatus = firstDialog.getByRole('combobox', { name: '状态', includeHidden: true })
   await firstStatus.press('Enter')
   const popupId = await firstStatus.getAttribute('aria-controls')

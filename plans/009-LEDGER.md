@@ -2680,3 +2680,10 @@ After the finite same-spec mapping, the entire existing receipt suite passes
 27/27, including unchanged rejection matrices. Syntax and diff checks pass.
 Unknown messages keep their prior shape and no original error object is mutated.
 This remains reporting only, not a repair or explanation of either CI failure.
+
+The concurrent-editor structural case now makes the new shared drawer entrance
+precondition explicit. Original initial description/ID assertions remain before
+the wait. After actual finite animations settle, both descriptions must still
+match and mutations remain0 before the original keyboard action. Any rejected
+animation fails; no hidden/forced click, time budget or production code changes.
+This does not promote either non-reproducing control into historical causality.
