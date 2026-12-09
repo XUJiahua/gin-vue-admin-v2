@@ -170,7 +170,8 @@
         "basic": "基本信息",
         "terms": "金额与期限",
         "text": "说明"
-      }
+      },
+      "description": "覆盖多种字段类型的压力样例。"
     },
     "en-US": {
       "label": "Field matrix",
@@ -227,7 +228,8 @@
         "basic": "Basics",
         "terms": "Amount and term",
         "text": "Description"
-      }
+      },
+      "description": "A stress sample covering every field type."
     }
   },
   "query": {

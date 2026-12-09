@@ -15,8 +15,8 @@
     <template #detail="{ record }">
 [[range .Presentation.Groups]][[if $multiGroup]]      <h3 class="starter-detail-group">{{ groupLabel('[[.Key]]') }}</h3>
 [[end]]      <dl class="starter-detail-fields">
-[[range $.GroupFields .]]        <dt>{{ fieldLabel('[[.Name]]') }}</dt><dd[[if and (eq .Type "string") (not .Enum) (gt .MaxLength 200)]] class="starter-long-text"[[end]]>[[if .Enum]]<StatusBadge :label="enumText('[[.Name]]', record.[[.Name]])" :tone="enumTone('[[.Name]]', record.[[.Name]])" />[[else]]{{ valueText('[[.Name]]', record.[[.Name]]) }}[[end]]</dd>
-[[end]]      </dl>
+[[range $.GroupFields .]][[if ne .Name $.DisplayField]]        <dt>{{ fieldLabel('[[.Name]]') }}</dt><dd[[if and (eq .Type "string") (not .Enum) (gt .MaxLength 200)]] class="starter-long-text"[[end]]>[[if .Enum]]<StatusBadge :label="enumText('[[.Name]]', record.[[.Name]])" :tone="enumTone('[[.Name]]', record.[[.Name]])" />[[else]]{{ valueText('[[.Name]]', record.[[.Name]]) }}[[end]]</dd>
+[[end]][[end]]      </dl>
 [[end]]    </template>
     <template #editor>
 [[range .Presentation.Groups]]      <fieldset class="starter-field-group"><legend>{{ groupLabel('[[.Key]]') }}</legend>
@@ -34,8 +34,8 @@
         </el-form-item>
 [[end]]      </fieldset>
 [[end]]    </template>
-    <template #compare="{ record }">
-[[range .Fields]]      <dt>{{ fieldLabel('[[.Name]]') }}</dt><dd>{{ valueText('[[.Name]]', record.[[.Name]]) }}</dd>
+    <template #compare="{ record, changed }">
+[[range .Fields]]      <dt>{{ fieldLabel('[[.Name]]') }}</dt><dd>{{ valueText('[[.Name]]', record.[[.Name]]) }}<ChangedMark v-if="changed.includes('[[.Name]]')" /></dd>
 [[end]]    </template>
   </StarterCrudView>
 </template>
@@ -47,6 +47,7 @@ import { locale, t } from '@/starter/locale'
 [[end]]import { useCrudFields, useCrudPage } from '@/starter/crud'
 import * as api from '@/api/starter/generated/[[.Name]]'
 import StarterCrudView from '@/components/starter/StarterCrudView.vue'
+import ChangedMark from '@/components/starter/ChangedMark.vue'
 [[if $hasEnums]]import StatusBadge from '@/components/starter/StatusBadge.vue'
 [[end]]// Only translated text resources are emitted as data; DTO and UI structure are compiled below.
 const moduleLocales = [[json .Locales]]

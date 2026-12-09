@@ -71,6 +71,10 @@ func (s *Service) writeMember(ctx context.Context, tx *gorm.DB, n Space, in Memb
 		return old, old, err
 	}
 	if !operator {
+		// Online managers cannot disable their own membership through any mutation path.
+		if in.Subject == actor && !in.Enabled {
+			return old, old, ErrForbidden
+		}
 		if err := s.memberActor(ctx, tx, n); err != nil {
 			return old, old, err
 		}

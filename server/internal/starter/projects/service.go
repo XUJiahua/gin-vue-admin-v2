@@ -7,6 +7,7 @@ import (
 	"errors"
 	authz "github.com/flipped-aurora/gin-vue-admin/server/internal/starter/access"
 	starteraudit "github.com/flipped-aurora/gin-vue-admin/server/internal/starter/audit"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/display"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/listquery"
 	"regexp"
 	"strings"
@@ -41,13 +42,14 @@ type Membership struct {
 func (Membership) TableName() string { return "starter_memberships" }
 
 type Project struct {
-	ID        string    `json:"id" gorm:"primaryKey"`
-	TenantID  string    `json:"tenantId"`
-	OwnerID   string    `json:"ownerId"`
-	Title     string    `json:"title"`
-	Version   int64     `json:"version"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	ID        string        `json:"id" gorm:"primaryKey"`
+	TenantID  string        `json:"tenantId"`
+	OwnerID   string        `json:"ownerId"`
+	Owner     display.Owner `json:"owner" gorm:"-"`
+	Title     string        `json:"title"`
+	Version   int64         `json:"version"`
+	CreatedAt time.Time     `json:"createdAt"`
+	UpdatedAt time.Time     `json:"updatedAt"`
 }
 
 func (Project) TableName() string { return "starter_projects" }
@@ -103,6 +105,9 @@ func (s *Service) Query(ctx context.Context, tenant string, query Query) ([]Proj
 	if errors.Is(err, listquery.ErrInvalid) {
 		err = ErrInvalid
 	}
+	if err == nil {
+		err = withOwners(ctx, s.db, tenant, rows)
+	}
 	return rows, meta, err
 }
 
@@ -118,6 +123,11 @@ func (s *Service) Get(ctx context.Context, tenant, id string) (Project, error) {
 	err = scoped(s.db.WithContext(ctx), tenant, p, scope).Where("id = ?", id).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return row, ErrNotFound
+	}
+	if err == nil {
+		rows := []Project{row}
+		err = withOwners(ctx, s.db, tenant, rows)
+		row = rows[0]
 	}
 	return row, err
 }
@@ -258,4 +268,20 @@ func (s *Service) SelfDisplay(ctx context.Context) (map[string]string, error) {
 		display = strings.TrimSpace(rows[0].Username)
 	}
 	return map[string]string{"displayName": display, "username": rows[0].Username}, nil
+}
+
+// withOwners attaches tenant-scoped owner display names to rows already read under authorization.
+func withOwners(ctx context.Context, db *gorm.DB, tenant string, rows []Project) error {
+	subjects := make([]string, len(rows))
+	for i := range rows {
+		subjects[i] = rows[i].OwnerID
+	}
+	owners, err := display.Owners(ctx, db, tenant, subjects)
+	if err != nil {
+		return err
+	}
+	for i := range rows {
+		rows[i].Owner = owners[rows[i].OwnerID]
+	}
+	return nil
 }

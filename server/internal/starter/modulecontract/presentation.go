@@ -14,9 +14,11 @@ type FieldLocale struct {
 	EnumLabels map[string]string `json:"enumLabels,omitempty"`
 }
 type Locale struct {
-	Label  string                 `json:"label"`
-	Fields map[string]FieldLocale `json:"fields"`
-	Groups map[string]string      `json:"groups"`
+	Label string `json:"label"`
+	// Description is an optional one-line workspace summary, declared in both languages or neither.
+	Description string                 `json:"description,omitempty"`
+	Fields      map[string]FieldLocale `json:"fields"`
+	Groups      map[string]string      `json:"groups"`
 }
 type QuerySpec struct {
 	Search  []string `json:"search"`
@@ -108,8 +110,14 @@ func (m Manifest) validatePresentation() error {
 	if len(assigned) != len(fields) {
 		return fmt.Errorf("group fields are incomplete")
 	}
+	if (m.Locales["zh-CN"].Description == "") != (m.Locales["en-US"].Description == "") {
+		return fmt.Errorf("module description must be declared in both languages or neither")
+	}
 	for _, language := range []string{"zh-CN", "en-US"} {
 		locale, ok := m.Locales[language]
+		if locale.Description != "" && (!validHelp(locale.Description) || utf8.RuneCountInString(locale.Description) > 120) {
+			return fmt.Errorf("invalid module description %s", language)
+		}
 		if !ok || !validLabel(locale.Label) || len(locale.Fields) != len(fields) || len(locale.Groups) != len(groups) {
 			return fmt.Errorf("incomplete locale %s", language)
 		}

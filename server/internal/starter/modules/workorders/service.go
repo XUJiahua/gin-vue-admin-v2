@@ -8,6 +8,7 @@ import (
 	"errors"
 	authz "github.com/flipped-aurora/gin-vue-admin/server/internal/starter/access"
 	starteraudit "github.com/flipped-aurora/gin-vue-admin/server/internal/starter/audit"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/display"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/listquery"
 	"regexp"
 	"strings"
@@ -40,13 +41,14 @@ type Membership struct {
 func (Membership) TableName() string { return "starter_memberships" }
 
 type Record struct {
-	ID       string `json:"id" gorm:"primaryKey"`
-	TenantID string `json:"tenantId"`
-	OwnerID  string `json:"ownerId"`
-	Title    string `json:"title" gorm:"column:title"`
-	Status   string `json:"status" gorm:"column:status"`
-	Priority int64  `json:"priority" gorm:"column:priority"`
-	Urgent   bool   `json:"urgent" gorm:"column:urgent"`
+	ID       string        `json:"id" gorm:"primaryKey"`
+	TenantID string        `json:"tenantId"`
+	OwnerID  string        `json:"ownerId"`
+	Owner    display.Owner `json:"owner" gorm:"-"`
+	Title    string        `json:"title" gorm:"column:title"`
+	Status   string        `json:"status" gorm:"column:status"`
+	Priority int64         `json:"priority" gorm:"column:priority"`
+	Urgent   bool          `json:"urgent" gorm:"column:urgent"`
 
 	Version   int64     `json:"version"`
 	CreatedAt time.Time `json:"createdAt"`
@@ -99,6 +101,9 @@ func (s *Service) Query(ctx context.Context, tenant string, q Query) ([]Record, 
 	if errors.Is(err, listquery.ErrInvalid) {
 		err = ErrInvalid
 	}
+	if err == nil {
+		err = withOwners(ctx, s.db, tenant, rows)
+	}
 	return rows, meta, err
 }
 func validID(id string) bool {
@@ -119,7 +124,28 @@ func (s *Service) Get(ctx context.Context, tenant, id string) (Record, error) {
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return row, ErrNotFound
 	}
+	if err == nil {
+		rows := []Record{row}
+		err = withOwners(ctx, s.db, tenant, rows)
+		row = rows[0]
+	}
 	return row, err
+}
+
+// withOwners attaches tenant-scoped owner display names to rows already read under authorization.
+func withOwners(ctx context.Context, db *gorm.DB, tenant string, rows []Record) error {
+	subjects := make([]string, len(rows))
+	for i := range rows {
+		subjects[i] = rows[i].OwnerID
+	}
+	owners, err := display.Owners(ctx, db, tenant, subjects)
+	if err != nil {
+		return err
+	}
+	for i := range rows {
+		rows[i].Owner = owners[rows[i].OwnerID]
+	}
+	return nil
 }
 
 // Input lists every writable field; absent/null values fail validation.

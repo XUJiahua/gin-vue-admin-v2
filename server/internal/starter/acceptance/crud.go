@@ -184,6 +184,10 @@ func Run(t *testing.T, spec modulecontract.Manifest, register Register) {
 				if row["ownerId"] != f.subjects[0] || row["tenantId"] != "alpha" || row["version"] != float64(1) {
 					t.Fatalf("server ownership/version: %v", row)
 				}
+				// The owner is presented by tenant display name only, never by username.
+				if owner, _ := row["owner"].(map[string]interface{}); owner == nil || owner["name"] != "Disposable fixture" || owner["former"] != false || len(owner) != 2 {
+					t.Fatalf("owner display: %v", row["owner"])
+				}
 			case 4:
 				f.fields(f.call(0, "GET", alpha, "", 200), spec.Acceptance.Create)
 			case 5:
@@ -216,6 +220,17 @@ func Run(t *testing.T, spec modulecontract.Manifest, register Register) {
 				for _, r := range rows {
 					if r["tenantId"] != "alpha" {
 						t.Fatal("cross-tenant leak")
+					}
+				}
+				// A revoked owner's records stay readable to the tenant reader but show as a former member.
+				must(t, f.db.Exec("UPDATE starter_memberships SET enabled=? WHERE tenant_id=? AND subject=?", false, "alpha", f.subjects[1]).Error)
+				for _, r := range f.list(2, "alpha", "") {
+					owner, _ := r["owner"].(map[string]interface{})
+					if r["ownerId"] == f.subjects[1] && (owner["former"] != true || owner["name"] != "") {
+						t.Fatalf("revoked owner display: %v", owner)
+					}
+					if r["ownerId"] == f.subjects[0] && owner["name"] != "Disposable fixture" {
+						t.Fatalf("member owner display: %v", owner)
 					}
 				}
 			case 14:

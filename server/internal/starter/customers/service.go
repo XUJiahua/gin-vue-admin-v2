@@ -6,6 +6,7 @@ import (
 	"errors"
 	authz "github.com/flipped-aurora/gin-vue-admin/server/internal/starter/access"
 	starteraudit "github.com/flipped-aurora/gin-vue-admin/server/internal/starter/audit"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/display"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identity"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/listquery"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/projects"
@@ -25,15 +26,16 @@ var ErrInvalid = errors.New("invalid customer request")
 var ErrConflict = errors.New("customer changed; refresh and retry")
 
 type Record struct {
-	ID        string     `json:"id" gorm:"primaryKey"`
-	TenantID  string     `json:"tenantId"`
-	OwnerID   string     `json:"ownerId"`
-	Name      string     `json:"name"`
-	Phone     string     `json:"phone"`
-	Version   int64      `json:"version"`
-	CreatedAt time.Time  `json:"createdAt"`
-	UpdatedAt time.Time  `json:"updatedAt"`
-	DeletedAt *time.Time `json:"-"`
+	ID        string        `json:"id" gorm:"primaryKey"`
+	TenantID  string        `json:"tenantId"`
+	OwnerID   string        `json:"ownerId"`
+	Owner     display.Owner `json:"owner" gorm:"-"`
+	Name      string        `json:"name"`
+	Phone     string        `json:"phone"`
+	Version   int64         `json:"version"`
+	CreatedAt time.Time     `json:"createdAt"`
+	UpdatedAt time.Time     `json:"updatedAt"`
+	DeletedAt *time.Time    `json:"-"`
 }
 
 func (Record) TableName() string { return "starter_customers" }
@@ -146,6 +148,9 @@ func (s *Service) Query(ctx context.Context, tenant string, q Query) ([]Record, 
 	if errors.Is(err, listquery.ErrInvalid) {
 		err = ErrInvalid
 	}
+	if err == nil {
+		err = withOwners(ctx, s.db, tenant, rows)
+	}
 	return rows, meta, err
 }
 func (s *Service) Get(ctx context.Context, tenant, id string) (Record, error) {
@@ -160,6 +165,11 @@ func (s *Service) Get(ctx context.Context, tenant, id string) (Record, error) {
 	e = scoped(s.db.WithContext(ctx), tenant, p, scope).Where("id=?", id).Take(&row).Error
 	if errors.Is(e, gorm.ErrRecordNotFound) {
 		e = ErrNotFound
+	}
+	if e == nil {
+		rows := []Record{row}
+		e = withOwners(ctx, s.db, tenant, rows)
+		row = rows[0]
 	}
 	return row, e
 }
@@ -242,4 +252,20 @@ func (s *Service) change(ctx context.Context, tenant, id, name, phone string, ve
 		return Audit(tx, tenant, p.Subject, action, id)
 	})
 	return row, e
+}
+
+// withOwners attaches tenant-scoped owner display names to rows already read under authorization.
+func withOwners(ctx context.Context, db *gorm.DB, tenant string, rows []Record) error {
+	subjects := make([]string, len(rows))
+	for i := range rows {
+		subjects[i] = rows[i].OwnerID
+	}
+	owners, err := display.Owners(ctx, db, tenant, subjects)
+	if err != nil {
+		return err
+	}
+	for i := range rows {
+		rows[i].Owner = owners[rows[i].OwnerID]
+	}
+	return nil
 }
