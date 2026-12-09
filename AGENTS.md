@@ -21,8 +21,10 @@ explicit scope and `aiDoc/relations/licensing-and-branding.md` for these changes
 - Use `server/internal/starter/projects` and `web/src/view/starter` as the business example.
   The offline startergen templates and fixed verifier implement the Starter contract;
   retired upstream online templates are not a supported development path.
-- Run `bash scripts/verify.sh` (Go 1.26.10+, Node 24, pnpm 10.34.8, Playwright Chromium installed).
-  Run PostgreSQL tests via `STARTER_TEST_POSTGRES_DSN` as described in operations.md.
+- Select final local acceptance using the matrix below and in `docs/starter/operations.md`.
+  Full local acceptance uses `bash scripts/verify.sh` (Go 1.26.10+, Node 24, pnpm 10.34.8,
+  Playwright Chromium installed), plus applicable specialist checks, including PostgreSQL
+  via `STARTER_TEST_POSTGRES_DSN` as described in operations.md.
 - Report commit SHA, commands/results, CI links, uncovered criteria and risks. A green
   `starter-gate` is necessary; a reviewer must still inspect the diff before merge.
 
@@ -54,8 +56,20 @@ acceptance criteria and a concise status record; do not create extra process doc
 - Separate temporary builds, active previews and retained evidence. Use existing exact-owner
   cleanup and retention commands at task close; do not add archival infrastructure to an
   unrelated task or delete shared caches, live previews or required failure evidence.
-- For documentation-only tasks, use diff/link/consistency checks during development and
-  report that runtime tests were not run. Existing CI and merge requirements still apply.
+
+Final local acceptance is selected conservatively by impact, not by file extension:
+
+| Change | Required final local acceptance |
+| --- | --- |
+| Documentation only | Diff, link and consistency checks; report runtime tests as not run. |
+| Limited CI event/command wiring and explanatory policy changes | Affected Node regressions plus available existing syntax/wiring checks and diff/link/consistency checks. This exception requires unchanged verification execution and safety behavior. |
+| Business, auth, schema, runtime, build identity, resource isolation/cleanup, case or receipt safety assertions, runner execution behavior | Full `bash scripts/verify.sh` plus applicable PostgreSQL, OIDC, generated, delivery/evolution and other specialist checks. Tool scripts have no blanket exemption. |
+| Mixed or uncertain impact | Apply the stricter requirement; uncertainty defaults to full local acceptance. |
+
+Record the selection reason, actual commands/results and uncovered checks in the existing task/PR.
+This matrix changes only local acceptance: every PR still requires all applicable complete CI jobs
+and `starter-gate` on the exact final HEAD, plus independent source review before merge.
+The complete verify entry point and CI execution remain unchanged; local selection does not select a CI lane.
 
 ## Business invariants
 

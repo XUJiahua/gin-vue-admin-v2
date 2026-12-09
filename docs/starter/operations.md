@@ -31,11 +31,31 @@
 ## 验证时机
 
 默认执行节奏见根 `AGENTS.md` 的 Default execution workflow：开发期间运行受影响检查与已知失败复现，
-需要预览的任务尽早展示可用结果并继续已授权工作；候选代码收敛并固定干净 SHA 后，再运行下列累计验证。
+需要预览的任务尽早展示可用结果并继续已授权工作；候选代码收敛并固定干净 SHA 后，按下列矩阵选择最终本地验收。
 源码变化先回到开发阶段，集中修复后重启候选验证；失败先诊断并通过最小复现，不为每个中间提交重复全量门禁。
-纯文档任务开发期检查 diff、链接与一致性；最终 CI、适用安全验收及 merge 前独立审查要求不变。
+
+| 改动影响 | 最终本地验收 |
+| --- | --- |
+| 纯文档 | diff、链接与一致性检查；明确报告运行时测试未执行。 |
+| 有限 CI 事件/命令接线与说明政策变更 | 受影响 Node 回归、可用的现有语法/接线检查，以及 diff/链接/一致性检查；仅适用于不改变验证执行与安全行为的修改。 |
+| 业务/auth/schema/运行时/构建身份/资源隔离清理/case或receipt安全断言/runner执行行为变化 | 完整 `bash scripts/verify.sh` 及适用 PostgreSQL、OIDC、生成、delivery/evolution 等专项；工具脚本不一概豁免。 |
+| 混合或不确定影响 | 混合取更严要求，不确定默认完整本地验收。 |
+
+在现有任务/PR 记录选择理由、实际命令/退出码与未覆盖项，不另建流程报告。
+矩阵只决定本地验收，不选择 CI lane：所有 PR 仍须精确最终 HEAD 的全部适用完整 CI jobs/starter-gate
+与 merge 前独立源码 review。完整 verify 入口、用例/安全断言与 CI 执行保持原样。
 
 ## 累计验证
+
+矩阵要求完整本地验收时执行本节及适用专项；有限接线变更使用已有受影响入口，例如：
+
+```bash
+node --test scripts/ci-lanes.test.mjs scripts/ci-suite-evidence.test.mjs scripts/local-verification.test.mjs
+git diff --check
+# actionlint 已安装时使用；没有现成工具时报告未运行，不为校验另装工具链。
+```
+
+完整本地验收入口：
 
 ```bash
 (cd web && corepack pnpm install --frozen-lockfile && corepack pnpm exec playwright install chromium)

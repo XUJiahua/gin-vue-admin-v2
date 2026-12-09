@@ -1,6 +1,7 @@
 # Starter CI lanes and independent verification
 
-PR opened/synchronize/reopened/ready events and main push run Starter CI. Editing
+PR opened/synchronize/reopened events and main push run Starter CI. Draft opened
+already runs CI; marking the same SHA Ready does not rerun it. Editing
 PR text does not start verification. Feature pushes rely on their PR check; manual
 runs always require full verification. There is no paths-ignore required-check gap.
 
@@ -37,7 +38,11 @@ Missing/failure/cancelled/skipped active jobs fail. Inactive jobs must be skippe
 because their verified lane does not apply and appear as not executed. Adding a
 job requires updating inventory, workflow needs and graph regression tests.
 
-Local complete verification remains `bash scripts/verify.sh`, plus the PostgreSQL,
+Final local acceptance follows the conservative impact matrix in [operations](operations.md)
+and root `AGENTS.md`; limited event/wiring and policy changes use affected checks only
+when verification execution and safety behavior are unchanged. Mixed or uncertain
+impact uses the stricter requirement. Exact final-HEAD applicable complete CI and
+independent review remain required. Local complete verification remains `bash scripts/verify.sh`, plus the PostgreSQL,
 OIDC, production restore, downstream/evolution and dependencies commands documented
 in operations/testing. No test denominator is replaced by job count. Original69,
 fixed28+role14, live/mock/fault, root/generated/strict and retention's expected inner
