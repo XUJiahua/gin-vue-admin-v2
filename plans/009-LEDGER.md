@@ -2437,3 +2437,22 @@ retry0/cleanup success (outer208.58s), raw7a06680decbbce7d604d1c0fc383fcc9bfb8d2
 Full verify at07944f09 also passed1082.99s with explicit task PG and clean removed
 checkout, raw2d1f243c8978cea9ec4649c3a59391271dcef88062eea5d1cba4269131ec47b0.
 Both results keep their original Source/Build; no final-source acceptance inferred.
+
+Remaining ordinary CI results were downloaded once with matching official ZIP
+digests and parsed in private memory; no cipher/key or raw trace export. The
+normal/strict OIDC failure is the first CRUD case. Local exact named OIDC at6df
+failed at oidc.spec:84 (full subject expected as a cell); bounded local original
+danger case on e1/driver6df failed at contrast.js:20 with the real confirmation
+intercepting background clicks. Both resources cleaned successfully.
+
+Concentrated test-only adaptation: expand EntityId and require exact full subject;
+reset danger focus with native Shift+Tab inside the active dialog; scope list/
+detail assertions to the actual record region; use qualitytasks.title (correcting
+my mistaken name lookup); require ChangedMark alongside the exact concurrent
+value; let the existing deliberate dual-instance handler seam see aria-hidden
+controls; use account language control after authentication while preserving
+public Login's native disclosure. All original security/write/version/contrast
+assertions, case identities and timeouts stay. Product source/SQL/CSS unchanged.
+Correct worktree pnpm lint passed; a preceding --dir invocation from the repo
+root selected the root package manager11 instead of web10.34.8 and ran0 lint,
+recorded as invocation error, not a product failure.

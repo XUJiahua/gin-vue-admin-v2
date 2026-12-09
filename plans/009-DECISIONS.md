@@ -1579,3 +1579,23 @@ adapt the one exact anchor, preserving its count guard and single command's
 read+write Decision/version/audit semantics. Confirm with the actual affected
 producer, not a claimed retrospective line attribution. No new controller,
 protocol probe, timeout/retry change or broad local13/capacity rerun.
+
+### Remaining UI-oracle boundaries from current CI and bounded local cases
+
+Current CI also fails normal/strict OIDC's first CRUD case, generated dual-instance
+fixture and production presentation/default-product cases. Preserve original
+identities and assertions. One actual local OIDC run at6df failed exactly at
+oidc.spec:84 full-ID cell visibility; use the public EntityId expansion and still
+require the complete exact subject. One original danger case on e1 artifact
+(driver6df) failed at contrast helper:20 because the active confirmation dialog
+intercepts clicking the background heading. Reset focus with native Shift+Tab
+inside that dialog; retain all contrast/hover/focus/active/forced-color thresholds.
+
+Source inspection additionally requires the account menu for authenticated
+language selection (public Login keeps ToolsDisclosure), explicit record-panel
+scoping where list/detail coexist, correct qualitytasks displayField title, the
+new ChangedMark in conflict comparison, and includeHidden at the deliberate
+second-instance-under-backdrop test seam. Do not hide/remove dialogs or suppress
+strict duplicate checks; choose the actual component/region. No business/auth,
+CSS, generated-product bytes or deadlines change. Validate affected original
+cases against one new immutable candidate; old red records remain original.

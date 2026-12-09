@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises'
 // Row actions live in a per-record menu whose trigger names the record. `force` dispatches
 // real DOM clicks for controls under another instance's modal backdrop.
 async function rowAction(page, scope, name, action, force = false) {
-  const trigger = scope.getByRole('button', { name: `“${name}”的更多操作`, exact: true }).filter({ visible: true })
+  const trigger = scope.getByRole('button', { name: `“${name}”的更多操作`, exact: true, includeHidden: force }).filter({ visible: true })
   const controls = await trigger.getAttribute('aria-controls')
   expect(controls).toBeTruthy()
   if (force) await trigger.evaluate((button) => button.click()); else await trigger.click()
