@@ -58,6 +58,8 @@ HTTP、access-apply、grant、seed、Manager 命令都在锁后重读 live accou
 access 管理组拒绝环境本地 Cookie，OIDC Cookie 每次 introspection/live-account，写操作校验 Origin。
 无效外部 Cookie 即使同时带有效本地 JWT 也不回退。详见 [OIDC](oidc.md)。
 
+角色矩阵以网格呈现：每行一个模块（导航名称与模块标识），列为读取、新建、修改、删除，非标准动作（如 `members.manage`）在“其他权限”列；每个控件的可访问名称仍是权限键。用户角色分配页显示“选择成员 → 选择角色 → 预览并确认”三步位置，提交流程与持有人影响预览不变。
+
 `STARTER_E2E_SUITE=roles corepack pnpm run test:e2e` 在 web 运行真实矩阵/分配/撤权/零数据管理/platform 无 tenant。
 Keycloak job 真实验证同 Principal 同权、realm role 不授权、本地角色立即撤销、Origin、逐次 introspection 与 live-account。
 PG job 运行 barrier 混合快照与 last-admin 并发；固定生成28项之外另有14项角色断言与有效 receipt 变异体。

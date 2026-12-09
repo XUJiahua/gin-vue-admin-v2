@@ -26,7 +26,7 @@ CRUD 页面采用“组合式共享组件 + 生成器输出的显式薄页面”
 | 场景 | 组件 | 约定 |
 |---|---|---|
 | CRUD 页面状态 | `useCrudPage` | 列表、可寻址详情、编辑、409、结果未知、删除、复制 ID；旧请求按序号丢弃；`useCrudFields` 生成字段 id 与 ARIA 关联 |
-| CRUD 页面骨架 | `StarterCrudView` | slot：`cell-<key>`、`query`、`detail`、`detail-actions`、`editor`、`compare`、`create`；`extraMenu` + `menu` 事件扩展行菜单 |
+| CRUD 页面骨架 | `StarterCrudView` | slot：`cell-<key>`、`query`、`before-list`、`detail`、`detail-actions`、`editor`、`compare`（带 `changed` 字段列表）、`create`；`extraMenu` + `menu` 事件扩展行菜单 |
 | 列表 | `StarterDataTable` | 原生 `table`；`columns` 为主列 + 1–2 个业务列 + 更新时间；排序按钮在表头，仅当前列带 `aria-sort`；整数 `align: 'end'`，长文本 `clamp`；<50rem 变卡片 |
 | 搜索与筛选 | `StarterListQuery` | `role=search` 具名地标；输入 300ms 后自动查询（替换历史），Enter 立即查询；规则在 `?` 提示中并以 `aria-describedby` 关联；筛选放默认 slot，变更即应用 |
 | 窄屏排序 | `StarterSortSelect` | 卡片布局无表头时的排序选择 + 方向切换 |
@@ -40,10 +40,12 @@ CRUD 页面采用“组合式共享组件 + 生成器输出的显式薄页面”
 | 空/无结果/禁用/无权 | `EmptyState` | `kind`: empty、no-results、disabled、forbidden |
 | 页面级反馈 | `Feedback` | `kind`: info、success、error；`actions` slot；`dismissible` + `dismiss` 事件 |
 | 状态标签 | `StatusBadge` | `label` + `tone`（neutral、info、success、warning、danger），含义来自业务声明，不从颜色推断，标签文字始终可见 |
+| 负责人 | `OwnerName` | 服务端 `owner`：显示名、“未命名成员”或“前成员” |
+| 冲突差异 | `ChangedMark` | 409 对照中不同的字段显示“已变化”文字，不只靠颜色 |
 | 实体 ID | `EntityId` | 首 8/尾 6 摘要，键盘展开与复制原值 |
 | 时间 | `RecordTime` | 完整值在 `datetime` 与 `title`；`list` 时 1 天内显示相对时间，之后显示短日期 |
-| 窄屏低频工具 | `ToolsDisclosure` | 必填 `label` |
-| 账号菜单 | `AccountMenu` | `name`、`busy`；`logout` 事件 |
+| 窄屏低频工具 | `ToolsDisclosure` | 必填 `label`；仅登录页使用，应用顶栏工具始终可见 |
+| 账号菜单 | `AccountMenu` | `name`、`busy`；`logout` 事件；默认 slot 放设置（语言） |
 
 `ListToolbar` 与 `RowActions` 仍供成员、角色等未迁移页面使用，新 CRUD 页面不再使用。
 
@@ -66,12 +68,16 @@ CRUD 页面采用“组合式共享组件 + 生成器输出的显式薄页面”
 - 列表显示有上限（1000）的计数，计数在租户、owner 与查询条件过滤之后计算，只用于显示；翻页仍由 `hasMore` 决定。
 - 列表/详情/编辑按上方规则实现，并由 `contracts/examples/fieldmatrix.json`（10 字段、3 组）在 `verify-generated.sh` 中做生成与验收。
 
-目标（后续阶段）：
+UI 阶段 3–6 已实现：
 
-- 记录负责人在本租户成员范围内显示显示名，不返回用户名或邮箱；已撤销成员显示“前成员”，ID 经 `EntityId` 可得。
-- 添加成员仍输入账号 ID，提交前不回显账号信息；错误 ID 与不存在账号返回不可区分的结果。
-- 主导航为侧栏与面包屑；“已打开页面”标签栏默认关闭，作为应用配置开关保留，权限变化时清理失效标签。
-- 原生筛选控件替换与整体视觉打磨（阶段 6）。
+- 控件：`--starter-control-height`（2.75rem）、`--starter-control-radius`、`--starter-control-padding-inline` 与 `--starter-control-font` 统一输入、原生下拉与按钮；原生 select 隐藏系统箭头、绘制同一箭头，高对比模式回退系统外观。
+- 顶栏只留租户选择与刷新、主题、关于；语言在账号菜单。侧栏分“业务”“管理”；面包屑不恢复（详情已有返回链接与分栏面板）。
+- “已打开页面”标签栏默认关闭，`web/application.json` 的 `navigation.openPageTabs` 开启；权限变化清理失效标签。
+- 工作台卡片由模块注册表生成：名称、`descriptions` 一句说明、数据模块“新建”入口；不显示数量。
+- 记录负责人显示本租户显示名，已撤销成员显示“前成员”，从不显示用户名或邮箱；成员页显示名称并标注“（你）”，自我撤销前端隐藏、后端拒绝。
+- 授权矩阵为模块×动作网格，用户角色分配显示三步位置。
+- 附件拖拽、多选、逐个上传与进度；仅图片与 PDF 预览，由服务端按文件头判定。
+- 详情标题只出现一次（h2，页面 h1 为模块名）；搜索规则为可展开说明；冲突对照标出不同字段；页面主体填满视口高度。
 
 008-B应用与登录共用StarterViewport，使用完整100dvh的业务滚动port，不再接入gva-vite-svg生产版权浮条或专属brand clearance观察器。普通焦点滚动让整个动作进入视口，表单和确认框按动态视口限制高度。没有按文案删除DOM、透明遮挡或伪造授权码。按钮高度/间距只作用于公开el-button和自有控件，避免改变EP内部关闭按钮尺寸。
 
