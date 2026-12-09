@@ -2492,3 +2492,11 @@ through the existing Environment, fresh allocations/retry0. Require every emitte
 product file still equals the producer's recorded SHA before/after. Old producer
 report remains10/2, not rewritten; new CI will execute the complete new candidate.
 No SQL, generated product, production navigation or timeout changes.
+
+
+Targeted rich conflict now passes with the correct relative section locator.
+Detail follow-up stops at my newly added unscoped complementary count: the shell
+sidebar is also complementary. Scope only the exact record.title region; do not
+change the UI or infer that sidebar persistence is a navigation failure. Recheck
+only this original case on the unchanged generated child product. Preserve the
+27a follow-up and original10/2 reports.
