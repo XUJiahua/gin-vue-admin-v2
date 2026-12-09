@@ -25,6 +25,7 @@ stage() {
 }
 stage environment preparation node "$setup_script" --suite app,frontend-integration,presentation,product-experience,roles,workorders,admin-boundary,members,attachments,provisioning,customers
 stage backend-format test bash scripts/verify-backend.sh --format-only
+stage ci-wiring-tests test node --test scripts/ci-lanes.test.mjs scripts/ci-suite-evidence.test.mjs
 stage verification-tests test node --test scripts/local-verification.test.mjs
 stage preview-tests test node --test scripts/preview.test.mjs
 stage module-install test python3 scripts/module-install.test.py
