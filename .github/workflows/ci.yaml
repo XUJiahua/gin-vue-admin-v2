@@ -184,6 +184,7 @@ jobs:
       - uses: ./.github/actions/preview-setup
         with:
           evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
+          image-suites: oidc-embedded
       - uses: actions/download-artifact@v4
         with:
           name: starter-shared-embedded
@@ -367,6 +368,7 @@ jobs:
       - uses: ./.github/actions/preview-setup
         with:
           evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
+          image-suites: oidc
       - run: pnpm install --frozen-lockfile
         working-directory: web
       - run: pnpm exec playwright install --with-deps chromium
@@ -922,6 +924,7 @@ jobs:
       - uses: ./.github/actions/preview-setup
         with:
           evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
+          image-suites: module-quality
       - run: pnpm install --frozen-lockfile
         working-directory: web
       - run: pnpm exec playwright install --with-deps chromium
@@ -999,6 +1002,7 @@ jobs:
       - uses: ./.github/actions/preview-setup
         with:
           evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
+          image-suites: module:qualitytasks,module:inventory
       - run: pnpm install --frozen-lockfile
         working-directory: web
       - run: pnpm exec playwright install --with-deps chromium
@@ -1482,6 +1486,7 @@ jobs:
       - uses: ./.github/actions/preview-setup
         with:
           evidence-public-key: ${{ vars.STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY }}
+          image-suites: oidc
       - run: pnpm install --frozen-lockfile
         working-directory: web
       - run: pnpm exec playwright install --with-deps chromium

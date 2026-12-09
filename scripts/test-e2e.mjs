@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { setup } from './preview-setup.mjs'
+import { timed } from './runtime-env/timing.mjs'
 import {datasetPrivate} from './runtime-env/state.mjs'
 import { parseArgs } from 'node:util'
 import * as fs from 'node:fs/promises'
@@ -14,7 +16,7 @@ import { caseResults,requireCompleteResult,escapeCaseTitle,requireCaseIdentity }
 import { publishServiceLogs,secretValues,secureEvidence } from './runtime-env/evidence.mjs'
 import { fingerprint,checkoutSource } from './runtime-env/source.mjs'
 import { probe } from './runtime-env/probe.mjs'
-installCancellation()
+const cancellation=installCancellation()
 async function main(){
  const {values}=parseArgs({options:{suite:{type:'string'},source:{type:'string'},artifact:{type:'string'},target:{type:'string'},case:{type:'string'}}})
  const selected=selectSuites(values.suite)
@@ -25,6 +27,7 @@ async function main(){
  if([values.source,values.artifact,values.target].filter(Boolean).length!==1)fail('exactly one source/artifact/target required')
  if(selected.includes('oidc-embedded')){
   if(selected.length!==1||!values.artifact||values.target||values.source)fail('oidc-embedded requires one explicit shared artifact target')
+  await timed('e2e-preflight','preparation',()=>setup({suite:values.suite,signal:cancellation}))
   const args=[resolve('scripts/verify-preview-tls.mjs'),'--artifact',resolve(values.artifact),...(values.case?['--case',values.case]:[])]
   try{process.stdout.write(await run(process.execPath,args))}catch(e){if(e.stdout?.length)process.stdout.write(e.stdout);process.exitCode=e.exitCode||1}return
  }
@@ -32,6 +35,7 @@ async function main(){
  const sourceCommit=values.source||artifact?.source.commit
  const definitions={...suites}
  if(!values.target){if(!/^[a-f0-9]{40}$/.test(sourceCommit))fail('source requires full immutable commit SHA');for(const suite of selected.filter(s=>s.startsWith('module:')))definitions[suite]=await moduleSuite(process.cwd(),sourceCommit,suite)}
+ await timed('e2e-preflight','preparation',()=>setup({suite:values.suite,signal:cancellation}))
  const manager=new Environment();await manager.init()
  if(values.target){
   if(selected.length!==1||selected[0]!=='smoke')fail('existing human preview permits only non-mutating smoke')
@@ -47,15 +51,15 @@ async function main(){
  const runId=uuid(),root=join(home(),'runs',runId);await fs.mkdir(root,{recursive:true,mode:0o700})
  const worktree=join(root,'worktree'),results=[]
  await write(join(root,'suites.json'),{format:'starter-suite-paths/v1',entries:selected.map(suite=>({suite,directory:suiteDirectory(suite)}))})
- await checkoutSource(process.cwd(),worktree,sourceCommit,artifact?.source)
+ await timed('e2e-checkout','preparation',()=>checkoutSource(process.cwd(),worktree,sourceCommit,artifact?.source))
  let failed=false,devSourceRef,browserSourceRef
  async function prepare(suite){
   const embedded=definitions[suite].kind==='artifact'
-  const d=await manager.prepareRun(embedded?artifact:sourceCommit,embedded?(definitions[suite].module?'module:'+definitions[suite].module:'embedded-delivery'):'dev:'+suite,{worktree,clean:true,targetKind:embedded?'artifact':'dev-fixture',build:embedded?artifact:undefined,suite,runId,devSourceRef:embedded?undefined:devSourceRef})
+  const d=await timed('fixture-prepare','preparation',()=>manager.prepareRun(embedded?artifact:sourceCommit,embedded?(definitions[suite].module?'module:'+definitions[suite].module:'embedded-delivery'):'dev:'+suite,{worktree,clean:true,targetKind:embedded?'artifact':'dev-fixture',build:embedded?artifact:undefined,suite,runId,devSourceRef:embedded?undefined:devSourceRef}))
   if(d.devSourceRef)devSourceRef=d.devSourceRef
   return d
  }
- async function close(d){if(d)await manager.closeRun(d.instanceId,d.allocationId)}
+ async function close(d){if(d)await timed('fixture-close','cleanup',()=>manager.closeRun(d.instanceId,d.allocationId))}
  async function playwright(d,suite,evidence,extra=[]){
   const embedded=definitions[suite].kind==='artifact',target=join(evidence,'target.json')
   await write(target,describe(d))
@@ -76,7 +80,7 @@ async function main(){
    try{
     first=await prepare(suite)
     const listCommand=await playwright(first,suite,suiteRoot,['--list','--reporter=json'])
-    const raw=await run('corepack',listCommand.args,{cwd:listCommand.web,env:listCommand.env})
+    const raw=await timed('case-discovery','preparation',()=>run('corepack',listCommand.args,{cwd:listCommand.web,env:listCommand.env}))
     const inventory=caseResults(JSON.parse(raw),suite)
     if(!inventory.length)fail('zero matched tests')
     await fs.writeFile(join(suiteRoot,'case-inventory.json'),raw,{mode:0o600})
@@ -96,7 +100,7 @@ async function main(){
       const command=await playwright(d,suite,evidence,[...extra,'--retries=0','--reporter=json','--output',join(evidence,'browser')])
       logSecrets=secretValues({...command.env,...await json(d.privateEnvironmentFile)})
       result.command=['corepack',...command.args];result.status='failed'
-      const raw=await run('corepack',command.args,{cwd:command.web,env:command.env})
+      const raw=await timed('case-execution','test',()=>run('corepack',command.args,{cwd:command.web,env:command.env}))
       await fs.writeFile(join(evidence,'raw-result.json'),raw,{mode:0o600});result.rawSHA256=hash(raw)
       const report=JSON.parse(raw);result.cases=caseResults(report,suite);requireCompleteResult(report,result.caseCount);requireCaseIdentity(result.cases,selection?[selection.caseId]:inventory.map(c=>c.caseId))
       result.exitCode=0;result.status='passed'
@@ -126,9 +130,9 @@ async function main(){
  }catch(error){failed=true;const raw=String(error.cause||error.stack);await fs.writeFile(join(root,'environment-failure.log'),raw,{mode:0o600});await write(join(root,'environment-failure.json'),{status:'environment-failed',sourceCommit,error:error.message,rawLogSHA256:hash(raw)})}finally{
   await withCleanup(async()=>{
    for(const d of (await manager.status()).filter(d=>d.worktree===worktree&&d.mode==='test')){if(!devSourceRef&&d.devSourceRef)devSourceRef=d.devSourceRef;try{await close(d)}catch(e){failed=true;await write(join(root,'cleanup-'+d.instanceId+'.json'),{status:'failed',error:e.message})}}
-   if(browserSourceRef){try{await releaseBrowserSource(manager,browserSourceRef)}catch(e){failed=true;await write(join(root,'browser-source-cleanup.json'),{status:'failed',error:e.message})}}
-   if(devSourceRef){try{await manager.releaseDevSource(devSourceRef,runId)}catch(e){failed=true;await write(join(root,'source-cleanup.json'),{status:'failed',error:e.message})}}
-   try{await run('git',['worktree','remove','--force',worktree])}catch(error){failed=true;const raw=String(error.cause||error.stack);await fs.writeFile(join(root,'worktree-cleanup.log'),raw,{mode:0o600});await write(join(root,'worktree-cleanup.json'),{status:'cleanup-failed',sourceCommit,error:error.message,rawLogSHA256:hash(raw)})}
+   if(browserSourceRef){try{await timed('browser-source-release','cleanup',()=>releaseBrowserSource(manager,browserSourceRef))}catch(e){failed=true;await write(join(root,'browser-source-cleanup.json'),{status:'failed',error:e.message})}}
+   if(devSourceRef){try{await timed('source-release','cleanup',()=>manager.releaseDevSource(devSourceRef,runId))}catch(e){failed=true;await write(join(root,'source-cleanup.json'),{status:'failed',error:e.message})}}
+   try{await timed('e2e-worktree-remove','cleanup',()=>run('git',['worktree','remove','--force',worktree]))}catch(error){failed=true;const raw=String(error.cause||error.stack);await fs.writeFile(join(root,'worktree-cleanup.log'),raw,{mode:0o600});await write(join(root,'worktree-cleanup.json'),{status:'cleanup-failed',sourceCommit,error:error.message,rawLogSHA256:hash(raw)})}
   })
   failed||=!results.length
   await write(join(root,'index.json'),{format:'starter-test-index/v1',runId,sourceCommit,scope:values.case?'explicit-case':'full-suites',status:failed||!results.length?'failed':'passed',results:results.map(r=>({suite:r.suite,suiteDirectory:suiteDirectory(r.suite),caseId:r.selectedCase,status:r.status,source:r.source,buildId:r.buildId,artifactSHA256:r.artifactSHA256,datasetId:r.datasetId,rawSHA256:r.rawSHA256,cleanup:r.cleanup}))})

@@ -1,25 +1,42 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-node --test scripts/preview.test.mjs
-python3 scripts/module-install.test.py
-bash scripts/verify-backend.sh
+setup_script="$PWD/scripts/preview-setup.mjs"
+# EXIT observes the original status; commands remain under errexit (no if/|| wrapper).
+active_stage=''
+stage_end() {
+  local status=$1
+  if [[ -n "$active_stage" ]]; then
+    local ended=$EPOCHREALTIME
+    awk -v stage="$active_stage" -v category="$active_category" -v start="$stage_started" -v end="$ended" -v code="$status" \
+      'BEGIN { printf "{\"format\":\"starter-stage/v1\",\"event\":\"end\",\"stage\":\"%s\",\"category\":\"%s\",\"startedAtEpoch\":%s,\"endedAtEpoch\":%s,\"durationMs\":%.3f,\"status\":\"%s\",\"exitCode\":%d}\n",stage,category,start,end,(end-start)*1000,code==0?"passed":"failed",code }' >&2
+    active_stage=''
+  fi
+}
+trap 'stage_end "$?"' EXIT
+stage() {
+  active_stage=$1 active_category=$2 stage_started=$EPOCHREALTIME
+  shift 2
+  printf '{"format":"starter-stage/v1","event":"start","stage":"%s","category":"%s","startedAtEpoch":%s}\n' "$active_stage" "$active_category" "$stage_started" >&2
+  if [[ "${STARTER_PREVIEW_BUILD_MODE:-}" == disk ]]; then node "$setup_script" --budget-only >/dev/null; fi
+  "$@"
+  if [[ "${STARTER_PREVIEW_BUILD_MODE:-}" == disk ]]; then node "$setup_script" --budget-only >/dev/null; fi
+  stage_end 0
+}
+stage environment preparation node "$setup_script" --suite app,frontend-integration,presentation,product-experience,roles,workorders,admin-boundary,members,attachments,provisioning,customers
+stage backend-format test bash scripts/verify-backend.sh --format-only
+stage verification-tests test node --test scripts/local-verification.test.mjs
+stage preview-tests test node --test scripts/preview.test.mjs
+stage module-install test python3 scripts/module-install.test.py
 (
+  trap 'stage_end "$?"' EXIT
   cd web
-  corepack pnpm install --frozen-lockfile
-  corepack pnpm run test:state
-  corepack pnpm run lint:starter
-  corepack pnpm run build
-  corepack pnpm run test:e2e
-  STARTER_E2E_SUITE=frontend-integration corepack pnpm run test:e2e
-  STARTER_E2E_SUITE=presentation corepack pnpm run test:e2e
-  STARTER_E2E_SUITE=product-experience corepack pnpm run test:e2e
-  STARTER_E2E_SUITE=roles corepack pnpm run test:e2e
-  STARTER_E2E_SUITE=workorders corepack pnpm run test:e2e
-  STARTER_E2E_SUITE=admin-boundary corepack pnpm run test:e2e
-  STARTER_E2E_SUITE=members corepack pnpm run test:e2e
-  STARTER_E2E_SUITE=attachments corepack pnpm run test:e2e
-  STARTER_E2E_SUITE=provisioning corepack pnpm run test:e2e
-  STARTER_E2E_SUITE=customers corepack pnpm run test:e2e
+  stage frontend-install preparation corepack pnpm install --frozen-lockfile
+  stage test-state test corepack pnpm run test:state
+  stage lint-starter test corepack pnpm run lint:starter
+  stage browser-check preparation corepack pnpm exec node --input-type=module -e 'import {chromium} from "@playwright/test"; const browser=await chromium.launch(); await browser.close()'
+  stage backend test bash ../scripts/verify-backend.sh
+  stage build preparation corepack pnpm run build
+  stage e2e-dev-suites test corepack pnpm run test:e2e --suite app,frontend-integration,presentation,product-experience,roles,workorders,admin-boundary,members,attachments,provisioning,customers
 )
-bash scripts/verify-generated.sh
+stage generated test bash scripts/verify-generated.sh

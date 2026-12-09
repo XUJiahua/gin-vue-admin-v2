@@ -17,6 +17,15 @@ low free space, wrong owner/mode and toolchain mismatch fail without installing,
 mounting, writing registry, or changing trust. Ordinary state-disk space must also
 remain at least5GiB free. A lost scratch mount does not reset or rebootstrap data.
 
+For explicitly authorized local disk builds, set `STARTER_PREVIEW_BUILD_MODE=disk`
+and point `STARTER_PREVIEW_BUILD_HOME` at a new dedicated owned0700 disk directory,
+separate from `STARTER_PREVIEW_HOME`. Disk mode rejects memory filesystems and
+symlinks, checks the task scratch against an8GiB software budget and requires
+at least5GiB available at command/stage boundaries. It is not a filesystem quota:
+transient usage between checks can grow. Stop on a capacity failure; never prune
+shared caches or another task's resources. The default CI tmpfs mode is unchanged.
+Use the same mode/configuration for both sides of a local timing comparison.
+
 ```bash
 make preview ARGS='up --fixture roles-basic'
 make preview ARGS='status --json'

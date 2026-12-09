@@ -69,7 +69,7 @@ test('full verification guard and parallel shape jobs preserve current 008 accep
  const wf=readFileSync('.github/workflows/ci.yaml','utf8'),jobs=wf.split('\njobs:\n')[1]
  const chunk=id=>jobs.split(`  ${id}:\n`)[1].split(/^  [\w-]+:/m)[0]
  const required=['app','frontend-integration','presentation','product-experience','roles','workorders','admin-boundary','members','attachments','provisioning','customers']
- const verify=readFileSync('scripts/verify.sh','utf8'),produced=['app',...[...verify.matchAll(/STARTER_E2E_SUITE=([\w-]+)/g)].map(m=>m[1])]
+ const verify=readFileSync('scripts/verify.sh','utf8'),produced=[...verify.matchAll(/corepack pnpm run test:e2e --suite ([\w,-]+)/g)].flatMap(m=>m[1].split(','))
  assert.deepEqual(produced,required)
  assert.deepEqual(chunk('fresh-verify').match(/ci-suite-evidence\.mjs[^\n]*--suite ([\w,-]+)/)[1].split(','),required)
  const frontend=chunk('frontend');assert.match(frontend,/STARTER_E2E_SUITE: 'product-experience'/)
@@ -83,4 +83,15 @@ test('full verification guard and parallel shape jobs preserve current 008 accep
   assert.ok(shapes.includes('${{ runner.temp }}/'+out+'/independent-verification.json'))
  }
  assert.doesNotMatch(chunk('delivery'),/verify-default-experience|--suite module-quality/,'independent parallel jobs own these checks')
+})
+
+test('CI image preparation is explicit and limited to suites that require cached runtime images',()=>{
+ const wf=readFileSync('.github/workflows/ci.yaml','utf8'),jobs=wf.split('\njobs:\n')[1]
+ const chunk=id=>jobs.split(`  ${id}:\n`)[1].split(/^  [\w-]+:/m)[0]
+ const selections={keycloak:'oidc','strict-tls':'oidc-embedded','module-quality':'module-quality','default-shape':'module:qualitytasks,module:inventory','fresh-oidc':'oidc'}
+ for(const [job,suites] of Object.entries(selections))assert.ok(chunk(job).includes('image-suites: '+suites),'explicit image preparation for '+job)
+ const action=readFileSync('.github/actions/preview-setup/action.yml','utf8')
+ assert.match(action,/STARTER_PREVIEW_IMAGE_SUITES: \$\{\{ inputs.image-suites \}\}/)
+ assert.match(action,/if \[\[ -n "\$STARTER_PREVIEW_IMAGE_SUITES" \]\]; then setup_args\+=\(--suite "\$STARTER_PREVIEW_IMAGE_SUITES" --prepare-images\); fi/)
+ assert.match(action,/node scripts\/preview-setup.mjs "\$\{setup_args\[@\]\}"/)
 })

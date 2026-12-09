@@ -1,3 +1,4 @@
+import { timed } from './timing.mjs'
 import * as fs from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
 import { spawn } from 'node:child_process'
@@ -11,13 +12,13 @@ export async function startProcess(command,args,{env,cwd,log}) {
   child.unref();return owned
  }finally{await output.close()}
 }
-export async function waitReady(process,probe){
+export async function waitReady(process,probe){return timed('process-readiness','waiting',async()=>{
  for(let n=0;n<240;n++){
   if(!await alive(process))fail('owned process exited before readiness')
   try{return await probe()}catch(e){if(n===239)throw e}
   await new Promise(r=>setTimeout(r,250))
  }
-}
+})}
 
 // A Go child may be forked by any OS thread; /task/<main-pid>/children alone is incomplete.
 export async function processChildren(pid){
