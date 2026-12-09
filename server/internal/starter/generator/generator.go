@@ -146,7 +146,7 @@ func Generate(m modulecontract.Manifest, out string) (err error) {
 			_ = os.RemoveAll(absolute)
 		}
 	}()
-	receipt := modulecontract.Bundle{Format: "starter-bundle/v4", Generator: "startergen/v4", ManifestSHA256: digest(m.Canonical()), Files: map[string]string{}}
+	receipt := modulecontract.Bundle{Format: "starter-bundle/v5", Generator: "startergen/v5", ManifestSHA256: digest(m.Canonical()), Files: map[string]string{}}
 	write := func(path string, data []byte) error {
 		target := filepath.Join(absolute, path)
 		if e := os.MkdirAll(filepath.Dir(target), 0700); e != nil {

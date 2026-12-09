@@ -50,7 +50,7 @@ export function useCrudPage(options) {
   const defaultSort = options.defaultSort || { sort: 'updatedAt', direction: 'desc' }
   const filterOptions = options.filterOptions || {}
 
-  const rows = ref([]), offset = ref(0), hasMore = ref(false), listLoading = ref(false), listLoaded = ref(false)
+  const rows = ref([]), offset = ref(0), hasMore = ref(false), count = ref(null), listLoading = ref(false), listLoaded = ref(false)
   const detail = ref(null), detailLoading = ref(false)
   const failure = shallowRef(null), outcomeUnknown = ref(false), unknownRows = ref(null)
   const editorOpen = ref(false), editing = ref(null), form = ref({}), fieldErrors = ref([])
@@ -97,8 +97,8 @@ export function useCrudPage(options) {
       const state = readQuery()
       const page = readPage(await options.api.list(tenant.value, state.offset, state.query), { limit: PAGE_SIZE, offset: state.offset })
       if (current !== listRequest) return
-      rows.value = page.rows.map(options.recordValue); hasMore.value = page.hasMore; listLoaded.value = true
-    } catch (err) { if (current === listRequest) { rows.value = []; hasMore.value = false; failure.value = { err, read: true } } }
+      rows.value = page.rows.map(options.recordValue); hasMore.value = page.hasMore; count.value = page.count; listLoaded.value = true
+    } catch (err) { if (current === listRequest) { rows.value = []; hasMore.value = false; count.value = null; failure.value = { err, read: true } } }
     finally { if (current === listRequest) listLoading.value = false }
     if (current === listRequest && returnFocusId && !isDetail.value) { const id = returnFocusId; returnFocusId = ''; await nextTick(); rowLinks.get(id)?.focus() }
   }
@@ -243,7 +243,7 @@ export function useCrudPage(options) {
     // context
     memberships, tenant, available, contextError, capabilities, split,
     // list and detail
-    rows, offset, hasMore, detail, isDetail, showList, routeId, loading, listLoading, detailLoading, busy, listLoaded,
+    rows, offset, hasMore, count, detail, isDetail, showList, routeId, loading, listLoading, detailLoading, busy, listLoaded,
     listLocation, detailLocation, hasFilters, canRead, canCreate, canWrite, canDelete, validRecordId,
     searchText, sortField, direction, filterValues, scheduleSearch, submitSearch, sortBy, page, resetQuery, closeDetail,
     setDetailHeading, rowLink, dismissResult, setSearchText, setResult, mutate, targetTenant: () => targetTenant, setTargetTenant: (value) => { targetTenant = value },
