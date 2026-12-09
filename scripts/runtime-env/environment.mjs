@@ -55,6 +55,7 @@ export class Environment {
  }
  async operation(id,fn){if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id))fail('invalid instance UUID');return lock(join(this.root,'locks',id+'.lock'),async()=>fn(await this.select(id)))}
  async up(request){
+  if(request.fixture==='tunnel-restore'&&(request.mode!=='test'||request.prepareOnly!==true||!request.build||(request.targetKind!==undefined&&request.targetKind!=='artifact')||request.tls||request.reuseDataset||request.restoreBackup))fail('recovery fixture requires a supplied artifact and isolated prepare-only test Dataset')
   if((request.fixture==='readme'||request.targetKind==='readme-dev')&&(request.fixture!=='readme'||request.targetKind!=='readme-dev'))fail('README replay requires its explicit readme fixture')
   if((request.fixture?.startsWith('dev:')||request.targetKind==='dev-fixture')&&(request.fixture!=='dev:'+request.suite||request.targetKind!=='dev-fixture'||suites[request.suite]?.kind!=='dev-fixture'))fail('explicit suite-owned development fixture required')
   if(request.reuseDataset&&!request.replicaProof)fail('Dataset sharing is restricted to a verified replica test operation')
@@ -69,7 +70,7 @@ export class Environment {
    const r=await this.registry(), prior=request.mode==='test'?null:r.instances.find(d=>d.worktree===worktree&&!d.destroyed&&d.mode!=='test')
    if(prior)return json(join(this.root,'instances',prior.instanceId,'environment.json'))
    const tunnel=request.fixture==='tunnel/v1'&&request.suite==='tunnel'&&request.targetKind==='tunnel-topology'&&['test','preview'].includes(request.mode)
-   if(!tunnel&&!(request.mode==='test'?['roles-basic','none','embedded-delivery','oidc-strict','readme'].includes(request.fixture)||request.fixture==='dev:'+request.suite&&suites[request.suite]?.kind==='dev-fixture'||/^module:[a-z][a-z0-9]{1,30}$/.test(request.fixture||''):['roles-basic','none'].includes(request.fixture)))fail('new up requires explicit --fixture roles-basic|none or finite tunnel allocation')
+   if(!tunnel&&!(request.mode==='test'?['roles-basic','none','embedded-delivery','oidc-strict','readme','tunnel-restore'].includes(request.fixture)||request.fixture==='dev:'+request.suite&&suites[request.suite]?.kind==='dev-fixture'||/^module:[a-z][a-z0-9]{1,30}$/.test(request.fixture||''):['roles-basic','none'].includes(request.fixture)))fail('new up requires explicit --fixture roles-basic|none or finite tunnel allocation')
    const used=r.instances.filter(d=>!d.destroyed).map(d=>d.slot)
    const port=request.slot?Number(request.slot):r.slots.find(p=>!used.includes(p))
    if(!r.slots.includes(port)||used.includes(port))fail('unknown or full slot')
@@ -107,6 +108,7 @@ export class Environment {
   })
  }
  async start(d,b){
+  if(d.fixture==='tunnel-restore')fail('recovery fixture is Dataset-only; application start refused')
   throwIfCancelled();await portFree(d.slot)
   const privateDir=join(d.root,'private');await fs.mkdir(privateDir,{recursive:true,mode:0o700})
   const file=join(privateDir,'runtime-env.json')

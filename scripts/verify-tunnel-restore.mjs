@@ -5,7 +5,7 @@ import {join,resolve} from 'node:path'
 import {parseArgs} from 'node:util'
 import {Environment} from './runtime-env/environment.mjs'
 import {loadArtifact,releasePath} from './runtime-env/artifact.mjs'
-import {assertDatasetIdentity} from './runtime-env/dataset.mjs'
+import {assertDatasetIdentity,sql} from './runtime-env/dataset.mjs'
 import {checkoutSource,verifyFrozen} from './runtime-env/source.mjs'
 import {home,privateRoot,write,run,uuid,hash,fail,withCleanup,installCancellation} from './runtime-env/core.mjs'
 
@@ -21,13 +21,15 @@ try{
  await checkoutSource(process.cwd(),worktree,artifact.source.commit,artifact.source)
  for(const role of ['source','target']){
   let d
-  try{d=await manager.prepareRun(artifact,'none',{worktree,clean:true,build:artifact,runId,prepareOnly:true})}
+  try{d=await manager.prepareRun(artifact,'tunnel-restore',{worktree,clean:true,build:artifact,runId,prepareOnly:true})}
   catch(e){if(e.instanceId)targets.push(await manager.select(e.instanceId));throw e}
   targets.push(d)
   if(d.state!=='stopped'||d.artifactContainer||d.idp)fail('recovery must start without HTTP/worker/IdP')
   await assertDatasetIdentity(d.dataset)
+  const serverVersionNum=Number((await sql(d.dataset,'SHOW server_version_num;')).toString().trim())
+  if(d.dataset.fixtureVersion!=='tunnel-restore/v1'||!Number.isSafeInteger(serverVersionNum)||serverVersionNum<170000||serverVersionNum>=180000)fail('dedicated recovery requires actual PG17 source and target')
   if(d.dataset.task!==d.task||d.dataset.imageProof?.imageId===undefined)fail('dedicated recovery provenance missing')
-  summary[role+'Dataset']={instanceId:d.instanceId,allocationId:d.allocationId,datasetId:d.dataset.datasetId,containerId:d.dataset.containerId,image:d.dataset.imageProof.reference}
+  summary[role+'Dataset']={instanceId:d.instanceId,allocationId:d.allocationId,datasetId:d.dataset.datasetId,containerId:d.dataset.containerId,image:d.dataset.imageProof.reference,serverVersionNum,fixtureVersion:d.dataset.fixtureVersion}
  }
  const [source,target]=targets
  if(source.dataset.containerId===target.dataset.containerId||source.dataset.datasetId===target.dataset.datasetId)fail('independent restore targets required')

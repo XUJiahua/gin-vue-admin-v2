@@ -2606,3 +2606,26 @@ finite failed-attempt position now actually identifies this assertion without
 exporting its raw message. The reporting tests total24 including the real generic
 timeout-plus-secondary-location shape; this supersedes the earlier planned two
 new units count (three were needed).
+
+
+### Spec correction: dedicated recovery must remain PG17
+
+Independent Spec4507 found a real P2: restore used fixture none, which now creates
+PG16 baseline Datasets. A successful PG16 restore does not fulfill the explicit
+PG17 restoration requirement; keep every historical result/image unchanged.
+
+Add only a finite internal test fixture tunnel-restore: a supplied verified
+artifact, test mode and prepareOnly are mandatory; no TLS/reuse/backup topology
+overrides and no Environment application start. Select the existing frozen
+postgres17 definition, skip seed as none did, label its exact restore purpose and
+keep the same identity/ownership/cleanup checks. All ordinary fixtures keep PG16.
+No arbitrary image/env override, new resource budget, protocol or schema. The
+existing restore caller selects this profile and requires both real
+server_version_num values in [170000,180000), binding them into its summary.
+
+Pure tests cover both fixed image selections, unknown/preview selectors and
+invalid allocation/start paths before any resources. Run the original real
+independent restore once on the corrected profile after the currently running
+4507 full verification naturally completes; no cancellation or resource overlap.
+The final corrected frozen candidate also requires complete verify/explicit PG
+under the repo matrix, and exact final CI;4507 is not relabeled as that Source.

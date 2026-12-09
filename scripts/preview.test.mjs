@@ -82,6 +82,20 @@ test('snapshot includes dirty/new files, excludes ignored/secrets, refuses symli
 test('private root refuses symlink and world readable directory',async t=>{
  const p=await temp(t),open=join(p,'open');await fs.mkdir(open,{mode:0o755});await fs.chmod(open,0o755);await assert.rejects(privateRoot(open));await fs.symlink(p,join(p,'link'));await assert.rejects(privateRoot(join(p,'link')))
 })
+test('recovery Dataset selects fixed PG17 while ordinary fixtures retain PG16',async()=>{
+ const {datasetFixtureProfile}=await import('./runtime-env/dataset.mjs')
+ for(const mode of ['test','preview'])assert.deepEqual(datasetFixtureProfile(mode,'none'),{imageKey:'postgres16',purpose:'baseline-dataset',seed:false})
+ assert.deepEqual(datasetFixtureProfile('test','roles-basic'),{imageKey:'postgres16',purpose:'baseline-dataset',seed:true})
+ assert.deepEqual(datasetFixtureProfile('test','tunnel-restore'),{imageKey:'postgres',purpose:'tunnel-restore-dataset',seed:false})
+ for(const [mode,fixture] of [['preview','tunnel-restore'],['test','postgres:latest'],['test','unknown']])assert.throws(()=>datasetFixtureProfile(mode,fixture),/unknown explicit fixture/)
+})
+test('recovery fixture refuses nonisolated allocations and application start before side effects',async t=>{
+ const p=await temp(t),root=join(p,'never-created'),env=new Environment(root)
+ const valid={mode:'test',fixture:'tunnel-restore',prepareOnly:true,build:{verified:true}}
+ for(const extra of [{mode:'preview'},{prepareOnly:false},{build:null},{targetKind:'tunnel-topology'},{tls:true},{reuseDataset:{}},{restoreBackup:{}}])await assert.rejects(env.up({...valid,...extra}),/isolated prepare-only/)
+ await assert.rejects(env.start({fixture:'tunnel-restore'},{}),/Dataset-only/)
+ assert.equal(await fs.stat(root).then(()=>true,()=>false),false)
+})
 test('main checkout and unknown slots are rejected without starting a process',async t=>{
  const p=await temp(t),repo=join(p,'repo'),root=join(p,'registry');await fs.mkdir(repo)
  await run('git',['init','-q'],{cwd:repo});await fs.mkdir(root,{mode:0o700});const env=new Environment(root)

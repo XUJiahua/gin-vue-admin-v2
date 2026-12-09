@@ -6,14 +6,21 @@ import * as fs from 'node:fs/promises'
 import { join,basename,dirname,isAbsolute } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { uuid, run, json, write, fail, hash, exists } from './core.mjs'
-import {verifyFixtureImage,fixtureImageSource} from './tunnel-images.mjs'
+import {verifyFixtureImage,fixtureImageSource,fixtureImageReference} from './tunnel-images.mjs'
 
 const secret = () => randomBytes(32).toString('hex')
+export function datasetFixtureProfile(mode,fixture){
+ const restore=mode==='test'&&fixture==='tunnel-restore'
+ if(!restore&&!['none','roles-basic','embedded-delivery','oidc-strict'].includes(fixture)&&!(mode==='test'&&/^module:[a-z][a-z0-9]{1,30}$/.test(fixture||'')))fail('unknown explicit fixture')
+ return {imageKey:restore?'postgres':'postgres16',purpose:restore?'tunnel-restore-dataset':'baseline-dataset',seed:!restore&&fixture!=='none'}
+}
 export async function inspectDataset(d,{allowAbsent=false}={}) {
  let raw;try{raw=await run('docker',['inspect',d.containerId||d.containerName])}catch(e){if(allowAbsent&&d.containerId&&absentInspect(e,d.containerId))return null;throw e}
  const c=JSON.parse(raw)[0]
  if(!d.containerId){if(c.Name!=='/'+d.containerName)fail('Dataset allocation intent mismatch');d.containerId=c.Id;await saveDataset(d)}
- if(d.imageProof&&(c.Image!==d.imageProof.imageId||c.Config.Image!==d.imageProof.reference||c.Config.Labels.purpose!=='baseline-dataset'))fail('Dataset verified immutable image identity mismatch')
+ const restore=d.fixtureVersion==='tunnel-restore/v1'
+ if(restore&&(d.mode!=='test'||!d.imageProof||d.imageProof.reference!==fixtureImageReference('postgres')))fail('recovery Dataset requires its fixed PG17 identity')
+ if(d.imageProof&&(c.Image!==d.imageProof.imageId||c.Config.Image!==d.imageProof.reference||c.Config.Labels.purpose!==(restore?'tunnel-restore-dataset':'baseline-dataset')))fail('Dataset verified immutable image identity mismatch')
  if (c.Id!==d.containerId || c.Config.Labels['starter.dataset']!==d.datasetId || c.Config.Labels['starter.allocation']!==d.allocationId || c.Config.Labels['starter.manager']!==d.managerId) fail('container ownership mismatch')
  return c
 }
@@ -22,7 +29,7 @@ export async function sql(d, input) {
  return run('docker',['exec','-i',d.containerId,'psql','-X','-U','operator','-d','postgres','-At','-v','ON_ERROR_STOP=1'],{input})
 }
 export async function createDataset(instance, build, fixture, {empty=false}={}) {
- if (!['none','roles-basic','embedded-delivery','oidc-strict'].includes(fixture)&&!(instance.mode==='test'&&/^module:[a-z][a-z0-9]{1,30}$/.test(fixture||''))) fail('unknown explicit fixture')
+ const profile=datasetFixtureProfile(instance.mode,fixture)
  const datasetId=uuid(), path=join(instance.root,'datasets',datasetId)
  await fs.mkdir(path,{recursive:true,mode:0o700})
  const d={format:'starter-dataset/v1',mode:instance.mode,datasetId,allocationId:instance.allocationId,managerId:instance.managerId,task:instance.task||'starter-preview',fixtureVersion:fixture+'/v1',path,owner:'owner',app:'app',database:'business',passwords:{operator:secret(),owner:secret(),app:secret()}}
@@ -33,8 +40,8 @@ export async function createDataset(instance, build, fixture, {empty=false}={}) 
  await saveDataset(d); instance.dataset=d; await saveState(instance)
  await fs.mkdir(d.dataDirectory,{mode:0o700})
  const env={...process.env,POSTGRES_PASSWORD:d.passwords.operator}
- d.imageProof=await verifyFixtureImage(fixtureImageSource,'postgres16');d.creationPhase='create-requested';await saveDataset(d)
- d.containerId=(await run('docker',['run','-d','--name',d.containerName,'--label','task='+d.task,'--label','purpose=baseline-dataset','--label','starter.manager='+d.managerId,'--label','starter.dataset='+datasetId,'--label','starter.allocation='+d.allocationId,'--memory=512m','--cpus=1','--pids-limit=128','--user',`${process.getuid()}:${process.getgid()}`,'-v',d.dataDirectory+':/var/lib/postgresql/data','-p','127.0.0.1::5432','-e','POSTGRES_PASSWORD','-e','POSTGRES_USER=operator',d.imageProof.reference,'postgres','-c','max_wal_size=128MB','-c','min_wal_size=32MB','-c','checkpoint_timeout=30s'],{env})).toString().trim()
+ d.imageProof=await verifyFixtureImage(fixtureImageSource,profile.imageKey);d.creationPhase='create-requested';await saveDataset(d)
+ d.containerId=(await run('docker',['run','-d','--name',d.containerName,'--label','task='+d.task,'--label','purpose='+profile.purpose,'--label','starter.manager='+d.managerId,'--label','starter.dataset='+datasetId,'--label','starter.allocation='+d.allocationId,'--memory=512m','--cpus=1','--pids-limit=128','--user',`${process.getuid()}:${process.getgid()}`,'-v',d.dataDirectory+':/var/lib/postgresql/data','-p','127.0.0.1::5432','-e','POSTGRES_PASSWORD','-e','POSTGRES_USER=operator',d.imageProof.reference,'postgres','-c','max_wal_size=128MB','-c','min_wal_size=32MB','-c','checkpoint_timeout=30s'],{env})).toString().trim()
  d.creationPhase='created';await saveDataset(d); instance.dataset=d; await saveState(instance)
  for(let n=0;n<90;n++) { try {await run('docker',['exec',d.containerId,'pg_isready','-h','127.0.0.1','-U','operator','-d','postgres']);await sql(d,'SELECT 1;'); break} catch(e) {if(n===89)throw e; await new Promise(r=>setTimeout(r,500))} }
  const c=await inspectDataset(d), port=c.NetworkSettings.Ports['5432/tcp'][0].HostPort
@@ -47,7 +54,7 @@ export async function createDataset(instance, build, fixture, {empty=false}={}) 
  await saveDataset(d); instance.dataset=d; await saveState(instance)
  if(empty){d.migrations=build.manifest.migrations;d.grantsHash=build.manifest.files['runtime-grants.sql'];await saveDataset(d);return d}
  await run(releasePath(build,'starterctl'),['install'],{env:{...process.env,STARTER_DATABASE_DSN:d.ownerDSN}})
- if(fixture!=='none') await run('python3',[releasePath(build,'e2e-fixture.py'),'--dataset',datasetPrivate(d),'--ctl',releasePath(build,'starterctl')])
+ if(profile.seed) await run('python3',[releasePath(build,'e2e-fixture.py'),'--dataset',datasetPrivate(d),'--ctl',releasePath(build,'starterctl')])
  await run('docker',['exec','-i','-e','PGPASSWORD='+d.passwords.owner,d.containerId,'psql','-X','-h','127.0.0.1','-U','owner','-d','business','-v','ON_ERROR_STOP=1','-v','app_role=app'],{input:await fs.readFile(releasePath(build,'runtime-grants.sql'))})
  d.planHashes=[];for(const name of (await fs.readdir(d.privatePath||path)).filter(name=>name.endsWith('.json')&&!['dataset.json','control.json','personas.json'].includes(name)).sort()){try{d.planHashes.push({name,sha256:hash(await fs.readFile(datasetPrivate(d,name)))})}catch(e){if(e.code!=='ENOENT')throw e}}
  d.fixtureCodeSHA256=await fixtureHash(build,d.fixtureVersion)
