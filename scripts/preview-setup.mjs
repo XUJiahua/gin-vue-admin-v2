@@ -8,6 +8,7 @@ import { home,buildHome,privateRoot,run,installCancellation,uuid } from './runti
 import { budget,stateBudget } from './runtime-env/build.mjs'
 import {selectSuites,suites} from './runtime-env/suites.mjs'
 import {absentInspect} from './runtime-env/containers.mjs'
+import {fixtureImageReference,fixtureImageMissing} from './runtime-env/tunnel-images.mjs'
 import {browserBase,browserImage,prepareBrowserImage} from './runtime-env/browser-image.mjs'
 
 export function requiredImages(raw){
@@ -26,7 +27,7 @@ export async function checkImages(raw,{prepare=false,execute=run,signal,log,chec
   const inspect=async()=>JSON.parse(await execute('docker',['image','inspect',image],{signal:AbortSignal.any([...(signal?[signal]:[]),AbortSignal.timeout(15000)])}))[0]
   let info
   try{info=await inspect()}catch(error){
-   if(!absentInspect(error,image,'image'))throw new Error('image inspection failed: '+image,{cause:error})
+   if(!absentInspect(error,image,'image')&&!fixtureImageMissing(error,image))throw new Error('image inspection failed: '+image,{cause:error})
    if(!prepare)throw new Error('required image missing: '+image+'; explicitly run preview-setup --suite SELECTION --prepare-images')
    try{await execute('docker',['pull',image],{...(log!==undefined?{log}:{}),signal:AbortSignal.any([...(signal?[signal]:[]),AbortSignal.timeout(120000)])});info=await inspect()}
    catch(cause){throw new Error('bounded image preparation failed: '+image,{cause})}

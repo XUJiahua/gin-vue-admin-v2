@@ -196,6 +196,7 @@ test('preflight requires only images for selected suites; missing images never p
  assert.throws(()=>requiredImages('unknown'),/unknown/)
  const calls=[],missing=image=>Object.assign(new Error('docker failed'),{exitCode:1,stdout:Buffer.from('[]'),cause:'Error: No such image: '+image})
  const execute=async(name,args)=>{calls.push(args);throw missing(args.at(-1))}
+ await assert.rejects(checkImages('tunnel',{execute:async()=>{throw missing(fixtureImageReference('postgres').replace('docker.io/library/',''))}}),/required image missing/)
  await assert.rejects(checkImages('oidc',{execute}),/required image missing/);assert.equal(calls.length,1)
  await assert.rejects(checkImages('oidc',{prepare:true,execute:async()=>{throw Object.assign(missing('quay.io/keycloak/keycloak@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43'),{cause:'permission denied'})}}),/inspection failed/)
  let present=false,pulls=0

@@ -2393,3 +2393,11 @@ The unit has no browser and now explicitly mocks that boundary, still requiring
 its exact owned root. Dedicated native-temp guards are unchanged. First full
 verify failure/clean immutable checkout retained externally (raw7cba26230793a93b
 df7772b264149b278b3e2656ca27e12512ca5cde6482d1f0); no case was skipped or relabelled.
+
+Final cold-operator wiring inspection found that the newly explicit tunnel
+preflight must also be selected by the CI setup action (PG17/KC/fixed browser).
+Add image-suites:tunnel and reuse only the existing exact official-library alias
+absence predicate; daemon/permission failures still never trigger pulls. Existing
+allocation-time frozen image verification stays unchanged. The immutable local
+verify already running continues on07944f09; its result will keep that source,
+with this limited operator/CI delta checked independently before publication.
