@@ -7,7 +7,7 @@
     {
       "path": "PATCHES-starter.md",
       "beforeSHA256": null,
-      "afterSHA256": "089a1162ee8f6f7511af2ee7477ee0b392a4583cc60a19b78150798a323065f0",
+      "afterSHA256": "81199b4ce167447adb55bf5c50f04e0eae06fa4cb8c42b68f3de19b1b5f07752",
       "reason": "Separate source-preserving local patch description and limitations."
     },
     {
@@ -19,7 +19,7 @@
     {
       "path": "connection.go",
       "beforeSHA256": "feab2907080f86ea195a5b57ad70790316392663dc3efece0ddb5cf143c9c338",
-      "afterSHA256": "ff09dd304d28bf681613d7f38f7e44308f467bf74bcb0b19fd544ce349d1e9b6",
+      "afterSHA256": "84e318b5ec5318ccbaf1ff600d3238243eb88fbfd4321c872f16d0cf2974120e",
       "reason": "Bounded chunk/window writes, per-stream serialization/cancellation, deadline locking and nonblocking controls."
     },
     {
@@ -61,7 +61,7 @@
     {
       "path": "starter_bounds_test.go",
       "beforeSHA256": null,
-      "afterSHA256": "4f0ec4dad0577c870e02c40a9effb3897e5a5db17270660fa0a61b671b561e59",
+      "afterSHA256": "6e2893a94b0eebe382548c69342eb9fe4057ae06c4a7ee0aea76f3bde8d944c1",
       "reason": "Real WSS malformed/partial/slow-stream/32MiB/cancel/capacity and deadline/queue regressions. Actual WSS concurrent legal Dial submission-order barrier; test-only observation, no manufactured IDs. Finite actual WSS ordinary-log canary and separate legacy-env flag counterexamples; no payload output. Separate actual DATA-negative and incoming Error-text debug exposure child; mutex-protected private capture."
     },
     {

@@ -225,6 +225,16 @@ func (e *failureWithSnapshot) TunnelFailureSnapshot() (string, string, string, s
 	return e.operation, e.session, e.stream, e.connection
 }
 
+// Preserve direct net.Error checks as well as errors.As without giving a plain
+// error network semantics it did not previously have.
+type networkFailureWithSnapshot struct {
+	*failureWithSnapshot
+	network net.Error
+}
+
+func (e *networkFailureWithSnapshot) Timeout() bool   { return e.network.Timeout() }
+func (e *networkFailureWithSnapshot) Temporary() bool { return e.network.Temporary() }
+
 func failureContextState(ctx context.Context) string {
 	if ctx == nil {
 		return "unknown"
@@ -300,6 +310,9 @@ func snapshotFailure(err error, operation string, session *Session, conn *connec
 	if conn != nil {
 		f.stream = failureContextState(conn.ctx)
 		f.connection = connectionFailureClass(conn.Err())
+	}
+	if network, ok := err.(net.Error); ok {
+		return &networkFailureWithSnapshot{failureWithSnapshot: f, network: network}
 	}
 	return f
 }

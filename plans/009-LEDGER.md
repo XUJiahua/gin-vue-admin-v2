@@ -2401,3 +2401,12 @@ absence predicate; daemon/permission failures still never trigger pulls. Existin
 allocation-time frozen image verification stays unchanged. The immutable local
 verify already running continues on07944f09; its result will keep that source,
 with this limited operator/CI delta checked independently before publication.
+
+Pre-publication error-contract review also identified direct net.Error assertions
+in HTTP/TLS consumers. A memory test first failed against the generic wrapper;
+a finite network-specific wrapper now delegates the original Timeout/Temporary
+methods only when the original error directly implemented net.Error. Plain
+wrapped errors retain only their previous As-based network semantics. No caller
+branch or timing is changed. First test invocation had no matching test due to
+a working-directory edit error and is not evidence; the corrected exact test
+then failed as expected before this correction.

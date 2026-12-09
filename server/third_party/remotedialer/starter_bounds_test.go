@@ -1636,3 +1636,27 @@ func TestStarterFailureSnapshotFiniteValues(t *testing.T) {
 		t.Fatal("untrusted metadata escaped finite classes")
 	}
 }
+
+// Preserve the direct net.Error assertion used by HTTP/TLS callers, not only As.
+type snapshotTemporaryError struct{}
+
+func (snapshotTemporaryError) Error() string   { return "fixed temporary failure" }
+func (snapshotTemporaryError) Timeout() bool   { return true }
+func (snapshotTemporaryError) Temporary() bool { return true }
+func TestStarterFailureSnapshotPreservesDirectNetworkInterface(t *testing.T) {
+	original := &net.OpError{Op: "fixed", Err: snapshotTemporaryError{}}
+	got := snapshotFailure(original, "stream_write", nil, nil)
+	network, ok := got.(net.Error)
+	if !ok || network.Timeout() != original.Timeout() || network.Temporary() != original.Temporary() {
+		t.Fatal("direct net.Error semantics changed")
+	}
+	wrapped := fmt.Errorf("outer: %w", original)
+	got = snapshotFailure(wrapped, "stream_write", nil, nil)
+	if _, ok := got.(net.Error); ok {
+		t.Fatal("generic error acquired direct network semantics")
+	}
+	var nested net.Error
+	if !errors.As(got, &nested) || !nested.Timeout() {
+		t.Fatal("nested network semantics lost")
+	}
+}

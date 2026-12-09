@@ -99,3 +99,7 @@ remain identical, so those paths may have unknown diagnostic metadata. No wire
 field, cancellation, deadline, queue, buffer or worker behavior changes.
 Memory-only tests cover immutable snapshots, finite values and error contracts;
 they do not reproduce a network failure or identify a cancellation initiator.
+
+Direct net.Error assertions also retain their original Timeout/Temporary
+semantics; plain errors do not acquire that interface. A memory-only positive
+and wrapped-negative test guards this distinction.
