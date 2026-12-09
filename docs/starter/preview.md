@@ -139,6 +139,17 @@ PostgreSQL verify-full. The CA is never installed on the host. Strict automation
 uses a dedicated container browser with ordinary CA/NSS trust. Result metadata
 records the exact browser image ID/reference and actual browser version; a local
 image override does not prove the default CI image was downloaded or verified.
+Trusted-browser startup emits only a fixed `starter-browser-startup/v1` diagnostic:
+last observed CA/apt-update/apt-install/NSS/Chrome/CDP phase, container running/exit
+state and a finite CDP failure category. On failure it rechecks container ownership
+and reads at most80 log lines into memory; only the final16KiB is inspected for the
+fixed phase marker. Raw bytes and error details are never printed or uploaded by
+this diagnostic. Missing/truncated markers report `unknown`; log capture failure
+reports `unavailable` without replacing the original startup failure. Successful
+CDP readiness reports `none` with `logStatus: not-read`. Phase observations narrow
+where startup stopped; they do not establish why a command stalled. The existing
+readiness budget, CA/NSS verification and per-case resource cleanup still apply.
+
 The default CA certificate is a seven-day local fixture, not a public certificate.
 Public route configuration remains an external operator action.
 

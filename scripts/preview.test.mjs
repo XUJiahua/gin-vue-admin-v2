@@ -382,3 +382,18 @@ test('keyless CI setup reaches real private directory and disk budget preparatio
  const result=JSON.parse(await run(process.execPath,['scripts/preview-setup.mjs','--budget-only','--json'],{env:{...env,STARTER_PREVIEW_HOME:state,STARTER_PREVIEW_BUILD_HOME:build,STARTER_PREVIEW_BUILD_MODE:'disk'}}))
  assert.equal(result.status,'passed');assert.ok(result.checks.some(value=>value.includes('software budget')))
 })
+
+test('trusted browser startup diagnostics expose only bounded fixed enums, never raw output or error details',async()=>{
+ const {browserStartupDiagnostic,cdpFailureKind}=await import('./runtime-env/trusted-browser.mjs')
+ const raw=Buffer.from('password-secret\ncookie-secret\nSTARTER_BROWSER_PHASE_V1:CA\nSTARTER_BROWSER_PHASE_V1:apt-update\nPRIVATE KEY marker\nSTARTER_BROWSER_PHASE_V1:untrusted-secret\n')
+ const result=browserStartupDiagnostic(raw,{running:true,exitCode:0,cdpFailure:'connection-refused',logStatus:'available'})
+ assert.equal(result.phase,'apt-update');assert.equal(result.running,true);assert.equal(result.cdpFailure,'connection-refused')
+ assert.doesNotMatch(JSON.stringify(result),/password-secret|cookie-secret|PRIVATE KEY|untrusted-secret/)
+ assert.equal(browserStartupDiagnostic(Buffer.alloc(20000,120),{running:'secret',exitCode:'secret',cdpFailure:'secret',logStatus:'secret'}).phase,'unknown')
+ assert.doesNotMatch(JSON.stringify(browserStartupDiagnostic(raw,{running:'secret',exitCode:'secret',cdpFailure:'secret',logStatus:'secret'})),/secret/)
+ assert.equal(browserStartupDiagnostic(Buffer.concat([raw,Buffer.alloc(20000,120)]),{}).phase,'unknown','old markers outside bounded tail cannot be guessed')
+ for(const phase of ['CA','apt-update','apt-install','NSS','Chrome','CDP'])assert.equal(browserStartupDiagnostic(Buffer.from('STARTER_BROWSER_PHASE_V1:'+phase+'\n'),{}).phase,phase)
+ assert.equal(cdpFailureKind({cause:{code:'ECONNREFUSED'},message:'password-secret'}),'connection-refused')
+ assert.equal(cdpFailureKind({name:'TimeoutError',message:'cookie-secret'}),'timeout')
+ assert.equal(cdpFailureKind({message:'PRIVATE KEY'}),'fetch-failed')
+})
