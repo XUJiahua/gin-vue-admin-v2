@@ -22,10 +22,7 @@ async function applyPreview(page) {
   await expect(page.getByRole('status').filter({ hasText: '授权已保存' })).toBeVisible()
 }
 async function chooseMemberScope(page, label) {
-  const control = page.getByRole('dialog').getByRole('combobox', { name: label })
-  await control.press('Enter')
-  const id = await control.getAttribute('aria-controls')
-  await page.locator(`[id="${id}"]`).getByRole('option', { name: '本人数据', exact: true }).click()
+  await page.getByRole('dialog').getByRole('combobox', { name: label, exact: true }).selectOption({ label: '仅自己的' })
 }
 async function memberBinding(page) {
   await page.getByRole('combobox', { name: '管理视图' }).selectOption('bindings')
@@ -51,9 +48,9 @@ test('real role matrix, first member, explicit binding and immediate revocation 
   expect((await page.request.post(base + '/bindings/preview', { headers: actorHeaders, data: selfGrant })).status()).toBe(403)
   await page.getByRole('navigation', { name: '业务导航' }).getByRole('link', { name: '成员管理', exact: true }).click()
   await page.getByRole('button', { name: '添加成员' }).click()
-  await page.getByRole('dialog').getByRole('textbox', { name: '账号标识' }).fill(member)
-  await chooseMemberScope(page, '写入范围')
-  await page.getByRole('dialog').getByRole('checkbox', { name: '我确认本次变更影响该租户所有业务模块' }).check()
+  await page.getByRole('dialog').getByRole('textbox', { name: '账号 ID' }).fill(member)
+  await chooseMemberScope(page, '可修改的数据')
+  await page.getByRole('dialog').getByRole('checkbox', { name: '我了解：此上限适用于本租户的全部业务模块' }).check()
   await page.getByRole('dialog').getByRole('button', { name: '保存', exact: true }).click()
   await expect(page.getByRole('dialog')).toBeHidden()
   const login = await page.request.post('/api/base/login', { data: { username: 'newmember', password: (process.env.STARTER_E2E_PASSWORD || 'starter-e2e-password') } })

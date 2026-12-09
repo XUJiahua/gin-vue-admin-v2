@@ -62,6 +62,8 @@
                 </div>
               </el-form-item>
               <el-form-item class="mb-6">
+                <!-- One message for the whole attempt, next to the action that produced it. -->
+                <p v-if="loginError" id="login-error" role="alert" class="starter-login-error">{{ loginError }}</p>
                 <el-button
                   class="shadow shadow-active h-11 w-full"
                   type="primary"
@@ -101,7 +103,6 @@ import StarterViewport from '@/components/starter/StarterViewport.vue'
   const appStore = useAppStore()
   import { computed, reactive, ref, onMounted, watch } from 'vue'
   import { getStarterProviders, passwordLogin, endStarterSession } from '@/api/starter/auth'
-  import { ElMessage } from 'element-plus'
   import { useRouter } from 'vue-router'
 
   defineOptions({
@@ -121,7 +122,7 @@ import StarterViewport from '@/components/starter/StarterViewport.vue'
       await session.recoverLogout(endStarterSession)
       clearContext()
       recoveryMessage.value = t('login.recovered')
-    } catch (err) { ElMessage.error(err.response?.status === 401 ? t('login.invalidCredentials') : errorText(err)) }
+    } catch (err) { loginError.value = err.response?.status === 401 ? credentialsMessage() : errorText(err) }
     finally { recoveryBusy.value = false }
   }
   onMounted(async () => {
@@ -136,9 +137,12 @@ import StarterViewport from '@/components/starter/StarterViewport.vue'
       clearContext()
       window.location.assign(provider.loginUrl)
     }
-    catch (err) { ElMessage.error(err.response?.status === 401 ? t('login.invalidCredentials') : errorText(err)) }
+    catch (err) { loginError.value = err.response?.status === 401 ? credentialsMessage() : errorText(err) }
   }
   const captchaRequiredLength = ref(6)
+  const loginError = ref('')
+  // Only mention the verification code when the form actually asks for one.
+  const credentialsMessage = () => t(loginFormData.openCaptcha ? 'login.invalidCredentials' : 'login.invalidPassword2')
   // 验证函数
   const checkUsername = (rule, value, callback) => {
     if (value.length < 5) {
@@ -187,7 +191,7 @@ import StarterViewport from '@/components/starter/StarterViewport.vue'
     picPath.value = ele.data?.picPath
     loginFormData.captchaId = ele.data?.captchaId
     loginFormData.openCaptcha = ele.data?.openCaptcha
-    } catch (err) { if (!err.stale && current === captchaSeq) ElMessage.error(errorText(err)) }
+    } catch (err) { if (!err.stale && current === captchaSeq) loginError.value = errorText(err) }
   }
   loginVerify()
 
@@ -195,7 +199,7 @@ import StarterViewport from '@/components/starter/StarterViewport.vue'
   const loginForm = ref(null)
   const picPath = ref('')
   const loginFormData = reactive({
-    username: 'admin',
+    username: '',
     password: '',
     captcha: '',
     captchaId: '',
@@ -218,19 +222,16 @@ import StarterViewport from '@/components/starter/StarterViewport.vue'
       const redirect = router.currentRoute.value.query.redirect
       await router.replace(typeof redirect === 'string' && (redirect === '/starter' || redirect.startsWith('/starter/')) && router.resolve(redirect).name !== 'StarterNotFound' ? redirect : '/starter')
       return true
-    } catch (err) { ElMessage.error(err.response?.status === 401 || (err.response?.status === 200 && err.response.data?.code === 7) ? t('login.invalidCredentials') : errorText(err)); return false }
+    } catch (err) { loginError.value = err.response?.status === 401 || (err.response?.status === 200 && err.response.data?.code === 7) ? credentialsMessage() : errorText(err); return false }
   }
   const submitForm = () => {
     if (loginLocked.value) return
     recoveryMessage.value = ''
+    loginError.value = ''
     loginForm.value.validate(async (v) => {
       if (!v) {
         // 未通过前端静态验证
-        ElMessage({
-          type: 'error',
-          message: t('login.invalid'),
-          showClose: true
-        })
+        // Field errors are already shown at each field; no extra global message.
         return false
       }
 
@@ -258,4 +259,5 @@ import StarterViewport from '@/components/starter/StarterViewport.vue'
 .starter-login-panel { inline-size: min(100%, 28rem); box-sizing: border-box; padding: clamp(1rem, 4vw, 2rem); border: 1px solid var(--starter-border); border-radius: var(--starter-radius); background: var(--starter-surface); }
 h1 { font-size: 1.75rem; font-weight: 700; margin-block: 0 .5rem; }
 .starter-login-description { color: var(--starter-muted); margin-block-end: 1.5rem; }
+.starter-login-error { flex-basis: 100%; margin: 0 0 .75rem; padding: .5rem .75rem; border-inline-start: .25rem solid var(--starter-danger); background: var(--starter-surface); color: var(--starter-danger); line-height: 1.5; }
 </style>

@@ -21,7 +21,8 @@ export function formatNumber(value, language) {
 }
 export function formatFileSize(bytes, language) {
   if (!Number.isSafeInteger(bytes) || bytes < 0) return null
-  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB']
+  // Familiar units on a 1024 base, as most desktop systems label them.
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
   const index = bytes === 0 ? 0 : Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1)
   return `${new Intl.NumberFormat(language, { maximumFractionDigits: index ? 1 : 0 }).format(bytes / (1024 ** index))} ${units[index]}`
 }

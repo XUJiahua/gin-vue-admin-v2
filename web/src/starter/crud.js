@@ -8,7 +8,7 @@ import { isUnknownMutation } from '@/starter/errors'
 import { readPage, invalidResponse, validRecordId, ownerValue } from '@/starter/records'
 import { refreshContext } from '@/starter/context'
 import { usePageContext, confirmAction, useDirty, usePageLoader, errorText } from '@/starter/page'
-import { useModalPause } from '@/starter/presentation'
+import { discardOptions, useModalPause } from '@/starter/presentation'
 import { readListQuery } from '@/starter/list-query'
 import { t } from '@/starter/locale'
 
@@ -40,6 +40,7 @@ export function useSplitViewport(query = '(min-width: 64rem)') {
  * @param {Record<string, string[]>} [options.filterOptions]
  * @param {(row: any) => string} options.displayName record name used in notices and confirmations
  * @param {() => string} options.moduleLabel localized module name used in titles
+ * @param {string} [options.savedResult] notice kind after editing (default 'saved', e.g. 'renamed')
  * @param {(values: object) => string} [options.unknownQuery] search text used to inspect an unknown write
  * @param {{ message: (name: string) => string, title: () => string, confirm: () => string }} [options.deleteText] wording (and result notice kind) for modules whose delete is named differently (for example revoke)
  */
@@ -134,7 +135,14 @@ export function useCrudPage(options) {
     const query = { ...route.query }
     delete query.create
     await router.replace({ query })
-    if (canCreate.value) openEditor()
+    // After a reload the confirmed context may arrive later; open once it is available.
+    let opened = false
+    const stop = watch(() => available.value && !!tenant.value, (ready) => {
+      if (!ready || opened) return
+      opened = true
+      if (canCreate.value) openEditor()
+    }, { immediate: true })
+    if (opened) stop()
   })
   onBeforeUnmount(() => clearTimeout(searchTimer))
 
@@ -190,7 +198,7 @@ export function useCrudPage(options) {
     const row = editing.value, target = targetTenant
     const saved = await mutate(() => row ? options.api.update(target, row, values) : options.api.create(target, values), target)
     // The notice names the record even when a write-only response carries no display fields.
-    if (saved) result.value = { kind: row ? 'saved' : 'created', name: options.displayName({ ...row, ...values, ...saved }), row: validRecordId(saved.id) ? saved : null }
+    if (saved) result.value = { kind: row ? (options.savedResult || 'saved') : 'created', name: options.displayName({ ...row, ...values, ...saved }), row: validRecordId(saved.id) ? saved : null }
     return !!saved
   }
   async function mutate(run, target, { reload = true } = {}) {
@@ -217,8 +225,10 @@ export function useCrudPage(options) {
     catch (err) { if (err !== 'cancel' && err !== 'close') failure.value = { err, read: false }; return }
     const removed = await mutate(() => options.api.remove(target, row), target, { reload: false })
     if (!removed) return
+    // Leaving the deleted record's detail keeps the same list query, so the shared view does not
+    // reload by itself; always reload the list so the removed row and the count disappear.
     if (routeId.value === row.id && tenant.value === target) await router.push(listLocation.value)
-    else if (tenant.value === target) await loadList()
+    if (tenant.value === target) await loadList()
     result.value = { kind: options.deleteText?.result || 'deleted', name, row: null }
   }
   async function compareCurrent() {
@@ -246,7 +256,7 @@ export function useCrudPage(options) {
   // Closing the editor never silently drops input: unknown outcomes and unsaved changes are confirmed first.
   async function closeEditor() {
     if (outcomeUnknown.value && !await finishUnknown()) return false
-    if (dirty.value) { try { await confirmAction(t('nav.unsaved'), t('nav.leaveTitle'), { type: 'warning', confirmButtonText: t('nav.leave'), cancelButtonText: t('nav.continue') }) } catch { return false } }
+    if (dirty.value) { try { await confirmAction(t('nav.unsaved'), t('nav.leaveTitle'), discardOptions({ confirmButtonText: t('nav.leave'), cancelButtonText: t('nav.continue') })) } catch { return false } }
     editorOpen.value = false
     return true
   }

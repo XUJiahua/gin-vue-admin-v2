@@ -59,8 +59,12 @@ function constraintText(field) {
 }
 const fieldHelp = field => moduleLocales[locale.value].fields[field].help + ' ' + constraintText(field)
 const groupLabel = group => moduleLocales[locale.value].groups[group]
-// Errors state the label and the violated rule; the help text stays above the field.
-const fieldError = field => t('crud.fieldError', { label: fieldLabel(field), help: constraintText(field) })
+// Errors state the violated rule in a sentence; the help above the field is not repeated.
+// Every generated field is required, so only optional fields would carry a mark (none today).
+function fieldError(field) {
+[[range .Fields]]  if (field === '[[.Name]]') return [[if .Enum]]t('crud.enumError', { label: fieldLabel(field) })[[else if eq .Type "string"]]t('crud.stringError', { label: fieldLabel(field), max: [[.MaxLength]] })[[else if eq .Type "integer"]]t('crud.integerError', { label: fieldLabel(field), min: [[.Minimum]], max: [[.Maximum]] })[[else]]t('crud.booleanError', { label: fieldLabel(field) })[[end]]
+[[end]]  return ''
+}
 const sortFields = [[json .Query.Sort]]
 const sortLabel = field => ['id', 'createdAt', 'updatedAt'].includes(field) ? t(`common.${field}`) : fieldLabel(field)
 [[if .SearchFields]]const searchLabel = computed(() => [[json (fieldNames .SearchFields)]].map(fieldLabel).join(' / '))

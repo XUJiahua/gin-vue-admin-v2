@@ -76,7 +76,10 @@
 }
 html:has(.starter-application) { color-scheme: light; }
 html.dark:has(.starter-application) { color-scheme: dark; }
-.starter-confirmation { max-inline-size: calc(100vw - 1.5rem); max-block-size: calc(100dvh - 1.5rem); overflow: auto; scroll-padding-block: 1rem; }
+/* Confirmations keep Element's compact width (28rem) and space their buttons; they only shrink on small screens. */
+.starter-discard .el-message-box__btns .el-button--danger.is-plain { --el-button-text-color: var(--starter-danger); --el-button-bg-color: var(--starter-surface); --el-button-border-color: var(--starter-danger); --el-button-hover-text-color: var(--starter-danger-solid-text); --el-button-hover-bg-color: var(--starter-danger-solid); --el-button-hover-border-color: var(--starter-danger-solid); }
+.starter-confirmation .el-message-box__btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .75rem; }
+.starter-confirmation { max-inline-size: min(28rem, calc(100vw - 1.5rem)); max-block-size: calc(100dvh - 1.5rem); overflow: auto; scroll-padding-block: 1rem; }
 #app:has(.starter-application) { height: auto; min-block-size: 100dvh; overflow: visible; }
 .starter-application {
   :where(h1, h2, h3) { text-wrap: balance; }

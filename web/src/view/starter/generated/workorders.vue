@@ -75,8 +75,15 @@ function constraintText(field) {
 }
 const fieldHelp = field => moduleLocales[locale.value].fields[field].help + ' ' + constraintText(field)
 const groupLabel = group => moduleLocales[locale.value].groups[group]
-// Errors state the label and the violated rule; the help text stays above the field.
-const fieldError = field => t('crud.fieldError', { label: fieldLabel(field), help: constraintText(field) })
+// Errors state the violated rule in a sentence; the help above the field is not repeated.
+// Every generated field is required, so only optional fields would carry a mark (none today).
+function fieldError(field) {
+  if (field === 'title') return t('crud.stringError', { label: fieldLabel(field), max: 160 })
+  if (field === 'status') return t('crud.enumError', { label: fieldLabel(field) })
+  if (field === 'priority') return t('crud.integerError', { label: fieldLabel(field), min: 1, max: 5 })
+  if (field === 'urgent') return t('crud.booleanError', { label: fieldLabel(field) })
+  return ''
+}
 const sortFields = ["id","title","status","priority","urgent","createdAt","updatedAt"]
 const sortLabel = field => ['id', 'createdAt', 'updatedAt'].includes(field) ? t(`common.${field}`) : fieldLabel(field)
 const searchLabel = computed(() => ["title"].map(fieldLabel).join(' / '))

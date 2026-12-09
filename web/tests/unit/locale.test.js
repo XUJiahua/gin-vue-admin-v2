@@ -22,7 +22,7 @@ test('formatting keeps instants and explicit timezones while rejecting ambiguous
   assert.equal(formatTimestamp('2026-12-07', 'en-US', 'UTC'), null)
   assert.match(formatTimestamp('2026-12-07T08:00:00Z', 'en-US', 'UTC'), /8:00:00.*UTC/)
   assert.match(formatTimestamp('2026-12-07T08:00:00Z', 'en-US', 'Asia/Shanghai'), /4:00:00/)
-  assert.equal(formatFileSize(1024, 'en-US'), '1 KiB')
+  assert.equal(formatFileSize(1024, 'en-US'), '1 KB')
   assert.equal(formatFileSize(-1, 'en-US'), null)
   assert.equal(formatNumber(10000, 'en-US'), '10,000')
 })

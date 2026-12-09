@@ -45,3 +45,5 @@ OIDC外部Cookie每次 introspection/live-account，写操作精确 Origin，无
 
 验证包括首次create、dormant role合法编辑、重新启用旧binding不活、单profile ceiling/跨tenant/self-raise/stale/审计回滚，
 以及双管理员审批、Manager授新→验新→撤旧和PG并发最后管理员。浏览器用 `STARTER_E2E_MEMBERS=1` 与 `STARTER_E2E_ROLES=1`。
+
+成员页文案以“可查看的数据 / 可修改的数据”表达读写上限；账号 ID 可省略 `gva:` 前缀；新增成员恒为启用，停用只在编辑中进行；对已存在成员的新增请求（409）提示“已是本租户成员”，不显示版本冲突文案。

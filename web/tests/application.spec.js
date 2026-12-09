@@ -367,7 +367,10 @@ test('known logout stays committed when a replacement password is rejected', asy
   await page.getByPlaceholder('请输入用户名').fill('alice')
   await page.getByPlaceholder('请输入密码', { exact: true }).fill('password')
   await page.getByRole('button', { name: /^登\s*录$/ }).click()
-  await expect(page.getByText('用户名、密码或验证码不正确，请检查后重试。', { exact: true })).toBeVisible()
+  // One inline alert next to the form; the verification code is only named when the form shows one.
+  const loginAlert = page.locator('#login-error')
+  await expect(loginAlert).toHaveText(/^用户名(、密码或验证码|或密码)不正确，请检查后重试。$/)
+  await expect(page.locator('.el-message')).toHaveCount(0)
   expect(await page.evaluate(() => localStorage.getItem('token') || '')).toBe('')
   await page.getByRole('button', { name: /^登\s*录$/ }).click()
   await expect(page).toHaveURL(/#\/starter/)

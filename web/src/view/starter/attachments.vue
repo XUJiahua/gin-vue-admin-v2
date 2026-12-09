@@ -42,7 +42,8 @@
     </template>
     <template #compare="{ record, changed }"><dt>{{ fieldLabel('name') }}</dt><dd>{{ record.name }}<ChangedMark v-if="changed.includes('name')" /></dd></template>
     <el-dialog v-model="imagePreview.open" append-to-body class="starter-application starter-image-preview" :title="imagePreview.name" width="min(64rem, calc(100vw - 2rem))" @closed="closePreview">
-      <img v-if="imagePreview.url" :src="imagePreview.url" :alt="imagePreview.name">
+      <div class="starter-image-stage"><img v-if="imagePreview.url" :src="imagePreview.url" :alt="imagePreview.name" @load="imagePreview.size = `${$event.target.naturalWidth} × ${$event.target.naturalHeight}`"></div>
+      <p v-if="imagePreview.size" class="starter-image-size">{{ t('attachments.imageSize', { size: imagePreview.size }) }}</p>
     </el-dialog>
   </StarterCrudView>
 </template>
@@ -62,7 +63,7 @@ const singular = computed(() => moduleLocales[locale.value].singular)
 const fieldLabel = field => moduleLocales[locale.value].fields[field].label
 const constraintText = () => t('crud.stringConstraint', { max: 200 })
 const fieldHelp = field => moduleLocales[locale.value].fields[field].help + ' ' + constraintText()
-const fieldError = field => t('crud.fieldError', { label: fieldLabel(field), help: constraintText() })
+const fieldError = field => t('crud.stringError', { label: fieldLabel(field), max: 200 })
 const sortFields = ['id', 'name', 'createdAt', 'updatedAt']
 const sortLabel = field => field === 'name' ? fieldLabel('name') : t(`common.${field}`)
 const displayName = row => row.name || t('common.unnamed')
@@ -85,6 +86,7 @@ const crud = useCrudPage({
   recordValue, validate, fields: ['name'], sortFields, displayName, moduleLabel: () => singular.value,
   toForm: row => ({ name: row?.name ?? '' }),
   unknownQuery: values => values.name,
+  savedResult: 'renamed',
   deleteText: { message: name => t('attachments.revokeNamed', { name }), title: () => t('attachments.revoke'), confirm: () => t('attachments.revoke'), result: 'revoked' }
 })
 const f = useCrudFields(crud)
@@ -122,8 +124,8 @@ async function pickFiles(list) {
 }
 // Server decides previewability from bytes; the client only offers it for likely types.
 const previewable = row => /\.(png|jpe?g|gif|webp|pdf)$/i.test(row.name)
-const imagePreview = ref({ open: false, url: '', name: '' })
-function closePreview() { if (imagePreview.value.url) URL.revokeObjectURL(imagePreview.value.url); imagePreview.value = { open: false, url: '', name: '' } }
+const imagePreview = ref({ open: false, url: '', name: '', size: '' })
+function closePreview() { if (imagePreview.value.url) URL.revokeObjectURL(imagePreview.value.url); imagePreview.value = { open: false, url: '', name: '', size: '' } }
 async function preview(row) {
   crud.failure.value = null
   // Open the tab synchronously so pop-up blockers allow it, then fill it once bytes arrive.
@@ -132,7 +134,7 @@ async function preview(row) {
     const response = await api.previewAttachment(crud.tenant.value, row)
     const url = URL.createObjectURL(response.data)
     if (response.data.type === 'application/pdf') { if (tab) { tab.opener = null; tab.location.href = url } else window.open(url, '_blank', 'noopener'); setTimeout(() => URL.revokeObjectURL(url), 60000) }
-    else { tab?.close(); imagePreview.value = { open: true, url, name: row.name } }
+    else { tab?.close(); imagePreview.value = { open: true, url, name: row.name, size: '' } }
   } catch (err) {
     tab?.close()
     if (err.response?.data instanceof Blob) { try { err.response.data = JSON.parse(await err.response.data.text()) } catch { err.response.data = {} } }
@@ -169,5 +171,7 @@ async function download(row) {
 .starter-upload-state { color: var(--starter-muted); font-size: .875rem; }
 li[data-state="done"] .starter-upload-state { color: var(--starter-success); }
 li[data-state="failed"] .starter-upload-state { color: var(--starter-danger); }
+:global(.starter-image-stage) { display: grid; place-items: center; min-block-size: 12rem; border-radius: .5rem; background: repeating-conic-gradient(var(--starter-raised) 0 25%, var(--starter-surface) 0 50%) 50% / 1rem 1rem; }
+:global(.starter-image-size) { margin: .5rem 0 0; color: var(--starter-muted); font-size: .875rem; text-align: center; }
 :global(.starter-image-preview img) { display: block; max-inline-size: 100%; max-block-size: 75dvh; margin: 0 auto; object-fit: contain; }
 </style>

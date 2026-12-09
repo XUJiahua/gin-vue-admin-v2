@@ -1,5 +1,6 @@
 <template>
-  <PageContainer :notice="notice" :title="t('members.members')">
+  <PageContainer :title="t('members.members')">
+    <Feedback v-if="notice" kind="success" dismissible :message="notice" @dismiss="noticeKey = ''"><template v-if="added" #actions><RouterLink :to="{ name: 'StarterAccess', query: { tenant, assign: added } }">{{ t('members.assignRoles') }}</RouterLink></template></Feedback>
     <template #actions>
         <IconAction :icon="Refresh" :label="t('members.recheckPermissions')" :disabled="!available || (loading)" @click="refresh" />
         <el-button type="primary" :disabled="!available || (loading || !tenant || !canManage)" @click="open()">{{ t('members.addMember') }}</el-button>
@@ -35,26 +36,26 @@
       </div>
     </section>
     <el-dialog append-to-body align-center class="starter-application starter-form-dialog" width="min(40rem, calc(100vw - 2rem))" v-model="dialog" :title="revoking ? t('members.revokeMembership') : editing ? t('members.editMember') : t('members.addMember')" :close-on-click-modal="false" :show-close="!loading && !unknown" :close-on-press-escape="!unknown">
-      <template #header="{ titleId, titleClass }"><div class="member-dialog-heading"><h2 :id="titleId" :class="titleClass">{{ revoking ? t('members.revokeMembership') : editing ? t('members.editMember') : t('members.addMember') }}</h2><LanguagePicker /></div></template>
+      <template #header="{ titleId, titleClass }"><div class="member-dialog-heading"><h2 :id="titleId" :class="titleClass">{{ revoking ? t('members.revokeMembership') : editing ? t('members.editMember') : t('members.addMember') }}</h2></div></template>
       <div v-if="unknown" role="alert" class="starter-panel"><p>{{ t('crud.unknown') }}</p><el-button :disabled="loading" @click="resolveUnknown">{{ t('crud.finishUnknown') }}</el-button></div>
       <el-alert v-if="error && dialog" :title="error" type="error" :closable="false" />
+      <el-alert v-if="alreadyMember && dialog" :title="t('members.alreadyMember')" type="warning" :closable="false" />
       <el-form :inert="!available" label-position="top" @submit.prevent="save">
-        <el-form-item :label="t('members.accountIdentifier')">
-          <el-input class="starter-control" v-model="subject" :aria-label="t('members.accountIdentifier')" :placeholder="t('members.gvaUserUuid')" :maxlength="40" :disabled="!available || (loading || !!editing)" />
+        <el-form-item :label="t('members.accountIdentifier')" :for="`${formPrefix}-subject`">
+          <p v-if="!editing" :id="`${formPrefix}-subject-help`" class="starter-field-help">{{ t('members.enterAnExistingAccountIdentifier') }}</p>
+          <el-input class="starter-control" :id="`${formPrefix}-subject`" v-model="subject" :aria-describedby="editing ? undefined : `${formPrefix}-subject-help`" :placeholder="t('members.idPlaceholder')" :maxlength="40" :disabled="!available || (loading || !!editing)" />
         </el-form-item>
-        <p v-if="!editing" class="hint">{{ t('members.enterAnExistingAccountIdentifier') }}</p>
         <template v-if="!revoking">
-          <el-form-item :label="t('members.enableMembership')" :for="`${formPrefix}-enabled`"><input :id="`${formPrefix}-enabled`" v-model="memberEnabled" type="checkbox" role="switch" :aria-label="t('members.enableMembership')" :aria-describedby="editing?.self ? `${formPrefix}-self` : undefined" :disabled="editing?.self || !available || loading"><p v-if="editing?.self" :id="`${formPrefix}-self`" class="starter-field-help">{{ t('members.selfNoRevoke') }}</p></el-form-item>
-          <el-form-item :label="t('members.readScope')">
-            <el-select class="starter-control" v-model="readScope" :aria-label="t('members.readScope')" :disabled="!available || (loading)"><el-option v-for="(label, value) in scopeLabels" :key="value" :value="value" :label="label" /></el-select>
-          </el-form-item>
-          <el-form-item :label="t('members.writeScope')">
-            <el-select class="starter-control" v-model="writeScope" :aria-label="t('members.writeScope')" :disabled="!available || (loading)"><el-option v-for="(label, value) in scopeLabels" :key="value" :value="value" :label="label" /></el-select>
-          </el-form-item>
+          <p class="starter-field-help">{{ t('members.scopeIsCeiling') }} <RouterLink :to="{ name: 'StarterAccess', query: { tenant } }">{{ t('members.rolesLink') }}</RouterLink></p>
+          <label class="starter-control-label member-field">{{ t('members.readScope') }}<select class="starter-native-field" v-model="readScope" :disabled="!available || loading"><option v-for="(label, value) in scopeLabels" :key="value" :value="value">{{ label }}</option></select></label>
+          <label class="starter-control-label member-field">{{ t('members.writeScope') }}<select class="starter-native-field" v-model="writeScope" :disabled="!available || loading"><option v-for="(label, value) in scopeLabels" :key="value" :value="value">{{ label }}</option></select></label>
+          <!-- New members are always enabled; deactivating is an edit of an existing membership. -->
+          <label v-if="editing" class="starter-check member-field"><input v-model="memberEnabled" type="checkbox" role="switch" :aria-describedby="editing.self ? `${formPrefix}-self` : undefined" :disabled="editing.self || !available || loading">{{ t('members.enableMembership') }}</label>
+          <p v-if="editing?.self" :id="`${formPrefix}-self`" class="starter-field-help">{{ t('members.selfNoRevoke') }}</p>
         </template>
         <p v-else>{{ t('members.disablingMembershipRemovesAccessTo') }}</p>
-        <label :for="`${formPrefix}-ack`"><input :id="`${formPrefix}-ack`" v-model="ack" type="checkbox" :disabled="!available || loading">{{ t('members.iConfirmThisChangeAffects') }}</label>
-        <FormActions>
+        <label class="starter-check member-field" :for="`${formPrefix}-ack`"><input :id="`${formPrefix}-ack`" v-model="ack" type="checkbox" :disabled="!available || loading">{{ t('members.iConfirmThisChangeAffects') }}</label>
+        <FormActions class="member-actions">
           <el-button :disabled="!available || (loading)" @click="unknown ? resolveUnknown() : dialog = false">{{ t('members.cancel') }}</el-button>
           <el-button :type="revoking ? 'danger' : 'primary'" native-type="submit" :disabled="!available || (loading || unknown || !ack || !subject.trim())">{{ revoking ? t('members.confirmRevocation') : t('members.save') }}</el-button>
         </FormActions>
@@ -65,13 +66,13 @@
 
 <script setup>
 import { isUnknownMutation } from '@/starter/errors'
-import LanguagePicker from '@/components/starter/LanguagePicker.vue'
 import FormActions from '@/components/starter/FormActions.vue'
 import EntityId from '@/components/starter/EntityId.vue'
 import { t } from '@/starter/locale'
 import RowActions from '@/components/starter/RowActions.vue'
 import { actionScope } from '@/starter/permissions'
 import PageContainer from '@/components/starter/PageContainer.vue'
+import Feedback from '@/components/starter/Feedback.vue'
 import StatusBadge from '@/components/starter/StatusBadge.vue'
 import IconAction from '@/components/starter/IconAction.vue'
 import { Refresh } from '@element-plus/icons-vue'
@@ -84,7 +85,7 @@ import { computed, onMounted, ref, useId } from 'vue'
 const formPrefix = useId()
 import { listMembers, createMember, updateMember, revokeMember } from '@/api/starter/members'
 
-const scopeLabels = computed(() => ({ none: t('members.noAccess'), own: t('members.ownData'), tenant: t('members.tenantData') }))
+const scopeLabels = computed(() => ({ none: t('scope.none'), own: t('scope.own'), tenant: t('scope.tenant') }))
 const noticeKey = ref(''), failure = ref(null), unknown = ref(false)
 const notice = computed(() => noticeKey.value ? t(noticeKey.value) : '')
 const error = computed(() => failure.value ? errorText(failure.value) : '')
@@ -93,7 +94,9 @@ const enabled = computed(() => capabilities.value.memberManagement), loading = r
 const memberEnabled = ref(true)
 const canManage = computed(() => actionScope('members', 'manage') !== 'none')
 const subject = ref(''), readScope = ref('own'), writeScope = ref('none'), ack = ref(false)
-const editing = ref(null), revoking = ref(false)
+const editing = ref(null), revoking = ref(false), added = ref(''), alreadyMember = ref(false)
+// Accept a bare account ID or the full "gva:" subject; the service validates either way.
+const accountSubject = (value) => { const v = value.trim(); return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v) ? 'gva:' + v.toLowerCase() : v }
 useModalPause(dialog)
 useDirty(() => dialog.value && (subject.value !== (editing.value?.subject || '') || readScope.value !== (editing.value?.readScope || 'own') || writeScope.value !== (editing.value?.writeScope || 'none') || memberEnabled.value !== (editing.value?.enabled ?? true) || ack.value))
 let targetTenant = '', requestId = 0
@@ -127,6 +130,8 @@ function open(row = null, revoke = false) {
   memberEnabled.value = row?.enabled ?? true
   ack.value = false
   failure.value = null
+  alreadyMember.value = false
+  added.value = ''
   dialog.value = true
 }
 async function resolveUnknown() { try { await confirmAction(t('crud.closeUnknown'), t('crud.finishUnknown')); unknown.value = false; dialog.value = false; await load() } catch { /* Explicit confirmation is required. */ } }
@@ -140,13 +145,16 @@ async function save() {
   try {
     if (revoking.value) await revokeMember(target, row, ack.value)
     else if (row) await updateMember(target, row, values)
-    else await createMember(target, subject.value.trim(), values)
+    else await createMember(target, accountSubject(subject.value), values)
     noticeKey.value = 'members.membershipChangesSaved'
+    added.value = !row && !revoking.value ? accountSubject(subject.value) : ''
     dialog.value = false
     if (tenant.value === target) await load()
   } catch (err) {
     if (isUnknownMutation(err)) unknown.value = true
-    handleError(err)
+    // Creating a membership has no prior version, so a conflict means the account is already a member.
+    if (!row && !revoking.value && err.response?.status === 409) { failure.value = null; alreadyMember.value = true }
+    else handleError(err)
   } finally { loading.value = false }
 }
 usePageLoader(load)
@@ -155,10 +163,13 @@ onMounted(refresh)
 
 <style scoped>
 
-.el-select { width: 220px; }
+.member-field { margin-block-end: 1rem; }
+.member-field select { inline-size: min(100%, 16rem); }
+.starter-check { display: flex; align-items: center; gap: .5rem; min-block-size: 44px; color: var(--starter-text); }
+.starter-check input { inline-size: 1.125rem; block-size: 1.125rem; }
 .member-dialog-heading { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; padding-inline-end: 2rem; }
 .member-dialog-heading h2 { margin: 0; font-size: 1.125rem; }
 .member-cards { display: none; list-style: none; padding: 0; }
 @media (max-width: 50rem) { .member-desktop { display: none; } .member-cards { display: grid; gap: .75rem; } .member-cards dl { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; } .member-cards dd { margin: 0; } }
-.hint { margin-bottom: 16px; color: var(--starter-muted); }
+.member-actions { justify-content: flex-end; }
 </style>

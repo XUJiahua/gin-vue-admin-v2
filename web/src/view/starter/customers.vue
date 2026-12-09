@@ -9,7 +9,7 @@
     </dl>
     </template>
     <template #editor>
-      <el-form-item v-for="field in ['name', 'phone']" :key="field" :label="t(field === 'name' ? 'customers.nameRequired' : 'customers.phone')" :for="f.fieldId(field)" :error="f.hasError(field) ? fieldError(field) : ''">
+      <el-form-item v-for="field in ['name', 'phone']" :key="field" :label="t(field === 'name' ? 'customers.nameRequired' : 'customers.phoneOptional')" :for="f.fieldId(field)" :error="f.hasError(field) ? fieldError(field) : ''">
         <p :id="f.helpId(field)" class="starter-field-help">{{ t(`customers.${field}Help`) }}</p>
         <el-input class="starter-control" :id="f.fieldId(field)" v-model="crud.form.value[field]" :aria-describedby="f.describedBy(field)" :aria-invalid="f.hasError(field)" :maxlength="field === 'name' ? 400 : 128" :disabled="!crud.available.value || crud.saving.value" @input="f.clearError(field)" />
         <template #error="{ error: message }"><p :id="f.errorId(field)" class="starter-field-error">{{ message }}</p></template>

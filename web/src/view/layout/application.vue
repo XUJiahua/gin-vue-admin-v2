@@ -4,7 +4,7 @@
     <a href="#starter-main" :inert="drawer" class="skip-navigation" @click.prevent="focusMain">{{ t('nav.skip') }}</a>
     <HeaderFrame :inert="drawer" class="application-header">
       <div class="application-header-main">
-      <IconAction id="application-navigation-trigger" ref="menuButton" :icon="Menu" :label="drawer ? t('nav.close') : t('nav.open')" aria-controls="application-drawer" class="mobile-menu" :aria-expanded="drawer" @click="drawer = !drawer" />
+      <IconAction id="application-navigation-trigger" ref="menuButton" :icon="MenuIcon" :label="drawer ? t('nav.close') : t('nav.open')" aria-controls="application-drawer" class="mobile-menu" :aria-expanded="drawer" @click="drawer = !drawer" />
       <div class="application-identity-group"><router-link to="/starter" class="application-brand" :aria-label="applicationName"><ApplicationBrand /></router-link><PreviewVersion compact :paused="modalOpen || application.dirty || authBusy" /></div>
       <!-- Native select for a short tenant list; a searchable select only when the list is long. -->
       <label v-if="tenantRange().length <= 10" class="starter-control-label is-inline tenant-label">{{ t('shell.tenantShort') }}<select class="starter-native-field tenant-select" :value="application.tenant" :aria-label="t('shell.tenant')" @change="selectTenant($event.target.value, $event.target)"><option v-for="tenant in tenantRange()" :key="tenant" :value="tenant">{{ tenant }}</option></select></label>
@@ -50,7 +50,8 @@ import HeaderFrame from './header/frame.vue'
 import PreviewVersion from '@/components/starter/PreviewVersion.vue'
 import IconAction from '@/components/starter/IconAction.vue'
 import AboutLicense from '@/components/starter/AboutLicense.vue'
-import { Menu, Refresh, Sunny, Moon, Expand, Fold } from '@element-plus/icons-vue'
+import { Refresh, Sunny, Moon, Expand, Fold } from '@element-plus/icons-vue'
+import MenuIcon from '@/components/starter/MenuIcon.vue'
 import { modalOpen, useModalPause } from '@/starter/presentation'
 import ApplicationTabs from './tabs/applicationTabs.vue'
 import ApplicationNav from './aside/applicationNav.vue'

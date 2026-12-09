@@ -27,7 +27,7 @@ const fieldLabel = field => moduleLocales[locale.value].fields[field].label
 const constraintText = field => field === 'title' ? t('crud.stringConstraint', { max: 200 }) : ''
 const fieldHelp = field => moduleLocales[locale.value].fields[field].help + ' ' + constraintText(field)
 // Errors state the label and the violated rule; the help text stays above the field.
-const fieldError = field => t('crud.fieldError', { label: fieldLabel(field), help: constraintText(field) })
+const fieldError = field => t('crud.stringError', { label: fieldLabel(field), max: 200 })
 const sortFields = ['id', 'title', 'createdAt', 'updatedAt']
 const sortLabel = field => ['id', 'createdAt', 'updatedAt'].includes(field) ? t(`common.${field}`) : fieldLabel(field)
 const displayName = row => row.title || t('common.unnamed')

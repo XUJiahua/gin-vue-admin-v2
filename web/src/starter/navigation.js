@@ -5,7 +5,7 @@ import { ElMessageBox } from 'element-plus'
 import { application, chooseTenant, commitNavigation, refreshContext } from './context'
 import { pages } from './modules'
 import { allowedTabs, canEnter } from './modules/registry'
-import { pauseForModal } from './presentation'
+import { discardOptions, pauseForModal } from './presentation'
 let navigationSeq = 0
 let confirmation = null
 let cancelConfirmation = null
@@ -15,7 +15,7 @@ function confirmNavigation() {
   if (confirmation) return confirmation
   const release = pauseForModal()
   const pending = Promise.race([
-    ElMessageBox.confirm(t('nav.unsaved'), t('nav.leaveTitle'), { customClass: 'starter-application starter-confirmation', confirmButtonText: t('nav.leave'), cancelButtonText: t('nav.continue'), closeOnHashChange: false, type: 'warning' }),
+    ElMessageBox.confirm(t('nav.unsaved'), t('nav.leaveTitle'), discardOptions({ confirmButtonText: t('nav.leave'), cancelButtonText: t('nav.continue'), closeOnHashChange: false })),
     new Promise((_, reject) => { cancelConfirmation = () => reject(new Error('视图已失效')) })
   ]).finally(() => { release(); if (confirmation === pending) { confirmation = null; cancelConfirmation = null } })
   confirmation = pending
