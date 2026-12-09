@@ -1703,3 +1703,14 @@ bytes. Make an explicit derived child commit/build/report (do not rewrite old
 producer report), then original runtime4 and retention once serially via existing
 Environment. Preview-manager's separate verify-draft-and-update failure still
 needs its own actual original-case local evidence; do not merge these causes.
+
+
+417 original preview integration reproduced locally at verify-draft-and-update.
+Its private original failure points to preview-browser:28:238: the broad dialog
+locator matches the business drawer and the still-exiting confirmation (strict
+mode), at not.toBeVisible after explicit Leave. Earlier draft value/focus, old
+Build and zero-write assertions passed. Do not change clocks/polling/production
+modality: name the actual 新建项目 dialog and exact 项目名称 input, preserving every
+original refresh/version/focus/no-replay assertion. Reuse417 product artifact with
+new operator helper, explicitly binding their different Sources; next currentCI
+will rebuild current Source itself. No extra live-preview round or blocked probe.

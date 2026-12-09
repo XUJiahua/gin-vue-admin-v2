@@ -15,7 +15,7 @@ try{
  await page.goto(c.origin+'/#/starter/projects');await page.getByPlaceholder('请输入用户名').fill(c.username);await page.getByPlaceholder('请输入密码',{exact:true}).fill(c.password);await page.getByRole('button',{name:/登\s*录/}).click();await expect(page.getByRole('heading',{name:'项目管理'})).toBeVisible()
  phase='draft'
  const badge=page.locator('.preview-version');await expect(badge).toHaveAttribute('role','status');await expect(badge).toHaveAccessibleName(new RegExp(c.oldBuildId.slice(0,8)));await expect(badge).toHaveText('预览')
- await page.getByRole('button',{name:'新建项目'}).click();const dialog=page.getByRole('dialog',{name:'新建项目',exact:true}),input=dialog.getByRole('textbox');await input.fill('Unsaved actual refresh draft');await input.focus()
+ await page.getByRole('button',{name:'新建项目'}).click();const dialog=page.getByRole('dialog',{name:'新建项目',exact:true}),input=dialog.getByRole('textbox',{name:'项目名称',exact:true});await input.fill('Unsaved actual refresh draft');await input.focus()
  const documentBuild=await page.locator('meta[name="starter-build"]').getAttribute('content');assert.equal(documentBuild,c.oldBuildId)
  assert.equal(loginWrites,1)
  await fs.writeFile(c.ready,JSON.stringify({status:'draft-ready',documentBuild,writes,loginWrites})+'\n',{mode:0o600,flag:'wx'})
