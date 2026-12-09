@@ -23,15 +23,27 @@ test('verify stage timing keeps errexit across frontend subshell and backend; la
  const root=await fs.mkdtemp(join(tmpdir(),'starter-local-timing-'));t.after(()=>fs.rm(root,{recursive:true,force:true}))
  await fs.mkdir(join(root,'scripts'));await fs.mkdir(join(root,'web'));await fs.mkdir(join(root,'bin'))
  await fs.copyFile(new URL('./verify.sh',import.meta.url),join(root,'scripts/verify.sh'))
- const stub='#!/bin/bash\nif [[ -n "${FAIL_ARGS:-}" && "$*" == "$FAIL_ARGS"* ]]; then exit "$FAIL_CODE"; fi\n'
+ const stub='#!/bin/bash\nprintf "%s\\n" "$*" >> "$COMMAND_LOG"\nif [[ -n "${FAIL_ARGS:-}" && "$*" == *"$FAIL_ARGS"* ]]; then exit "$FAIL_CODE"; fi\n'
  for(const name of ['node','python3','corepack'])await fs.writeFile(join(root,'bin',name),stub,{mode:0o700})
- for(const name of ['backend','generated'])await fs.writeFile(join(root,'scripts','verify-'+name+'.sh'),'#!/bin/bash\nexit "${'+name.toUpperCase()+'_CODE:-0}"\n')
- for(const options of [{},{BACKEND_CODE:'23'},{FAIL_ARGS:'pnpm run lint:starter',FAIL_CODE:'29'},{FAIL_ARGS:'pnpm run test:e2e',FAIL_CODE:'143'}]){
-  const result=spawnSync('/bin/bash',['scripts/verify.sh'],{cwd:root,env:{...process.env,PATH:join(root,'bin')+':'+process.env.PATH,...options},encoding:'utf8'})
+ for(const name of ['backend','generated'])await fs.writeFile(join(root,'scripts','verify-'+name+'.sh'),'#!/bin/bash\nif [[ "${1:-}" == --format-only ]]; then exit 0; fi\nexit "${'+name.toUpperCase()+'_CODE:-0}"\n')
+ for(const options of [{},{FAIL_ARGS:'scripts/ci-lanes.test.mjs',FAIL_CODE:'17'},{FAIL_ARGS:'scripts/ci-suite-evidence.test.mjs',FAIL_CODE:'18'},{BACKEND_CODE:'23'},{FAIL_ARGS:'pnpm run lint:starter',FAIL_CODE:'29'},{FAIL_ARGS:'pnpm run test:e2e',FAIL_CODE:'143'}]){
+  const log=join(root,'commands.log');await fs.writeFile(log,'')
+  const result=spawnSync('/bin/bash',['scripts/verify.sh'],{cwd:root,env:{...process.env,PATH:join(root,'bin')+':'+process.env.PATH,COMMAND_LOG:log,...options},encoding:'utf8'})
   const rows=result.stderr.trim().split('\n').map(s=>JSON.parse(s)),ends=rows.filter(r=>r.event==='end')
   assert.equal(result.status,Number(options.BACKEND_CODE||options.FAIL_CODE||0),result.stderr)
   assert.equal(rows.filter(r=>r.event==='start').length,ends.length)
   assert.equal(ends.at(-1).exitCode,result.status)
+  const commands=(await fs.readFile(log,'utf8')).trim().split('\n')
+  const wiring=commands.indexOf('--test scripts/ci-lanes.test.mjs scripts/ci-suite-evidence.test.mjs')
+  assert.ok(wiring>=0,'both CI regressions must actually be invoked')
+  if(options.FAIL_ARGS?.startsWith('scripts/ci-')){
+   assert.equal(ends.at(-1).stage,'ci-wiring-tests')
+   assert.equal(ends.at(-1).status,'failed')
+   assert.ok(!rows.some(r=>['frontend-install','backend','build','e2e-dev-suites','generated'].includes(r.stage)))
+   assert.equal(commands.at(-1),'--test scripts/ci-lanes.test.mjs scripts/ci-suite-evidence.test.mjs')
+  }else{
+   assert.ok(commands.indexOf('pnpm install --frozen-lockfile')>wiring)
+  }
   if(result.status)assert.ok(!rows.some(r=>r.stage==='generated'))
   else assert.equal(ends.filter(r=>r.stage.startsWith('e2e-')).length,1)
  }
