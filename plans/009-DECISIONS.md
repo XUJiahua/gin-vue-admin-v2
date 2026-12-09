@@ -1622,3 +1622,19 @@ Use the actual exact mobile link in both original cases; retain the desktop
 close button and all return-state assertions. c45 other five selected cases pass,
 including desktop CRUD, danger contrast, literal brand, English320 and guarded
 draft/About. No product or artifact changes; recheck only the two mobile cases.
+
+
+Rich downstream at8b completed12original cases:10passed,2failed, all cleanup
+success. Constructor passed. Hidden-detail failure is after Leave/Back: the shared
+module H1 remains present while navigation is pending. Require exact list URL,
+absence of detail and editor before Back, keeping the original detail-return
+assertion. Conflict failed because the has-locator included its dialog ancestor
+inside each comparison section; use a relative exact heading locator, preserving
+the Concurrent value+ChangedMark and explicit adoption/save assertions.
+
+Test-only correction: reuse the already generated child, copy only the corrected
+original fixture and commit that test; recheck only the two original failed cases
+through the existing Environment, fresh allocations/retry0. Require every emitted
+product file still equals the producer's recorded SHA before/after. Old producer
+report remains10/2, not rewritten; new CI will execute the complete new candidate.
+No SQL, generated product, production navigation or timeout changes.
