@@ -2,10 +2,10 @@
 import { test, expect } from '@playwright/test'
 import { openPageTabs } from './helpers/shell.js'
 import { openAccount } from './helpers/account.js'
-const me = { principal: { subject: 'gva:alice' }, memberships: ['alpha', 'beta'].map((tenantId) => ({ tenantId, readScope: 'own', writeScope: 'own' })) }
-const effective = (tenantId, actions) => ({ namespace: { id: `tenant:${tenantId}`, kind: 'tenant', tenantId }, membership: { enabled: true, readScope: 'own', writeScope: 'own' }, permissions: {}, profiles: [], actions })
+const me = { account: { id: '11111111-1111-4111-8111-111111111111', displayName: 'Alice' }, authenticationMode: 'mixed' }
+const effective = (tenantId, actions) => ({ kind: 'tenant', tenantId, displayName: tenantId, permissions: {}, actions })
 const dataActions = Object.fromEntries(['projects', 'customers', 'attachments', 'workorders'].map((id) => [id, { read: 'own', create: 'own', update: 'own', delete: 'own' }]))
-const caps = { format: 'starter-capabilities/v3', fingerprint: 'fixture-effective-actions', namespaces: [effective('alpha', { ...dataActions, members: { read: 'tenant', manage: 'tenant' } }), effective('beta', dataActions)], memberManagement: true, attachments: true, customers: true, managedTenants: ['alpha'], enabledModules: ['projects', 'customers', 'attachments', 'members', 'workorders'] }
+const caps = { format: 'starter-capabilities/v4', fingerprint: 'fixture-effective-actions', spaces: [effective('alpha', { ...dataActions, members: { read: 'tenant', manage: 'tenant' } }), effective('beta', dataActions)], enabledModules: ['projects', 'customers', 'attachments', 'members', 'workorders'] }
 async function context(page) {
   await page.route('**/api/starter/me', (route) => route.fulfill({ json: { code: 0, data: me } }))
   await page.route('**/api/starter/capabilities', (route) => route.fulfill({ json: { code: 0, data: caps } }))
@@ -17,11 +17,11 @@ test('tabs mark only the committed full tenant location as current', async ({ pa
   await page.goto('/#/starter/projects?tenant=alpha')
   await expect(page.getByRole('heading', { name: '项目管理' })).toBeVisible()
   await page.goto('/#/starter/projects?tenant=beta')
-  await expect(page.getByRole('combobox', { name: '当前租户', exact: true })).toHaveValue('beta')
+  await expect(page.getByRole('combobox', { name: '当前空间', exact: true })).toHaveValue('beta')
   const tabs = page.getByRole('navigation', { name: '已打开页面' })
   if (!openPageTabs) {
     await expect(tabs).toHaveCount(0)
-    await page.getByRole('combobox', { name: '当前租户', exact: true }).selectOption('alpha')
+    await page.getByRole('combobox', { name: '当前空间', exact: true }).selectOption('alpha')
     await expect(page).toHaveURL(/tenant=alpha$/)
     return
   }
@@ -29,7 +29,7 @@ test('tabs mark only the committed full tenant location as current', async ({ pa
   await expect(tabs.locator('a[aria-current=page]')).toHaveCount(1)
   await expect(tabs.locator('a[aria-current=page]')).toHaveAttribute('href', /tenant=beta$/)
   await tabs.locator('a[href$="tenant=alpha"]').click()
-  await expect(page.getByRole('combobox', { name: '当前租户', exact: true })).toHaveValue('alpha')
+  await expect(page.getByRole('combobox', { name: '当前空间', exact: true })).toHaveValue('alpha')
   await expect(tabs.locator('a[aria-current=page]')).toHaveCount(1)
   await expect(tabs.locator('a[aria-current=page]')).toHaveAttribute('href', /tenant=alpha$/)
 })
@@ -39,10 +39,10 @@ for (const fallback of [false, true]) test(`011 account disclosure preserves key
   await context(page)
   await page.setViewportSize({ width: 320, height: 900 })
   await page.goto('/#/starter/projects?tenant=alpha')
-  const trigger = page.getByRole('button', { name: '账号 gva:alice', exact: true })
+  const trigger = page.getByRole('button', { name: '账号 Alice', exact: true })
   await expect(trigger).toBeVisible()
   await expect(page.locator('.application-context')).toHaveCount(0)
-  await expect(page.getByRole('combobox', { name: '当前租户', exact: true })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: '当前空间', exact: true })).toBeVisible()
   // Header tools are visible at every width; no disclosure hides them.
   await expect(page.locator('details.starter-tools-disclosure')).toHaveCount(0)
   await page.getByRole('button', { name: '关于应用', exact: true }).focus()
@@ -53,6 +53,8 @@ for (const fallback of [false, true]) test(`011 account disclosure preserves key
   await expect(previousHint).toBeHidden()
   await expect(trigger).toHaveAttribute('aria-expanded', 'true')
   // The account menu holds the language control, then sign out.
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('link', { name: '我的账号', exact: true })).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(page.getByRole('combobox', { name: '语言', exact: true })).toBeFocused()
   await page.keyboard.press('Tab')
@@ -83,18 +85,18 @@ test('011 tenant header reflects only dirty-guard committed locations', async ({
   await expect(page.getByRole('button', { name: '继续编辑', exact: true })).toBeHidden()
   await expect(page.getByRole('textbox', { name: '客户名称', exact: true })).toHaveValue('011 unsaved')
   expect(page.url()).toBe(original)
-  await expect(page.getByRole('combobox', { name: '当前租户', exact: true })).toHaveValue('alpha')
+  await expect(page.getByRole('combobox', { name: '当前空间', exact: true })).toHaveValue('alpha')
   expect(logouts).toBe(0)
   await page.evaluate(() => { location.hash = '/starter/customers?tenant=beta&q=retained&offset=20' })
   await page.getByRole('button', { name: '离开', exact: true }).click()
   await expect(page).toHaveURL(/tenant=beta/)
-  const select = page.getByRole('combobox', { name: '当前租户', exact: true })
+  const select = page.getByRole('combobox', { name: '当前空间', exact: true })
   await select.selectOption('alpha')
   await expect(page).toHaveURL(/tenant=alpha/)
-  await expect(page.getByRole('combobox', { name: '当前租户', exact: true })).toHaveValue('alpha')
+  await expect(page.getByRole('combobox', { name: '当前空间', exact: true })).toHaveValue('alpha')
   await expect(select).toBeVisible()
   const account = await openAccount(page)
-  await expect(account.getByText('gva:alice', { exact: true })).toBeVisible()
+  await expect(account.getByText('Alice', { exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
   expect(logouts).toBe(0)
 })
@@ -135,6 +137,8 @@ test('011 page tabs stay real links with keyboard scrolling, close and current l
 
 async function tabToLogout(page) {
   await page.keyboard.press('Tab')
+  await expect(page.getByRole('link', { name: '我的账号', exact: true })).toBeFocused()
+  await page.keyboard.press('Tab')
   await expect(page.getByRole('combobox', { name: '语言', exact: true })).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(page.getByRole('button', { name: '退出登录', exact: true })).toBeFocused()
@@ -147,7 +151,7 @@ test('011 R1 fallback failed logout restores focus and requires explicit recover
   await page.route('**/api/starter/auth/logout', route => ++logouts === 1 ? route.fulfill({ status: 503, json: { code: 503, error: { key: 'internal' } } }) : route.fulfill({ json: { code: 0 } }))
   await page.route('**/api/r1-business', route => { business++; return route.fulfill({ json: { code: 0 } }) })
   await page.goto('/#/starter/projects?tenant=alpha')
-  const trigger = page.getByRole('button', { name: '账号 gva:alice', exact: true })
+  const trigger = page.getByRole('button', { name: '账号 Alice', exact: true })
   await trigger.focus(); await page.keyboard.press('Enter'); await tabToLogout(page)
   await expect(page.getByRole('button', { name: '退出登录', exact: true })).toBeFocused()
   await page.keyboard.press('Enter')
@@ -178,7 +182,7 @@ test('011 R1 fallback mocked dirty cancellation retains input and returns accoun
   // must not be bypassed to manufacture a production header interaction.
   await page.evaluate(async () => { const { application } = await import('/src/starter/context.js'); application.dirty = true })
   await info.attach('dirty-seam', { body: 'Mocked application dirty state with a real inline input; ordinary modal editor reachability is not claimed.', contentType: 'text/plain' })
-  const before = page.url(), trigger = page.getByRole('button', { name: '账号 gva:alice', exact: true })
+  const before = page.url(), trigger = page.getByRole('button', { name: '账号 Alice', exact: true })
   await trigger.focus(); await page.keyboard.press('Enter'); await tabToLogout(page); await page.keyboard.press('Enter')
   const confirmation = page.getByRole('dialog', { name: '退出登录', exact: true })
   await expect(confirmation).toBeVisible()
@@ -198,7 +202,7 @@ test('011 R1 native successful logout hands focus over before original authentic
   await page.route('**/api/starter/auth/logout', route => { logout = route; logouts++ })
   await page.goto('/#/starter/projects?tenant=alpha')
   expect(await page.evaluate(() => Object.hasOwn(HTMLElement.prototype, 'popover'))).toBe(true)
-  const trigger = page.getByRole('button', { name: '账号 gva:alice', exact: true })
+  const trigger = page.getByRole('button', { name: '账号 Alice', exact: true })
   await trigger.focus(); await page.keyboard.press('Enter'); await tabToLogout(page)
   await expect(page.locator('.account-panel')).toHaveAttribute('popover', 'auto')
   await expect(page.getByRole('button', { name: '退出登录', exact: true })).toBeFocused()
@@ -213,7 +217,7 @@ for (const fallback of [false, true]) test(`011 R2 rapid ${fallback ? 'fallback'
   await context(page); await page.setViewportSize({ width: 320, height: 900 })
   await page.goto('/#/starter/projects?tenant=alpha')
   await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeVisible()
-  const trigger = page.getByRole('button', { name: 'Account gva:alice', exact: true })
+  const trigger = page.getByRole('button', { name: 'Account Alice', exact: true })
   await page.getByRole('button', { name: 'Refresh permissions', exact: true }).focus()
   // Real rapid path: consecutive public Tab actions with no waits in between.
   for (let i = 0; i < 3; i++) await page.keyboard.press('Tab')
@@ -221,6 +225,8 @@ for (const fallback of [false, true]) test(`011 R2 rapid ${fallback ? 'fallback'
   await page.keyboard.press('Enter')
   await expect(trigger).toHaveAttribute('aria-expanded', 'true')
   await expect(page.locator('.account-panel')).toBeVisible()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('link', { name: '我的账号', exact: true })).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(page.getByRole('combobox', { name: 'Language', exact: true })).toBeFocused()
   await page.keyboard.press('Tab')

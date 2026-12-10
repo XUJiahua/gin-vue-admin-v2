@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/access"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/testfixture"
 	"mime/multipart"
@@ -17,8 +16,6 @@ import (
 
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/attachments"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identity"
-	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/members"
-	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/projects"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -45,12 +42,11 @@ func attachmentSetup(t *testing.T) *attachmentFixture {
 		f.subjects = append(f.subjects, "gva:"+uid.String())
 		f.tokens = append(f.tokens, token)
 	}
-	_, e := testfixture.Bootstrap(context.Background(), f.db, modules.Catalog(), "alpha", []access.MemberInput{{Subject: f.subjects[0], Enabled: true, ReadScope: "own", WriteScope: "own"}, {Subject: f.subjects[1], Enabled: true, ReadScope: "own", WriteScope: "own"}, {Subject: f.subjects[2], Enabled: true, ReadScope: "tenant", WriteScope: "none"}, {Subject: f.subjects[4], Enabled: true, ReadScope: "none", WriteScope: "none"}}, f.subjects[:3])
+	_, e := testfixture.Bootstrap(context.Background(), f.db, modules.Catalog(), "alpha", []testfixture.MemberInput{{Subject: f.subjects[0], Enabled: true, RoleRead: "own", RoleWrite: "own"}, {Subject: f.subjects[1], Enabled: true, RoleRead: "own", RoleWrite: "own"}, {Subject: f.subjects[2], Enabled: true, RoleRead: "tenant", RoleWrite: "none"}, {Subject: f.subjects[4], Enabled: true, RoleRead: "none", RoleWrite: "none"}}, f.subjects[:3])
 	mustAdmin(t, e)
-	_, e = testfixture.Bootstrap(context.Background(), f.db, modules.Catalog(), "beta", []access.MemberInput{{Subject: f.subjects[0], Enabled: true, ReadScope: "own", WriteScope: "own"}}, f.subjects[:1])
+	_, e = testfixture.Bootstrap(context.Background(), f.db, modules.Catalog(), "beta", []testfixture.MemberInput{{Subject: f.subjects[0], Enabled: true, RoleRead: "own", RoleWrite: "own"}}, f.subjects[:1])
 	mustAdmin(t, e)
 	mustAdmin(t, platformFixtureGrant(context.Background(), f.db, f.subjects[3], true))
-	mustAdmin(t, members.SetManager(context.Background(), f.db, "alpha", f.subjects[4], true))
 	s := attachments.New(f.db)
 	for _, item := range []struct {
 		user               int
@@ -240,7 +236,7 @@ func TestAttachmentPolicyMatrix(t *testing.T) {
 					t.Fatal("deleted content retained")
 				}
 			case 20:
-				mustAdmin(t, projects.Grant(context.Background(), f.db, projects.Membership{TenantID: "alpha", Subject: f.subjects[0], ReadScope: "none", WriteScope: "none"}))
+				mustAdmin(t, testfixture.SetCRUD(context.Background(), f.db, modules.Catalog(), "alpha", f.subjects[0], "none", "none"))
 				f.call(t, 0, "GET", path+"/content", "", 403)
 			case 21:
 				mustAdmin(t, testfixture.FailAuditWrites(f.db))
@@ -270,22 +266,23 @@ func TestAttachmentPolicyMatrix(t *testing.T) {
 				r.Header.Set("Content-Type", "text/plain")
 				w := httptest.NewRecorder()
 				f.engine.ServeHTTP(w, r)
-				if w.Code != 403 {
+				if w.Code != 401 {
 					t.Fatal("ambient Cookie mutation admitted")
 				}
 			case 24:
-				mustAdmin(t, f.db.Exec("UPDATE sys_users SET enable=2 WHERE id=1").Error)
+				mustAdmin(t, f.db.Exec("UPDATE starter_accounts SET enabled=FALSE WHERE id=?", strings.TrimPrefix(f.subjects[0], "gva:")).Error)
 				f.call(t, 0, "GET", path, "", 401)
-				mustAdmin(t, f.db.Exec("UPDATE sys_users SET enable=1,deleted_at=? WHERE id=1", time.Now()).Error)
+				mustAdmin(t, f.db.Exec("UPDATE starter_accounts SET enabled=TRUE,deleted_at=? WHERE id=?", time.Now(), strings.TrimPrefix(f.subjects[0], "gva:")).Error)
 				f.call(t, 0, "GET", path, "", 401)
-				mustAdmin(t, f.db.Exec("UPDATE sys_users SET deleted_at=NULL WHERE id=1").Error)
-				allowDuplicateFixtureAccounts(t, f.db)
-				mustAdmin(t, f.db.Exec("INSERT INTO sys_users (id,uuid,enable,authority_id) VALUES (10,?,1,888)", strings.TrimPrefix(f.subjects[0], "gva:")).Error)
-				f.call(t, 0, "GET", path, "", 401)
+				mustAdmin(t, f.db.Exec("UPDATE starter_accounts SET deleted_at=NULL WHERE id=?", strings.TrimPrefix(f.subjects[0], "gva:")).Error)
+				if e := testfixture.Account(context.Background(), f.db, f.subjects[0]); e == nil {
+					t.Fatal("duplicate UUID accepted by current schema")
+				}
+				f.call(t, 0, "GET", path, "", 200)
 			case 25:
 				r := httptest.NewRequest("GET", path, nil)
 				r.Header.Set("x-token", f.tokens[0])
-				r.AddCookie(&http.Cookie{Name: "__Host-starter_session", Value: "forged"})
+				r.AddCookie(&http.Cookie{Name: "__Host-starter_oidc", Value: "forged"})
 				w := httptest.NewRecorder()
 				f.engine.ServeHTTP(w, r)
 				if w.Code != 401 {
@@ -309,7 +306,7 @@ func TestAttachmentPolicyMatrix(t *testing.T) {
 				f.engine = Routers()
 				f.call(t, 0, "GET", path, "", 404)
 				w := f.call(t, 0, "GET", "/starter/capabilities", "", 200)
-				if !strings.Contains(w.Body.String(), `"attachments":false`) {
+				if strings.Contains(strings.Split(w.Body.String(),`"spaces"`)[0], `"attachments"`) {
 					t.Fatal("feature remains enabled")
 				}
 			case 29:
@@ -328,7 +325,7 @@ func TestAttachmentPolicyMatrix(t *testing.T) {
 				if w.Code != 206 || w.Body.String() != "<sc" {
 					t.Fatal("range incorrect")
 				}
-				mustAdmin(t, projects.Grant(context.Background(), f.db, projects.Membership{TenantID: "alpha", Subject: f.subjects[0], ReadScope: "none", WriteScope: "none"}))
+				mustAdmin(t, testfixture.SetCRUD(context.Background(), f.db, modules.Catalog(), "alpha", f.subjects[0], "none", "none"))
 				r = httptest.NewRequest("GET", path+"/content", nil)
 				r.Header.Set("x-token", f.tokens[0])
 				r.Header.Set("If-Modified-Since", a.UpdatedAt.UTC().Format(http.TimeFormat))

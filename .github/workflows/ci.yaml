@@ -208,6 +208,9 @@ jobs:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
       - run: bash scripts/verify-backend.sh
+      - name: Generic OIDC fixture without introspection and multiple providers
+        working-directory: server
+        run: go test -mod=readonly -race -count=1 -run '^TestRealOPMultiIssuerJITAndLiveRevocation$' ./internal/starter/oidcauth
       - name: Verify tests did not change tracked files
         run: git diff --exit-code
 

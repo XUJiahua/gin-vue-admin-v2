@@ -1,19 +1,18 @@
 # 当前唯一 schema
 
-新库以 `starterctl install` 安装唯一当前 manifest，拒绝已有用户表/数据的数据库。
-物理 ledger 名 `starter_v2_schema_migrations` 和 accounts SQL 的 v2 文件路径是保留的历史命名，
-不是运行模式或双 lineage 分派。runtime/CLI 均只接受当前 manifest 的完整已知 checksum。
-后续 schema 变化使用 `migrate` 离线追加；启动仅 Check，不建表、seed、修复或接管。
+新空库由 `starterctl install` 离线安装完整 manifest；启动和 HTTP 只检查 schema，不创建表、迁移或 seed。
+物理 ledger `starter_v2_schema_migrations` 及历史 v2 文件路径只是保留的历史名称，不代表兼容运行模式。
+迁移追加且带 checksum，历史 SQL/contract 字节不改写。
 
-0010_access_roles 追加成员 enabled/generation 与角色、逐 key grants、绑定、固定行政 profile、Namespace revision、审计 detail。
-当前安装排除已退役0004平台管理员产品表；sys_users.authority_id 仍强制0，不能作为 active-role 指针。
-角色来源只有本地 access 模块，不导入旧 Casbin/role、外部 roles、历史平台 grant 或 tenant 资格 snapshot。
+`0012_identity_tenancy.sql` 是经确认的替换迁移：删除旧账号、membership、Manager、profile、namespace、generation 与绑定体系，建立账号、本地凭据、租户、成员、角色、分配、外部身份、会话、提供方与身份审计表。
+迁移器在执行前拒绝任何旧账号、旧授权、业务或导入数据非空的库，不能用于生产数据清空或自动回填。
+新库安装也经过历史链和这一前置检查。旧开发库应重建；没有历史升级互通、adopt 或自动 owner 映射。
 
-历史 SQL/contract 文件逐字保留并有固定 hash；它们只证明字节不可变，不宣称完整 schema 语义。
-当前独立 catalog/关键复合索引/唯一与CHECK/FK测试、startup漂移/只读检查和真实 PG 最小权限/恢复提供独立证据。
-SQLite driver DSN 在每个连接启用 foreign_keys，starterdev/e2e 的当前 schema 真入口均测试连接回收与事务孤儿拒绝。
-生产 starterd 使用 PostgreSQL 池，无此 SQLite 单连接设置。
+账号 UUID 与租户可读 ID 是不同字段。租户 ID 沿用现有字符约束，创建后不可修改；账号只有本地密码凭据可有 username。
+完整表、索引、CHECK 与复合外键见真实迁移及 [设计](identity-design.md)；[SQL 草案](identity-schema-draft.sql) 保留设计依据，不参与运行。
+身份认证与角色只有当前本地数据库为授权来源，外部角色、邮箱、用户名和旧 authority 均不能推导分配。
 
-用户确认产品尚未投入使用，因此旧一次性测试库明确重建，不提供历史升级互通、adopt或旧授权回填。
-不会自动 drop/清数据，不覆写历史 checksum/ledger。离线客户/附件导入仍须显式审阅 tenant/owner 映射。
-每次迁移前备份；恢复到独立目标后检查完整 ledger、全部表内容及实际角色/业务行为，再审阅切换。
+SQLite 每个连接启用 foreign_keys；连接回收、事务孤儿拒绝、独立 catalog 与关键约束有测试。
+生产 PostgreSQL 使用独立 owner/app，最小权限、恢复和并发保护须在一次性数据库验证。
+每次迁移前备份；恢复到独立目标后检查完整 ledger、所有表内容、会话与真实角色/业务行为，再审阅切换。
+离线客户/附件导入仍须显式审阅 tenant/owner 映射。旧授权数据非空拒绝执行的规则不能用跳过检查绕过。

@@ -1,0 +1,342 @@
+package identityhttp
+
+import (
+	"crypto/subtle"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/access"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identity"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identityadmin"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/oidcauth"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/passwordauth"
+	"github.com/gin-gonic/gin"
+	"github.com/mojocn/base64Captcha"
+	"go.uber.org/zap"
+	"golang.org/x/time/rate"
+)
+
+type rateEntry struct {
+	limiter *rate.Limiter
+	seen    time.Time
+}
+type Limiter struct {
+	mu       sync.Mutex
+	entries  map[string]rateEntry
+	interval time.Duration
+	burst    int
+	cleaned  time.Time
+}
+
+func NewLimiter(interval time.Duration, burst int) *Limiter {
+	return &Limiter{entries: map[string]rateEntry{}, interval: interval, burst: burst}
+}
+func (l *Limiter) allow(key string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := time.Now()
+	if now.Sub(l.cleaned) > time.Minute {
+		for k, e := range l.entries {
+			if now.Sub(e.seen) > 15*time.Minute {
+				delete(l.entries, k)
+			}
+		}
+		l.cleaned = now
+	}
+	key = passwordauth.Hash(key)
+	e, ok := l.entries[key]
+	if !ok {
+		if len(l.entries) >= 10000 {
+			return false
+		}
+		e = rateEntry{limiter: rate.NewLimiter(rate.Every(l.interval), l.burst)}
+	}
+	e.seen = now
+	l.entries[key] = e
+	return e.limiter.AllowN(now, 1)
+}
+func (l *Limiter) Middleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		p, e := identity.FromContext(c.Request.Context())
+		if e != nil {
+			respond(c, nil, e)
+			return
+		}
+		if !l.allow(p.Subject) {
+			c.AbortWithStatusJSON(429, gin.H{"code": 429, "msg": "操作过于频繁，请稍后重试"})
+			return
+		}
+		c.Next()
+	}
+}
+
+type AuthOptions struct {
+	Admin              *identityadmin.Service
+	Local              *passwordauth.Service
+	External           *oidcauth.Service
+	Mode               string
+	AllowLocal, Secure bool
+	PublicBase         string
+	Log                *zap.Logger
+}
+type Auth struct {
+	AuthOptions
+	cookie, flowCookie, origin   string
+	loginIP, loginUser, publicIP *Limiter
+	attempts                     captchaAttempts
+}
+
+func NewAuth(in AuthOptions) *Auth {
+	u, _ := url.Parse(in.PublicBase)
+	origin := ""
+	if u != nil && u.Host != "" {
+		origin = u.Scheme + "://" + u.Host
+	}
+	cookie, flow := "starter_oidc", "starter_oidc_flow"
+	if in.Secure {
+		cookie = "__Host-" + cookie
+		flow = "__Host-" + flow
+	}
+	if in.Log == nil {
+		in.Log = zap.NewNop()
+	}
+	return &Auth{in, cookie, flow, origin, NewLimiter(6*time.Second, 10), NewLimiter(12*time.Second, 5), NewLimiter(2*time.Second, 20), captchaAttempts{}}
+}
+func (a *Auth) setCookie(c *gin.Context, name, value string, expiry time.Time) {
+	max := int(time.Until(expiry).Seconds())
+	if value == "" {
+		max = -1
+	}
+	http.SetCookie(c.Writer, &http.Cookie{Name: name, Value: value, Path: "/", MaxAge: max, Expires: expiry, Secure: a.Secure, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+}
+func (a *Auth) clear(c *gin.Context, name string) { a.setCookie(c, name, "", time.Unix(1, 0)) }
+func (a *Auth) originOK(c *gin.Context) bool {
+	return a.origin != "" && subtle.ConstantTimeCompare([]byte(c.GetHeader("Origin")), []byte(a.origin)) == 1
+}
+func (a *Auth) cookieValue(c *gin.Context, name string) (string, bool) {
+	cookies := c.Request.Cookies()
+	value := ""
+	found := false
+	for _, cookie := range cookies {
+		if cookie.Name == name {
+			if found {
+				return "", true
+			}
+			found = true
+			value = cookie.Value
+		}
+	}
+	return value, found
+}
+func (a *Auth) Authentication(restricted bool) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Header("Cache-Control", "no-store")
+		ctx := c.Request.Context()
+		if cookie, present := a.cookieValue(c, a.cookie); present {
+			if c.Request.Method != "GET" && c.Request.Method != "HEAD" && !a.originOK(c) {
+				respond(c, nil, access.ErrForbidden)
+				return
+			}
+			verified, _, e := a.External.Authenticate(ctx, cookie)
+			if e != nil {
+				respond(c, nil, e)
+				return
+			}
+			c.Request = c.Request.WithContext(verified)
+		} else {
+			verified, _, e := a.Local.Authenticate(ctx, c.GetHeader("x-token"), restricted)
+			if e != nil {
+				respond(c, nil, e)
+				return
+			}
+			c.Request = c.Request.WithContext(verified)
+		}
+		c.Next()
+	}
+}
+func (a *Auth) publicRate(c *gin.Context) bool {
+	if !a.publicIP.allow(c.ClientIP()) {
+		c.AbortWithStatusJSON(429, gin.H{"code": 429, "msg": "请求过于频繁，请稍后重试"})
+		return false
+	}
+	return true
+}
+func (a *Auth) Register(root *gin.RouterGroup) {
+	root.GET("/starter/auth/providers", func(c *gin.Context) {
+		if !a.publicRate(c) {
+			return
+		}
+		v, e := a.External.List(c.Request.Context())
+		if e != nil {
+			respond(c, nil, e)
+			return
+		}
+		respond(c, gin.H{"providers": v, "mode": a.Mode, "allowLocalPasswordLogin": a.AllowLocal}, nil)
+	})
+	// Existing captcha is supplementary; the rate limiter is always enforced.
+	store := base64Captcha.NewMemoryStore(10240, 5*time.Minute)
+	root.POST("/base/captcha", func(c *gin.Context) {
+		if !a.publicRate(c) {
+			return
+		}
+		if !a.attempts.required(c.ClientIP()) {
+			respond(c, gin.H{"captchaId": "", "picPath": "", "captchaLength": 5, "openCaptcha": false}, nil)
+			return
+		}
+		cp := base64Captcha.NewCaptcha(base64Captcha.NewDriverDigit(60, 180, 5, 0.7, 80), store)
+		id, img, _, e := cp.Generate()
+		if e != nil {
+			respond(c, nil, e)
+			return
+		}
+		respond(c, gin.H{"captchaId": id, "picPath": img, "captchaLength": 5, "openCaptcha": true}, nil)
+	})
+	root.POST("/base/login", func(c *gin.Context) {
+		if !a.loginIP.allow(c.ClientIP()) {
+			c.AbortWithStatusJSON(429, gin.H{"code": 429, "msg": "登录尝试过于频繁，请稍后重试"})
+			return
+		}
+		var in struct {
+			Username    string `json:"username"`
+			Password    string `json:"password"`
+			CaptchaID   string `json:"captchaId"`
+			Captcha     string `json:"captcha"`
+			OpenCaptcha bool   `json:"openCaptcha"`
+		}
+		if !decode(c, &in) {
+			return
+		}
+		if !a.loginUser.allow(strings.ToLower(in.Username)) || (a.attempts.required(c.ClientIP()) && !store.Verify(in.CaptchaID, in.Captcha, true)) {
+			a.attempts.record(c.ClientIP(), false)
+			a.Log.Warn("starter_login_rejected")
+			respond(c, nil, identity.ErrUnauthenticated)
+			return
+		}
+		if _, present := a.cookieValue(c, a.cookie); present {
+			respond(c, nil, identity.ErrUnauthenticated)
+			return
+		}
+		result, e := a.Local.Login(c.Request.Context(), in.Username, in.Password)
+		if e != nil {
+			a.attempts.record(c.ClientIP(), false)
+			a.Log.Warn("starter_login_rejected")
+			respond(c, nil, e)
+			return
+		}
+		a.attempts.record(c.ClientIP(), true)
+		respond(c, result, nil)
+	})
+	root.GET("/starter/auth/oidc/:provider/login", func(c *gin.Context) {
+		if !a.publicRate(c) {
+			return
+		}
+		flow, e := a.External.Start(c.Request.Context(), c.Param("provider"), "login", "")
+		if e != nil {
+			respond(c, nil, e)
+			return
+		}
+		a.setCookie(c, a.flowCookie, flow.State, flow.ExpiresAt)
+		c.Header("Cache-Control", "no-store")
+		c.Redirect(http.StatusFound, flow.AuthorizationURL)
+	})
+	root.GET("/starter/auth/oidc/:provider/callback", func(c *gin.Context) {
+		c.Header("Cache-Control", "no-store")
+		if !a.publicRate(c) {
+			return
+		}
+		stateCookie, _ := a.cookieValue(c, a.flowCookie)
+		if c.Query("error") != "" {
+			a.clear(c, a.flowCookie)
+			c.Redirect(http.StatusFound, a.origin+"/#/login?external=failed")
+			return
+		}
+		result, e := a.External.Callback(c.Request.Context(), c.Param("provider"), c.Query("state"), stateCookie, c.Query("code"))
+		if e != nil {
+			a.clear(c, a.flowCookie)
+			a.Log.Warn("starter_oidc_callback_rejected")
+			c.Redirect(http.StatusFound, a.origin+"/#/login?external=failed")
+			return
+		}
+		if result.LinkPending {
+			c.Redirect(http.StatusFound, a.origin+"/#/starter/account?link=ready")
+			return
+		}
+		a.clear(c, a.flowCookie)
+		a.setCookie(c, a.cookie, result.Token, result.AbsoluteExpiresAt)
+		c.Redirect(http.StatusFound, a.origin+"/#/starter")
+	})
+	root.POST("/starter/auth/logout", func(c *gin.Context) {
+		if raw, present := a.cookieValue(c, a.cookie); present {
+			if !a.originOK(c) {
+				respond(c, nil, access.ErrForbidden)
+				return
+			}
+			if e := a.External.Logout(c.Request.Context(), raw); e != nil {
+				respond(c, nil, e)
+				return
+			}
+		} else {
+			if e := a.Local.Logout(c.Request.Context(), c.GetHeader("x-token")); e != nil {
+				respond(c, nil, e)
+				return
+			}
+		}
+		a.clear(c, a.cookie)
+		a.clear(c, a.flowCookie)
+		respond(c, nil, nil)
+	})
+	password := root.Group("/starter/auth")
+	password.Use(a.Authentication(true))
+	password.POST("/change-password", func(c *gin.Context) {
+		var in struct {
+			CurrentPassword string `json:"currentPassword"`
+			NewPassword     string `json:"newPassword"`
+		}
+		if !decode(c, &in) {
+			return
+		}
+		respond(c, nil, a.Local.ChangePassword(c.Request.Context(), in.CurrentPassword, in.NewPassword))
+	})
+	account := root.Group("/starter/account")
+	account.Use(a.Authentication(false))
+	account.GET("", func(c *gin.Context) { v, e := a.Admin.Self(c.Request.Context()); respond(c, v, e) })
+	account.POST("/external-login", func(c *gin.Context) {
+		if !a.originOK(c) {
+			respond(c, nil, access.ErrForbidden)
+			return
+		}
+		var in struct {
+			ProviderID string `json:"providerId"`
+			Password   string `json:"password"`
+		}
+		if !decode(c, &in) {
+			return
+		}
+		if !a.loginUser.allow(identity.Authentication(c.Request.Context()).SessionHash) {
+			c.AbortWithStatusJSON(429, gin.H{"code": 429, "msg": "验证过于频繁，请稍后重试"})
+			return
+		}
+		flow, e := a.External.Start(c.Request.Context(), in.ProviderID, "link", in.Password)
+		if e != nil {
+			respond(c, nil, e)
+			return
+		}
+		a.setCookie(c, a.flowCookie, flow.State, flow.ExpiresAt)
+		respond(c, gin.H{"authorizationUrl": flow.AuthorizationURL}, nil)
+	})
+	account.POST("/external-login/complete", func(c *gin.Context) {
+		if !a.originOK(c) {
+			respond(c, nil, access.ErrForbidden)
+			return
+		}
+		cookie, _ := a.cookieValue(c, a.flowCookie)
+		e := a.External.Complete(c.Request.Context(), cookie)
+		if e == nil {
+			a.clear(c, a.flowCookie)
+		}
+		respond(c, nil, e)
+	})
+}

@@ -1,4 +1,4 @@
-import {saveDataset,datasetPrivate} from './state.mjs'
+import {saveDataset} from './state.mjs'
 import {releasePath} from './artifact.mjs'
 // Local TLS belongs to the same Environment. Trust is process/container-local, never host-global.
 import * as fs from 'node:fs/promises'
@@ -45,15 +45,11 @@ export async function configureDatasetTLS(manager,d){
 export async function writeTLSIdentity(d){
  const file=join(d.tls.directory,'oidc.json')
  if(!d.idp){await fs.rm(file,{force:true});return}
- await write(file,{'session-key-env':'STARTER_TLS_SESSION_KEY',providers:[{id:'keycloak',label:'Keycloak',issuer:d.idp.issuer,'client-id':d.idp.clientId,'client-secret-env':'STARTER_TLS_OIDC_SECRET'}]});await fs.chmod(file,0o644)
+ await write(file,{'session-key-env':'STARTER_SESSION_KEY','provider-secret-key-env':'STARTER_PROVIDER_SECRET_KEY',ssrf:{allowedHttpsPorts:[d.tls.idpPort],allowedPrivateTargets:[{host:'localhost',port:d.tls.idpPort,cidrs:['127.0.0.0/8','::1/128']}]}});await fs.chmod(file,0o644)
 }
 export async function provisionTLSIdentity(manager,d){
  if(d.fixture==='none'){d.idp=null;await writeTLSIdentity(d);await manager.save(d);return}
  await createDevIdP(d,releasePath(d.build),{tls:{port:d.tls.idpPort,directory:d.tls.directory}})
- const personas=await json(datasetPrivate(d.dataset,'personas.json'))
- for(const [name,external] of [['alice','00000000-0000-0000-0000-000000000001'],['bob','00000000-0000-0000-0000-000000000003']]){
-  if(personas.subjects[name])await run(releasePath(d.build,'starterctl'),['bind','-issuer',d.idp.issuer,'-external-subject',external,'-subject',personas.subjects[name]],{env:{...process.env,STARTER_DATABASE_DSN:d.dataset.ownerDSN}})
- }
  await writeTLSIdentity(d);await manager.save(d)
 }
 export async function resumeTLS(manager,d){

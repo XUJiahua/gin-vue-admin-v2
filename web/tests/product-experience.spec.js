@@ -45,7 +45,7 @@ async function rowAction(page, name, action) {
   await page.getByRole('menuitem', { name: action, exact: true }).filter({ visible: true }).click()
 }
 async function login(page, username = 'alice') {
-  await page.goto('/#/starter/customers')
+  await page.goto('/#/starter/customers?tenant=alpha')
   await page.getByPlaceholder('请输入用户名').fill(username)
   await page.getByPlaceholder('请输入密码', { exact: true }).fill(process.env.STARTER_E2E_PASSWORD)
   await page.getByRole('button', { name: /登\s*录/ }).click()

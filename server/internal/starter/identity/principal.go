@@ -27,3 +27,19 @@ func FromContext(ctx context.Context) (Principal, error) {
 	}
 	return p, nil
 }
+
+// AuthenticationInfo is attached only by a verified authentication adapter.
+// It is never decoded from request JSON or inferred from a tenant selector.
+type AuthenticationInfo struct {
+	Kind        string
+	SessionHash string
+}
+type authenticationKey struct{}
+
+func WithAuthentication(ctx context.Context, info AuthenticationInfo) context.Context {
+	return context.WithValue(ctx, authenticationKey{}, info)
+}
+func Authentication(ctx context.Context) AuthenticationInfo {
+	info, _ := ctx.Value(authenticationKey{}).(AuthenticationInfo)
+	return info
+}

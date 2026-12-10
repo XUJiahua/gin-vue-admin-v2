@@ -1,12 +1,12 @@
 import { test, expect } from '@playwright/test'
 async function signIn(page, username = 'alice') {
-  await page.goto('/#/starter/projects')
+  await page.goto('/#/starter/projects?tenant=alpha')
   await expect(page).toHaveURL(/#\/login/)
   await page.getByPlaceholder('请输入用户名').fill(username)
   await page.getByPlaceholder('请输入密码', { exact: true }).fill((process.env.STARTER_E2E_PASSWORD || 'starter-e2e-password'))
   await page.getByRole('button', { name: /登\s*录/ }).click()
   await expect(page.getByRole('heading', { name: '项目管理' })).toBeVisible()
-  await page.goto('/#/starter/customers')
+  await page.goto('/#/starter/customers?tenant=alpha')
   await expect(page.getByRole('heading', { name: '客户管理' })).toBeVisible()
 }
 const row = (page, name) => page.getByRole('row').filter({ has: page.getByRole('link', { name, exact: true }) })
@@ -39,7 +39,7 @@ test('mapped legacy customer stays private; owner CRUD and tenant switch', async
   await page.getByRole('dialog').getByRole('button', { name: '删除', exact: true }).click()
   await expect(page.getByRole('status').filter({ hasText: '已删除客户“Revised customer”。' })).toBeVisible()
   await expect(row(page, 'Revised customer')).toHaveCount(0)
-  await page.getByRole('combobox', { name: '当前租户' }).selectOption('beta')
+  await page.getByRole('combobox', { name: '当前空间' }).selectOption('beta')
   await expect(row(page, 'Beta customer')).toBeVisible()
   await expect(row(page, 'Imported customer')).toHaveCount(0)
 })
@@ -47,7 +47,7 @@ test('workspace New shortcut opens the editor once and drops the flag', async ({
   await signIn(page)
   // Slow the list so the shortcut runs while the page is still loading.
   await page.route('**/api/starter/tenants/alpha/customers?*', async (route) => { await new Promise((resolve) => setTimeout(resolve, 600)); await route.continue() })
-  await page.goto('/#/starter')
+  await page.goto('/#/starter?tenant=alpha')
   await page.getByRole('link', { name: '在客户管理中新建', exact: true }).click()
   await expect(page.getByRole('dialog', { name: '新建客户', exact: true })).toBeVisible()
   await expect(page).not.toHaveURL(/create=/)

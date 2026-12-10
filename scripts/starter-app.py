@@ -11,7 +11,7 @@ import sys
 
 FORMAT = 'starter-base-lock/v3'
 MODULE = 'starter-crud/v2'
-POLICY = 'tenant-permissions-v1'
+POLICY = 'tenant-permissions-v2'
 REPOSITORY = 'https://github.com/XUJiahua/gin-vue-admin-v2.git'
 UPSTREAM = 'dcac232afb56d17c167840f69864d2765c2ca512'
 LOCK = 'starter.base.json'
@@ -72,7 +72,7 @@ def compatibility(repo, sha):
     if contract.returncode != 0: raise Invalid('current foundation contract is required')
     if contract.returncode == 0:
         value = decode(contract.stdout)
-        if not isinstance(value,dict) or value.get('format') != 'starter-foundation/v3' or type(value.get('compatibilityMajor')) is not int or value.get('compatibilityMajor') != 4 or value.get('moduleContract') != MODULE or value.get('authorizationPolicy') != POLICY or value.get('automaticGrant') is not False:
+        if not isinstance(value,dict) or value.get('format') != 'starter-foundation/v3' or type(value.get('compatibilityMajor')) is not int or value.get('compatibilityMajor') != 5 or value.get('moduleContract') != MODULE or value.get('authorizationPolicy') != POLICY or value.get('automaticGrant') is not False:
             raise Invalid('unsupported foundation compatibility contract')
 
 def decode(data):
@@ -93,7 +93,7 @@ def decode(data):
 def lock(repo, sha, name):
     compatibility(repo, sha)
     migrations=tree(repo,sha)
-    return {'format': FORMAT, 'application': name, 'repository': REPOSITORY, 'upstreamCommit': UPSTREAM, 'baseCommit': sha, 'compatibilityMajor': 4, 'moduleContract': MODULE, 'authorizationPolicy': POLICY, 'coreMigrations': migrations}
+    return {'format': FORMAT, 'application': name, 'repository': REPOSITORY, 'upstreamCommit': UPSTREAM, 'baseCommit': sha, 'compatibilityMajor': 5, 'moduleContract': MODULE, 'authorizationPolicy': POLICY, 'coreMigrations': migrations}
 
 
 def read_lock(repo):

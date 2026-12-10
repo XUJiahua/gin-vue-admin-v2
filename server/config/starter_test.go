@@ -31,8 +31,6 @@ func TestStarterFailClosedProfiles(t *testing.T) {
 			s.Pgsql.Singular = true
 		}},
 		{"unknown", func(s *Server) { s.Starter.Environment = "prod" }},
-		{"issuer", func(s *Server) { s.JWT.Issuer = "" }},
-		{"secret", func(s *Server) { s.JWT.SigningKey = "qmPlus" }},
 		{"automigrate", func(s *Server) { s.System.DisableAutoMigrate = false }},
 		{"dialect", func(s *Server) { s.Starter.Projects = true; s.System.DbType = "mysql" }},
 	}
@@ -44,5 +42,12 @@ func TestStarterFailClosedProfiles(t *testing.T) {
 				t.Fatal("unsafe configuration accepted")
 			}
 		})
+	}
+}
+
+func TestStarterOpaqueAuthenticationDoesNotRequireLegacyJWT(t *testing.T) {
+	s := Server{System: System{DbType: "sqlite", DisableAutoMigrate: true}}
+	if err := s.ValidateStarter(); err != nil {
+		t.Fatal(err)
 	}
 }

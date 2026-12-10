@@ -39,6 +39,32 @@ export async function idpRequest(d,url,options={}){
  const raw=await run(process.execPath,[fileURLToPath(new URL('./fetch-trusted.mjs',import.meta.url))],{input:JSON.stringify({url,options}),env:{...process.env,...(d.caPath?{NODE_EXTRA_CA_CERTS:d.caPath}:{})}})
  return JSON.parse(raw)
 }
+// Ordinary governance HTTP, after the app is ready. Fixtures never prebind sub.
+export async function configureOwnedProvider(instance,{username,password}){
+ const d=instance.idp;await verifyDevRealm(d)
+ const request=async(path,options={})=>{
+  const raw=await run(process.execPath,[fileURLToPath(new URL('./fetch-trusted.mjs',import.meta.url))],{input:JSON.stringify({url:instance.origins.local+'/api'+path,options}),env:{...process.env,...(d.caPath?{NODE_EXTRA_CA_CERTS:d.caPath}:{})}})
+  const result=JSON.parse(raw);if(result.status!==200)fail('owned provider governance request failed: '+path)
+  return result.body.data
+ }
+ const login=await request('/base/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password})})
+ const headers={'Content-Type':'application/json','x-token':login.token,Origin:instance.origins.local}
+ const rows=await request('/starter/platform/providers',{headers})
+ let provider=rows.find(row=>row.issuer===d.issuer)
+ if(!provider){
+  const checked=await request('/starter/platform/providers/test',{method:'POST',headers,body:JSON.stringify({issuer:d.issuer,clientId:d.clientId,clientSecret:d.clientSecret})})
+  provider=await request('/starter/platform/providers',{method:'POST',headers,body:JSON.stringify({id:checked.providerId,checkId:checked.checkId,name:'Keycloak',allowJit:true,displayNameClaim:'name',emailClaim:'email',emailVerifiedClaim:'email_verified',reason:'owned disposable online provider setup'})})
+ }
+ const auth=await idpRequest(d,d.origin+'/realms/master/protocol/openid-connect/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'password',client_id:'admin-cli',username:d.adminUsername,password:d.adminPassword}).toString()})
+ if(auth.status!==200)fail('owned client configuration authentication failed')
+ const adminHeaders={Authorization:'Bearer '+auth.body.access_token,'Content-Type':'application/json'},path=d.origin+'/admin/realms/'+d.realm+'/clients/'+d.clientUUID
+ const client=await idpRequest(d,path,{headers:adminHeaders});if(client.status!==200||client.body.id!==d.clientUUID)fail('owned client configuration identity changed')
+ const changed=await idpRequest(d,path,{method:'PUT',headers:adminHeaders,body:JSON.stringify({...client.body,redirectUris:[instance.origins.local+'/api/starter/auth/oidc/'+provider.id+'/callback'],webOrigins:[instance.origins.local]})})
+ if(changed.status!==204)fail('owned client redirect registration failed')
+ await request('/starter/auth/logout',{method:'POST',headers})
+ instance.idp.providerId=provider.id
+ await saveState(instance)
+}
 export async function verifyDevRealm(d){
  await inspectOwned(d.resource)
  const auth=await idpRequest(d,d.origin+'/realms/master/protocol/openid-connect/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'password',client_id:'admin-cli',username:d.adminUsername,password:d.adminPassword}).toString()})

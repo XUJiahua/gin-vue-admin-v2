@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/access"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/customers"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identity"
@@ -42,12 +41,12 @@ func newFixture(t *testing.T) *fixture {
 	for i, tenant := range []string{"alpha", "beta"} {
 		id := int64(i + 1)
 		u := uuid.NewString()
-		must(t, db.Exec("INSERT INTO sys_users (id,uuid,enable,username,password,nick_name,created_at,updated_at) VALUES (?,?,1,'fixture-' || CAST(? AS TEXT),'fixture-password','Fixture',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", id, u, fmt.Sprint(id)).Error)
+		must(t, testfixture.Account(ctx, db, "gva:"+u))
 		must(t, db.Exec("INSERT INTO exa_customers(id,customer_name,customer_phone_data,sys_user_id,sys_user_authority_id) VALUES(?,?,?,999,888)", id, "Private legacy name", "private-phone-test").Error)
 		f.plan.Entries = append(f.plan.Entries, Entry{LegacyID: id, TenantID: tenant, OwnerID: "gva:" + u})
 	}
 	for _, v := range f.plan.Entries {
-		_, err := testfixture.Bootstrap(ctx, db, access.CoreCatalog(), v.TenantID, []access.MemberInput{{Subject: v.OwnerID, Enabled: true, ReadScope: "own", WriteScope: "own"}}, []string{v.OwnerID})
+		_, err := testfixture.Bootstrap(ctx, db, access.CoreCatalog(), v.TenantID, []testfixture.MemberInput{{Subject: v.OwnerID, Enabled: true, RoleRead: "own", RoleWrite: "own"}}, []string{v.OwnerID})
 		must(t, err)
 	}
 	scanned, e := Scan(ctx, db, 0, 100)
@@ -157,7 +156,7 @@ func TestApplyExplicitScopesReplayAndDeletion(t *testing.T) {
 	}
 }
 func TestSourceDriftAndOwnerChecks(t *testing.T) {
-	for _, mode := range []string{"name", "phone", "owner-hint", "role-hint", "updated-at", "deleted", "no-membership", "no-read", "disabled-owner", "duplicate-owner", "mapping", "source-id"} {
+	for _, mode := range []string{"name", "phone", "owner-hint", "role-hint", "updated-at", "deleted", "no-membership", "no-read", "disabled-owner", "deleted-owner", "mapping", "source-id"} {
 		t.Run(mode, func(t *testing.T) {
 			f := newFixture(t)
 			if mode == "mapping" || mode == "source-id" {
@@ -177,14 +176,13 @@ func TestSourceDriftAndOwnerChecks(t *testing.T) {
 			case "deleted":
 				must(t, f.db.Exec("UPDATE exa_customers SET deleted_at=? WHERE id=1", time.Now()).Error)
 			case "no-membership":
-				must(t, f.db.Exec("DELETE FROM starter_memberships WHERE tenant_id='alpha'").Error)
+				must(t, f.db.Exec("UPDATE starter_tenant_members SET enabled=FALSE WHERE tenant_id='alpha'").Error)
 			case "no-read":
-				must(t, f.db.Exec("UPDATE starter_memberships SET read_scope='none' WHERE tenant_id='alpha'").Error)
+				must(t, f.db.Exec("DELETE FROM starter_role_permissions WHERE permission_key='customers.read'").Error)
 			case "disabled-owner":
-				must(t, f.db.Exec("UPDATE sys_users SET enable=2 WHERE id=1").Error)
-			case "duplicate-owner":
-				must(t, testfixture.AllowDuplicateAccounts(f.db))
-				must(t, f.db.Exec("INSERT INTO sys_users SELECT 3,uuid,username,password,nick_name,enable,authority_id,header_img,created_at,updated_at,deleted_at FROM sys_users WHERE id=1").Error)
+				must(t, f.db.Exec("UPDATE starter_accounts SET enabled=FALSE WHERE id=?", strings.TrimPrefix(f.plan.Entries[0].OwnerID, "gva:")).Error)
+			case "deleted-owner":
+				must(t, f.db.Exec("UPDATE starter_accounts SET deleted_at=CURRENT_TIMESTAMP WHERE id=?", strings.TrimPrefix(f.plan.Entries[0].OwnerID, "gva:")).Error)
 			case "mapping":
 				f.plan.Entries[0].TenantID = "beta"
 				f.plan.Entries[0].OwnerID = f.plan.Entries[1].OwnerID

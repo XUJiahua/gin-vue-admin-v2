@@ -31,7 +31,7 @@ func TestRealEntryCurrentSchemaForeignKeys(t *testing.T) {
 			t.Fatal(enabled, err)
 		}
 		err = db.Transaction(func(tx *gorm.DB) error {
-			return tx.Exec("INSERT INTO starter_access_role_permissions(role_id,permission_key,data_range,enabled) VALUES('missing-role','projects.read','own',TRUE)").Error
+			return tx.Exec("INSERT INTO starter_role_permissions(role_id,role_kind,permission_key,data_range) VALUES('missing-role','tenant','projects.read','own')").Error
 		})
 		if err == nil {
 			t.Fatal("real entry accepted orphan in transaction after recycling")

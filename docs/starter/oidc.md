@@ -1,160 +1,29 @@
-# OIDC / Keycloak
+# OIDC 与身份提供方
 
-企业登录支持Starter业务与当前access/members管理域，精确绑定本地账号与独立本地角色/租户授权。旧管理产品退役；
-不会信任外部角色或将外部token直接作为业务凭据。密码登录保留作恢复入口，external-only账号禁止密码回退。
+通用支持 OIDC，Keycloak 是示例；从一开始支持多个 provider，登录页分别列出。外部 IdP 管人员，Starter 管账号访问状态、租户成员和角色授权。完整设计与库选型见 [身份设计](identity-design.md)。
 
-## 身份与权限
+## 部署与在线配置
 
-`provider → 验证 ID token → 精确 issuer/sub 绑定 → 启用的本地 UUID → gva:<uuid> → 本地角色 + membership 上限`。
-issuer 必须来自配置列表，邮箱、姓名与外部 admin 角色不参与绑定。多个 provider/issuer
-可配置，同一个 sub 在不同 issuer 下是不同身份。无绑定不会自动开户或自动授予任何权限。
-本地账号重复 UUID、禁用或软删除都会拒绝登录/会话。
-新业务身份可通过[离线账号计划](account-provision.md)创建external-only账号，再单独bind、membership与本地角色分配；无本地密码回退。
-业务与角色管理使用同一个绑定后的本地 Principal 和数据库角色；成员管理还需独立逐租户 Manager。
-外部 Cookie 可进入当前 access 管理组，所有凭据均实时检查启用账号与本地角色；外部 Cookie 写操作检查精确 Origin。
-本地登录进入该管理组必须显式 x-token，环境 GVA Cookie 连 GET 也不接受；无效外部 Cookie 不回退到有效本地 token。
+部署 `starter.auth.mode` 为 local/oidc/mixed，`allow-local-password-login` 默认为 true，作为本地应急开关，页面不能关闭。oidc 不提供开户/重置密码；mixed 支持从本地账号添加外部登录。先 local 初始化首位平台管理员并改密，在线配置 IdP、验证替代登录路径后切模式。在线防锁死不能拦截错误的部署配置或 IdP 远程停用，部署切换须验证应急账号。
 
-使用成熟的 go-oidc + oauth2 完成 discovery、签名验证和授权码交换。应用额外检查 nonce、
-精确 issuer、azp（存在时必须是本 client，多 audience 时必需）、iat、可选 at_hash。
-使用 Authorization Code + S256 PKCE；state 必须与本浏览器 HttpOnly Cookie 一致，
-服务端保存 5 分钟的一次性事务。每个浏览器同时支持一个待完成登录；重新开始会替换旧 flow。
+生产环境变量 STARTER_AUTH_MODE、STARTER_ALLOW_LOCAL_PASSWORD_LOGIN 控制模式/开关。STARTER_OIDC_CONFIG 的严格 JSON 只包含部署级 `provider-secret-key-env`、`session-key-env`、`session-ttl-seconds`、`max-session-seconds`、`ssrf` 等；public-base 从 STARTER_PUBLIC_URL 派生，不再声明 providers，未知字段启动拒绝。默认 STARTER_PROVIDER_SECRET_KEY 与 STARTER_SESSION_KEY 分别注入 base64 编码的随机 32 字节密钥，两者必须不同。secret/外部 token 加密存 DB，密钥不进 DB、日志、镜像或前端。密钥轮换按设计受控重加密，不能直接改环境变量使已有数据不可读。
 
-外部 token 不进入浏览器存储，只有随机 opaque 会话 Cookie。数据库只存 Cookie SHA-256
-和 AES-256-GCM 加密的 access token，密文绑定对应 Cookie hash。生产使用
-`__Host-starter_session`（Secure、HttpOnly、SameSite=Lax、Path=/、无 Domain）。
-会话长度是配置 TTL、ID token expiry 和 access token expiry 中的最小值；默认 TTL 15 分钟，
-可设 60–3600 秒。不保存/使用 refresh token，不进行隐式续期。
+平台 → 身份提供方新增/编辑/启停，issuer 创建后不可改、全库唯一，不可删除。新增、连接字段修改、重新启用须 discovery + JWKS 测试；测试只证明连接/公钥，不证明 client secret 或人员能登录。5 分钟一次性回执绑定操作者、provider/version、连接配置、密钥和 SSRF 策略。名称、声明字段等非连接字段不重测。secret 只写不读，返回“已设置”，测试/保存后清空输入。运行时读 DB，无需重启。停用立即撤全部会话/flow，保留绑定；重新启用不复活旧会话；撤掉最后可登录平台管理员路径则 409。
 
-每次业务请求都在线 introspection，检查 active/iss/sub/client_id/aud/exp，并读取实时绑定和
-账号状态；不缓存 active 结果。Keycloak 禁用账号后，后续请求会被拒绝。上游故障返回 503，
-无效/过期会话返回 401，均不会回退到请求中附带的有效 GVA JWT。已通过检查的并发请求
-可能继续完成，没有跨 HTTP/数据库/IdP 的线性一致撤权 fencing。
+所有 SDK 网络路径（discovery/JWKS/code/token/introspection/refresh）注入同一安全 HTTP client。仅 HTTPS，默认拒绝解析结果中任何私网/回环/链路本地地址，实际 socket 再检查；无环境代理或重定向，有限响应和超时。内网 IdP 须部署白名单显式允许；开发 loopback HTTP 是开发例外，不能带入生产。新增 provider 只产生裸账号，不能接管已绑定账号。
 
-OIDC 会话在 Starter 业务请求中优先于 GVA JWT。所有 Cookie 鉴权的写请求（包括退出）
-要求 Origin 精确匹配 public-base-url 的 origin。没有 Cookie 时仍走原 JWT + live account。
-本地密码登录成功会显式结束当前外部业务会话。登录与异常访问日志移除 query，recovery
-请求转储移除 Authorization/Cookie/X-Token 等凭据。认证仓储关闭 GORM SQL 参数日志，
-避免将短期 PKCE verifier 写入 SQL trace；错误仍按不含凭据的服务错误处理。
+## 登录与生命周期
 
-## 配置
+首次成功登录按精确 `(issuer, sub)` 默认 JIT 建 UUID 裸账号，无 Starter 用户名、本地密码、成员或角色。落在“尚未加入任何租户，请联系管理员”页，可复制显示名/邮箱/账号 ID，手动刷新并在标签页重新可见时检查成员资格。绝不按 email/username 关联现有账号，不信任外部组/角色，不接受外部 token 直连业务 API。
 
-先使用升级后的 `starterctl migrate` 应用 `0002_external_identity.sql`，然后合并到完整配置：
+每次成功外部登录从已验证 ID token 更新显示名/邮箱快照，provider 可配置字段，缺失为空，邮箱按配置 verified 声明约束。快照仅显示和搜索，不识别身份。同 sub 跨 issuer 为不同身份，同邮箱不合并，没有 sso 随机用户名。
 
-```yaml
-starter:
-  environment: production
-  projects: true
-  oidc:
-    public-base-url: https://app.example.com/api
-    session-key-env: STARTER_SESSION_KEY
-    session-ttl-seconds: 900
-    providers:
-      - id: corporate
-        label: 企业统一身份
-        issuer: https://sso.example.com/realms/company
-        client-id: starter-web
-        client-secret-env: STARTER_OIDC_SECRET
-```
+mixed 自助关联要求正式本地会话、近期重新验证本地密码、指定 provider、外部 state/nonce/PKCE 成功回调及原会话完成确认。已绑定其他账号则拒绝，不做在线转移/复杂合并。平台可解绑误建裸账号身份，保留 tombstone 阻止普通 JIT 再建；重新关联仍走双重验证。没有管理员手填 sub 预绑定。
 
-两个环境变量由部署系统提供：STARTER_SESSION_KEY 为随机 32 字节的标准 base64，
-STARTER_OIDC_SECRET 为 Keycloak confidential client secret；不要写入 YAML/Git。
-可用 `openssl rand -base64 32` 生成 session key。生产仍须配置私有 GVA JWT key、非空 issuer
-和 `system.disable-auto-migrate: true`。轮换 session key 会使旧会话无法解密，需要重新登录。
+有 introspection_endpoint：每个受保护请求 RFC7662 introspection，失败/inactive/身份或客户端不符即拒绝。无端点：登录验证 ID token，默认 15 分钟短会话，到期用加密 refresh token 续期；DB lease/CAS 管轮换，失败或结果未知结束会话，不重放旧 refresh token，绝对期限默认 8 小时。refresh 可不返回新 ID token，返回时仍严格验签和原身份。IdP 停用延迟最多一个短会话周期的说法，以 IdP 下一次续期确实拒绝及其传播为前提；仍签发 token 时不能承诺硬 15 分钟。introspection 也依赖 IdP 撤销语义。Starter 本地停用、解绑、撤权实时查库。SCIM/事件监听/定期对账、外部角色映射本期不做。
 
-public-base-url 是**浏览器可见的 API 基址**，不得带尾部斜线、userinfo、query 或 fragment。
-应用可在反向代理后运行，例如浏览器 `/api` 被代理剥掉而 Go 的 router-prefix 为空。
-Cookie 固定作用于同一 host，避免代理路径重写破坏 Cookie。完成登录固定返回同 origin 的
-`/#/starter/projects`；没有用户控制的 return URL。其他前端子路径需后续扩展。
-生产的 public URL、issuer 和 discovery endpoints 都必须 HTTPS；development 仅允许
-loopback HTTP，始终不跳过 TLS 校验。provider 在启动时做 discovery，失败则启动失败。
+## Cookie、退出与验收
 
-Keycloak client 配置：
+本地会话为随机 opaque token，显式 x-token，DB 只存摘要，不接受旧 JWT 或本地 ambient Cookie。外部 Cookie 生产用 __Host- 前缀、Secure/HttpOnly/SameSite=Lax/Path=/；写请求校验精确 Origin。存在外部 Cookie（含空/重复/失效）不能回退本地 header。退出可清理失效外部 Cookie，但不回退撤销另一个本地凭据。Starter 退出不等于 IdP 全局 SSO 退出。部署须有稳定 public origin；开发显式设置 STARTER_PUBLIC_BASE_URL，例如 http://127.0.0.1:28187/api。
 
-- Confidential，启用 Standard flow，禁用 Direct Access Grants。
-- PKCE method=S256。
-- 精确注册 redirect URI：`https://app.example.com/api/starter/auth/oidc/corporate/callback`。
-- access token 的 audience 包含 `starter-web`：添加 Audience mapper，included client audience
-  为 starter-web，access token / introspection claim 开启。服务端要求 introspection 返回
-  active、iss、sub、client_id、aud、exp；不满足此 profile 的其他 IdP 不能直接使用。
-
-本实现只接受 RS256 ID token；更换签名算法需要单独扩展和验证。服务器请求默认 5 秒超时，
-禁止 token/introspection/discovery 请求跟随重定向，避免把 client secret 转发到另一目的地。
-
-## 离线绑定与撤销
-
-operator 使用独立部署凭据和同一数据库 DSN；先确认本地 GVA 账号已存在并启用。
-
-```bash
-cd server
-go build -o /tmp/starterctl ./cmd/starterctl
-# STARTER_DATABASE_DSN 通过部署环境提供。
-/tmp/starterctl migrate -driver pgsql
-/tmp/starterctl bind -driver pgsql \
-  -issuer https://sso.example.com/realms/company \
-  -external-subject REPLACE_WITH_OIDC_SUB \
-  -subject gva:REPLACE_WITH_LOCAL_UUID
-# membership 仍然单独授权：
-/tmp/starterctl grant -driver pgsql -tenant example \
-  -subject gva:REPLACE_WITH_LOCAL_UUID -read own -write own
-/tmp/starterctl unbind -driver pgsql \
-  -issuer https://sso.example.com/realms/company -external-subject REPLACE_WITH_OIDC_SUB
-```
-
-重复绑定同一启用账号是幂等操作。跨账号改绑必须显式 `bind -replace`。
-解绑/改绑增加 generation，并删除该绑定的所有应用会话；绑定变更和审计同事务。
-没有任何在线自动绑定/开户接口。外部 sub 应从受信任的 IdP 管理信息取得，不能用邮箱代替。
-
-## 退出与运维
-
-项目页“退出登录”删除本地应用会话并清除 Cookie；不注销 Keycloak 的全局 SSO 会话，
-避免影响其他应用。再次点 SSO 可能由 Keycloak 现有登录直接完成；这是预期行为。
-管理端禁用本地账号、解绑/改绑、修改租户成员权限，各有独立的即时后续请求检查。
-过期会话和 flow 在后续成功登录/开始登录时清理；闲置部署可按 expires_at 定期清理。
-回退应用可以保留新增表，不能篡改既有 migration。回退前应结束已建立的外部会话。
-
-## 复现验证
-
-全量 `scripts/verify.sh` 包含 fake IdP 签名/nonce/state/issuer/多 issuer/撤权测试。
-独立 `keycloak` job 运行真实 Keycloak 的 development fixture 5 个原用例；
-`strict-tls` job 对同一发布 artifact 独立运行 production cookie/TLS 的 5 个用例及
-真实 IdP 停止后的503与无JWT回退控制。两组结果不能互相替代。
-
-历史用例标题中的“matching email”保留作迁移身份，当前本地表没有 email 字段。
-实际浏览器断言是同名本地账号密码登录阳性后，未绑定的外部管理员 SSO 仍被拒绝；
-不是同 email 碰撞证据。Go email/role claim 不参与显式绑定的断言独立报告，见
-[测试覆盖](testing.md)和[69-case映射](../../plans/PREVIEW-CASE-MAP.json)。
-
-先按根 README 由 operator 预置独立0700持久 state 与最多8GiB构建 tmpfs，
-再从干净 linked worktree 执行：
-
-```bash
-node scripts/preview-setup.mjs --json
-node scripts/test-e2e.mjs --suite oidc --source "$(git rev-parse HEAD)"
-preview_release="$STARTER_PREVIEW_HOME/oidc-release-$(date +%s)"
-node scripts/preview.mjs build --source "$(git rev-parse HEAD)" --out "$preview_release"
-node scripts/test-e2e.mjs --suite oidc-embedded --artifact "$preview_release/manifest.json"
-```
-
-同一 Environment 为每个 live case 分配独立 Dataset/persona/realm/client，随机管理与
-用户凭据只保存在私有文件中；不传入或复用外部 `STARTER_E2E_KEYCLOAK_ISSUER`。
-runner 在 finally 按精确归属清理，失败与 cleanup 结果分别保留，日志和 trace 不随凭据
-目录删除。真 HTTPS 测试默认下载官方 MCR Playwright 镜像，并在专属容器内信任本实例
-CA；不修改宿主信任或关闭 TLS 验证。镜像下载失败是环境失败，明确的本地镜像 override
-必须记录其 image ID、来源限制及实际浏览器版本，不能据此声称默认镜像已通过。
-
-realm/clients/users JSON 是有限的 test fixture 模板。业务 client 禁用 password grant；
-测试中的 admin-cli password grant 只用于本次拥有的 Keycloak 管理控制，不属于应用登录。
-这些模板与测试环境都不能当作生产部署配置。
-
-参考：[Keycloak OIDC endpoints](https://www.keycloak.org/securing-apps/oidc-layers)、
-[go-oidc](https://github.com/coreos/go-oidc)、[OAuth2 PKCE](https://pkg.go.dev/golang.org/x/oauth2#S256ChallengeOption)。
-
-## 本地角色权威与外部角色边界
-
-OIDC 认证不等于应用 RBAC。本轮只实现 OIDC/密码精确绑定到同一个本地 UUID 后同权，
-行政 role/profile、业务角色、成员绑定和 Manager 的权威来源均为本地数据库。
-本地撤销在下一请求的角色查询生效；每次管理请求仍逐次 introspection 与 live-account 检查。
-不按 email/username 自动绑定、不信任 realm-admin/starter-admin、不从外部 roles 推导 member/Manager。
-外部 client-role 同步未实现；introspection active 只证明 token/session 仍有效，不证明 IdP 角色变化已刷新。
-若以后明确需要外部 role 映射，必须先设计 client/issuer 白名单、精确映射、来源冲突/撤销时效，
-修订契约与真实 Keycloak 测试后实施；本轮无外部自动 grant 或完整 IAM 同步。
+CI 保留一次性 Keycloak，并用 ZITADEL 成熟 OP fixture 覆盖第二 provider、无 introspection、PKCE/code/refresh/rotation/失败/并发，不自己实现 OP 协议。定向入口：`go test ./internal/starter/oidcauth ./internal/starter/oidchttp ./internal/starter/identityhttp`。浏览器 Keycloak 与嵌入严格 TLS 用 `scripts/test-e2e.mjs --suite oidc` / `oidc-embedded` 专项，不能用 mock UI 替代；资源准备见 [操作手册](operations.md) 与 [测试说明](testing.md)。

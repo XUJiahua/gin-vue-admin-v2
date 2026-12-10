@@ -5,7 +5,7 @@
 -- SQLite callers MUST enable PRAGMA foreign_keys=ON on EVERY connection.
 -- Application validates lengths, canonical UUID/usernames and compiled permission keys.
 -- C1-C8, G1, online provider management and P1/P2 are confirmed design decisions.
--- This file is STILL a proposal; no runtime/migration implementation is authorized.
+-- Implementation is authorized; the reviewed installed form is migration 0012.
 
 CREATE TABLE starter_identity_settings (
  singleton INTEGER PRIMARY KEY CHECK (singleton = 1),

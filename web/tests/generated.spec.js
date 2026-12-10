@@ -14,7 +14,7 @@ async function rowAction(page, scope, name, action, force = false) {
   else await item.click()
 }
 async function signIn(page, username = 'alice') {
-  await page.goto('/#/starter/workorders')
+  await page.goto('/#/starter/workorders?tenant=alpha')
   await expect(page).toHaveURL(/#\/login/)
   await page.getByPlaceholder('请输入用户名').fill(username)
   await page.getByPlaceholder('请输入密码', { exact: true }).fill((process.env.STARTER_E2E_PASSWORD || 'starter-e2e-password'))
@@ -60,7 +60,7 @@ test('generated typed form CRUD, ownership and tenant switch', async ({ page }) 
   await page.getByRole('dialog').getByRole('button', { name: '删除', exact: true }).click()
   await expect(page.getByText('暂无记录')).toBeVisible()
   await expect(page.getByRole('dialog')).not.toBeVisible()
-  await page.getByRole('combobox', { name: '当前租户' }).selectOption('beta')
+  await page.getByRole('combobox', { name: '当前空间' }).selectOption('beta')
   await expect(page.getByRole('cell', { name: 'Beta private order', exact: true })).toBeVisible()
   await expect(page.getByText('Bob private order')).toHaveCount(0)
 })
@@ -78,7 +78,7 @@ test('generated read-only page and denied API writes', async ({ page, request })
   expect(denied.status()).toBe(403)
 })
 test('anonymous generated route requires login', async ({ page }) => {
-  await page.goto('/#/starter/workorders')
+  await page.goto('/#/starter/workorders?tenant=alpha')
   await expect(page).toHaveURL(/#\/login/)
 })
 

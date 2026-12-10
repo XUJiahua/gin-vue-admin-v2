@@ -128,6 +128,11 @@ func walkCurrent(db *gorm.DB, apply bool) error {
 			return fmt.Errorf("pending migration: %s (run starterctl migrate)", name)
 		}
 		content, _ := source.ReadFile(name)
+		if name == "sql/0012_identity_tenancy.sql" {
+			if err := requireEmptyIdentityReplacement(db); err != nil {
+				return err
+			}
+		}
 		// Migration files intentionally contain plain DDL only: no procedural SQL or semicolons in literals.
 		for _, statement := range strings.Split(string(content), ";") {
 			if strings.TrimSpace(statement) == "" {
@@ -176,4 +181,29 @@ func Install(ctx context.Context, db *gorm.DB) error {
 		}
 		return walkCurrent(tx, true)
 	})
+}
+
+// The replacement has no account/tenant mapping for existing data. Refuse ALL
+// nonempty application tables rather than drop identities beneath owned records.
+// This runs under the migration transaction/PG advisory lock before any DROP.
+func requireEmptyIdentityReplacement(db *gorm.DB) error {
+	tables, err := db.Migrator().GetTables()
+	if err != nil {
+		return err
+	}
+	for _, table := range tables {
+		if table == "starter_v2_schema_migrations" || table == "sqlite_sequence" {
+			continue
+		}
+		// Identifiers come only from the database catalog, never HTTP/operator input.
+		quoted := `"` + strings.ReplaceAll(table, `"`, `""`) + `"`
+		var exists bool
+		if err := db.Raw("SELECT EXISTS (SELECT 1 FROM " + quoted + " LIMIT 1)").Scan(&exists).Error; err != nil {
+			return err
+		}
+		if exists {
+			return fmt.Errorf("identity replacement requires empty application tables; %s contains data; explicitly rebuild the disposable database", table)
+		}
+	}
+	return nil
 }

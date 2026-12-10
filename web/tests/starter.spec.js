@@ -6,7 +6,7 @@ async function rowAction(page, name, action) {
   await page.getByRole('menuitem', { name: action, exact: true }).filter({ visible: true }).click()
 }
 async function signIn(page, username) {
-  await page.goto('/#/starter/projects')
+  await page.goto('/#/starter/projects?tenant=alpha')
   await expect(page).toHaveURL(/#\/login/)
   await page.getByPlaceholder('请输入用户名').fill(username)
   await page.getByPlaceholder('请输入密码', { exact: true }).fill((process.env.STARTER_E2E_PASSWORD || 'starter-e2e-password'))
@@ -33,7 +33,7 @@ test('authenticated owner CRUD and tenant switch', async ({ page }) => {
   await page.getByRole('dialog').getByRole('button', { name: '删除', exact: true }).click()
   await expect(page.getByText('暂无记录')).toBeVisible()
   await expect(page.getByRole('dialog')).not.toBeVisible()
-  await page.getByRole('combobox', { name: '当前租户' }).selectOption('beta')
+  await page.getByRole('combobox', { name: '当前空间' }).selectOption('beta')
   await expect(page.getByRole('cell', { name: 'Beta confidential', exact: true })).toBeVisible()
   await expect(page.getByText('Bob private')).toHaveCount(0)
 })
@@ -43,7 +43,7 @@ test('read-only tenant member cannot write', async ({ page, request }) => {
   const result = await response.json()
   expect(result.code, result.msg).toBe(0)
   await page.addInitScript((token) => localStorage.setItem('token', token), result.data.token)
-  await page.goto('/#/starter/projects')
+  await page.goto('/#/starter/projects?tenant=alpha')
   await expect(page.getByRole('cell', { name: 'Bob private', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '新建项目' })).toBeDisabled()
   await page.getByRole('button', { name: '“Bob private”的更多操作', exact: true }).click()
@@ -52,6 +52,6 @@ test('read-only tenant member cannot write', async ({ page, request }) => {
 })
 
 test('anonymous browser is sent to login', async ({ page }) => {
-  await page.goto('/#/starter/projects')
+  await page.goto('/#/starter/projects?tenant=alpha')
   await expect(page).toHaveURL(/#\/login/)
 })

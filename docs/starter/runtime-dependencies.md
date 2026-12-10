@@ -1,5 +1,23 @@
 # 依赖整改与旧在线工具退役
 
+## 身份体系依赖变化（实施中）
+
+选型与维护/许可核实日期为 2026-12-10，来源见 [设计第14节](identity-design.md#14-库选型)。优先复用现有库，未新增 npm 依赖。
+
+| 变化 | 版本 | 用途、原因与许可 |
+| --- | --- | --- |
+| 新直接依赖 | doyensec/safeurl v0.2.6 | 成熟 SSRF HTTP transport；Apache-2.0。额外地址白名单/部署规则由胶水代码约束。 |
+| 新直接依赖 | zitadel/oidc/v3 v3.55.1 | RFC7662 introspection 客户端及真实测试 OP；Apache-2.0。不自研 OIDC 协议。 |
+| 新直接依赖 | golang.org/x/time v0.15.0 | rate.Limiter；BSD-3-Clause。 |
+| indirect → direct | go-jose/v4 v4.1.8 → v4.1.9 | JWKS 解析，ZITADEL 最低版本要求；Apache-2.0。 |
+| 既有直接升级 | x/oauth2 v0.36.0 → v0.38.0；x/crypto v0.46.0 → v0.53.0 | ZITADEL 模块声明的最低版本，MVS 无法保留较低版本；BSD-3-Clause。密码/令牌/回调测试验证兼容性。 |
+| 既有传递升级 | x/net v0.48.0 → v0.55.0；x/sys v0.39.0 → v0.46.0；x/text v0.32.0 → v0.44.0；x/sync v0.19.0 → v0.25.0 | ZITADEL/crypto/text 的最低版本要求；BSD-3-Clause。 |
+| 既有传递升级 | rogpeppe/go-internal v1.12.0 → v1.14.1 | OpenTelemetry auto/sdk 模块约束；BSD-3-Clause。 |
+| 新传递依赖 | doublestar/v4 v4.10.7、xxhash/v2 v2.3.0、chi/v5 v5.5.0、go-logr/logr v1.4.4、stdr v1.2.2、gorilla/securecookie v1.1.2、muhlemmer/gu v0.3.1、httpforwarded v0.1.0、rs/cors v1.11.1、zitadel/schema v1.3.2、otel auto/sdk v1.2.1、otel/metric/trace v1.46.0 | ZITADEL RS/OP 依赖闭包；具体第三方许可随发布依赖清单保留，不因 indirect 省略。 |
+
+coreos/go-oidc v3.22.0、Gin v1.10.0、GORM v1.31.1 保持原版本。删除未再被源码导入的 JWT v5.2.2；新身份入口只接受 opaque 本地会话。tidy 同时删除旧 kr/pretty、go-difflib、go-internal 的显式 indirect 要求；go-internal v1.14.1 仍属于依赖测试闭包的 go.sum 校验项。没有执行全局升级或修改共享 node_modules。
+`go.mod/go.sum` 补齐后使用默认或 `-mod=readonly` 检查，不再使用 `-mod=mod`；最终 PR 必须列出变化和实际测试结果。上面的兼容性说明是验证目标，未完成的专项不得混称通过。
+
 ## 当前独立Starter实测
 
 2026-12-06用`scripts/measure-cleanup.py`对PR19最终91a0feaf与当前实现0a9d7d2b的精确Git archive分别构建：

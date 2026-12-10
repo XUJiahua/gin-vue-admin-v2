@@ -1,90 +1,54 @@
 package main
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/accountprovision"
-	"github.com/google/uuid"
 )
 
-func TestOfflineAccountCommandsRequirePlanAndSeparateCredential(t *testing.T) {
+func TestInitOnlyOnceAndNoRetiredOfflineAuthorization(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("STARTER_DATABASE_DSN", filepath.Join(root, "account.sqlite"))
-	t.Setenv("STARTER_ACCOUNT_TEST_PASSWORD", "cli-test-only-first-password")
+	t.Setenv("STARTER_DATABASE_DSN", filepath.Join(root, "identity.sqlite"))
+	t.Setenv("STARTER_INIT_TEST_PASSWORD", "cli-test-only-temporary-password")
 	oldArgs, oldOut := os.Args, os.Stdout
 	t.Cleanup(func() { os.Args = oldArgs; os.Stdout = oldOut })
-	output, err := os.CreateTemp(root, "reports-")
-	if err != nil {
-		t.Fatal(err)
+	out, e := os.CreateTemp(root, "reports")
+	if e != nil {
+		t.Fatal(e)
 	}
-	defer output.Close()
-	os.Stdout = output
+	defer out.Close()
+	os.Stdout = out
 	invoke := func(command string, args ...string) error {
 		os.Args = append([]string{"starterctl", command, "-driver", "sqlite"}, args...)
 		return run()
 	}
-	if err = invoke("install"); err != nil {
-		t.Fatal(err)
+	if e = invoke("install"); e != nil {
+		t.Fatal(e)
 	}
-	if err = invoke("migrate"); err != nil {
-		t.Fatal(err)
+	if e = invoke("init", "-username", "firstadmin", "-display-name", "First"); e == nil {
+		t.Fatal("missing password source accepted")
 	}
-	p := accountprovision.Plan{Format: accountprovision.Format, UUID: uuid.NewString(), Username: "firstuser", Nickname: "First user", Mode: accountprovision.LocalPassword}
-	raw, err := json.Marshal(p)
-	if err != nil {
-		t.Fatal(err)
+	args := []string{"-username", "firstadmin", "-display-name", "First", "-password-env", "STARTER_INIT_TEST_PASSWORD"}
+	if e = invoke("init", args...); e != nil {
+		t.Fatal(e)
 	}
-	path := filepath.Join(root, "plan.json")
-	if err = os.WriteFile(path, raw, 0600); err != nil {
-		t.Fatal(err)
+	if e = invoke("init", args...); e == nil {
+		t.Fatal("reinitialization accepted")
 	}
-	if err = invoke("account-check", "-plan", path, "-password-env", "NOT_SET_ACCOUNT_PASSWORD"); err != nil {
-		t.Fatal("check read password env", err)
+	for _, command := range []string{"access-check", "access-apply", "account-check", "account-apply", "grant", "seed", "bind", "unbind", "member-manager-grant", "member-manager-revoke"} {
+		if e = invoke(command); e == nil {
+			t.Fatalf("retired command accepted %s", command)
+		}
 	}
-	if err = invoke("account-apply", "-plan", path); err == nil {
-		t.Fatal("missing reviewed hash accepted")
+	if e = out.Sync(); e != nil {
+		t.Fatal(e)
 	}
-	// Read the real check report, avoiding a duplicate hashing implementation in CLI tests.
-	if err = output.Sync(); err != nil {
-		t.Fatal(err)
+	raw, e := os.ReadFile(out.Name())
+	if e != nil {
+		t.Fatal(e)
 	}
-	encoded, err := os.ReadFile(output.Name())
-	if err != nil {
-		t.Fatal(err)
-	}
-	lines := strings.Split(strings.TrimSpace(string(encoded)), "\n")
-	var checked accountprovision.Report
-	if err = json.Unmarshal([]byte(lines[len(lines)-1]), &checked); err != nil {
-		t.Fatal(err)
-	}
-	args := []string{"-plan", path, "-plan-sha256", checked.PlanSHA256}
-	if err = invoke("account-apply", args...); err == nil {
-		t.Fatal("new local credential not required")
-	}
-	if err = invoke("account-apply", append(args, "-password-env", "NOT_SET_ACCOUNT_PASSWORD")...); err == nil {
-		t.Fatal("unset env accepted")
-	}
-	if err = invoke("account-apply", append(args, "-password-env", "invalid-name")...); err == nil {
-		t.Fatal("invalid env name accepted")
-	}
-	if err = invoke("account-apply", append(args, "-password-env", "STARTER_ACCOUNT_TEST_PASSWORD")...); err != nil {
-		t.Fatal(err)
-	}
-	if err = invoke("account-apply", args...); err != nil {
-		t.Fatal("idempotent replay required a new password", err)
-	}
-	if err = output.Sync(); err != nil {
-		t.Fatal(err)
-	}
-	encoded, err = os.ReadFile(output.Name())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(encoded), "cli-test-only-first-password") || strings.Contains(string(encoded), "$2a$") {
-		t.Fatal("credential in command output")
+	if !strings.Contains(string(raw), `"nextAction":"changePassword"`) || strings.Contains(string(raw), os.Getenv("STARTER_INIT_TEST_PASSWORD")) {
+		t.Fatal("init output leaked secret or lost next action")
 	}
 }

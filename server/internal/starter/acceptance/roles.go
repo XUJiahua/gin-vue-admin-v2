@@ -2,8 +2,6 @@ package acceptance
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
@@ -12,9 +10,9 @@ import (
 
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/access"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identity"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identitystore"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modulecontract"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/testfixture"
-	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -27,27 +25,10 @@ func (f *fixture) catalog() access.Catalog {
 	c.Modules = append(c.Modules, access.CRUDSpec(f.spec.Name))
 	return c
 }
-func (f *fixture) role(grants map[string]string) access.RoleInput {
+func (f *fixture) role(grants map[string]string) identitystore.Role {
 	f.t.Helper()
-	ctx := context.Background()
-	var n access.Space
-	must(f.t, f.db.Where("id=?", access.Namespace("alpha")).Take(&n).Error)
-	rows := []access.Binding{}
-	must(f.t, f.db.Where("namespace=? AND subject=?", n.ID, f.subjects[0]).Order("role_id").Find(&rows).Error)
-	raw, _ := json.Marshal(rows)
-	setHash := fmt.Sprintf("%x", sha256.Sum256(raw))
-	id := uuid.NewString()
-	items := []access.BindingItem{}
-	for _, b := range rows {
-		items = append(items, access.BindingItem{RoleID: b.RoleID, Enabled: false})
-	}
-	items = append(items, access.BindingItem{RoleID: id, Enabled: true})
-	role := access.RoleInput{ID: id, Name: "Independent role " + id, Enabled: true, Permissions: grants}
-	plan := access.Plan{Format: "starter-access-plan/v1", Tenant: "alpha", ExpectedRevision: n.Revision, Roles: []access.RoleInput{role}, Bindings: []access.BindingInput{{Subject: f.subjects[0], SetHash: setHash, Items: items}}}
-	raw, _ = json.Marshal(plan)
-	_, err := access.New(f.db, f.catalog()).RunPlan(ctx, raw, fmt.Sprintf("%x", sha256.Sum256(raw)), true)
+	role, err := testfixture.SetPermissions(context.Background(), f.db, f.catalog(), "alpha", f.subjects[0], grants)
 	must(f.t, err)
-	role.Version = 1
 	return role
 }
 func (f *fixture) auditCount() int64 {
@@ -72,7 +53,7 @@ func RunRolePolicy(t *testing.T, spec modulecontract.Manifest, register Register
 	for i, name := range RoleChecks {
 		t.Run(name, func(t *testing.T) {
 			f := setup(t, spec, register)
-			f.grant(0, "tenant", "tenant") // Make role ranges independently observable above the membership hard floor.
+			f.grant(0, "tenant", "tenant") // Explicit per-key role ranges; membership supplies no scopes.
 			prefix := spec.Name + "."
 			full := map[string]string{prefix + "read": "tenant", prefix + "create": "own", prefix + "update": "tenant", prefix + "delete": "tenant"}
 			switch i + 1 {
@@ -123,12 +104,7 @@ func RunRolePolicy(t *testing.T, spec modulecontract.Manifest, register Register
 			case 10:
 				role := f.role(full)
 				role.Enabled = false
-				var n access.Space
-				must(t, f.db.Where("id=?", access.Namespace("alpha")).Take(&n).Error)
-				plan := access.Plan{Format: "starter-access-plan/v1", Tenant: "alpha", ExpectedRevision: n.Revision, Roles: []access.RoleInput{role}}
-				raw, _ := json.Marshal(plan)
-				_, err := access.New(f.db, f.catalog()).RunPlan(context.Background(), raw, fmt.Sprintf("%x", sha256.Sum256(raw)), true)
-				must(t, err)
+				must(t, f.db.Model(&identitystore.Role{}).Where("id=?", role.ID).Update("enabled", false).Error)
 				f.call(0, "GET", f.path("alpha", f.alice), "", 403)
 			case 11:
 				full[prefix+"read"] = "own"
@@ -154,7 +130,7 @@ func RunRolePolicy(t *testing.T, spec modulecontract.Manifest, register Register
 				}
 			case 13:
 				must(t, f.db.Callback().Row().Before("gorm:row").Register("role-store-failure", func(tx *gorm.DB) {
-					if strings.Contains(tx.Statement.SQL.String(), "starter_access_role_permissions") {
+					if strings.Contains(tx.Statement.SQL.String(), "starter_role_permissions") {
 						tx.AddError(fmt.Errorf("authorization storage unavailable"))
 					}
 				}))

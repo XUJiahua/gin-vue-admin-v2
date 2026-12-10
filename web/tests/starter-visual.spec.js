@@ -24,7 +24,7 @@ async function closeTools(page) {
   }
 }
 async function login(page) {
-  await page.goto('/#/starter/projects')
+  await page.goto('/#/starter/projects?tenant=alpha')
   await page.getByPlaceholder('请输入用户名').fill(personas.usernames.alice)
   await page.getByPlaceholder('请输入密码', { exact: true }).fill(personas.password)
   await page.getByRole('button', { name: /登\s*录/ }).click()
@@ -77,8 +77,8 @@ for (const language of ['zh-CN', 'en-US']) test(`011 production shell keeps acco
   for (const width of [1440, 1280, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
     await expect(page.locator('.application-context')).toHaveCount(0)
-    await expect(page.getByRole('combobox', { name: english ? 'Current tenant' : '当前租户', exact: true })).toBeVisible()
-    await expect(page.getByRole('combobox', { name: english ? 'Current tenant' : '当前租户', exact: true })).toHaveValue('alpha')
+    await expect(page.getByRole('combobox', { name: english ? 'Current space' : '当前空间', exact: true })).toBeVisible()
+    await expect(page.getByRole('combobox', { name: english ? 'Current space' : '当前空间', exact: true })).toHaveValue('alpha')
     const trigger = page.getByRole('button', { name: /^(账号 |Account )/ })
     await trigger.focus(); await page.keyboard.press('Enter')
     await page.keyboard.press('Tab')
@@ -112,7 +112,7 @@ for (const width of [1440, 390, 320]) test(`real chrome, icons and about preserv
     await expect(trigger).toHaveAttribute('aria-expanded', 'false')
     await expect(trigger).toHaveAttribute('aria-label', '打开业务导航')
   }
-  const url = page.url(), tenant = await page.getByRole('combobox', { name: '当前租户', exact: true }).inputValue()
+  const url = page.url(), tenant = await page.getByRole('combobox', { name: '当前空间', exact: true }).inputValue()
   for (const label of ['关于应用', '刷新权限']) {
     await openTools(page)
     const button = page.getByRole('button', { name: label, exact: true })
@@ -147,7 +147,7 @@ for (const width of [1440, 390, 320]) test(`real chrome, icons and about preserv
     if (mode === 'dark') await page.getByRole('button', { name: '切换主题：使用深色' }).click()
     if (mode === 'forced') await page.emulateMedia({ forcedColors: 'active' })
     await about(page, close)
-    expect(page.url()).toBe(url); await expect(page.getByRole('combobox', { name: '当前租户', exact: true })).toHaveValue(tenant)
+    expect(page.url()).toBe(url); await expect(page.getByRole('combobox', { name: '当前空间', exact: true })).toHaveValue(tenant)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await closeTools(page)
     await page.getByRole('main').focus(); await page.mouse.move(0, 0)
@@ -176,7 +176,7 @@ test('all actual consumers retain fields and keyboard-scrollable tables', async 
     for (const region of await page.locator('.starter-table-region, .table-region, .starter-data-region').all()) await expect(region).toHaveAttribute('tabindex', '0')
     await page.screenshot({ path: info.outputPath(`consumer-${path || 'home'}.png`), fullPage: true, animations: 'disabled' })
   }
-  await page.goto('/#/starter/projects')
+  await page.goto('/#/starter/projects?tenant=alpha')
   await page.getByRole('button', { name: '新建项目' }).click()
   await page.getByRole('textbox', { name: '项目名称' }).fill('视觉回归保留草稿')
   // Escape on a changed form asks before discarding; leave it, then the native about is
@@ -189,7 +189,7 @@ test('all actual consumers retain fields and keyboard-scrollable tables', async 
 
 test('access actions use the full viewport without a fixed build notice during focus and scrolling', async ({ page }, info) => {
   await page.setViewportSize({ width: 1280, height: 720 }); await login(page)
-  await page.goto('/#/starter/access')
+  await page.goto('/#/starter/access?tenant=alpha')
   await expect(page.getByRole('region', { name: '角色列表', exact: true })).toBeVisible()
   const viewport = page.locator('.starter-viewport')
   const notice = page.locator('body > div').filter({ hasText: /^本框架版权归属 北京翻转极光科技有限责任公司$/ })
@@ -220,7 +220,7 @@ test('access actions use the full viewport without a fixed build notice during f
 test('fault-injected-live clipboard denial and malformed display values retain exact identifiers', async ({ page, context }, info) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.setViewportSize({ width: 320, height: 900 }); await login(page)
-  await page.goto('/#/starter/workorders')
+  await page.goto('/#/starter/workorders?tenant=alpha')
   await page.getByRole('button', { name: '新建工单' }).click()
   const dialog = page.getByRole('dialog'), longName = '长名称'.repeat(50)
   await dialog.getByRole('textbox', { name: '标题' }).fill(longName)

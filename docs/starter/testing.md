@@ -76,19 +76,30 @@ files in that directory. Run `--suite module:NAME --artifact ...`. The finite
 `starter-module-fixture/v1` recipe `crud-role-matrix/v1` creates explicit own,
 read-only, write-only and administrative personas in alpha/beta. An optional
 `delegation` map names only this module's declared keys and reviewed own/tenant
-ceilings; it grants no business role implicitly. The real offline CLI validates
-its Catalog and all plans. No arbitrary SQL, shell hooks, auth or Layout override
+ceilings; it grants no business role implicitly. The explicit fixture validates its module Catalog; ordinary grants use current role APIs. No arbitrary SQL, shell hooks, auth or Layout override
 is accepted. The fresh stocktasks fixture demonstrates discovery and a command
 that remains denied until an explicit runtime role preview/apply.
 
 The historical OIDC case title “external realm-admin with matching email is not
-automatically bound” is retained for migration identity. Current sys_users has
-no email column. Both dev and strict profiles now require a real password login
-to the same local username `oidc-unbound`, then reject the unbound external SSO
-identity. This covers a username collision, **not a same-email collision**. The
-independent Go `TestEmailAndRoleClaimsCannotReplaceExplicitBinding` validates
-that signed email/role claims cannot replace an explicit binding. Results are
-reported separately.
+automatically bound” is retained as a case identity. Its current assertion verifies
+that the same display/email or local username never merges accounts: the external
+issuer/sub creates a distinct UUID bare account with no roles or memberships.
+Online tenant administration must explicitly add it. Mixed-mode self-linking instead
+requires a recent local password check and a verified state/nonce/PKCE callback;
+manual sub prebinding and automatic group/role grants are rejected.
+
+The no-introspection OP fixture uses the maintained ZITADEL OP package, separately
+from Keycloak. Go tests cover two providers, JIT, profile snapshots, refresh rotation,
+expiry/revocation, invalid callbacks and provider lockout. Introspection providers are
+checked every protected request; others expire after the short session period and
+must successfully refresh. No direct external token is accepted on business APIs.
+
+`web/tests/identity-journey.mjs` runs its live flow groups and 1440/390 screenshots
+with one browser launch. It resolves the repository-locked Playwright and passes
+executablePath only when PLAYWRIGHT_CHROMIUM_EXECUTABLE is explicitly set. Local
+Chromium 1248 override evidence must be labelled; CI installs the locked browser
+(Playwright 1.61.1 requires revision 1228). Never install into the shared node_modules
+symlink, mutate its packages or commit the symlink.
 
 ## 默认生成产品质量回归
 

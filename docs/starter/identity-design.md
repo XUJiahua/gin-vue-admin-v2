@@ -1,12 +1,12 @@
 # Starter 账号、租户、角色与 OIDC 设计草案
 
-状态：**C1–C8、通用OIDC G1、在线provider管理及P1/P2、交互I1–I8（含slug/抽屉修订）均已确认；仍为设计与假数据原型，尚未实现**。日期：2026-12-10。代码核对基线：`eff01b57f6d4a77cf9a967d0da818e11fb1e15d5`（PR #40），分支 `feat/identity-tenancy-redesign`。
+状态：**C1–C8、通用OIDC G1、在线provider管理及P1/P2、交互I1–I8（含slug/抽屉修订）均已确认；用户已批准实施，当前进入实施与验收阶段**。日期：2026-12-10。原设计基线：`eff01b57f6d4a77cf9a967d0da818e11fb1e15d5`；实施前复核：`e18f6afb`（upstream/main），合并提交 `bb9634a9`，分支 `feat/identity-tenancy-redesign`。
 
 本设计是下一阶段提案，不覆盖现行运行契约。集中放在 `docs/starter/identity-design.md`，便于同时审阅账号、租户与认证边界；现行 [架构](architecture.md)、[成员](members.md)、[角色](roles.md)、[OIDC](oidc.md) 在实施时再一起改写，避免把提案误读为已上线能力。[SQL 草案](identity-schema-draft.sql) 不在迁移目录；[需求与阶段记录](../../aiDoc/memory/business/active/starter-identity-tenancy-redesign.md) 承载状态。
 
 ## 1. 范围与事实核对
 
-本阶段交付设计、SQL 草案和需求登记，本地提交后停止。排除实现代码、真实迁移、部署、推送、PR、生产导入和长期服务；用户保留的 18888–18890、28180–28185 端口不使用。沿用用户指定的既有 worktree/分支。后续保留 Go/Gin/GORM、Vue 3/Element Plus 和上游 Go module 名称。
+用户现已授权按本文实现、追加迁移、测试、冻结预览、推送分支并开草稿PR；不自动合并或部署，不导入生产数据。预览使用新临时库，先检查18891/28187空闲；不使用18888–18890、28180–28186。原型目录从最终产品提交删除。沿用用户指定的既有 worktree/分支。后续保留 Go/Gin/GORM、Vue 3/Element Plus 和上游 Go module 名称。
 
 已读取根 `AGENTS.md`、`AGENT.MD` 及 `docs/starter/` 下 README、architecture、operations、members、roles、account-provision、oidc。
 
@@ -25,6 +25,16 @@
 | Keycloak 失效证据 | `web/tests/oidc.spec.js` 的 disabling 用例已有“停用后下一请求拒绝”证据；不能据此声称删除、所有种类 logout 或任意 IdP 都同样即时，也不等于会同步修改本地账号/成员。 |
 | 租户ID现行字符规则 | `server/internal/starter/access/catalog.go:21`、`projects/service.go:29`一致使用`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$`；本次用户确认保留该规则，将前版拟用UUID改为可编辑初始slug、创建后锁定。 |
 | 邮箱事实偏差 | `migrate/sql/v2/0001_accounts_postgres.sql` 的 `sys_users` 无 email；`oidc.md` 已说明历史 matching-email 用例实际是同名未绑定拒绝。后续要补真正邮箱碰撞测试。 |
+
+### 1.1 合并后复核（实施前）
+
+对照 `git log eff01b57..e18f6afb` 及对应 diff，身份/旧授权结构与以上核对一致，无须改变已确认决定。需保留的新事实：
+
+- `projects/service.go`、`customers/service.go`、`attachments/service.go`、`modules/workorders/service.go`及`generator/templates/service.go.tmpl`：create/update成功后补齐owner展示，写响应与后续read一致；`acceptance/crud.go`第03项已直接比较两份完整表示。替换账号查询时不得退回缺owner的写响应。
+- 同上服务的写入时间统一 `time.Now().UTC().Truncate(time.Microsecond)`；update重读持久化值，保证PostgreSQL微秒精度一致。生成模块与下游命令同样遵守。
+- `scripts/module-install.py`与`fixtures/module-install/source/web/src/starter/modules/index.js`已更新wiring基线；`verify-fresh-application.py`使用当前`#compare="{ record, changed }"`插槽。后续身份入口修改需同步精确fixture/pin，不能回滚上游修复。
+- `scripts/preview-case-map.mjs`按title/project/networkMode完整比较新增用例来源，`runtime-env/results.mjs`保留来源；原28/14验收与既有UI安全断言不因重设计减项。
+- 平台租户列表每行只留“租户详情”；“将自己加入租户”“指派自己为所有者”移入详情，授权与审计规则不变（本轮用户确认）。
 
 ## 2. 五个概念与两层
 
@@ -578,14 +588,14 @@ node scripts/test-e2e.mjs --suite oidc --source "$(git rev-parse HEAD)"
 | 本轮决定 | 已确认内容 | 设计边界 |
 | --- | --- | --- |
 | 在线provider管理 | 平台新增/连接变更/启用先测试，纯非连接编辑不重测；启停运行时生效；secret加密只写不读，issuer不可改；SSRF与防锁死、审计 | 测试只证明discovery/JWKS，不证明具体人员/客户端secret能登录；停用独立本地撤销，不依赖失联IdP再次通过测试。 |
-| I1–I8 | 顶栏空间、裸账号手动/visibilitychange刷新、可编辑初始slug/详情复制、禁用超范围、取消保留裸账号、成员抽屉/影响预览、仅连接变化重测、密码显隐/一次成功复制，详见第7.1节 | 用户全部确认；只修订设计与假数据原型，仍未授权产品实施。 |
+| I1–I8 | 顶栏空间、裸账号手动/visibilitychange刷新、可编辑初始slug/详情复制、禁用超范围、取消保留裸账号、成员抽屉/影响预览、仅连接变化重测、密码显隐/一次成功复制，详见第7.1节 | 用户全部确认；已授权产品实施，原型最终删除。 |
 | P1 | provider仅页面管理，部署只留mode/本地应急开关/主密钥/SSRF等全局边界 | 首次安装先本地初始化平台管理员，在线配IdP后切部署模式；不另加YAML或离线provider维护。 |
 | P2 | provider不可物理删除，停用撤其全部会话/flow，绑定保留，重新启用需测试 | 历史会话不复活，issuer全库唯一，停用不能通过新建同issuer绕过。 |
 | 库选型 | 先复用现有成熟库；候选维护/许可/awesome-go有日期与主来源，自己写仅胶水和Starter规则 | 选型不等于安装或源码安全审计；新go.mod/许可影响见第14节，本阶段不改依赖。 |
 
 G1的“停用后最长一个周期”必须以IdP下一次续期拒绝及其传播为前提；如果IdP仍发token，协议无法提供通用15分钟硬保证，需部署测试/更强同步另案。每次Starter本地状态/角色检查、无效Cookie不回退等保护仍保留。
 
-本阶段只修订设计、SQL草案与需求记录并本地提交，不推送、不实施。G1及P1/P2不再待确认；提交后停止，等待用户另行授权实施。
+用户已批准实施。G1及P1/P2、I1–I8不再待确认；按第12节验收、独立安全评审、冻结预览，推送并开草稿PR，不自动合并或部署。
 
 ## 14. 库选型（核实日期：2026-12-10）
 
@@ -650,8 +660,19 @@ G1的“停用后最长一个周期”必须以IdP下一次续期拒绝及其传
 
 ### 14.4 go.mod、许可证与实施边界
 
-推荐新增生产依赖候选为 `github.com/doyensec/safeurl`、`github.com/zitadel/oidc/v3`（RS helper并共用其OP fixture）、`golang.org/x/time`；对go-jose/v4和validator/v10若直接import，改为直接依赖。实施时按工具链兼容性固定tag/pseudo-version并记录go.sum；ZITADEL OP只编译到测试/fixture入口，不注册到生产路由，不依赖其example默认secret或默认端口。这里不运行go get/tidy，不改go.mod/go.sum，不安装任何包。若某首选的SDK兼容性不成立，先更新此选择/验收与依赖差异，不悄悄改成自研协议实现。
+推荐新增生产依赖候选为 `github.com/doyensec/safeurl`、`github.com/zitadel/oidc/v3`（RS helper并共用其OP fixture）、`golang.org/x/time`；对go-jose/v4和validator/v10若直接import，改为直接依赖。实施时按工具链兼容性固定tag/pseudo-version并记录go.sum；ZITADEL OP只编译到测试/fixture入口，不注册到生产路由，不依赖其example默认secret或默认端口。设计阶段不运行go get/tidy；下列14.5记录已授权实施阶段的实际依赖变化。若某首选的SDK兼容性不成立，先更新此选择/验收与依赖差异，不悄悄改成自研协议实现。
 
 新增Apache-2.0（safeurl/ZITADEL）与BSD-3-Clause（x/time）带来发布包中的许可证/NOTICE/版权文本核对与保留工作；间接依赖变化需生成精确依赖清单、许可证扫描和安全门禁证据，不能用本表替代完整传递依赖审计。当前根LICENSE实读为Apache-2.0，本期不修改项目许可证或品牌，不把awesome-go收录或API的SPDX标签当作法律兼容性结论。Tink、Dex、mockoidc、tollbooth/limiter均是备选，未选用不进入go.mod；采用Dex镜像时记录镜像digest与随镜像许可证，而不是宣称零依赖。
 
 实施验证应新增：安全client确实覆盖所有SDK网络路径（含JWKS缓存刷新和refresh），JWT/JWK算法/nonce错误由成熟库拒绝；fixture OP真正省略introspection metadata并覆盖code+PKCE+refresh（不重写OP）；限流器IP/用户名维度、代理可信配置、TTL/内存界限和多实例限制；依赖锁定/许可/安全门禁。数据库授权、最后所有者、provider防锁死和事务审计仍由Starter规则独立验收，库不能替它证明。
+
+
+### 14.5 实施锁定与兼容性记录
+
+实施选定safeurl v0.2.6、ZITADEL oidc/v3 v3.55.1、x/time v0.15.0。优先复用原go-oidc/Gin/GORM版本，未升级它们。ZITADEL的go.mod要求oauth2 v0.38.0、go-jose/v4 v4.1.9、x/crypto v0.53.0和x/text v0.44.0，由此带动x/net/sys/sync最低版本；保留原因/精确清单/实际测试记在需求记录与PR，不用强行降级破坏MVS要求。之后不再使用-mod=mod，默认与readonly测试检查go.mod/go.sum稳定。
+
+safeurl兼容性已核对源码：URL检查在WrappedClient.Do、建连检查在其Client.Transport。SDK直接注入后者并在外层RoundTripper做部署URL与全DNS结果检查，真实socket仍由safeurl检查；全部SDK注入同一HTTP client，不用另一个默认transport。ZITADEL RS接受ResourceServer接口与可注入HTTP client；client_secret_post采用库的FormAuthorization接线，RFC7662编解码仍由rs.Introspect负责，无自研协议替换。实际行为测试/成熟OP fixture仍须验收。
+
+实施依赖清理：默认 `go mod tidy` 删除源码不再使用的 golang-jwt/jwt/v5，以及无直接源码用途的旧 indirect require；完整变化与测试闭包校验更新见 [运行依赖](runtime-dependencies.md)。使用默认和 readonly 模式测试，`go mod tidy -diff` 应无差异。
+
+兼容标记：身份替换移除了旧成员范围上限，生成服务的授权语义因此升级为 `tenant-permissions-v2`，foundation compatibilityMajor 从4升5；manifest 字段格式仍为 starter-crud/v2。仅当前新库/当前下游，不提供旧 policy reader 或自动迁移/授权。所有当前示例与精确重放同步；历史 plans 字节保留。

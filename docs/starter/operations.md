@@ -18,15 +18,13 @@
 不支持旧产品schema接管、双lineage互通或授权回填，不自动drop。历史文件仅保留字节证明；一次性旧fixture明确重建。
 完整备份恢复到独立目标验证后才审阅切换，无自动down迁移。详见 [schema](schema-lineage.md)。
 
-1. account-check/apply 使用精确UUID/username/mode与原文件SHA；新密码只从显式环境变量读取。
-2. external-only 再用 issuer/sub 精确 bind；不按email绑定，不信任外部roles。
-3. 首位授权仅显式 access-check/apply bootstrap；根 README 中两个有限JSON示例列出全部member、role、profile、binding、Manager。
-4. 静态“角色与授权”入口在线管理业务role矩阵/用户分配，行政profile只读；[委派与双管理员流程](roles.md)。
-5. grant/seed 只变更已初始化租户的member上限，不授role。Manager另行离线授新→验证→撤旧。
+1. `starterctl init` only initializes the first platform administrator in an empty identity store; temporary passwords expire in 24 hours and require first-login rotation.
+2. Create local accounts and tenants online. OIDC personnel belong to the IdP; exact issuer/sub JIT creates bare accounts, never email/username association.
+3. Platform governance and tenant ownership/custom roles are separate. Full old/new changed-role matrices must fit the actor's own ranges; own assignments cannot change.
+4. A paused member retains paused assignments; enabling rechecks and restores them. Removal deletes assignments. No Manager/profile/generation or membership scope ceiling.
+5. Provider records are online only. Introspection is required per protected request when available; otherwise verified ID token, short session and refresh. All SDK traffic uses the protected HTTP client.
 
-同作用域多角色逐key并集再交membership/动作依赖；无默认超级管理员/active-role/deny。
-更新/删除必须同时read，scope交集同快照；授权/审计/version写同事务，最后管理员/自我提升保护在CLI与HTTP一致执行。
-客户/附件离线导入保留显式tenant/owner、哈希、幂等证明和审计，不重建旧管理后台。
+Migration 0012 replaces old identity tables only when all existing application data is empty; otherwise it refuses. Rebuild old disposable development databases. Historical migration bytes remain unchanged. Business imports still require explicit tenant/owner and hash proofs.
 
 ## 验证时机
 
@@ -58,7 +56,8 @@ git diff --check
 完整本地验收入口：
 
 ```bash
-(cd web && corepack pnpm install --frozen-lockfile && corepack pnpm exec playwright install chromium)
+(cd web && corepack pnpm install --frozen-lockfile)
+# Use the installed Chromium; do not install/download it during tool detection.
 bash scripts/verify.sh
 ```
 

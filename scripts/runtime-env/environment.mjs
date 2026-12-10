@@ -19,7 +19,7 @@ import { migrationPlan, migrateDataset } from './migration.mjs'
 import { build, resumeBuild, budget, stateBudget } from './build.mjs'
 import { fingerprint } from './source.mjs'
 import { createDataset, checkDataset, destroyDataset, reconcileDataset,prepareDatasetDestruction } from './dataset.mjs'
-import { destroyDevIdP,stopIdP } from './idp.mjs'
+import { destroyDevIdP,stopIdP,configureOwnedProvider } from './idp.mjs'
 import { startDev, probeDev } from './dev-fixture.mjs'
 import { probe } from './probe.mjs'
 
@@ -109,8 +109,8 @@ export class Environment {
   let env
   if(await exists(file))env=await json(file)
   else {
-   env={STARTER_LISTEN:`127.0.0.1:${d.slot}`,STARTER_PUBLIC_URL:d.origins.local,STARTER_LOOPBACK_TEST:'1',STARTER_DATABASE_DSN:d.dataset.appDSN,STARTER_JWT_KEY:randomBytes(32).toString('hex'),STARTER_OBSERVE_TOKEN:randomBytes(32).toString('hex'),STARTER_PREVIEW_INSTANCE:d.instanceId}
-   if(d.tls){delete env.STARTER_LOOPBACK_TEST;env.SSL_CERT_FILE='/tls/ca.crt';if(d.idp){env.STARTER_TLS_SESSION_KEY=randomBytes(32).toString('base64');env.STARTER_TLS_OIDC_SECRET=d.idp.clientSecret;env.STARTER_OIDC_CONFIG='/tls/oidc.json'}}
+   env={STARTER_LISTEN:`127.0.0.1:${d.slot}`,STARTER_PUBLIC_URL:d.origins.local,STARTER_LOOPBACK_TEST:'1',STARTER_DATABASE_DSN:d.dataset.appDSN,STARTER_OBSERVE_TOKEN:randomBytes(32).toString('hex'),STARTER_PREVIEW_INSTANCE:d.instanceId}
+   if(d.tls){delete env.STARTER_LOOPBACK_TEST;env.SSL_CERT_FILE='/tls/ca.crt';if(d.idp){env.STARTER_AUTH_MODE='mixed';env.STARTER_SESSION_KEY=randomBytes(32).toString('base64');env.STARTER_PROVIDER_SECRET_KEY=randomBytes(32).toString('base64');env.STARTER_OIDC_CONFIG='/tls/oidc.json'}}
    await write(file,env)
   }
   if(d.tls)await resumeTLS(this,d)
@@ -123,7 +123,7 @@ export class Environment {
    for(let n=0;n<120;n++){
     throwIfCancelled()
     if(!await artifactAlive(d))fail('owned starterd container exited; private runtime log retained')
-    try{await this.probe(d,b);d.activeBuildId=b.buildId;d.state='ready';d.readiness.local='ready';d.source={commit:b.source.commit,sourceHash:b.source.sourceHash,dirty:b.source.dirty};await this.save(d);return}catch(e){if(n===119)throw e}
+    try{await this.probe(d,b);if(d.idp&&!d.idp.providerId){const personas=await json(datasetPrivate(d.dataset,'personas.json'));await configureOwnedProvider(d,{username:personas.usernames.operator,password:personas.password})}d.activeBuildId=b.buildId;d.state='ready';d.readiness.local='ready';d.source={commit:b.source.commit,sourceHash:b.source.sourceHash,dirty:b.source.dirty};await this.save(d);return}catch(e){if(n===119)throw e}
     await new Promise(r=>setTimeout(r,250))
    }
   }catch(e){await withCleanup(async()=>{try{await recordRuntimeFailure(this,d,b,{phase:launchPhase,error:e})}finally{await retireArtifact(this,d)}});throw e}
@@ -145,7 +145,7 @@ export class Environment {
   }catch(e){d.state='recovery-required';d.error=e.message;await this.save(d);throw e}
  })}
  async prepareReplica(id,worktree){return this.operation(id,async owner=>{
-  if(owner.tls)fail('replica control is the finite password-JWT delivery test; TLS identities are not shared')
+  if(owner.tls)fail('replica control is the finite local-session delivery test; TLS identities are not shared')
   if(owner.mode!=='test'||owner.datasetOwner||owner.state!=='ready'||!owner.runId)fail('replica requires a live primary in an explicit isolated test run')
   await checkDataset(owner.dataset,owner.build);const runtime=await json(owner.privateEnvironmentFile)
   const replica=await this.up({worktree,mode:'test',runId:owner.runId,fixture:owner.fixture,build:owner.build,reuseDataset:owner.dataset,datasetOwner:{instanceId:owner.instanceId,allocationId:owner.allocationId,datasetId:owner.dataset.datasetId},replicaProof:true,replicaEnvironment:runtime,prepareOnly:true})

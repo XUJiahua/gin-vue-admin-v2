@@ -28,7 +28,7 @@ async function prepareImage(manager,d,build){
  await write(file,ref);return ref
 }
 export async function launchArtifact(manager,d,build,environment,image){
- const allowed=new Set(['STARTER_LISTEN','STARTER_PUBLIC_URL','STARTER_LOOPBACK_TEST','STARTER_DATABASE_DSN','STARTER_JWT_KEY','STARTER_OBSERVE_TOKEN','STARTER_PREVIEW_INSTANCE','STARTER_TRUSTED_PROXIES','STARTER_OIDC_CONFIG','STARTER_SESSION_KEY','STARTER_OIDC_SECRET','STARTER_TLS_SESSION_KEY','STARTER_TLS_OIDC_SECRET','SSL_CERT_FILE'])
+ const allowed=new Set(['STARTER_LISTEN','STARTER_PUBLIC_URL','STARTER_LOOPBACK_TEST','STARTER_DATABASE_DSN','STARTER_OBSERVE_TOKEN','STARTER_PREVIEW_INSTANCE','STARTER_TRUSTED_PROXIES','STARTER_OIDC_CONFIG','STARTER_SESSION_KEY','STARTER_PROVIDER_SECRET_KEY','STARTER_AUTH_MODE','STARTER_ALLOW_LOCAL_PASSWORD_LOGIN','SSL_CERT_FILE'])
  if(Object.entries(environment).some(([key,value])=>!allowed.has(key)||typeof value!=='string'))fail('unapproved app runtime environment key/type')
  if(environment.STARTER_DATABASE_DSN!==d.dataset.appDSN||environment.STARTER_PREVIEW_INSTANCE!==d.instanceId)fail('app runtime credential/instance mismatch')
  const args=['--network','host','--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--memory=256m','--cpus=1','--pids-limit=128','--label','starter.instance='+d.instanceId,'--label','starter.build='+build.buildId,'--label','starter.artifact='+build.artifactSHA256]

@@ -1,6 +1,6 @@
 // Package acceptance owns the fixed, independently maintained CRUD policy checks.
 // The generator must not import or emit these checks. No test runs in parallel:
-// the upstream authentication adapter uses process-global dependencies.
+// every check owns its database and exercises the real opaque-session adapter.
 package acceptance
 
 import (
@@ -13,17 +13,16 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/testfixture"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
-	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/externalauth"
-	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/localauth"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identityhttp"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/migrate"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modulecontract"
-	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/projects"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/passwordauth"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/testutil"
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -112,7 +111,8 @@ func (f *fixture) list(user int, tenant, query string) []map[string]interface{} 
 	return rows
 }
 func (f *fixture) grant(user int, read, write string) {
-	must(f.t, projects.Grant(context.Background(), f.db, projects.Membership{TenantID: "alpha", Subject: f.subjects[user], ReadScope: read, WriteScope: write}))
+	_, err := testfixture.SetPermissions(context.Background(), f.db, f.catalog(), "alpha", f.subjects[user], testfixture.CRUD(f.catalog(), read, write))
+	must(f.t, err)
 }
 func (f *fixture) fields(raw []byte, expected []byte) {
 	f.t.Helper()
@@ -128,32 +128,31 @@ func setup(t *testing.T, spec modulecontract.Manifest, register Register) *fixtu
 	must(t, spec.Validate())
 	gin.SetMode(gin.TestMode)
 	db := testutil.Open(t)
-	local := localauth.New(db, "independent-fixture-only-key-with-32-bytes", "independent-verifier")
+	local := passwordauth.New(db, true)
 	must(t, migrate.Install(context.Background(), db))
 	f := &fixture{t: t, db: db, spec: spec, engine: gin.New()}
 	for i := 0; i < 4; i++ {
 		uid := uuid.New()
 		must(t, testfixture.Account(context.Background(), db, "gva:"+uid.String()))
-		jwtToken, e := jwt.NewWithClaims(jwt.SigningMethodHS256, localauth.Claims{UUID: uid, ID: uint(i + 1), AuthorityId: 888, RegisteredClaims: jwt.RegisteredClaims{Issuer: "independent-verifier", Audience: jwt.ClaimStrings{"GVA"}, ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour))}}).SignedString([]byte("independent-fixture-only-key-with-32-bytes"))
+		jwtToken, e := testfixture.Token(context.Background(), db, "gva:"+uid.String())
 		must(t, e)
 		f.tokens = append(f.tokens, jwtToken)
 		f.subjects = append(f.subjects, "gva:"+uid.String())
 	}
 	catalog := access.CoreCatalog()
 	catalog.Modules = append(catalog.Modules, access.CRUDSpec(spec.Name))
-	members := []access.MemberInput{{Subject: f.subjects[0], Enabled: true, ReadScope: "own", WriteScope: "own"}, {Subject: f.subjects[1], Enabled: true, ReadScope: "own", WriteScope: "own"}, {Subject: f.subjects[2], Enabled: true, ReadScope: "tenant", WriteScope: "none"}}
+	members := []testfixture.MemberInput{{Subject: f.subjects[0], Enabled: true, RoleRead: "own", RoleWrite: "own"}, {Subject: f.subjects[1], Enabled: true, RoleRead: "own", RoleWrite: "own"}, {Subject: f.subjects[2], Enabled: true, RoleRead: "tenant", RoleWrite: "none"}}
 	_, err := testfixture.Bootstrap(context.Background(), db, catalog, "alpha", members, f.subjects[:3])
 	must(t, err)
-	_, err = testfixture.Bootstrap(context.Background(), db, catalog, "beta", []access.MemberInput{{Subject: f.subjects[0], Enabled: true, ReadScope: "own", WriteScope: "own"}}, f.subjects[:1])
+	_, err = testfixture.Bootstrap(context.Background(), db, catalog, "beta", []testfixture.MemberInput{{Subject: f.subjects[0], Enabled: true, RoleRead: "own", RoleWrite: "own"}}, f.subjects[:1])
 	must(t, err)
 
 	platform, e := testfixture.Bootstrap(context.Background(), db, catalog, "", nil, nil)
 	must(t, e)
 	must(t, testfixture.BindRole(context.Background(), db, catalog, "", f.subjects[3], platform.AdminRole, true))
-	auth, err := externalauth.New(context.Background(), externalauth.Options{DB: db})
-	must(t, err)
+	auth := identityhttp.NewAuth(identityhttp.AuthOptions{Local: local})
 	group := f.engine.Group("/starter")
-	group.Use(local.Authentication(auth))
+	group.Use(auth.Authentication(false))
 	register(group, db)
 	f.alice = f.create(0, "alpha")
 	f.bob = f.create(1, "alpha")
@@ -162,7 +161,7 @@ func setup(t *testing.T, spec modulecontract.Manifest, register Register) *fixtu
 }
 
 // Run keeps the denominator fixed. Every check gets a fresh real database and
-// exercises HTTP -> signed JWT -> live account -> membership -> generated code.
+// exercises HTTP -> opaque session -> live account -> membership -> role permissions -> generated code.
 func Run(t *testing.T, spec modulecontract.Manifest, register Register) {
 	for i, name := range Checks {
 		t.Run(name, func(t *testing.T) {
@@ -228,7 +227,7 @@ func Run(t *testing.T, spec modulecontract.Manifest, register Register) {
 					}
 				}
 				// A revoked owner's records stay readable to the tenant reader but show as a former member.
-				must(t, f.db.Exec("UPDATE starter_memberships SET enabled=? WHERE tenant_id=? AND subject=?", false, "alpha", f.subjects[1]).Error)
+				must(t, f.db.Exec("UPDATE starter_tenant_members SET enabled=? WHERE tenant_id=? AND account_id=?", false, "alpha", strings.TrimPrefix(f.subjects[1], "gva:")).Error)
 				for _, r := range f.list(2, "alpha", "") {
 					owner, _ := r["owner"].(map[string]interface{})
 					if r["ownerId"] == f.subjects[1] && (owner["former"] != true || owner["name"] != "") {
@@ -344,10 +343,10 @@ func Run(t *testing.T, spec modulecontract.Manifest, register Register) {
 					t.Fatal("pagination boundary incorrect")
 				}
 			case 26:
-				must(t, f.db.Exec("UPDATE sys_users SET enable=2 WHERE id=1").Error)
+				must(t, f.db.Exec("UPDATE starter_accounts SET enabled=FALSE WHERE id=?", strings.TrimPrefix(f.subjects[0], "gva:")).Error)
 				f.call(0, "GET", alpha, "", 401)
 			case 27:
-				must(t, f.db.Exec("UPDATE sys_users SET deleted_at=? WHERE id=1", time.Now()).Error)
+				must(t, f.db.Exec("UPDATE starter_accounts SET deleted_at=? WHERE id=?", time.Now(), strings.TrimPrefix(f.subjects[0], "gva:")).Error)
 				f.call(0, "GET", alpha, "", 401)
 			case 28:
 				f.call(0, "GET", f.path("alpha", "not-a-uuid"), "", 400)

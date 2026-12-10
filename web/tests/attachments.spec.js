@@ -1,13 +1,13 @@
 import { test, expect } from '@playwright/test'
 
 async function signIn(page, username = 'alice') {
-  await page.goto('/#/starter/projects')
+  await page.goto('/#/starter/projects?tenant=alpha')
   await expect(page).toHaveURL(/#\/login/)
   await page.getByPlaceholder('请输入用户名').fill(username)
   await page.getByPlaceholder('请输入密码', { exact: true }).fill((process.env.STARTER_E2E_PASSWORD || 'starter-e2e-password'))
   await page.getByRole('button', { name: /登\s*录/ }).click()
   await expect(page.getByRole('heading', { name: '项目管理' })).toBeVisible()
-  await page.goto('/#/starter/attachments')
+  await page.goto('/#/starter/attachments?tenant=alpha')
   await expect(page.getByRole('heading', { name: '业务附件' })).toBeVisible()
 }
 const row = (page, name) => page.getByRole('row').filter({ has: page.getByRole('link', { name, exact: true }) })
@@ -62,7 +62,7 @@ test('mapped legacy bytes stay private; owner uploads, downloads, renames, revok
   await expect(page.getByRole('status').filter({ hasText: '已撤销附件“Renamed browser.txt”。' })).toBeVisible()
   await expect(row(page, 'Renamed browser.txt')).toHaveCount(0)
   expect((await page.request.get(`/api/starter/tenants/alpha/attachments/${created.id}/content`, { headers: await headers(page) })).status()).toBe(404)
-  const select = page.getByRole('combobox', { name: '当前租户' })
+  const select = page.getByRole('combobox', { name: '当前空间' })
   await select.selectOption('beta')
   await expect(row(page, 'Beta attachment.txt')).toBeVisible()
   await expect(row(page, 'Imported private.txt')).toHaveCount(0)

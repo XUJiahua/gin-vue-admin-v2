@@ -33,7 +33,7 @@ test('008-B production initial HTML and routed brand keep special text literal',
     await expect(initialPage.locator('link[rel=icon]')).toHaveAttribute('href', application.favicon || '/application-mark.svg')
     await info.attach('initial-production-brand', { body: JSON.stringify({ javascriptEnabled: false, title: await initialPage.title(), description: await description.getAttribute('content'), name: application.name }), contentType: 'application/json' })
   } finally { await initialContext.close() }
-  await page.goto('/#/starter/projects')
+  await page.goto('/#/starter/projects?tenant=alpha')
   const languageControl = page.locator('details.starter-tools-disclosure').getByRole('combobox')
   for (const language of ['en-US', 'zh-CN']) {
     await tools(page)
@@ -60,7 +60,7 @@ test('008-B production initial HTML and routed brand keep special text literal',
 for (const language of ['zh-CN', 'en-US']) for (const width of [1440, 1280, 390, 320]) test(`008-B production brand and unreserved viewport ${language} at ${width}`, async ({ page }, info) => {
   await page.setViewportSize({ width, height: 900 })
   const english = language === 'en-US', name = application.name[language]
-  const response = await page.goto('/#/starter/projects')
+  const response = await page.goto('/#/starter/projects?tenant=alpha')
   const initialHTML = await response.text()
   expect(initialHTML).toContain('<title>')
   // The initial document is zh-CN before the navigator/preference is applied.
@@ -168,7 +168,7 @@ const fallbackTitle = application.logo.light || application.logo.dark
 test(fallbackTitle, async ({ page }, info) => {
   let failures = 0
   for (const path of new Set(Object.values(application.logo).filter(Boolean))) await page.route('**' + path, async route => { failures++; await route.fulfill({ status: 404, body: '' }) })
-  await page.goto('/#/starter/projects')
+  await page.goto('/#/starter/projects?tenant=alpha')
   await expect(page.locator('[data-application-logo=neutral]')).toBeVisible()
   await expect(page.locator('.application-logo img')).toHaveCount(0)
   await page.getByPlaceholder('请输入用户名').fill(personas.usernames.alice)

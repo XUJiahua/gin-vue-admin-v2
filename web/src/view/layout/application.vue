@@ -6,15 +6,13 @@
       <div class="application-header-main">
       <IconAction id="application-navigation-trigger" ref="menuButton" :icon="MenuIcon" :label="drawer ? t('nav.close') : t('nav.open')" aria-controls="application-drawer" class="mobile-menu" :aria-expanded="drawer" @click="drawer = !drawer" />
       <div class="application-identity-group"><router-link to="/starter" class="application-brand" :aria-label="applicationName"><ApplicationBrand /></router-link><PreviewVersion compact :paused="modalOpen || application.dirty || authBusy" /></div>
-      <!-- Native select for a short tenant list; a searchable select only when the list is long. -->
-      <label v-if="tenantRange().length <= 10" class="starter-control-label is-inline tenant-label">{{ t('shell.tenantShort') }}<select class="starter-native-field tenant-select" :value="application.tenant" :aria-label="t('shell.tenant')" @change="selectTenant($event.target.value, $event.target)"><option v-for="tenant in tenantRange()" :key="tenant" :value="tenant">{{ tenant }}</option></select></label>
-      <label v-else class="starter-control-label is-inline tenant-label">{{ t('shell.tenantShort') }}<el-select class="tenant-select" filterable :model-value="application.tenant" :aria-label="t('shell.tenant')" @change="selectTenant"><el-option v-for="tenant in tenantRange()" :key="tenant" :label="tenant" :value="tenant" /></el-select></label>
+      <label class="starter-control-label is-inline tenant-label">{{ t('shell.space') }}<select class="starter-native-field tenant-select" :value="application.tenant" :aria-label="t('shell.space')" :disabled="!spaceOptions().length" @change="selectTenant($event.target.value, $event.target)"><option v-if="!spaceOptions().length" value="">我的账号</option><option v-else-if="!application.tenant && !application.context.capabilities.spaces.some(space => space.kind === 'platform')" value="" disabled>选择租户</option><option v-for="space in spaceOptions()" :key="space.value" :value="space.value">{{ space.label }}</option></select></label>
       <div class="application-tools">
         <IconAction :icon="Refresh" :label="t('shell.refresh')" @click="refresh" />
         <IconAction :icon="appStore.isDark ? Sunny : Moon" :label="appStore.isDark ? t('shell.light') : t('shell.dark')" @click="appStore.toggleTheme(!appStore.isDark)" />
         <AboutLicense />
       </div>
-      <AccountMenu v-if="application.context" :name="accountName" :busy="authBusy" @logout="logout"><LanguagePicker /></AccountMenu>
+      <AccountMenu v-if="application.context" :name="accountName" :busy="authBusy" @logout="logout"><router-link :to="{ path: '/starter/account', query: route.query }">我的账号</router-link><LanguagePicker /></AccountMenu>
       </div>
     </HeaderFrame>
     </template>
@@ -55,7 +53,7 @@ import MenuIcon from '@/components/starter/MenuIcon.vue'
 import { modalOpen, useModalPause } from '@/starter/presentation'
 import ApplicationTabs from './tabs/applicationTabs.vue'
 import ApplicationNav from './aside/applicationNav.vue'
-import { application, clearContext, refreshContext, tenantRange } from '@/starter/context'
+import { application, clearContext, refreshContext, spaceOptions } from '@/starter/context'
 import { pageStatus, requestNavigation, closeApplicationTab, cancelNavigationConfirmation } from '@/starter/navigation'
 import { navigationPages, navigationLocation } from '@/starter/modules/registry'
 import { pages } from '@/starter/modules'
@@ -67,7 +65,7 @@ const route = useRoute(); const router = useRouter()
 const collapsed = ref(false)
 const drawer = ref(false); const menuButton = ref(); const main = ref(); const error = ref(''); const authBusy = ref(false)
 useModalPause(drawer)
-const accountName = computed(() => application.context?.user?.displayName || application.context?.principal.subject || '')
+const accountName = computed(() => application.context?.account?.displayName || application.context?.account?.id || '')
 const visiblePages = computed(() => navigationPages(pages, application.context, application.tenant))
 const location = computed(() => navigationLocation(pages, route.name, application.context, application.tenant))
 const blocked = computed(() => pageStatus(route))
@@ -82,7 +80,7 @@ async function refresh() { try { await refreshContext() } catch { /* Store prese
 // A cancelled switch (dirty draft kept) leaves the committed tenant in place; the native control is
 // reset to it so it never shows a tenant that is not active.
 async function selectTenant(tenant, control) {
-  await requestNavigation(router, { path: route.path, query: { ...route.query, tenant } })
+  await requestNavigation(router, { path: '/starter', query: tenant ? { tenant } : { space: 'platform' } })
   if (control) control.value = application.tenant
 }
 async function logout() {
@@ -97,9 +95,10 @@ async function logout() {
 }
 watch(() => epochs.status, (status) => { if (status === 'expired') { cancelNavigationConfirmation(); clearContext(); router.replace('/login') } })
 watch(() => epochs.viewEpoch, cancelNavigationConfirmation)
+const refreshExistingSpace = () => { if (application.context?.capabilities.spaces.length) refresh() }
 const beforeUnload = (event) => { if (application.dirty) { event.preventDefault(); event.returnValue = '' } }
-onMounted(() => { window.addEventListener('focus', refresh); window.addEventListener('beforeunload', beforeUnload) })
-onUnmounted(() => { cancelNavigationConfirmation(); window.removeEventListener('focus', refresh); window.removeEventListener('beforeunload', beforeUnload) })
+onMounted(() => { window.addEventListener('focus', refreshExistingSpace); window.addEventListener('beforeunload', beforeUnload) })
+onUnmounted(() => { cancelNavigationConfirmation(); window.removeEventListener('focus', refreshExistingSpace); window.removeEventListener('beforeunload', beforeUnload) })
 </script>
 <style>
 .application-sidebar { inline-size: 14rem; flex-shrink: 0; border-inline-end: 1px solid var(--starter-border); background: var(--starter-surface); }

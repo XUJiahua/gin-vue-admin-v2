@@ -10,21 +10,27 @@ import (
 // itself. Constraint semantics are additionally exercised by real catalog tests.
 func checkCatalog(db *gorm.DB) error {
 	required := map[string][]string{
-		"sys_users":                       {"id", "uuid", "username", "password", "nick_name", "enable", "deleted_at"},
-		"jwt_blacklists":                  {"jwt", "created_at"},
-		"starter_memberships":             {"tenant_id", "subject", "read_scope", "write_scope", "enabled", "generation", "version"},
-		"starter_projects":                {"id", "tenant_id", "owner_id", "title", "version"},
-		"starter_workorders":              {"id", "tenant_id", "owner_id", "title", "version"},
-		"starter_customers":               {"id", "tenant_id", "owner_id", "phone", "version", "deleted_at"},
-		"starter_attachments":             {"id", "tenant_id", "owner_id", "name", "sha256", "version", "deleted_at"},
-		"starter_attachment_blobs":        {"attachment_id", "data"},
-		"starter_audit_events":            {"id", "actor", "tenant_id", "action", "resource_id", "request_id", "trace_id", "span_id"},
-		"starter_access_namespaces":       {"id", "kind", "tenant_id", "bootstrapped", "revision", "version"},
-		"starter_access_roles":            {"id", "namespace", "enabled", "deleted", "administrative", "version"},
-		"starter_access_role_permissions": {"role_id", "permission_key", "data_range", "enabled"},
-		"starter_access_bindings":         {"id", "namespace", "subject", "role_id", "membership_generation", "version", "enabled"},
-		"starter_access_profiles":         {"role_id", "namespace", "grants_json", "administrative_roles_json", "version"},
-		"starter_access_change_details":   {"audit_event_id", "namespace", "before_json", "after_json", "impact_hash", "catalog_hash"},
+		"starter_identity_settings":     {"singleton", "initialized_at", "version"},
+		"starter_accounts":              {"id", "display_name", "email", "enabled", "deleted_at", "version", "platform_assignment_version"},
+		"starter_password_credentials":  {"account_id", "username", "password_hash", "must_change", "temporary_expires_at", "version"},
+		"starter_tenants":               {"id", "display_name", "enabled", "version"},
+		"starter_tenant_members":        {"id", "tenant_id", "account_id", "enabled", "version", "assignment_version", "platform_appointed_by"},
+		"starter_roles":                 {"id", "kind", "tenant_id", "builtin_key", "enabled", "version"},
+		"starter_role_permissions":      {"role_id", "role_kind", "permission_key", "data_range"},
+		"starter_platform_assignments":  {"account_id", "role_id", "role_kind", "source"},
+		"starter_tenant_assignments":    {"tenant_id", "member_id", "role_id", "source"},
+		"starter_oidc_providers":        {"id", "issuer", "enabled", "auth_revision", "client_secret_cipher", "session_check_mode"},
+		"starter_oidc_provider_checks":  {"id", "actor_account_id", "candidate_cipher", "expires_at"},
+		"starter_external_identities":   {"id", "account_id", "provider_id", "issuer", "external_subject", "link_state", "version"},
+		"starter_sessions":              {"token_hash", "account_id", "kind", "provider_id", "refresh_cipher", "expires_at", "absolute_expires_at", "version"},
+		"starter_oidc_flows":            {"state_hash", "provider_id", "purpose", "initiator_session_hash", "expires_at"},
+		"starter_identity_audit_events": {"id", "actor", "tenant_id", "action", "source", "before_json", "after_json"},
+		"starter_projects":              {"id", "tenant_id", "owner_id", "title", "version"},
+		"starter_workorders":            {"id", "tenant_id", "owner_id", "title", "version"},
+		"starter_customers":             {"id", "tenant_id", "owner_id", "phone", "version", "deleted_at"},
+		"starter_attachments":           {"id", "tenant_id", "owner_id", "name", "sha256", "version", "deleted_at"},
+		"starter_attachment_blobs":      {"attachment_id", "data"},
+		"starter_audit_events":          {"id", "actor", "tenant_id", "action", "resource_id", "request_id", "trace_id", "span_id"},
 	}
 	for table, columns := range required {
 		found := map[string]bool{}
@@ -51,7 +57,7 @@ func checkCatalog(db *gorm.DB) error {
 			}
 		}
 	}
-	indexes := map[string][]string{"starter_projects_tenant_owner": {"tenant_id", "owner_id", "id"}, "starter_customers_owner_name": {"tenant_id", "owner_id", "name", "id"}, "starter_customers_tenant_name": {"tenant_id", "name", "id"}, "starter_access_subject": {"namespace", "subject", "enabled"}, "starter_access_role_names": {"namespace", "canonical_name"}}
+	indexes := map[string][]string{"starter_projects_tenant_owner": {"tenant_id", "owner_id", "id"}, "starter_customers_owner_name": {"tenant_id", "owner_id", "name", "id"}, "starter_customers_tenant_name": {"tenant_id", "name", "id"}, "starter_tenant_members_account": {"account_id", "enabled", "tenant_id"}, "starter_roles_tenant_name": {"tenant_id", "canonical_name"}}
 	for name, columns := range indexes {
 		var definition string
 		if db.Dialector.Name() == "postgres" {
@@ -70,8 +76,15 @@ func checkCatalog(db *gorm.DB) error {
 		if strings.HasPrefix(name, "starter_customers_") && !strings.Contains(normalized, "deleted_atisnull") {
 			return fmt.Errorf("current schema drift: changed active customer query index %s", name)
 		}
-		if name == "starter_access_role_names" && (!strings.Contains(normalized, "uniqueindex") || !strings.Contains(normalized, "deleted=false")) {
-			return fmt.Errorf("current schema drift: changed role name uniqueness")
+		if name == "starter_roles_tenant_name" {
+			_, predicate, partial := strings.Cut(normalized, "where")
+			// PostgreSQL deparses VARCHAR comparisons through text casts and
+			// redundant parentheses; compare the complete predicate, not a
+			// substring that could accept an added OR branch.
+			predicate = strings.NewReplacer("::text", "", "::charactervarying", "", "(", "", ")", "", ";", "").Replace(predicate)
+			if !strings.Contains(normalized, "uniqueindex") || !partial || predicate != "kind='tenant'" {
+				return fmt.Errorf("current schema drift: changed role name uniqueness")
+			}
 		}
 	}
 	return nil

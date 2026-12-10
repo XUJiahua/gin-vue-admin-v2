@@ -16,9 +16,11 @@
 - tenant/owner 条件在分页前生效。DTO 显式列字段；owner/tenant 由服务赋值。
 - update/delete 检查 version；业务写入与审计同事务。平台角色不绕过 tenant/owner 上限。
 - schema 使用追加式、checksummed 离线迁移；生产启动不建表、不 seed。
-- 导航与模块在代码声明；数据库管理账号、角色矩阵/绑定、实时 membership 和独立 Manager 委派。
+- 导航与模块在代码声明；数据库管理账号、可读 ID 租户、成员、角色（权限→范围）与分配，平台/租户在线治理。
 - permission keys/动作依赖在代码声明；AuthorizeAll 一次快照返回交集 Decision，前读和写复用。
-- 行政 profile 只由审阅的离线计划配置；HTTP 业务角色与 changed bindings 受委派上限、自我提权/最后管理员/代次约束。
+- 创建/编辑/分配涉及的完整角色不得超出自身逐键范围，不能修改自己的分配；内置角色不可编辑，持有角色的矩阵/启停/删除受限（含暂停分配）。
+- 全局身份锁、版本与事务审计保护每租户最后启用所有者和最后可登录平台管理员；平台不隐式进入租户，显式指派需原因/来源。只有空库首位管理员离线 init，无 Manager/profile/generation。
+- 多 OIDC provider 在线配置、加密只写 secret、issuer 不可变、仅停用；有 introspection 逐请求，无则验证 ID token + 短会话 + refresh。精确 issuer/sub JIT 只建裸账号，不按 email/username 关联，不信外部角色/直连 token，无效外部 Cookie 不回退本地凭据。
 - 保持生成模板精确重放与独立固定验收；不得跳过适用安全测试换绿。
 - 响应遵循 `aiDoc/frontend-backend/starter-contract.md`；业务列表为 data 数组，使用 limit/offset。
 - 不直接读取 node_modules 实现；查官方文档、锁文件或项目调用。

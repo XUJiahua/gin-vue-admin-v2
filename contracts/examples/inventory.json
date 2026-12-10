@@ -3,7 +3,7 @@
   "name": "inventory",
   "version": 1,
   "label": "库存",
-  "policy": "tenant-permissions-v1",
+  "policy": "tenant-permissions-v2",
   "migration": "0010_inventory",
   "fields": [
     {

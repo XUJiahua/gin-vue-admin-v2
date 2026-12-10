@@ -3,7 +3,7 @@
 ## 基本信息
 
 - 提出日期：2026-12-10
-- 当前状态：`active`；C1–C8、G1、在线provider与P1/P2已确认；当前为设计交互原型阶段，未获产品实施授权。
+- 当前状态：`active`；C1–C8、G1、在线provider与P1/P2已确认；用户已批准产品实施，当前实施中。
 - 需求类型：身份、租户、授权与 OIDC 设计；优先级高。
 - 基线：PR #40，`eff01b57f6d4a77cf9a967d0da818e11fb1e15d5`；既有独立 worktree 的 `feat/identity-tenancy-redesign`。用户明确指定沿用，不另从 main 分叉。
 
@@ -94,3 +94,55 @@
 - schema草案影响：starter_tenants.id与全部tenant_id列VARCHAR(100)，双参数trim/substr CHECK保证现行ASCII字符规则；账号/其他资源仍UUID，无另建slug别名表。只改草案，不触真实迁移。API同步slug/冲突建议、拆分裸账号创建与加入、provider连接receipt与非连接保存边界；增加AC31（旧30项编号不变）。
 - 本轮沿用原型验证选择：独立build/native与node --check通过，只有全量Element Plus块体积提示；内存SQLite15表、21个ID边界（含NUL）、精确唯一性/外键检查通过。PG/SQLite官方函数文档核实双参数trim，未实跑PG或产品完整verify/Keycloak。
 - 全部点击/截图在同一verify.mjs，冻结commit后整体一次运行、一次浏览器启动，使用已有1248与指定PLAYWRIGHT_BROWSERS_PATH，最终结果以新SHA证据目录summary/index与汇报为准。28186原Paseo终端继续保持，源标记slug-drawer-v2由浏览器验证。
+
+
+## 产品实施（合并基线 bb9634a9）
+
+用户已批准实现，并授权推送本分支、在XUJiahua/starter开base=main的草稿PR；不自动合并/部署。先复核eff01b57..e18f6afb，写响应owner、UTC微秒时间戳、生成器断言、下游wiring/provenance更新已加入设计1.1，无已确认决定变化。
+
+- 范围：设计全部31项AC、五概念/两层、在线账号/租户/成员/角色/分配/IdP、opaque本地会话/强改密、JIT/mixed关联/解绑、按能力introspection或refresh、安全HTTP与加密、追加空旧数据替换迁移、初始化、生成/下游/运行文档与CI测试适配。平台自加入/指派移入租户详情，最终删除一次性原型。
+- 排除：生产/历史数据转换、旧授权兼容、IdP人员Admin API、邮件邀请、SCIM/组映射/事件同步、复杂账号合并、硬删tenant/provider、SSO全局退出、自动合并或部署。
+- 权限矩阵：设计2.1为规范；平台仅platform.*，进入租户须显式成员/角色；所有者完整本租户键；普通管理员管理键+完整旧/新/changed角色≤本人有效并集；普通成员按requiredKeys交集；裸账号仅本人资料/会话；强改密会话仅改密/退出。自分配/自己成员变更禁止，专用平台治理例外独立审计。
+- Schema：只追加0012替换迁移并保留历史checksum；迁移前逐表拒绝非空旧身份/授权/业务数据，不静默drop数据。15张新表草案落地，tenant主键VARCHAR(100)现行slug规则，account UUID，本地username仅凭据。治理单锁、version/集合version、审计同事务；PG/SQLite均验证。
+- 验收标准：设计第12节AC01–AC31逐条作为本次实施验收，编号不变；AC20包含精确最终HEAD完整CI/starter-gate，未通过不能宣称交付验收完成。结果在本记录/PR补充，不另建重复流程文件。
+- 开发验证：先跑受影响Go/Node/浏览器用例，安全断言做一次有意义的变异检查；收敛后固定干净SHA，完整bash scripts/verify.sh；一次性STARTER_TEST_POSTGRES_DSN下go test -race -count=1 ./internal/starter/... ./cmd/starterctl ./cmd/starterd ./cmd/starterdev；verify-snapshot-mutant.py；disposable Keycloak与无introspection OP；生成/下游/严格TLS/delivery/evolution按operations/testing既有入口。Playwright仅复用本机缓存，不下载安装。
+- 预览：先检查18891/28187空闲，新临时DB，Paseo终端保持；不占用18888–18890、28180–28186。init→开租户→在线Keycloak→JIT裸账号→目录搜索加入分配→业务可见。凭据只留私有文件，提交/PR不写密码。
+- 最终独立subagent仅评审固定候选安全边界；集中修复后复核，再完整验收、推送/草稿PR。无安全边界问题或需改变确认决定时不反复询问。
+- 当前状态：实施前事实/契约登记完成，尚未宣称任何新运行能力或AC通过。
+
+
+### 实施依赖核对（进行中）
+
+已按用户要求核查go.mod/go.sum diff，之后不再使用-mod=mod；默认与readonly模式定向测试均须验证依赖文件哈希不变。最终PR列出精确直接/传递变化与许可证。
+
+- 新直接：safeurl v0.2.6（Apache-2.0）、zitadel/oidc/v3 v3.55.1（Apache-2.0）；x/time v0.15.0（BSD-3-Clause，接入限流后提升direct）。go-jose/v4由indirect提升direct，用于JWKS解析。
+- 既有直接：oauth2 v0.36.0→v0.38.0、x/crypto v0.46.0→v0.53.0；go-jose v4.1.8→v4.1.9。ZITADEL的已下载go.mod明确要求这三个最小版本（crypto为其indirect），不是go get选择latest。保留并做OIDC/密码/JOSE兼容测试。go-oidc v3.22.0、Gin v1.10.0、GORM v1.31.1、JWT v5.2.2保持原版本。
+- x/net v0.48.0→v0.55.0由ZITADEL/crypto要求；x/sys v0.39.0→v0.46.0由crypto要求；x/text v0.32.0→v0.44.0由ZITADEL要求；x/sync v0.19.0→v0.25.0由text要求。后续tidy与依赖门禁仍需完整核对；无必要升级会回退。
+- 新传递的OpenTelemetry/日志、zitadel/schema、gorilla/securecookie、muhlemmer/gu等来自ZITADEL RS/OP包导入；不是新增独立产品能力。当前编译只验证接线，不能宣称OIDC/SSRF安全行为验收通过。
+
+### 实施进展（定向开发检查，尚非最终候选）
+
+- 0012 替换迁移与空库拒绝条件、新15表、治理串行锁/版本/审计、新权限目录、在线账号/租户/成员/角色/分配服务已加入。生产 runtime 开始接新 HTTP 入口，旧计划/Manager/profile 的代码、夹具和文档尚待清理，不能视为迁移完成。
+- 新会话为可撤销 opaque；密码强改受限、临时凭据过期；OIDC 精确 pair JIT、多 issuer、混合双重证明关联、解绑墓碑、逐请求 introspection、无 endpoint 的 refresh 轮换/租约/CAS与撤销已加入。ZITADEL 真 OP 夹具运行实际 code/PKCE/签名/refresh，不另写 OP。
+- 定向通过：`GOFLAGS=-mod=readonly GOCACHE=/private/tmp/starter-identity-go-cache go test ./internal/starter/oidcauth -count=1`（2.719s，两个 issuer/相同 sub/email 不合并、两种能力、关联/墓碑、轮换/省略新 ID token、停用下周期拒绝、续期并发退出不复活）；该命令使用自动关闭的随机本地 OP 端口。
+- `GOFLAGS=-mod=readonly ... go test ./internal/starter/runtime -run '^TestIdentityRuntime' -count=1` 通过（2.411s）：在线开户/开 slug 租户、平台无业务旁路、owner 写/读一致、受限会话/旧 JWT/无效外部 Cookie 不回退、目录最小字段、禁止改租户 ID。尚未跑全量、PG、Keycloak、浏览器或独立最终评审。
+- OP 子包还需4项间接依赖：doublestar/v4 v4.10.7、chi/v5 v5.5.0、httpforwarded v0.1.0、rs/cors v1.11.1；通过显式同版本 `go get github.com/zitadel/oidc/v3/pkg/op@v3.55.1` 补齐，之后测试仍 readonly。x/time 已直接用于 rate.Limiter；rogpeppe 升级来自 otel auto/sdk 的模块约束。最终仍须完整依赖/许可证清单及测试。
+
+实施进度：新 opaque 本地会话、两种 OIDC 会话策略、多提供方在线管理、事务授权与保护已进入定向测试；生产 Vue 页面已接新 API，基础构建通过（尚非候选全量验收）。开发预览使用新的 `/private/tmp/starter-identity-development/identity.sqlite`，Paseo 终端后端 18891 / 前端 28187，不复用旧预览。密码和密钥仅在该私有目录的 0600 文件中。
+
+实现细节：本地登录逐 IP / 用户名限流始终启用，IP 连续失败五次后要求验证码，成功清除计数，15 分钟过期；计数有容量上限，饱和时要求验证码。目录搜索另行限流。暂停成员仍可受限编辑其分配，新授予要求启用账号；对已停用账号允许撤权。PostgreSQL readiness 逐项核对所需权限，避免 `has_table_privilege` 多项参数“任一满足”误判。
+
+开发补充：新 `web/tests/identity-journey.mjs` 与既有 e2e 都解析到同一套 @playwright/test→playwright→playwright-core 1.61.1；该版本本地 browsers.json 与官方 v1.61.1 清单均要求 Chromium 1228。缓存 1248 来自另一项目 Playwright 1.64.1，并非本脚本导入不同版本。本机不下载、不更改锁定版本；脚本默认 chromium.launch()，仅沿用现有 e2e 可选的 executable 环境变量做本地诊断。显式1248的开发点击结果不证明默认1228路径通过，CI不得依赖本机绝对路径。开发第三轮8组中7通过、无pageerror；剩余为独立场景导航触发旧草稿确认，已改独立文档加载，尚待整体重跑。390截图发现抽屉内部内容撑宽，已收紧grid最小宽度并将抽屉scrollWidth纳入检查。首次改密未知写入禁止重试，仅允许退出后核对新凭据。
+
+用户补充资源约束：本机 Docker 有其他项目资源。PG/Keycloak仅按现有 operations/Environment 入口新建本任务前缀的一次性容器，先检查空闲端口，记录精确ID/标签/归属；不复用、停止、修改其他项目的容器、卷或网络，关闭时仅 exact-owner 清理本次资源。Docker容器列表查询只读，不构成使用授权。
+
+- 2026-12-10 定向回归：默认/readonly 模式 `go test ./internal/starter/... ./cmd/starterctl ./cmd/starterd` 除沙箱禁止 httptest 绑定端口的 OIDC 包外通过；OIDC 包获准后单独重跑通过。补充 provider receipt 的操作者/候选/期限/重放/审计回滚与并发停用最后登录路径断言通过。
+- 实际开发 UI journey 8/8 通过、无 pageerror，1440/390 截图与 summary/index 在 `/private/tmp/starter-identity-ui-development-04/`；本机明确使用 Chromium 1248 override，非默认 1228 或 CI 完整验收。不在共享 node_modules 安装、修改包，不提交符号链接。
+- 浏览器旧 role/member/provisioning/OIDC 用例保留历史标题/编号，断言改为当前在线流程；移除 generation/profile/sub 预绑定。更新一次性 strict TLS 环境通过普通治理 API 创建 provider、精确登记回调；仍在定向验证，尚非最终候选。
+- 成员状态按钮由服务端返回 canChangeState（仅布尔，不披露分配）；拥有 members.manage 且覆盖保留角色即可操作，不额外要求查看分配。变更时事务重新检查。回归确认无分配读取权也可停用零角色成员，不得改变所有者或自己。
+
+- macOS 本地验证限制已具体定位：`scripts/preview.test.mjs` / Environment 的 Linux `/proc` 进程身份与 `flock` 生命周期检查；`scripts/ci-lanes.test.mjs:24` 的非法 UTF-8 文件名创建在当前文件系统返回 EILSEQ；`scripts/local-verification.test.mjs:22` 的计时测试使用系统 `/bin/bash`，缺 EPOCHREALTIME。未修改安全断言换绿。`/tmp`→`/private/tmp` 的 symlink 拒绝另作环境路径问题，显式 TMPDIR=/private/tmp 后 receipt 回归通过。两个挂起测试主进程 22164 / 28916 经精确 PID、完整命令和 cwd 核验后仅 TERM 本进程；没有按名称或进程组停止、没有碰预览端口/其他 worktree。仍须 Linux CI 覆盖，不能计为本地全量通过。
+
+- `go mod tidy -diff` 找到旧 JWT 与三个无源码依赖 indirect 残留及测试闭包 checksum 缺项；已用默认 `go mod tidy` 清理/补齐，不使用 -mod=mod。JWT v5.2.2 移除（不是版本升级），kr/pretty、go-difflib、go-internal 不再显式 require。后续 readonly 测试/再跑 tidy -diff 验证，不改变版本安全门禁。
+
+- 兼容标记同步：新身份语义不兼容旧成员范围，foundation compatibilityMajor=5、policy=tenant-permissions-v2；当前 manifest 字段仍 crud/v2，生成 bundle/gen v5。不新增旧 reader。当前示例、installer/下游工具和生成模板一并更新；历史计划/迁移不改。

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { dangerStates } from './helpers/contrast.js'
 const personas = JSON.parse(readFileSync(process.env.STARTER_E2E_PERSONAS, 'utf8'))
 async function login(page) {
-  await page.goto('/#/starter/workorders')
+  await page.goto('/#/starter/workorders?tenant=alpha')
   await page.getByPlaceholder('请输入用户名').fill(personas.usernames.alice)
   await page.getByPlaceholder('请输入密码', { exact: true }).fill(personas.password)
   await page.getByRole('button', { name: /登\s*录/ }).click()

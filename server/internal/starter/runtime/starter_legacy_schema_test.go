@@ -16,7 +16,7 @@ func TestCurrentSchemaStartupGateIsReadOnlyAndRejectsDrift(t *testing.T) {
 			case "no-ledger":
 				mustAdmin(t, f.db.Exec("DROP TABLE starter_v2_schema_migrations").Error)
 			case "missing-table":
-				mustAdmin(t, f.db.Exec("DROP TABLE sys_users").Error)
+				mustAdmin(t, f.db.Exec("DROP TABLE starter_oidc_provider_checks").Error)
 			case "wrong-index":
 				mustAdmin(t, f.db.Exec("DROP INDEX starter_projects_tenant_owner").Error)
 			}

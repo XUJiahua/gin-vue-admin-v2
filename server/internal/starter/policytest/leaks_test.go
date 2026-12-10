@@ -3,10 +3,8 @@ package policytest
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -14,10 +12,10 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/access"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/attachments"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/customers"
-	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/externalauth"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identity"
-	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/localauth"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identityhttp"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/migrate"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/passwordauth"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/testfixture"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/testutil"
 	"github.com/gin-gonic/gin"
@@ -30,10 +28,9 @@ func must(t *testing.T, err error) {
 		t.Fatal(err)
 	}
 }
-func hash(v any) string { b, _ := json.Marshal(v); return fmt.Sprintf("%x", sha256.Sum256(b)) }
 func TestPrivateRecordMutationReadDependencies(t *testing.T) {
 	for _, module := range []string{"customers", "attachments"} {
-		for _, scenario := range []string{"no_read", "read_own_write_tenant", "read_tenant_write_own", "membership_read_own", "membership_write_own", "stale_version", "audit_rollback"} {
+		for _, scenario := range []string{"no_read", "read_own_write_tenant", "read_tenant_write_own", "stale_version", "audit_rollback"} {
 			t.Run(module+"/"+scenario, func(t *testing.T) {
 				db := testutil.Open(t)
 				ctx := context.Background()
@@ -42,14 +39,7 @@ func TestPrivateRecordMutationReadDependencies(t *testing.T) {
 				must(t, testfixture.Account(ctx, db, a))
 				must(t, testfixture.Account(ctx, db, b))
 				cat := access.CoreCatalog()
-				mRead, mWrite := "tenant", "tenant"
-				if scenario == "membership_read_own" {
-					mRead = "own"
-				}
-				if scenario == "membership_write_own" {
-					mWrite = "own"
-				}
-				seed, err := testfixture.Bootstrap(ctx, db, cat, "alpha", []access.MemberInput{{Subject: a, Enabled: true, ReadScope: mRead, WriteScope: mWrite}, {Subject: b, Enabled: true, ReadScope: "tenant", WriteScope: "tenant"}}, []string{a, b})
+				_, err := testfixture.Bootstrap(ctx, db, cat, "alpha", []testfixture.MemberInput{{Subject: a, Enabled: true, RoleRead: "tenant", RoleWrite: "tenant"}, {Subject: b, Enabled: true, RoleRead: "tenant", RoleWrite: "tenant"}}, []string{a, b})
 				must(t, err)
 				grants := map[string]string{module + ".read": "tenant", module + ".update": "tenant", module + ".delete": "tenant"}
 				if scenario == "no_read" {
@@ -62,14 +52,7 @@ func TestPrivateRecordMutationReadDependencies(t *testing.T) {
 					grants[module+".update"] = "own"
 					grants[module+".delete"] = "own"
 				}
-				var n access.Space
-				must(t, db.Where("id=?", access.Namespace("alpha")).Take(&n).Error)
-				rows := []access.Binding{}
-				must(t, db.Where("namespace=? AND subject=?", n.ID, a).Order("role_id").Find(&rows).Error)
-				roleID := uuid.NewString()
-				plan := access.Plan{Format: "starter-access-plan/v1", Tenant: "alpha", ExpectedRevision: n.Revision, Roles: []access.RoleInput{{ID: roleID, Name: "Independent action scope", Enabled: true, Permissions: grants}}, Bindings: []access.BindingInput{{Subject: a, SetHash: hash(rows), Items: []access.BindingItem{{RoleID: seed.DataRole, Enabled: false}, {RoleID: roleID, Enabled: true}}}}}
-				raw, _ := json.Marshal(plan)
-				_, err = access.New(db, cat).RunPlan(ctx, raw, fmt.Sprintf("%x", sha256.Sum256(raw)), true)
+				_, err = testfixture.SetPermissions(ctx, db, cat, "alpha", a, grants)
 				must(t, err)
 				aCtx := identity.WithPrincipal(ctx, identity.Principal{Subject: a})
 				bCtx := identity.WithPrincipal(ctx, identity.Principal{Subject: b})
@@ -79,11 +62,10 @@ func TestPrivateRecordMutationReadDependencies(t *testing.T) {
 				var expected error
 				gin.SetMode(gin.TestMode)
 				engine := gin.New()
-				local := localauth.New(db, "read-dependency-fixture-key-32-bytes", "read-policy")
-				external, e := externalauth.New(ctx, externalauth.Options{DB: db})
-				must(t, e)
+				local := passwordauth.New(db, true)
+				auth := identityhttp.NewAuth(identityhttp.AuthOptions{Local: local})
 				group := engine.Group("/starter")
-				group.Use(local.Authentication(external))
+				group.Use(auth.Authentication(false))
 				if module == "customers" {
 					svc := customers.New(db)
 					row, e := svc.Create(bCtx, "alpha", "Foreign private customer", "+1 secret-phone")
@@ -115,9 +97,7 @@ func TestPrivateRecordMutationReadDependencies(t *testing.T) {
 					directUpdate = func(v int64) error { _, e := svc.Rename(aCtx, "alpha", id, "stolen.txt", v); return e }
 					attachments.Register(group, svc)
 				}
-				var user struct{ ID uint }
-				must(t, db.Table("sys_users").Where("uuid=?", a[4:]).Take(&user).Error)
-				token, e := local.Issue(user.ID, uuid.MustParse(a[4:]), "fixture", "Fixture")
+				token, e := testfixture.Token(ctx, db, a)
 				must(t, e)
 				status, version := 404, int64(1)
 				if scenario == "no_read" {
@@ -157,7 +137,7 @@ func TestPrivateRecordMutationReadDependencies(t *testing.T) {
 							body["phone"] = "stolen"
 						}
 					}
-					raw, _ = json.Marshal(body)
+					raw, _ := json.Marshal(body)
 					req := httptest.NewRequest(method, "/starter/tenants/alpha/"+module+"/"+id, bytes.NewReader(raw))
 					req.Header.Set("x-token", token)
 					req.Header.Set("Content-Type", "application/json")

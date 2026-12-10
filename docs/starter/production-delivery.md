@@ -6,7 +6,7 @@
 开发使用 Vite 代理 Go API，无需 Nginx。生产 HTTPS 由部署平台的网关/负载均衡等入口终结，
 不要求安装 Nginx；可信代理规则仍需按实际入口配置。详见 [部署入口](../../deploy/README.md)。
 
-`starterd` 是独立的生产业务进程。固定 production、PG、/api、header-only本地JWT、
+`starterd` 是独立的生产业务进程。固定 production、PG、/api、header-only 本地 opaque 会话、
 嵌入前端、所有Starter模块，不加载上游开发启动器、管理员工具、HTTP迁移或默认账号。
 只读schema检查通过才监听；离线操作继续使用 `starterctl` 与独立owner凭据。
 
@@ -18,22 +18,24 @@ bash scripts/build-starter-release.sh
 (cd starter-release && docker build -t starter:review .)
 # 用secret manager注入下列环境变量，不写入镜像、仓库、命令行或日志。
 # STARTER_DATABASE_DSN: PostgreSQL URL，运行账号，sslmode=verify-full，必要时sslrootcert。
-# STARTER_JWT_KEY: 独立随机32..256字节；STARTER_OBSERVE_TOKEN: 另一独立随机32..256字节。
+# STARTER_OBSERVE_TOKEN: 独立随机32..256字节。
+# OIDC/mixed 另设置 STARTER_AUTH_MODE、只含部署设置的 STARTER_OIDC_CONFIG 及独立加密密钥环境变量。
 # STARTER_PUBLIC_URL: https://实际域名，无尾斜杠；STARTER_LISTEN: 0.0.0.0:8080。
 docker run --read-only --cap-drop=ALL --security-opt=no-new-privileges \
-  --env STARTER_DATABASE_DSN --env STARTER_JWT_KEY --env STARTER_OBSERVE_TOKEN \
+  --env STARTER_DATABASE_DSN --env STARTER_OBSERVE_TOKEN \
   --env STARTER_PUBLIC_URL --env STARTER_LISTEN -p 127.0.0.1:8080:8080 starter:review
 ```
 
 TLS反向代理须覆盖全站，保持Host/Origin。默认不信任转发IP；仅在需要时以
 `STARTER_TRUSTED_PROXIES` 指定可信代理CIDR，入口代理必须覆盖外部传入的转发头。
-可选 `STARTER_OIDC_CONFIG` 是只读、<=32KiB的StarterOIDC JSON配置文件，
-值仅包含issuer/client-id与secret环境变量名称；public-base-url由部署origin覆盖为/api。
-CA文件可只读挂载；不需要可写uploads或本地数据库目录。
-`STARTER_LOOPBACK_TEST=1` 仅容许listen/public/DB均loopback、HTTP+sslmode=disable的隔离CI；
-不能用于对外部署。专用入口关闭JWT滑动续期，密钥轮换会使原本地会话失效。
-单次会话最长1小时；退出写入DB黑名单，各实例下次请求实时查库，查库失败503。
-登录验证码计数保存在单实例内存；公网入口还需部署侧限流，容量/DoS与高可用不在本阶段承诺内。
+`STARTER_AUTH_MODE` 选择 local/oidc/mixed；本地密码应急开关是部署级设置，页面不能关闭。
+`STARTER_OIDC_CONFIG` 是只读、<=32KiB 的部署设置文件，只包含 session/provider-secret 密钥环境变量名、SSRF 白名单等，不能声明 provider。
+提供方在平台页面测试连接并保存后运行时生效；secret 加密入库、只写不读。密钥来自部署 secret，独立于 observe token。
+完整字段和轮换要求见 [OIDC](oidc.md)。CA 可只读挂载，不需要可写 uploads 或数据库目录。
+`STARTER_LOOPBACK_TEST=1` 仅容许 listen/public/DB 都是 loopback、HTTP+sslmode=disable 的隔离测试。
+本地会话最长 1 小时，首次改密受限会话 5 分钟；OIDC 无 introspection 时默认 15 分钟再续期、绝对上限 8 小时。
+退出、停用账号/provider 撤销数据库会话，各实例实时生效；有 introspection 的提供方逐请求验证，无此端点的停用最多延迟一个短会话周期。
+登录验证码与限流计数保存在单实例内存；公网入口还需部署侧限流，容量/DoS与高可用不在本阶段承诺内。
 
 ## 数据库与升级
 
@@ -46,12 +48,10 @@ psql "$OWNER_DSN" -v ON_ERROR_STOP=1 -v app_role=your_app_role -f deploy/starter
 ```
 
 这是专用库的固定权限清单，会撤销app在public现有表/sequence上的权限再重授。
-owner由部署secret隔离；不注入HTTP容器。运行时可管理经manager委派的普通membership，
-可在固定profile上限/精确行政role白名单内管理role/binding，不能修改profile/首位bootstrap/Manager grant、创建账号、绑定外部身份或修改migration/import/provision证明。
-审计仅INSERT和关联列SELECT；全局审计读、备份由operator完成。
-当前manifest保留历史SQL字节并追加0010角色/代次/审计detail。生成模板复用窄audit.Event。
-最小权限同时覆盖普通业务和受限授权管理：app仅可更新Namespace revision，不可写bootstrap/version/profile或硬删role/binding。
-整库恢复必须包括角色、逐key grants、profiles、bindings、generation和授权审计detail，不能只比行数。
+owner 由部署 secret 隔离，不注入 HTTP 容器。运行账号按固定清单管理当前账号/凭据、租户、成员、角色/分配、provider、外部身份与会话；业务与身份审计只能 INSERT/SELECT，迁移 ledger 与导入证明只读。
+服务层独立检查逐 key 授权、范围、版本、最后所有者/管理员和事务审计，数据库权限不能替代这些检查。
+迁移 0012 只替换空的旧体系，旧账号/授权/业务数据非空即拒绝，不自动 drop 数据。
+整库恢复必须包括当前身份体系全部表、审计、session 与密钥引用，不能只比较行数；恢复后真实登录、角色和业务行为须重新验证。
 
 先备份，再离线迁移/权限变更，再启动新版本。旧二进制拒绝未知migration；回退须使用
 与当前ledger兼容的构建，或在独立目标恢复备份，经确认后切换；没有自动down/删表脚本。
@@ -63,7 +63,7 @@ owner由部署secret隔离；不注入HTTP容器。运行时可管理经manager�
 | / | 真实嵌入前端，默认业务登录，无自动授权 |
 | /api/health | 独立liveness，不访问数据库 |
 | /readyz | 2秒预算，DB/ledger/必需store与INSERT权限检查；失败只返回503 unavailable |
-| /metrics | 独立X-Starter-Observe-Token；无业务JWT替代，代理不得公开注入此token |
+| /metrics | 独立X-Starter-Observe-Token；无业务会话替代，代理不得公开注入此token |
 | 所有请求 | 服务端X-Request-ID，合法traceparent关联；脱敏method/匹配route/status/时长JSON日志 |
 
 指标标签只使用有界method、注册route pattern、status，无tenant/owner/URL参数。

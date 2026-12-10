@@ -1,8 +1,10 @@
-package access
+package access_test
 
 import (
 	"context"
 	"errors"
+	. "github.com/flipped-aurora/gin-vue-admin/server/internal/starter/access"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identitystore"
 	"os"
 	"strings"
 	"sync"
@@ -37,10 +39,10 @@ func TestCompoundSnapshotPostgresBarrier(t *testing.T) {
 	must(t, writer.Exec("SET search_path TO "+schema).Error)
 	setState := func(db *gorm.DB, read, update string) error {
 		return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			if err := tx.Model(&Grant{}).Where("role_id=? AND permission_key='projects.read'", f.businessRole).Update("data_range", read).Error; err != nil {
+			if err := tx.Model(&identitystore.Permission{}).Where("role_id=? AND permission_key='projects.read'", f.businessRole).Update("data_range", read).Error; err != nil {
 				return err
 			}
-			return tx.Model(&Grant{}).Where("role_id=? AND permission_key='projects.update'", f.businessRole).Update("data_range", update).Error
+			return tx.Model(&identitystore.Permission{}).Where("role_id=? AND permission_key='projects.update'", f.businessRole).Update("data_range", update).Error
 		})
 	}
 	must(t, setState(writer, "own", "tenant")) // A: intersection own
