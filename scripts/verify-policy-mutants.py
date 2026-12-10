@@ -57,10 +57,12 @@ for kind in ('owner', 'read-dependency', 'role'):
     assert report['expected'] == 28 and report['roleExpected'] > 0, report
     checks = report['checks'] if kind == 'owner' else report['roleChecks']
     assert any(c['status'] == 'fail' for c in checks), (kind, report)
-    # A membership-only mutant should still satisfy the unchanged 28 hard-floor
-    # assertions; its rejection must include the new independent role assertions.
+    # Missing-role bypass now also violates live revocation in the fixed floor
+    # and query suite. Require the specific independent role failures, rather
+    # than assuming unrelated suites must remain green under this mutation.
     if kind == 'role':
-        assert report['passed'] == 28 and report['rolePassed'] < report['roleExpected'], report
+        failed = {c['name'] for c in report['roleChecks'] if c['status'] == 'fail'}
+        assert {'01_member_without_role_read', '09_binding_revocation'} <= failed, report
     results.append({'mutant': kind, 'validReceipt': True, 'rejected': True,
                     'passed': report['passed'], 'expected': report['expected'],
                     'rolePassed': report['rolePassed'], 'roleExpected': report['roleExpected']})

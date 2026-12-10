@@ -149,3 +149,9 @@
 
 - PostgreSQL 17.6 development race: the task owned a new isolated network and disposable container, then cleaned both exact IDs after checking owner labels. The first run found a PostgreSQL ::text catalog deparse mismatch in migrate/runtime; other packages passed. The corrected full-predicate check and weakened-index rejection tests passed the smallest PostgreSQL reproduction (migrate 2.358s, runtime 69.248s). This is not final-HEAD acceptance or minimum-PG16 evidence.
 - Go vet ./..., build-tagged e2e entry, 52 frontend state tests, affected ESLint and production Vite build passed. Native config loader avoids writing shared node_modules/.vite-temp. UI development round 05 passed 7/8; the remaining script selector waited too little for dialog closing. A wait for the closed dialog is added before opening it again; the complete script will be rerun in one browser.
+
+
+- 独立安全评审候选92ad44d3发现两项P2，已集中修复：角色影响预览/保存仅返回人数，成员明细须同时有members.read和assignments.read；平台审计包含source=platform的租户治理，排除租户自主治理和业务事件。新增两条race回归通过，分别撤去修复的变异均被对应断言检出，证据/private/tmp/starter-identity-review-mutations。
+- 发布包新增实际生产Go依赖清单和LICENSE/NOTICE/版权原文保留（57模块），由readonly go list实际闭包生成，缺许可/替换模块拒绝；不新增工具依赖。清单无本机缓存路径。发布manifest自动计入两文件。
+- 浏览器第07轮完整8/8通过、无pageerror、1440/390无横向溢出，证据/private/tmp/starter-identity-ui-development-07。连续停启失败由确认框关闭/前次请求未完成导致；等待确认框隐藏且按钮可用后再填下一次原因，未降低产品保护。仍为本地1248开发证据，待最终冻结新库重跑。
+- 生成开发验收三种形状均28/28、14/14、12/12。owner/read/role变异均被检出，但旧role汇总器要求固定28全部通过，与新模型撤权断言冲突；改为强制检出独立“无角色读取”和“分配撤销”，不改任何验收用例或数量，待完整重跑。

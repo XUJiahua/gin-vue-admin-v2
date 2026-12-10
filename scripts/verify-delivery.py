@@ -11,6 +11,8 @@ import urllib.error
 import urllib.request
 import uuid
 import secrets
+import io
+import tarfile
 from starter_environment import Environment, private_directory
 from starter_fixture import CORE_MODULES, IdentityFixture, MANAGEMENT_KEYS, business_permissions, role_id
 
@@ -101,6 +103,14 @@ def start(name, port, db):
     targets[db]=target;d=manager.control(target);datasets[db]=d['dataset']
     inspected=json.loads(run(['docker','inspect',d['artifactContainer']['id']]).stdout)[0]
     assert inspected['HostConfig']['ReadonlyRootfs'] and inspected['Config']['User']=='65532:65532'
+    # Read, never extract, the two retained license artifacts from this exact
+    # manager-owned running container and compare with the release directory.
+    archive=run(['docker','cp',d['artifactContainer']['id']+':/usr/share/licenses/starter/.','-']).stdout
+    with tarfile.open(fileobj=io.BytesIO(archive)) as license_tar:
+        for name in ['THIRD-PARTY-GO-LICENSES.txt','go-dependencies.json']:
+            entries=[entry for entry in license_tar.getmembers() if Path(entry.name).name==name]
+            assert len(entries)==1 and entries[0].isfile(), 'missing/ambiguous image license artifact'
+            assert license_tar.extractfile(entries[0]).read()==(OUT/name).read_bytes(), 'image license artifact differs from release'
     runtime=json.loads(Path(d['privateEnvironmentFile']).read_text());OBSERVE=runtime['STARTER_OBSERVE_TOKEN']
     containers.append(d['artifactContainer']['id'])
     if db=='starter_delivery':BASE=d['origins']['local']

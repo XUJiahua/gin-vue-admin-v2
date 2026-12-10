@@ -23,9 +23,11 @@ type RoleHolder struct {
 	DisplayName *string `json:"displayName"`
 }
 type RoleImpact struct {
-	Before  identitystore.Role `json:"before"`
-	After   identitystore.Role `json:"after"`
-	Members []RoleHolder       `json:"members"`
+	Before               identitystore.Role `json:"before"`
+	After                identitystore.Role `json:"after"`
+	Members              []RoleHolder       `json:"members"`
+	MemberCount          int                `json:"memberCount"`
+	MemberDetailsVisible bool               `json:"memberDetailsVisible"`
 }
 
 func (s *Service) roleChange(ctx context.Context, tx *gorm.DB, tenant, id string, in RoleInput, remove bool) (RoleImpact, error) {
@@ -74,6 +76,13 @@ func (s *Service) roleChange(ctx context.Context, tx *gorm.DB, tenant, id string
 	}
 	if err := s.bounded(in.Permissions, e, tenant); err != nil {
 		return out, err
+	}
+	// Holder queries above are required for self-change and deletion protection,
+	// independently of whether the actor may read member/allocation details.
+	out.MemberCount = len(out.Members)
+	out.MemberDetailsVisible = e["members.read"] != "" && e["assignments.read"] != ""
+	if !out.MemberDetailsVisible {
+		out.Members = []RoleHolder{}
 	}
 	return out, nil
 }

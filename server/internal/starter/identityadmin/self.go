@@ -95,7 +95,7 @@ func (s *Service) AuditEvents(ctx context.Context, tenant, resource string, limi
 	if _, e := s.require(ctx, s.db, tenant, key); e != nil {
 		return out, e
 	}
-	q := s.db.WithContext(ctx).Table("starter_identity_audit_events").Where("tenant_id IS NULL")
+	q := s.db.WithContext(ctx).Table("starter_identity_audit_events").Where("tenant_id IS NULL OR source = ?", "platform")
 	if tenant != "" {
 		events := s.db.WithContext(ctx).Raw(`SELECT id,tenant_id,actor,auth_method,action,resource_id,source,reason,before_json,after_json,request_id,trace_id,span_id,created_at FROM starter_identity_audit_events WHERE tenant_id=?
         UNION ALL SELECT id,tenant_id,actor,'' AS auth_method,action,resource_id,'business' AS source,'' AS reason,'' AS before_json,'' AS after_json,request_id,trace_id,span_id,created_at FROM starter_audit_events WHERE tenant_id=?`, tenant, tenant)

@@ -314,3 +314,66 @@ func TestConcurrentLastOwnerProtection(t *testing.T) {
 		t.Fatalf("audit rollback missing: %d", count)
 	}
 }
+
+func TestRoleImpactSeparatesMemberAndAssignmentDisclosure(t *testing.T) {
+	f := setup(t)
+	grants := map[string]string{"roles.read": "tenant", "roles.manage": "tenant", "projects.read": "own"}
+	_, err := f.s.SaveRole(ctx(f.owner), "alpha", f.limitedRole.ID, RoleInput{Name: "Role editor only", Enabled: true, Permissions: grants, Version: f.limitedRole.Version, Reason: "separate member disclosure"}, false)
+	must(t, err)
+	role, err := f.s.SaveRole(ctx(f.owner), "alpha", "", RoleInput{Name: "Target reader", Enabled: true, Permissions: map[string]string{"projects.read": "own"}, Reason: "target role"}, false)
+	must(t, err)
+	_, err = f.s.AddMember(ctx(f.owner), "alpha", AddMemberInput{AccountID: f.target.ID, RoleIDs: []string{role.After.ID}, Reason: "target assignment"})
+	must(t, err)
+	in := RoleInput{Name: "Edited target reader", Enabled: true, Permissions: role.After.Permissions, Version: role.After.Version, Reason: "preview without member read"}
+	for _, missing := range []string{"members.read", "assignments.read"} {
+		// A grant of only the other read key must not disclose people either.
+		limitedGrants := map[string]string{"roles.read": "tenant", "roles.manage": "tenant", "projects.read": "own"}
+		if missing == "members.read" {
+			limitedGrants["assignments.read"] = "tenant"
+		} else {
+			limitedGrants["members.read"] = "tenant"
+		}
+		var current identitystore.Role
+		must(t, f.db.Where("id=?", f.limitedRole.ID).Take(&current).Error)
+		_, err = f.s.SaveRole(ctx(f.owner), "alpha", current.ID, RoleInput{Name: "Role editor only", Enabled: true, Permissions: limitedGrants, Version: current.Version, Reason: "individual disclosure permission"}, false)
+		must(t, err)
+		impact, err := f.s.PreviewRole(ctx(f.limited), "alpha", role.After.ID, in)
+		must(t, err)
+		if impact.MemberCount != 1 || impact.MemberDetailsVisible || len(impact.Members) != 0 {
+			t.Fatalf("%s leaked holders: %+v", missing, impact)
+		}
+	}
+	saved, err := f.s.SaveRole(ctx(f.limited), "alpha", role.After.ID, in, false)
+	must(t, err)
+	if saved.MemberCount != 1 || saved.MemberDetailsVisible || len(saved.Members) != 0 {
+		t.Fatalf("save leaked holders: %+v", saved)
+	}
+	in.Version = saved.After.Version
+	visible, err := f.s.PreviewRole(ctx(f.owner), "alpha", role.After.ID, in)
+	must(t, err)
+	if visible.MemberCount != 1 || !visible.MemberDetailsVisible || len(visible.Members) != 1 || visible.Members[0].AccountID != f.target.ID {
+		t.Fatalf("owner lost holder details: %+v", visible)
+	}
+}
+
+func TestPlatformAuditIncludesExplicitTenantGovernanceOnly(t *testing.T) {
+	f := setup(t)
+	must(t, Audit(ctx(f.platform), f.db, "alpha", "platform.fixture", "target", "platform", "explicit platform governance", nil, nil))
+	must(t, Audit(ctx(f.owner), f.db, "alpha", "tenant.fixture", "target", "tenant", "tenant private governance", nil, nil))
+	must(t, Audit(ctx(f.owner), f.db, "alpha", "business.fixture", "target", "business", "business private event", nil, nil))
+	rows, err := f.s.AuditEvents(ctx(f.platform), "", "target", 100, 0)
+	must(t, err)
+	if len(rows) != 1 || rows[0].Action != "platform.fixture" {
+		t.Fatalf("platform audit omitted governance or leaked tenant events: %+v", rows)
+	}
+	rows, err = f.s.AuditEvents(ctx(f.platform), "", "unrelated-resource", 100, 0)
+	must(t, err)
+	if len(rows) != 0 {
+		t.Fatalf("platform OR predicate bypassed resource filter: %+v", rows)
+	}
+	rows, err = f.s.AuditEvents(ctx(f.owner), "alpha", "target", 100, 0)
+	must(t, err)
+	if len(rows) != 3 {
+		t.Fatalf("tenant lost governance history: %+v", rows)
+	}
+}

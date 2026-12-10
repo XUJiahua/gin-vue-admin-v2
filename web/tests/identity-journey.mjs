@@ -21,7 +21,16 @@ async function shot(page, name, width = 1440) {
 }
 async function step(name, action) {
   try { await action(); results.push({ name, passed: true }); console.log(`PASS ${name}`) }
-  catch (error) { results.push({ name, passed: false, error: error.message }); console.log(`FAIL ${name}: ${error.message}`) }
+  catch (error) {
+    const pages = browser.contexts().flatMap(c => c.pages())
+    const diagnostic = []
+    for (const [i, p] of pages.entries()) {
+      if (p.isClosed()) continue
+      await p.screenshot({ path: join(evidence, `failure-${results.length}-${i}.png`), fullPage: true }).catch(() => {})
+      diagnostic.push({ url: p.url(), alerts: await p.getByRole('alert').allTextContents(), buttons: await p.getByRole('button').allTextContents() })
+    }
+    results.push({ name, passed: false, error: error.message, diagnostic }); console.log(`FAIL ${name}: ${error.message}`)
+  }
 }
 async function api(token, path, method = 'GET', data, status = 200) {
   const response = await fetch(`${origin}/api${path}`, { method, headers: { 'Content-Type': 'application/json', 'x-token': token || '', Origin: origin }, ...(data === undefined ? {} : { body: JSON.stringify(data) }) })
@@ -191,9 +200,12 @@ try {
     await expect(drawer.getByRole('checkbox', { name: new RegExp(role.name) })).toBeChecked()
     await drawer.getByLabel('变更原因', { exact: true }).fill('pause and restore in browser')
     await drawer.getByRole('button', { name: '停用成员', exact: true }).click()
-    await op.getByRole('dialog', { name: '停用成员', exact: true }).getByRole('button', { name: '确认', exact: true }).click()
-    await expect(drawer.getByRole('button', { name: '启用成员', exact: true })).toBeVisible()
+    const pause = op.getByRole('dialog', { name: '停用成员', exact: true })
+    await pause.getByRole('button', { name: '确认', exact: true }).click()
+    await expect(pause).toBeHidden()
+    await expect(drawer.getByRole('button', { name: '启用成员', exact: true })).toBeEnabled()
     await drawer.getByLabel('变更原因', { exact: true }).fill('restore paused assignments')
+    await expect(drawer.getByLabel('变更原因', { exact: true })).toHaveValue('restore paused assignments')
     await drawer.getByRole('button', { name: '启用成员', exact: true }).click()
     await op.getByRole('dialog', { name: '启用成员', exact: true }).getByRole('button', { name: '确认', exact: true }).click()
     await expect(drawer.getByRole('checkbox', { name: new RegExp(role.name) })).toBeChecked()

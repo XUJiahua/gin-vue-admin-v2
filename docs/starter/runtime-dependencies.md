@@ -84,3 +84,7 @@ CI的dependencies job加入starter-gate。完整树moderate/dev计数持续呈�
 当前门禁使用固定pnpm与唯一当前lock，完整install/lint/build及生产/完整audit均实际运行。
 历史npm/P3/P4快照只作历史，不决定当前兼容架构；当前两下游重新生成并显式验证新permission与业务/schema迭代。
 最终依赖/包体测量与审计按具体SHA、工具链、构建flags和锁记录；首次缺vite失败不是成功基线。
+
+
+发布时 `scripts/go-release-licenses.py` 从实际 starterd/starterctl 的 readonly Go 依赖闭包生成
+`go-dependencies.json` 和 `THIRD-PARTY-GO-LICENSES.txt`，保留每个模块根 LICENSE/COPYING/NOTICE/版权原文及哈希，缺许可或出现 replace 时失败。它们进入发布 manifest；不是法律兼容性结论，也不替代完整依赖安全门禁。此次新增的 ZITADEL NOTICE 包含在内。工具仅用 Python 标准库，不新增依赖。
