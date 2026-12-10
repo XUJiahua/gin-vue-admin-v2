@@ -183,7 +183,7 @@ func (s *Service) Create(ctx context.Context, tenant, name, phone string) (Recor
 		if e = validateData(name, phone); e != nil {
 			return e
 		}
-		now := time.Now().UTC()
+		now := time.Now().UTC().Truncate(time.Microsecond)
 		row = Record{ID: uuid.NewString(), TenantID: tenant, OwnerID: p.Subject, Name: name, Phone: phone, Version: 1, CreatedAt: now, UpdatedAt: now}
 		if e = tx.Create(&row).Error; e != nil {
 			return e
@@ -230,7 +230,7 @@ func (s *Service) change(ctx context.Context, tenant, id, name, phone string, ve
 		if row.Version != version {
 			return ErrConflict
 		}
-		now := time.Now().UTC()
+		now := time.Now().UTC().Truncate(time.Microsecond)
 		changes := map[string]any{"version": version + 1, "updated_at": now}
 		action := "customer.update"
 		if remove {

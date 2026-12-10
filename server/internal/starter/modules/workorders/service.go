@@ -232,7 +232,7 @@ func (s *Service) Create(ctx context.Context, tenant string, in Input) (Record, 
 		if err != nil {
 			return err
 		}
-		now := time.Now().UTC()
+		now := time.Now().UTC().Truncate(time.Microsecond)
 		row = Record{ID: uuid.NewString(), TenantID: tenant, OwnerID: p.Subject, Title: *in.Title, Status: *in.Status, Priority: *in.Priority, Urgent: *in.Urgent, Version: 1, CreatedAt: now, UpdatedAt: now}
 		if err := tx.Create(&row).Error; err != nil {
 			return err

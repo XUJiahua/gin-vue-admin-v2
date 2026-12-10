@@ -31,19 +31,19 @@ try{
  assert.equal(new Set(old.cases.map(key)).size,old.cases.length)
  for(const before of old.cases){const matches=current.cases.filter(after=>key(before)===key(after));assert.equal(matches.length,1,before.title);const after=matches[0];rows.push({file:before.file.split('/').at(-1),title:before.title,oldCaseId:before.caseId,newCaseId:after.caseId,project:after.project,networkMode:after.networkMode,coverageNote:before.title.includes('matching email')?'Historical title. Real same-username local password positive plus unbound SSO refusal. No local email column/collision evidence; separate Go email-claim exclusion assertion.':'Original assertions retained; fixture/lifecycle wiring changed.'})}
  const originalKeys=new Set(old.cases.map(key)),additional=current.cases.filter(row=>!originalKeys.has(key(row)))
- assert.deepEqual(additional.map(row=>row.title).sort(),[
-  'fault-injected-live committed membership create with gateway 502 keeps the form locked after reading',
-  'fault-injected-live committed role create with gateway 502 locks confirmation until manual resolution'
-  ,'R1 ST1 captcha failures use safe localized messages in zh-CN'
-  ,'R1 ST1 captcha failures use safe localized messages in en-US'
-  ,'R1 ST1 superseded and old-session captcha failures remain silent'
-  // UI modernization phases 3-6: shared CRUD lifecycle and workspace shortcut cases.
-  ,'leaving attachments while an upload is pending stops the remaining queue'
-  ,'returning from a pending detail keeps the shared list usable'
-  ,'unknown upload locks new uploads and stops the remaining files until outcome review'
-  ,'workspace New shortcut opens the editor once and drops the flag'
- ].sort(),'unexpected additions to original-suite inventory')
- assert.ok(additional.every(row=>row.title.startsWith('R1 ST1 ') ? row.project==='frontend-integration'&&row.networkMode==='mocked' : row.networkMode==='fault-injected-live'))
+ const additionalIdentity=row=>[row.title,row.project,row.networkMode]
+ const byTitle=([a],[b])=>a.localeCompare(b)
+ assert.deepEqual(additional.map(additionalIdentity).sort(byTitle),[
+  ['fault-injected-live committed membership create with gateway 502 keeps the form locked after reading','members','fault-injected-live'],
+  ['fault-injected-live committed role create with gateway 502 locks confirmation until manual resolution','roles','fault-injected-live'],
+  ['R1 ST1 captcha failures use safe localized messages in zh-CN','frontend-integration','mocked'],
+  ['R1 ST1 captcha failures use safe localized messages in en-US','frontend-integration','mocked'],
+  ['R1 ST1 superseded and old-session captcha failures remain silent','frontend-integration','mocked'],
+  ['leaving attachments while an upload is pending stops the remaining queue','attachments','fault-injected-live'],
+  ['returning from a pending detail keeps the shared list usable','frontend-integration','mocked'],
+  ['unknown upload locks new uploads and stops the remaining files until outcome review','attachments','fault-injected-live'],
+  ['workspace New shortcut opens the editor once and drops the flag','customers','live']
+ ].sort(byTitle),'unexpected additions or provenance in original-suite inventory')
  assert.equal(rows.length+additional.length,current.cases.length);result={format:'starter-case-migration/v1',status:'passed',scope:'discovery-only; no live test PASS implied',baseline:old.source.commit,source:current.source.commit,oldInventorySHA256:old.rawSHA256,newInventorySHA256:current.rawSHA256,denominator:rows.length,rows,additionalDenominator:additional.length,additional}
  const identity=rows=>rows.map(({file,title,oldCaseId,newCaseId,project})=>({file,title,oldCaseId,newCaseId,project}));assert.deepEqual(identity(rows),identity(expected.rows),'original case IDs/projects differ from reviewed map')
  await write(join(root,'case-map.json'),result)

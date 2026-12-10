@@ -158,7 +158,7 @@ func (s *Service) Upload(ctx context.Context, tenant, name string, data []byte) 
 		if len(data) > MaxBytes {
 			return ErrTooLarge
 		}
-		now := time.Now().UTC()
+		now := time.Now().UTC().Truncate(time.Microsecond)
 		row = Record{ID: uuid.NewString(), TenantID: tenant, OwnerID: p.Subject, Name: name, SizeBytes: int64(len(data)), SHA256: Digest(data), Version: 1, CreatedAt: now, UpdatedAt: now}
 		if err = tx.Create(&row).Error; err != nil {
 			return err
@@ -236,7 +236,7 @@ func (s *Service) change(ctx context.Context, tenant, id, name string, version i
 		if row.Version != version {
 			return ErrConflict
 		}
-		now := time.Now().UTC()
+		now := time.Now().UTC().Truncate(time.Microsecond)
 		changes := map[string]interface{}{"version": version + 1, "updated_at": now}
 		action := "attachment.rename"
 		if remove {

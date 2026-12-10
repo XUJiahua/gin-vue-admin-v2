@@ -17,6 +17,8 @@ const injectedTitles=new Set([
  'fault-injected-live clipboard denial and malformed display values retain exact identifiers',
  'fault-injected-live unknown enum stays identifiable and is never silently replaced',
  'fault-injected-live late detail response cannot restore revoked data or navigation ownership',
+ 'unknown upload locks new uploads and stops the remaining files until outcome review',
+ 'leaving attachments while an upload is pending stops the remaining queue',
  'login about is static and available when authentication endpoints fail',
  'stale customer editor refreshes without overwriting contact changes',
  'stale attachment editor refreshes without overwriting the newer version',

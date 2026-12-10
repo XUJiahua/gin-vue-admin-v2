@@ -368,6 +368,19 @@ test('default-product fault cases retain explicit serialized classification with
  assert.equal(internal[0].networkMode,'fault-injected-live')
 })
 
+test('upload fault regressions retain fault provenance while workspace navigation stays live',async()=>{
+ const {caseResults}=await import('./runtime-env/results.mjs')
+ const source=await fs.readFile('web/tests/attachments.spec.js','utf8')
+ const titles=[...source.matchAll(/^test\('([^']+)'/gm)].map(match=>match[1]).filter(title=>title.startsWith('unknown upload ')||title.startsWith('leaving attachments '))
+ assert.equal(titles.length,2)
+ const specs=titles.map(title=>({title,tests:[{projectName:'attachments',results:[]}]}))
+ assert.ok(caseResults({specs}).every(row=>row.networkMode==='fault-injected-live'))
+ const [workspace]=caseResults({specs:[{title:'workspace New shortcut opens the editor once and drops the flag',tests:[{projectName:'customers',results:[]}]}]})
+ assert.equal(workspace.networkMode,'live')
+ const [detail]=caseResults({specs:[{title:'returning from a pending detail keeps the shared list usable',tests:[{projectName:'frontend-integration',results:[]}]}]})
+ assert.equal(detail.networkMode,'mocked')
+})
+
 test('keyless CI setup reaches real private directory and disk budget preparation without mounting',async t=>{
  const p=await temp(t),action=await fs.readFile('.github/actions/preview-setup/action.yml','utf8'),workflow=await fs.readFile('.github/workflows/ci.yaml','utf8')
  assert.doesNotMatch(action+workflow,/evidence-public-key|STARTER_PREVIEW_EVIDENCE_PUBLIC_KEY|preview-evidence/)
