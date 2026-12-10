@@ -62,7 +62,7 @@ func setupScopes(t *testing.T, scopes []string, modes ...bool) *fixture {
 	platform, e := a.Init(context.Background(), identityadmin.AccountInput{Username: "platform", DisplayName: "平台管理员", TemporaryPassword: oldPassword, Reason: "disposable fixture"})
 	must(t, e)
 	ctx := identity.WithAuthentication(identity.WithPrincipal(context.Background(), identity.GVA(platform.ID)), identity.AuthenticationInfo{Kind: "local"})
-	key := []byte("01234567890123456789012345678901")
+	key := []byte(strings.Repeat("o", identitystore.EncryptionKeyBytes))
 	vault, e := identitystore.NewVault(key)
 	must(t, e)
 	pv, e := providers.New(a, vault, oidchttp.Policy{Development: true})
@@ -541,7 +541,7 @@ func TestConcurrentProvidersCannotRemoveLastAdministratorLogin(t *testing.T) {
 		_, e = f.admin.SetPlatformAssignments(f.ctx, account, identityadmin.PlatformSetInput{RoleIDs: []string{roles[0].ID}, AssignmentVersion: 1, Reason: "verified external administrator"})
 		must(t, e)
 	}
-	key := []byte("01234567890123456789012345678901")
+	key := []byte(strings.Repeat("o", identitystore.EncryptionKeyBytes))
 	vault, e := identitystore.NewVault(key)
 	must(t, e)
 	strict := identityadmin.New(f.db, access.CoreCatalog(), "oidc", false)

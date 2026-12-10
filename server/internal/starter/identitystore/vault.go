@@ -32,7 +32,7 @@ func KeyID(key []byte) string { h := sha256.Sum256(key); return hex.EncodeToStri
 func NewVault(primary []byte, previous ...[]byte) (*Vault, error) {
 	v := &Vault{keys: map[string]cipher.AEAD{}, macKey: append([]byte(nil), primary...)}
 	for _, key := range append([][]byte{primary}, previous...) {
-		if len(key) != 32 {
+		if len(key) != EncryptionKeyBytes {
 			return nil, ErrCipher
 		}
 		block, err := aes.NewCipher(key)

@@ -1,4 +1,5 @@
 import { json, fixturePassword, tenantBase } from './helpers/identity.js'
+import { sessionCookieName } from '../../scripts/runtime-env/identity-contract.mjs'
 import { signOut } from './helpers/account.js'
 import { test, expect } from './support/owned-browser.js'
 import { changeLiveAccount as accountState } from '../../scripts/runtime-env/account-state.mjs'
@@ -7,7 +8,7 @@ async function rowAction(page, name, action) {
   await page.getByRole('button', { name: `“${name}”的更多操作`, exact: true }).filter({ visible: true }).click()
   await page.getByRole('menuitem', { name: action, exact: true }).filter({ visible: true }).click()
 }
-const cookieName = process.env.STARTER_E2E_STRICT_TLS === '1' ? '__Host-starter_oidc' : 'starter_oidc'
+const cookieName = sessionCookieName(process.env.STARTER_E2E_STRICT_TLS === '1')
 const realm = new URL(process.env.STARTER_E2E_KEYCLOAK_ISSUER).pathname.split('/').at(-1)
 const idpUsername = process.env.STARTER_E2E_KEYCLOAK_ADMIN_USERNAME || 'starter-ci-admin'
 const idpPassword = process.env.STARTER_E2E_KEYCLOAK_ADMIN_PASSWORD || 'starter-ci-admin-password'

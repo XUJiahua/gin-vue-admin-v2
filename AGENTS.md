@@ -71,6 +71,8 @@ This matrix changes only local acceptance: every PR still requires all applicabl
 and `starter-gate` on the exact final HEAD, plus independent source review before merge.
 The complete verify entry point and CI execution remain unchanged; local selection does not select a CI lane.
 
+macOS 本地限制与已批准的适配见 [testing.md](docs/starter/testing.md#macos-本地说明)。
+
 ## Business invariants
 
 - A business service accepts context and obtains identity with `identity.FromContext`.

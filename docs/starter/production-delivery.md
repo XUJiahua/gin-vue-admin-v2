@@ -62,7 +62,7 @@ owner 由部署 secret 隔离，不注入 HTTP 容器。运行账号按固定清
 | --- | --- |
 | / | 真实嵌入前端，默认业务登录，无自动授权 |
 | /api/health | 独立liveness，不访问数据库 |
-| /readyz | 2秒预算，DB/ledger/必需store与INSERT权限检查；失败只返回503 unavailable |
+| /readyz | 2秒预算，DB/ledger/各store必需权限检查，按runtime-grants.sql区分硬删除/软删除；不要求客户/附件物理DELETE，失败只返回503 unavailable |
 | /metrics | 独立X-Starter-Observe-Token；无业务会话替代，代理不得公开注入此token |
 | 所有请求 | 服务端X-Request-ID，合法traceparent关联；脱敏method/匹配route/status/时长JSON日志 |
 

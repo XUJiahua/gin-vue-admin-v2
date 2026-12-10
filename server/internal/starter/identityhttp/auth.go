@@ -11,6 +11,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/access"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identity"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identityadmin"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identitystore"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/oidcauth"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/passwordauth"
 	"github.com/gin-gonic/gin"
@@ -95,10 +96,10 @@ func NewAuth(in AuthOptions) *Auth {
 	if u != nil && u.Host != "" {
 		origin = u.Scheme + "://" + u.Host
 	}
-	cookie, flow := "starter_oidc", "starter_oidc_flow"
+	cookie, flow := identitystore.OIDCCookieName, identitystore.OIDCFlowCookieName
 	if in.Secure {
-		cookie = "__Host-" + cookie
-		flow = "__Host-" + flow
+		cookie = identitystore.SecureCookiePrefix + cookie
+		flow = identitystore.SecureCookiePrefix + flow
 	}
 	if in.Log == nil {
 		in.Log = zap.NewNop()

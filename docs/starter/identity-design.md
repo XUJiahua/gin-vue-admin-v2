@@ -686,3 +686,44 @@ safeurl兼容性已核对源码：URL检查在WrappedClient.Do、建连检查在
 实施依赖清理：默认 `go mod tidy` 删除源码不再使用的 golang-jwt/jwt/v5，以及无直接源码用途的旧 indirect require；完整变化与测试闭包校验更新见 [运行依赖](runtime-dependencies.md)。使用默认和 readonly 模式测试，`go mod tidy -diff` 应无差异。
 
 兼容标记：身份替换移除了旧成员范围上限，生成服务的授权语义因此升级为 `tenant-permissions-v2`，foundation compatibilityMajor 从4升5；manifest 字段格式仍为 starter-crud/v2。仅当前新库/当前下游，不提供旧 policy reader 或自动迁移/授权。所有当前示例与精确重放同步；历史 plans 字节保留。
+
+### 退役标识符守卫清单
+
+以下历史名称只用于拒绝回归及明确的负控测试。守卫扫描生产源码和测试，迁移历史SQL保留原字节；不提供路径通配例外或行内豁免。CLI负控从本清单读取，迁移负控从历史SQL读取，避免测试再次固化退役接口。Cookie名与加密密钥字节数以 `identitystore/contract.go` 为唯一产品来源。
+
+<!-- starter-retired-identifiers -->
+```json
+{
+  "oldMeField": "memberships",
+  "retiredCookieName": "starter_session",
+  "identifiers": [
+    "starter_session",
+    "sys_users",
+    "member-manager-grant",
+    "access-apply"
+  ],
+  "retiredCommands": [
+    "access-check",
+    "access-apply",
+    "account-check",
+    "account-apply",
+    "grant",
+    "seed",
+    "bind",
+    "unbind",
+    "member-manager-grant",
+    "member-manager-revoke"
+  ],
+  "oldCapabilityFields": [
+    "memberManagement",
+    "attachments",
+    "customers",
+    "projects",
+    "workorders",
+    "members",
+    "managedTenants",
+    "namespaces"
+  ]
+}
+```
+<!-- end-starter-retired-identifiers -->

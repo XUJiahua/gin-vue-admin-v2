@@ -228,7 +228,7 @@ func main() {
 		cfg.Starter.OIDC.PublicBaseURL = "http://127.0.0.1:" + webPort() + "/api"
 		for _, key := range []string{"STARTER_PROVIDER_SECRET_KEY", "STARTER_SESSION_KEY"} {
 			if os.Getenv(key) == "" {
-				value := make([]byte, 32)
+				value := make([]byte, identitystore.EncryptionKeyBytes)
 				_, err := rand.Read(value)
 				must(err)
 				must(os.Setenv(key, base64.StdEncoding.EncodeToString(value)))

@@ -13,8 +13,8 @@
 
 ## 影响范围与排除项
 
-- 本阶段只交付 [设计](../../../../docs/starter/identity-design.md) 与其 SQL 草案，登记需求并本地 commit；不推送、不开 PR、不进入实现。
-- 不改运行代码、真实迁移、现行安全约定或验证执行；不启动长期服务，不使用用户保留的 18888–18890、28180–28185 端口。
+- 设计已获确认并进入实施；当前交付产品、迁移、原套件/生产制品验证与PR #41 CI收敛。新增[复盘](starter-identity-tenancy-retro.md)、退役标识符守卫及macOS测试说明。
+- 不做旧身份兼容、SCIM、外部角色映射、IdP人员代管；不修改历史迁移、不安装依赖、不碰共享node_modules或其他任务资源。保留18888–18890、28180–28185端口。
 - 后续涉及 Go/Gin/GORM、Vue/Element Plus、schema、离线初始化、生成器与独立验收；保留上游 module 名称。不提供旧授权兼容或生产数据自动导入。
 
 ## 已确认约束
@@ -193,3 +193,16 @@
 - 扩大诊断共98项：74通过；其中4项fresh-application误用普通dev fixture（缺shell人员/stocktasks），不作产品结论；13项product-experience暴露旧登录等待/私有适配器未传密码，改用公共新模型signIn；其余旧成员标题、租户chooser、owner标识以及附件菜单切换适配。修复后最小复验25项通过、附件只读另1项通过；OIDC五项完整通过。纯mock外来租户测试仍证明无foreign请求，并新增正向alpha列表请求；不兼容capabilities测试发现enabledModules元素未校验的产品边界缺口，修复严格字符串/格式/去重，负控通过。
 - 原有角色导航单测仅保留明确伪造旧memberships/managedTenants的负控，其余fixture删去旧结构；生产前端全局无旧结构访问。52state与lint通过。独立增量源码复核无阻断（未代替浏览器/容器/最终SHA验收）。
 - 本修复批次将固定为单一候选提交；后续测试证据/资源清单与最终SHA记现有PR，避免验证期间改动候选。新候选需新库、新Keycloak、四模块列表与九流程预览；CI未绿前保持draft。
+
+### run 48551692146 收敛批次（开发中）
+
+- 仓库所有者XUJiahua已于2026-12-10T11:45:48Z亲手标记PR为ready，用户确认保持，不再改draft。候选e728ecd2已推送；本批次等该run结束，集中修复后仅一次提交推送。
+- 生产容器已能启动，但runtime.starterReady对客户/附件错误要求物理DELETE，实际runtime-grants有意只给SELECT/INSERT/UPDATE（软删除），因此readyz503。CI strict-tls/default-shape artifact与preview-manager日志明确同因；不归因于CA/网络，也不放宽probe精确200/类型/制品身份检查。不增加SQL授权/迁移/依赖，修正产品的必需操作集合。生产交付约定同步。
+- 扩充现有真实PG runtime-role回归：实际部署SQL正控下GET readyz200；逐项撤identity audit/business audit/customer/attachment INSERT，readyz503但health200，恢复后200。修复前该新增断言真实失败（503而非200），修复后通过；在私有源副本跳过必需权限拒绝的变异被200而非503断言检出。每次独占PG按完整ID+owner标签finally清理，证据/private/tmp/starter-identity-ci-repro/pg-runtime-ready-readiness-{before,after,mutant}.log。
+- frontend公开result仅定位owner CRUD首例，原始失败断言未发布；本机旧例慢动画重复3/3通过，不能声称重现了CI断言。补真实POST/PATCH200、对话框完全关闭、旧菜单消失后再操作，不降低CRUD/越权/跨租户/撤销断言。三例全套慢动画重复9/9通过，仍须新CI验证。
+- 操作偏差：诊断Vite一次未设cacheDir，写入共享node_modules/.vite优化缓存；未安装或修改包内容。已按PID/命令/cwd停止该进程，改为/private/tmp/starter-identity-ci-repro/vite-cache后单独启动。共享缓存不删除，避免影响其他worktree；后续冻结预览显式使用私有cacheDir。
+- 本批次scope：产品就绪权限检查、现有PG正负控与浏览器顺序；排除业务授权/DDL/schema/密钥默认值/依赖变更。继续沿设计AC17/24/26/31及原权限矩阵，schema无变化。验证：受影响Go/PG回归与变异、原app浏览器最小复验、现有release/Docker精确readyz与health；最终新SHA/新库/新Keycloak九流程、独立增量review以及完整LinuxCI。
+
+- 用户追加A/B/C：[复盘](starter-identity-tenancy-retro.md)及索引；退役守卫覆盖源码/测试并接现有verify-backend（含format-only），白名单仅两处历史SQL目录，设计清单不作为生产源码；Cookie名与EncryptionKeyBytes以identitystore/contract.go为唯一来源，Go/浏览器/fixture引用；testing.md汇总macOS限制，AGENTS只加一行链接。后续Linux lane入口、脚本ts-check/tsc/lint、CI脱敏失败摘要列独立待办，不在本PR安装依赖。
+
+- 本轮最终9个job失败（含fresh-verify），17个通过；集中readyz、frontend与A/B/C后再推送。退役guard 3/3（含私有fixture真实CLI退出1）、Cookie日志与trusted helper2/2、52state/lint、module-install2/2通过；迁移提取负控排除同次重建表后migrate race通过，其他受影响Go包通过。独立A/B/C增量review无阻断，值/权限/历史SQL/依赖未变；词法guard不替代源码评审。候选提交后再记录固定SHA运行证据于PR；产品就绪改动要求新库/新Keycloak重建冻结预览。

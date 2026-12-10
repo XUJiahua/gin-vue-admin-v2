@@ -2,13 +2,16 @@ package main
 
 import (
 	"context"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"strings"
 	"testing"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/migrate"
+	starterruntime "github.com/flipped-aurora/gin-vue-admin/server/internal/starter/runtime"
 	"github.com/google/uuid"
+	"go.uber.org/zap"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -100,6 +103,37 @@ func TestRuntimeRoleCurrentSchemaAndExcessGrants(t *testing.T) {
 	}
 	if e := runtimeRole(context.Background(), owner); e == nil {
 		t.Fatal("operator credentials accepted")
+	}
+	// Startup alone is insufficient: the real production readiness route must
+	// accept exactly the deployed grants, including soft-delete business tables.
+	t.Setenv("STARTER_ROLE_TEST_OBSERVE", strings.Repeat("o", 40))
+	cfg, e := readConfig(func(key string) string {
+		return map[string]string{"STARTER_LISTEN": "127.0.0.1:18904", "STARTER_PUBLIC_URL": "http://127.0.0.1:18904", "STARTER_DATABASE_DSN": address.String(), "STARTER_LOOPBACK_TEST": "1", "STARTER_OBSERVE_TOKEN": strings.Repeat("o", 40)}[key]
+	})
+	if e != nil {
+		t.Fatal(e)
+	}
+	cfg.Server.Starter.ObserveTokenEnv = "STARTER_ROLE_TEST_OBSERVE"
+	engine, e := starterruntime.New(runtime, cfg.Server, zap.NewNop())
+	if e != nil {
+		t.Fatal(e)
+	}
+	probe := func(path string, status int) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		engine.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != status {
+			t.Fatalf("%s status=%d, want %d", path, w.Code, status)
+		}
+	}
+	probe("/api/health", 200)
+	probe("/readyz", 200)
+	for _, table := range []string{"starter_identity_audit_events", "starter_audit_events", "starter_customers", "starter_attachments"} {
+		exec(owner, "REVOKE INSERT ON "+table+` FROM "`+app+`"`)
+		probe("/readyz", 503)
+		probe("/api/health", 200)
+		exec(owner, "GRANT INSERT ON "+table+` TO "`+app+`"`)
+		probe("/readyz", 200)
 	}
 	for _, grant := range []string{
 		"INSERT ON starter_v2_schema_migrations", "UPDATE (checksum) ON starter_v2_schema_migrations",

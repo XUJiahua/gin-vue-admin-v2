@@ -1,14 +1,18 @@
 package identitystore
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"strings"
 	"testing"
 )
 
 func TestVaultOwnerPurposeTamperRotationAndRandomNonce(t *testing.T) {
-	old := []byte("01234567890123456789012345678901")
-	next := []byte("abcdefghijklmnopqrstuvwxyzABCDEF")
+	if EncryptionKeyBytes != sha256.Size {
+		t.Fatal("vault requires AES-256 key material")
+	}
+	old := []byte(strings.Repeat("o", EncryptionKeyBytes))
+	next := []byte(strings.Repeat("n", EncryptionKeyBytes))
 	v, e := NewVault(old)
 	if e != nil {
 		t.Fatal(e)

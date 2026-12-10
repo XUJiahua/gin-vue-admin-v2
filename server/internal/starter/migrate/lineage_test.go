@@ -23,7 +23,7 @@ func TestIndependentFreshLineage(t *testing.T) {
 			t.Fatal("missing", table)
 		}
 	}
-	for _, table := range []string{"sys_users", "jwt_blacklists", "starter_memberships", "starter_access_namespaces", "starter_identity_bindings", "starter_account_provisions", "sys_base_menus", "sys_authorities", "casbin_rule", "starter_platform_admins", "starter_legacy_seeds", "starter_legacy_schema_migrations", "starter_schema_migrations"} {
+	for _, table := range append(replacedTables(t), "sys_base_menus", "sys_authorities", "casbin_rule", "starter_platform_admins", "starter_legacy_seeds", "starter_legacy_schema_migrations", "starter_schema_migrations") {
 		if db.Migrator().HasTable(table) {
 			t.Fatal("retired schema installed", table)
 		}

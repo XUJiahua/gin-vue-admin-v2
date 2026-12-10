@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/testutil"
 	"os"
 	"path/filepath"
 	"strings"
@@ -36,7 +37,7 @@ func TestInitOnlyOnceAndNoRetiredOfflineAuthorization(t *testing.T) {
 	if e = invoke("init", args...); e == nil {
 		t.Fatal("reinitialization accepted")
 	}
-	for _, command := range []string{"access-check", "access-apply", "account-check", "account-apply", "grant", "seed", "bind", "unbind", "member-manager-grant", "member-manager-revoke"} {
+	for _, command := range testutil.RetiredCommands(t) {
 		if e = invoke(command); e == nil {
 			t.Fatalf("retired command accepted %s", command)
 		}

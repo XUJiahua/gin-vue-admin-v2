@@ -1,3 +1,4 @@
+import { retiredContract } from '../../../scripts/retired-identity-contract.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { defineModule, collectPages, canEnter, navigationPages } from '../../src/starter/modules/registry.js'
@@ -11,7 +12,7 @@ test('reject duplicate registrations and unsafe declarations', () => {
 test('navigation uses final effective actions, never membership or manager hints', () => {
   for (const readScope of ['none', 'own', 'tenant']) for (const createScope of ['none', 'own']) {
     const actions = { ...(readScope === 'none' ? {} : { read: readScope }), ...(createScope === 'none' ? {} : { create: createScope }) }
-    const context = { memberships: [{ tenantId: 'a', readScope: 'tenant', writeScope: 'tenant' }], capabilities: { enabledModules: ['widgets'], managedTenants: ['a'], spaces: [{ kind: 'tenant', tenantId: 'a', actions: { widgets: actions } }] } }
+    const context = { [retiredContract().oldMeField]: [{ tenantId: 'a', readScope: 'tenant', writeScope: 'tenant' }], capabilities: { enabledModules: ['widgets'], managedTenants: ['a'], spaces: [{ kind: 'tenant', tenantId: 'a', actions: { widgets: actions } }] } }
     assert.equal(canEnter({ ...page, module: 'widgets' }, context, 'a'), readScope !== 'none' || createScope !== 'none')
     assert.equal(canEnter({ ...page, module: 'widgets', entry: 'dataReadable' }, context, 'a'), readScope !== 'none')
     assert.equal(canEnter({ ...page, module: 'widgets', entry: 'dataCreatable' }, context, 'a'), createScope !== 'none')

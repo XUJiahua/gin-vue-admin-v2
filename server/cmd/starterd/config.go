@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/config"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identitystore"
 )
 
 type runtimeConfig struct {
@@ -133,8 +134,8 @@ func readConfig(env func(string) string) (runtimeConfig, error) {
 				name = defaults[i]
 			}
 			key, decodeErr := base64.StdEncoding.DecodeString(env(name))
-			if decodeErr != nil || len(key) != 32 {
-				return r, fmt.Errorf("identity encryption key environment variable %s must contain base64 of 32 bytes", name)
+			if decodeErr != nil || len(key) != identitystore.EncryptionKeyBytes {
+				return r, fmt.Errorf("identity encryption key environment variable %s must contain base64 of %d bytes", name, identitystore.EncryptionKeyBytes)
 			}
 			if i == 1 && string(previous) == string(key) {
 				return r, fmt.Errorf("provider and session encryption keys must differ")

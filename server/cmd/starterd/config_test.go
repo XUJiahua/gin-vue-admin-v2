@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/base64"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identitystore"
 	"strings"
 	"testing"
 )
@@ -45,7 +47,7 @@ func TestProductionOIDCRequiresExplicitDistinctKeysBeforeDatabase(t *testing.T) 
 	if e := read(); e == nil || !strings.Contains(e.Error(), "STARTER_PROVIDER_SECRET_KEY") {
 		t.Fatal("missing provider key must have a clear error")
 	}
-	base["STARTER_PROVIDER_SECRET_KEY"] = "cHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHA="
+	base["STARTER_PROVIDER_SECRET_KEY"] = base64.StdEncoding.EncodeToString([]byte(strings.Repeat("p", identitystore.EncryptionKeyBytes)))
 	if e := read(); e == nil || !strings.Contains(e.Error(), "STARTER_SESSION_KEY") {
 		t.Fatal("missing session key must have a clear error")
 	}
@@ -53,7 +55,7 @@ func TestProductionOIDCRequiresExplicitDistinctKeysBeforeDatabase(t *testing.T) 
 	if e := read(); e == nil || !strings.Contains(e.Error(), "must differ") {
 		t.Fatal("equal keys accepted")
 	}
-	base["STARTER_SESSION_KEY"] = "c3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3M="
+	base["STARTER_SESSION_KEY"] = base64.StdEncoding.EncodeToString([]byte(strings.Repeat("s", identitystore.EncryptionKeyBytes)))
 	if e := read(); e != nil {
 		t.Fatal(e)
 	}

@@ -134,3 +134,14 @@ node scripts/verify-native-default.mjs --orca --artifact /absolute/qualitytasks-
 原生任务默认使用本任务辅助端口31970、独立X191/X192，先检查占用并记录owner。Orca wrapper创建0700 runtime中的专属Pulse Unix socket和null sink，finally只停自己的进程；没有系统pulseaudio时可显式提供 `STARTER_NATIVE_PULSE_BINARY`/`STARTER_NATIVE_PULSE_MODULES`/对应私有LD_LIBRARY_PATH。既有桌面声音服务、信任库与用户预览不改。完整读屏SPEECH OUTPUT与非静音音频两项都必须实际验证。
 
 显式性能job：`STARTER_PERFORMANCE_REPORT=/private/new-report.json go test -count=1 -run '^TestProductQueryPerformance$' ./internal/starter/runtime`（cwd server；PG另从私有文件设置STARTER_TEST_POSTGRES_DSN）。未给report时只明确skip该性能job，不计性能通过或安全分母；固定28+14+query12没有skip。输出含60/10000、own/tenant、首次/20次median/p95、EXPLAIN与工具信息；first表示候选查询首次调用，之前已执行基线，不称冷缓存。生产浏览器/双语言和资源开销另列。
+
+## macOS 本地说明
+
+本节记录本机差异，不能据此放宽Linux CI或安全检查。只用已安装工具；不改全局PATH/shell配置、不安装软件，不在共享node_modules安装/修改包。私有快照的Vite须显式设置cacheDir到该任务私有目录，避免默认写共享node_modules/.vite。
+
+- `/var`是指向`/private/var`的符号链接；无参数`mktemp -d`默认可能生成/var/folders路径，生成器会按祖先必须真实目录的安全检查拒绝。用户提供的`/private/tmp/starter-ux/shim/mktemp`仅把这一种调用转到/private/tmp，其余原样转发；不修改生成器。此机器已批准的命令为`PATH=/private/tmp/starter-ux/shim:$PATH bash scripts/verify-generated.sh`，只影响该进程，Linux CI不需要shim。
+- `/bin/bash`为3.2，没有EPOCHREALTIME。verify.sh入口及该计时未本地覆盖（来自upstream d170981c9），不安装Bash、不改入口，按脚本清单逐个执行同SHA/同参数的可运行子检查并记录结果。
+- 使用tarfile安全提取`filter='data'`的`verify-snapshot-mutant.py`、`measure-cleanup.py`需要Python≥3.12；不要用系统Python3.9声称完成验收。此机器可显式调用已安装的`/opt/homebrew/bin/python3`，不改PATH或安装Python。
+- 仓库锁定@playwright/test/playwright-core 1.61.1，browsers.json要求chromium1228；本机只有1248缓存。这不是脚本解析到另一副本。CI按锁执行playwright install。当地证据可显式设置`PLAYWRIGHT_BROWSERS_PATH=/Users/administrator/Library/Caches/ms-playwright`及`PLAYWRIGHT_CHROMIUM_EXECUTABLE=/Users/administrator/Library/Caches/ms-playwright/chromium-1248/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing`。含空格值须shell引用；脚本仅在设置该变量时传executablePath，不硬编码路径、不下载浏览器。报告注明使用1248。
+- Docker Desktop的host网络位于Linux VM内；Mac主机curl不一定能访问容器loopback。生产容器验证须用本任务独占探针加入精确容器network namespace，仍分别检查`/api/health`与`/readyz`，不只验证容器running。CA证书文件路径也与Linux不同；本地构建调用适配不能替代Linux原制品/TLS/backup/restore流程。
+- Linux `/proc`进程身份、flock、GNU `du -sb`/bounded tmpfs预算、非法UTF-8文件名检查无法作为macOS等价结果；非法文件名会EILSEQ，完整manager/runtime/lifecycle及对应CI lane交Linux验证。逐项报告未覆盖，不跳过断言换绿。

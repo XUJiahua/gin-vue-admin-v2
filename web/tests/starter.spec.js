@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test'
 
 // Row actions live in a per-record menu whose trigger names the record.
 async function rowAction(page, name, action) {
+  await expect(page.getByRole('menu').filter({ visible: true })).toHaveCount(0)
   await page.getByRole('button', { name: `“${name}”的更多操作`, exact: true }).filter({ visible: true }).click()
   await page.getByRole('menuitem', { name: action, exact: true }).filter({ visible: true }).click()
 }
@@ -21,12 +22,18 @@ test('authenticated owner CRUD and tenant switch', async ({ page }) => {
   await expect(page.getByText('Beta confidential')).toHaveCount(0)
   await page.getByRole('button', { name: '新建项目' }).click()
   await page.getByRole('dialog').getByRole('textbox').fill('Browser project')
+  const created = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/starter/tenants/alpha/projects')
   await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认|保存/i }).click()
+  expect((await created).status()).toBe(200)
+  await expect(page.getByRole('dialog')).toBeHidden()
   await expect(page.getByRole('cell', { name: 'Browser project', exact: true })).toBeVisible()
   await expect(page.getByRole('status').filter({ hasText: '已新建项目“Browser project”。' })).toBeVisible()
   await rowAction(page, 'Browser project', '编辑')
   await page.getByRole('dialog').getByRole('textbox').fill('Browser revised')
+  const updated = page.waitForResponse(response => response.request().method() === 'PATCH' && new URL(response.url()).pathname.startsWith('/api/starter/tenants/alpha/projects/'))
   await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认|保存/i }).click()
+  expect((await updated).status()).toBe(200)
+  await expect(page.getByRole('dialog')).toBeHidden()
   await expect(page.getByRole('cell', { name: 'Browser revised', exact: true })).toBeVisible()
   await rowAction(page, 'Browser revised', '删除')
   await expect(page.getByRole('dialog')).toContainText('Browser revised')

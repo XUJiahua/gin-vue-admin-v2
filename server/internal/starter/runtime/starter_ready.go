@@ -37,7 +37,9 @@ func (r *Runtime) starterReady(ctx context.Context) error {
 		switch table {
 		case "starter_identity_settings":
 			operations = []string{"SELECT", "UPDATE"}
-		case "starter_oidc_providers", "starter_accounts", "starter_tenants":
+		// These stores are updated/soft-deleted; deployment grants intentionally
+		// exclude physical DELETE. Readiness must not demand excess privileges.
+		case "starter_oidc_providers", "starter_accounts", "starter_tenants", "starter_customers", "starter_attachments":
 			operations = []string{"SELECT", "INSERT", "UPDATE"}
 		case "starter_identity_audit_events", "starter_audit_events":
 			operations = []string{"SELECT", "INSERT"}

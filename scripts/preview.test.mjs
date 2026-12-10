@@ -1,3 +1,5 @@
+import {sessionCookieName,secureCookiePrefix} from './runtime-env/identity-contract.mjs'
+import {retiredContract} from './retired-identity-contract.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as fs from 'node:fs/promises'
@@ -36,7 +38,7 @@ test('trusted HTTP helper accepts only explicitly expected empty 204 and rejects
 test('service log publication rejects current and retired external cookie names',async t=>{
  const {publishServiceLogs}=await import('./runtime-env/evidence.mjs'),root=await temp(t),runtime=join(root,'runtime'),evidence=join(root,'evidence')
  await fs.mkdir(runtime);await fs.mkdir(evidence)
- for(const name of ['starter_oidc','__Host-starter_oidc','starter_session','__Host-starter_session']){
+ for(const name of [sessionCookieName(false),sessionCookieName(true),retiredContract().retiredCookieName,secureCookiePrefix+retiredContract().retiredCookieName]){
   await fs.writeFile(join(runtime,'service.log'),`${name}=private-cookie-value`)
   await assert.rejects(publishServiceLogs({root},evidence,[]),/redaction failed/)
   assert.deepEqual(await fs.readdir(evidence),[])

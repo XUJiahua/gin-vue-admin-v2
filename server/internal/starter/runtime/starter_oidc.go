@@ -21,8 +21,8 @@ func vaultFromEnv(name string, required bool) (*identitystore.Vault, error) {
 		return nil, nil
 	}
 	key, e := base64.StdEncoding.DecodeString(raw)
-	if e != nil || len(key) != 32 {
-		return nil, fmt.Errorf("identity encryption key environment variable %s must contain base64 of 32 bytes", name)
+	if e != nil || len(key) != identitystore.EncryptionKeyBytes {
+		return nil, fmt.Errorf("identity encryption key environment variable %s must contain base64 of %d bytes", name, identitystore.EncryptionKeyBytes)
 	}
 	return identitystore.NewVault(key)
 }

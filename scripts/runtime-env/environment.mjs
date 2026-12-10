@@ -1,3 +1,4 @@
+import {encryptionKeyBytes} from './identity-contract.mjs'
 import {collectBuilds} from './retention.mjs'
 import {recordRuntimeFailure} from './runtime-failure.mjs'
 import {suites} from './suites.mjs'
@@ -110,7 +111,7 @@ export class Environment {
   if(await exists(file))env=await json(file)
   else {
    env={STARTER_LISTEN:`127.0.0.1:${d.slot}`,STARTER_PUBLIC_URL:d.origins.local,STARTER_LOOPBACK_TEST:'1',STARTER_DATABASE_DSN:d.dataset.appDSN,STARTER_OBSERVE_TOKEN:randomBytes(32).toString('hex'),STARTER_PREVIEW_INSTANCE:d.instanceId}
-   if(d.tls){delete env.STARTER_LOOPBACK_TEST;env.SSL_CERT_FILE='/tls/ca.crt';if(d.idp){env.STARTER_AUTH_MODE='mixed';env.STARTER_SESSION_KEY=randomBytes(32).toString('base64');env.STARTER_PROVIDER_SECRET_KEY=randomBytes(32).toString('base64');env.STARTER_OIDC_CONFIG='/tls/oidc.json'}}
+   if(d.tls){delete env.STARTER_LOOPBACK_TEST;env.SSL_CERT_FILE='/tls/ca.crt';if(d.idp){env.STARTER_AUTH_MODE='mixed';env.STARTER_SESSION_KEY=randomBytes(encryptionKeyBytes).toString('base64');env.STARTER_PROVIDER_SECRET_KEY=randomBytes(encryptionKeyBytes).toString('base64');env.STARTER_OIDC_CONFIG='/tls/oidc.json'}}
    await write(file,env)
   }
   if(d.tls)await resumeTLS(this,d)

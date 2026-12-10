@@ -2,7 +2,9 @@
 
 ## Active
 
-- [Starter 账号、租户与授权重设计](active/starter-identity-tenancy-redesign.md)：设计阶段；文档与 SQL 草案，本地提交后等待确认再实施。
+- [身份体系替换复盘](active/starter-identity-tenancy-retro.md)：退役守卫已实施；Linux本地入口、脚本类型检查、CI脱敏摘要待单独任务。
+
+- [Starter 账号、租户与授权重设计](active/starter-identity-tenancy-redesign.md)：实施与CI收敛；PR #41。
 
 - [Starter 独立化](active/starter-only-cleanup.md)
 

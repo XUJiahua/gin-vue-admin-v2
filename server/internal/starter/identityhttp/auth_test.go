@@ -10,6 +10,7 @@ import (
 
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/access"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identityadmin"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identitystore"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/migrate"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/oidcauth"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/oidchttp"
@@ -79,7 +80,7 @@ func TestCookiePrecedenceOriginAndRestrictedBoundary(t *testing.T) {
 	if got := request("GET", "/api/protected", formal.Token, "", "", ""); got.Code != 204 {
 		t.Fatal(got.Code)
 	}
-	for _, cookie := range []string{"__Host-starter_oidc=invalid", "__Host-starter_oidc=", "__Host-starter_oidc=one; __Host-starter_oidc=two"} {
+	for _, cookie := range []string{identitystore.SecureCookiePrefix + identitystore.OIDCCookieName + "=invalid", identitystore.SecureCookiePrefix + identitystore.OIDCCookieName + "=", identitystore.SecureCookiePrefix + identitystore.OIDCCookieName + "=one; " + identitystore.SecureCookiePrefix + identitystore.OIDCCookieName + "=two"} {
 		if got := request("GET", "/api/protected", formal.Token, cookie, "", ""); got.Code != 401 {
 			t.Fatal("external cookie fell back to header", got.Code)
 		}
@@ -98,7 +99,7 @@ func TestCookiePrecedenceOriginAndRestrictedBoundary(t *testing.T) {
 	if got := request("GET", "/api/protected", "external.jwt.token", "", "", ""); got.Code != 401 {
 		t.Fatal("direct external token accepted", got.Code)
 	}
-	logout := request("POST", "/api/starter/auth/logout", formal.Token, "__Host-starter_oidc=invalid", "https://starter.example", "")
+	logout := request("POST", "/api/starter/auth/logout", formal.Token, identitystore.SecureCookiePrefix+identitystore.OIDCCookieName+"=invalid", "https://starter.example", "")
 	if logout.Code != 200 {
 		t.Fatal(logout.Code, logout.Body.String())
 	}

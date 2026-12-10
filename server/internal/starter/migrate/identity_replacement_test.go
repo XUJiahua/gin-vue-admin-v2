@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"io/fs"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +13,43 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/testutil"
 	"gorm.io/gorm"
 )
+
+// The historical SQL is the only source of retired table identifiers. Assert
+// every retired table, and preserve the old account data-refusal negative case.
+func replacedTables(t *testing.T) []string {
+	t.Helper()
+	raw, e := source.ReadFile("sql/0012_identity_tenancy.sql")
+	if e != nil {
+		t.Fatal(e)
+	}
+	matches := regexp.MustCompile(`(?m)^DROP TABLE ([a-z_]+);`).FindAllStringSubmatch(string(raw), -1)
+	if len(matches) == 0 {
+		t.Fatal("missing replacement drop inventory")
+	}
+	var names []string
+	recreated := map[string]bool{}
+	for _, match := range regexp.MustCompile(`(?m)^CREATE TABLE ([a-z_]+) \(`).FindAllStringSubmatch(string(raw), -1) {
+		recreated[match[1]] = true
+	}
+	for _, match := range matches {
+		if !recreated[match[1]] {
+			names = append(names, match[1])
+		}
+	}
+	return names
+}
+func priorAccountTable(t *testing.T, dialect string) string {
+	t.Helper()
+	raw, e := source.ReadFile("sql/v2/0001_accounts_" + dialect + ".sql")
+	if e != nil {
+		t.Fatal(e)
+	}
+	match := regexp.MustCompile(`(?m)^CREATE TABLE ([a-z_]+) \(`).FindStringSubmatch(string(raw))
+	if len(match) != 2 {
+		t.Fatal("missing historical account table")
+	}
+	return match[1]
+}
 
 func beforeIdentity(t *testing.T) *gorm.DB {
 	t.Helper()
@@ -60,7 +98,7 @@ func TestIdentityReplacementFreshCatalogAndSlug(t *testing.T) {
 	if err := Check(context.Background(), db); err != nil {
 		t.Fatal(err)
 	}
-	for _, table := range []string{"sys_users", "jwt_blacklists", "starter_memberships", "starter_access_profiles", "starter_identity_bindings"} {
+	for _, table := range replacedTables(t) {
 		if db.Migrator().HasTable(table) {
 			t.Fatalf("obsolete table %s", table)
 		}
@@ -78,16 +116,20 @@ func TestIdentityReplacementFreshCatalogAndSlug(t *testing.T) {
 }
 
 func TestIdentityReplacementRejectsNonemptyWithoutDropping(t *testing.T) {
-	for _, table := range []string{"sys_users", "starter_access_namespaces", "starter_projects"} {
+	for _, kind := range []string{"account", "namespace", "project"} {
+		table := map[string]string{"account": priorAccountTable(t, "sqlite"), "namespace": "starter_access_namespaces", "project": "starter_projects"}[kind]
 		t.Run(table, func(t *testing.T) {
 			db := beforeIdentity(t)
+			if kind == "account" {
+				table = priorAccountTable(t, db.Dialector.Name())
+			}
 			var err error
-			switch table {
-			case "sys_users":
-				err = db.Exec("INSERT INTO sys_users (uuid,username,password,nick_name,enable,created_at,updated_at) VALUES ('test-id','test-user','hash','Test',1,?,?)", time.Now(), time.Now()).Error
-			case "starter_access_namespaces":
+			switch kind {
+			case "account":
+				err = db.Exec("INSERT INTO "+table+" (uuid,username,password,nick_name,enable,created_at,updated_at) VALUES ('test-id','test-user','hash','Test',1,?,?)", time.Now(), time.Now()).Error
+			case "namespace":
 				err = db.Exec("INSERT INTO starter_access_namespaces (id,kind,tenant_id) VALUES ('platform','platform','')").Error
-			case "starter_projects":
+			case "project":
 				err = db.Exec("INSERT INTO starter_projects (id,tenant_id,owner_id,title,created_at,updated_at) VALUES ('p','alpha','gva:old','Owned record',?,?)", time.Now(), time.Now()).Error
 			}
 			if err != nil {
@@ -96,7 +138,7 @@ func TestIdentityReplacementRejectsNonemptyWithoutDropping(t *testing.T) {
 			if err = Apply(context.Background(), db); err == nil || !strings.Contains(err.Error(), "requires empty") {
 				t.Fatalf("expected refusal, got %v", err)
 			}
-			if !db.Migrator().HasTable("sys_users") || db.Migrator().HasTable("starter_accounts") {
+			if !db.Migrator().HasTable(priorAccountTable(t, db.Dialector.Name())) || db.Migrator().HasTable("starter_accounts") {
 				t.Fatal("partial replacement after refusal")
 			}
 			var n int64
