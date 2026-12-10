@@ -183,13 +183,16 @@ func (s *Service) Create(ctx context.Context, tenant, name, phone string) (Recor
 		if e = validateData(name, phone); e != nil {
 			return e
 		}
-		now := time.Now().UTC()
+		now := time.Now().UTC().Truncate(time.Microsecond)
 		row = Record{ID: uuid.NewString(), TenantID: tenant, OwnerID: p.Subject, Name: name, Phone: phone, Version: 1, CreatedAt: now, UpdatedAt: now}
 		if e = tx.Create(&row).Error; e != nil {
 			return e
 		}
 		return Audit(tx, tenant, p.Subject, "customer.create", row.ID)
 	})
+	if e == nil {
+		e = ownerOf(ctx, s.db, tenant, &row)
+	}
 	return row, e
 }
 func (s *Service) Update(ctx context.Context, tenant, id, name, phone string, version int64) (Record, error) {
@@ -227,7 +230,7 @@ func (s *Service) change(ctx context.Context, tenant, id, name, phone string, ve
 		if row.Version != version {
 			return ErrConflict
 		}
-		now := time.Now().UTC()
+		now := time.Now().UTC().Truncate(time.Microsecond)
 		changes := map[string]any{"version": version + 1, "updated_at": now}
 		action := "customer.update"
 		if remove {
@@ -251,6 +254,9 @@ func (s *Service) change(ctx context.Context, tenant, id, name, phone string, ve
 		row.UpdatedAt = now
 		return Audit(tx, tenant, p.Subject, action, id)
 	})
+	if e == nil {
+		e = ownerOf(ctx, s.db, tenant, &row)
+	}
 	return row, e
 }
 
@@ -267,5 +273,15 @@ func withOwners(ctx context.Context, db *gorm.DB, tenant string, rows []Record) 
 	for i := range rows {
 		rows[i].Owner = owners[rows[i].OwnerID]
 	}
+	return nil
+}
+
+// ownerOf attaches the owner display to a row this caller just wrote, so write responses match reads.
+func ownerOf(ctx context.Context, db *gorm.DB, tenant string, row *Record) error {
+	rows := []Record{*row}
+	if err := withOwners(ctx, db, tenant, rows); err != nil {
+		return err
+	}
+	*row = rows[0]
 	return nil
 }

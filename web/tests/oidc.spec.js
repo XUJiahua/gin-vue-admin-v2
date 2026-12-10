@@ -81,7 +81,8 @@ test('external-only Keycloak browser login, scoped CRUD, CSRF rejection and logo
   await page.getByRole('dialog').getByText('我了解：此上限适用于本租户的全部业务模块', { exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: '保存', exact: true }).click()
   await expect(page.getByRole('dialog')).not.toBeVisible()
-  await expect(page.getByRole('cell', { name: 'gva:00000000-0000-0000-0000-000000000010', exact: true })).toBeVisible()
+  // Member rows show a display name and a compact identifier; the full value names its copy action.
+  await expect(page.getByRole('row').filter({ has: page.getByRole('button', { name: '复制标识 gva:00000000-0000-0000-0000-000000000010', exact: true }) })).toBeVisible()
   await page.getByRole('navigation', { name: '业务导航' }).getByRole('link', { name: '项目管理', exact: true }).click()
   await page.getByRole('button', { name: '新建项目' }).click()
   await page.getByRole('dialog').getByRole('textbox').fill('OIDC project')

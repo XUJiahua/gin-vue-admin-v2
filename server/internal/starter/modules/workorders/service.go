@@ -232,13 +232,16 @@ func (s *Service) Create(ctx context.Context, tenant string, in Input) (Record, 
 		if err != nil {
 			return err
 		}
-		now := time.Now().UTC()
+		now := time.Now().UTC().Truncate(time.Microsecond)
 		row = Record{ID: uuid.NewString(), TenantID: tenant, OwnerID: p.Subject, Title: *in.Title, Status: *in.Status, Priority: *in.Priority, Urgent: *in.Urgent, Version: 1, CreatedAt: now, UpdatedAt: now}
 		if err := tx.Create(&row).Error; err != nil {
 			return err
 		}
 		return audit(tx, tenant, p.Subject, "workorders.create", row.ID)
 	})
+	if err == nil {
+		err = ownerOf(ctx, s.db, tenant, &row)
+	}
 	return row, err
 }
 
@@ -249,7 +252,7 @@ func (s *Service) Update(ctx context.Context, tenant, id string, in Input, versi
 		if err != nil {
 			return err
 		}
-		result := decision.Constrain(tx).Model(&Record{}).Where("id = ? AND tenant_id = ? AND version = ?", id, tenant, version).Updates(map[string]interface{}{"title": *values.Title, "status": *values.Status, "priority": *values.Priority, "urgent": *values.Urgent, "version": version + 1, "updated_at": time.Now().UTC()})
+		result := decision.Constrain(tx).Model(&Record{}).Where("id = ? AND tenant_id = ? AND version = ?", id, tenant, version).Updates(map[string]interface{}{"title": *values.Title, "status": *values.Status, "priority": *values.Priority, "urgent": *values.Urgent, "version": version + 1, "updated_at": time.Now().UTC().Truncate(time.Microsecond)})
 		if result.Error != nil {
 			return result.Error
 		}
@@ -261,6 +264,9 @@ func (s *Service) Update(ctx context.Context, tenant, id string, in Input, versi
 		}
 		return audit(tx, tenant, currentActor(ctx), "workorders.update", id)
 	})
+	if err == nil {
+		err = ownerOf(ctx, s.db, tenant, &row)
+	}
 	return row, err
 }
 
@@ -301,4 +307,14 @@ func (s *Service) mutate(ctx context.Context, tenant, id string, version int64, 
 		}
 		return run(tx, row, scope)
 	})
+}
+
+// ownerOf attaches the owner display to a row this caller just wrote, so write responses match reads.
+func ownerOf(ctx context.Context, db *gorm.DB, tenant string, row *Record) error {
+	rows := []Record{*row}
+	if err := withOwners(ctx, db, tenant, rows); err != nil {
+		return err
+	}
+	*row = rows[0]
+	return nil
 }

@@ -50,7 +50,7 @@ func(s *Service) Activate(ctx context.Context,tenant,id string,version int64)(Re
   if version<1{return ErrInvalid}
   err=decision.Constrain(tx).Clauses(clause.Locking{Strength:"UPDATE"}).Where("id=?",id).Take(&row).Error
   if errors.Is(err,gorm.ErrRecordNotFound){return ErrNotFound};if err!=nil{return err};if row.Version!=version{return ErrConflict}
-  now:=time.Now().UTC()
+  now:=time.Now().UTC().Truncate(time.Microsecond)
   result:=decision.Constrain(tx).Model(&Record{}).Where("id=? AND version=?",id,version).Updates(map[string]any{"enabled":true,"version":version+1,"updated_at":now})
   if result.Error!=nil{return result.Error};if result.RowsAffected!=1{return ErrConflict}
   row.Enabled=true;row.Version++;row.UpdatedAt=now
@@ -68,7 +68,7 @@ func(s *Service) Activate(ctx context.Context,tenant,id string,version int64)(Re
     p=repo/'web/src/api/starter/generated/stocktasks.js';p.write_text(p.read_text()+"\nexport const activate = (tenant, row) => request({ url: path(tenant, row.id) + '/activate', method: 'post', data: { version: row.version } })\n")
     p=repo/'web/src/view/starter/generated/stocktasks.vue'
     # Downstream commands extend the thin generated page through the shared detail-actions slot.
-    anchor='    <template #compare="{ record }">'
+    anchor='    <template #compare="{ record, changed }">'
     importline="import { invalidResponse } from '@/starter/records'\n"
     text=p.read_text()
     assert text.count(anchor)==1 and text.count(importline)==1, 'generated command insertion point changed'

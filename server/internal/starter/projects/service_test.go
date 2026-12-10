@@ -7,6 +7,7 @@ import (
 	starteraudit "github.com/flipped-aurora/gin-vue-admin/server/internal/starter/audit"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/testfixture"
 	"testing"
+	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identity"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/migrate"
@@ -100,6 +101,11 @@ func TestCRUDVersionAndAtomicAudit(t *testing.T) {
 	updated, err := s.Update(alice, "alpha", p.ID, " Revised ", 1)
 	if err != nil || updated.Version != 2 || updated.Title != "Revised" {
 		t.Fatalf("update: %+v %v", updated, err)
+	}
+	for _, value := range []Project{p, updated} {
+		if value.CreatedAt.Nanosecond()%int(time.Microsecond) != 0 || value.UpdatedAt.Nanosecond()%int(time.Microsecond) != 0 {
+			t.Fatalf("business timestamps must retain UTC microsecond precision across database drivers: %+v", value)
+		}
 	}
 	_, err = s.Update(alice, "alpha", p.ID, "stale", 1)
 	wantError(t, err, ErrConflict)

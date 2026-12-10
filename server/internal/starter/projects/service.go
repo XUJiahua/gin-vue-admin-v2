@@ -165,13 +165,16 @@ func (s *Service) Create(ctx context.Context, tenant, title string) (Project, er
 		if err != nil {
 			return err
 		}
-		now := time.Now().UTC()
+		now := time.Now().UTC().Truncate(time.Microsecond)
 		row = Project{ID: uuid.NewString(), TenantID: tenant, OwnerID: p.Subject, Title: title, Version: 1, CreatedAt: now, UpdatedAt: now}
 		if err := tx.Create(&row).Error; err != nil {
 			return err
 		}
 		return audit(tx, tenant, p.Subject, "project.create", row.ID)
 	})
+	if err == nil {
+		err = ownerOf(ctx, s.db, tenant, &row)
+	}
 	return row, err
 }
 
@@ -182,7 +185,7 @@ func (s *Service) Update(ctx context.Context, tenant, id, title string, version 
 		if err != nil {
 			return err
 		}
-		result := decision.Constrain(tx).Model(&Project{}).Where("id = ? AND tenant_id = ? AND version = ?", id, tenant, version).Updates(map[string]interface{}{"title": clean, "version": version + 1, "updated_at": time.Now().UTC()})
+		result := decision.Constrain(tx).Model(&Project{}).Where("id = ? AND tenant_id = ? AND version = ?", id, tenant, version).Updates(map[string]interface{}{"title": clean, "version": version + 1, "updated_at": time.Now().UTC().Truncate(time.Microsecond)})
 		if result.Error != nil {
 			return result.Error
 		}
@@ -194,6 +197,9 @@ func (s *Service) Update(ctx context.Context, tenant, id, title string, version 
 		}
 		return audit(tx, tenant, currentActor(ctx), "project.update", id)
 	})
+	if err == nil {
+		err = ownerOf(ctx, s.db, tenant, &row)
+	}
 	return row, err
 }
 
@@ -283,5 +289,15 @@ func withOwners(ctx context.Context, db *gorm.DB, tenant string, rows []Project)
 	for i := range rows {
 		rows[i].Owner = owners[rows[i].OwnerID]
 	}
+	return nil
+}
+
+// ownerOf attaches the owner display to a row this caller just wrote, so write responses match reads.
+func ownerOf(ctx context.Context, db *gorm.DB, tenant string, row *Project) error {
+	rows := []Project{*row}
+	if err := withOwners(ctx, db, tenant, rows); err != nil {
+		return err
+	}
+	*row = rows[0]
 	return nil
 }

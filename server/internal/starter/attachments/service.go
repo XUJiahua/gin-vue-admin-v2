@@ -158,7 +158,7 @@ func (s *Service) Upload(ctx context.Context, tenant, name string, data []byte) 
 		if len(data) > MaxBytes {
 			return ErrTooLarge
 		}
-		now := time.Now().UTC()
+		now := time.Now().UTC().Truncate(time.Microsecond)
 		row = Record{ID: uuid.NewString(), TenantID: tenant, OwnerID: p.Subject, Name: name, SizeBytes: int64(len(data)), SHA256: Digest(data), Version: 1, CreatedAt: now, UpdatedAt: now}
 		if err = tx.Create(&row).Error; err != nil {
 			return err
@@ -168,6 +168,9 @@ func (s *Service) Upload(ctx context.Context, tenant, name string, data []byte) 
 		}
 		return Audit(tx, tenant, p.Subject, "attachment.upload", row.ID)
 	})
+	if err == nil {
+		err = ownerOf(ctx, s.db, tenant, &row)
+	}
 	return row, err
 }
 func (s *Service) Download(ctx context.Context, tenant, id string) (Record, []byte, error) {
@@ -233,7 +236,7 @@ func (s *Service) change(ctx context.Context, tenant, id, name string, version i
 		if row.Version != version {
 			return ErrConflict
 		}
-		now := time.Now().UTC()
+		now := time.Now().UTC().Truncate(time.Microsecond)
 		changes := map[string]interface{}{"version": version + 1, "updated_at": now}
 		action := "attachment.rename"
 		if remove {
@@ -260,6 +263,9 @@ func (s *Service) change(ctx context.Context, tenant, id, name string, version i
 		row.UpdatedAt = now
 		return Audit(tx, tenant, p.Subject, action, id)
 	})
+	if err == nil {
+		err = ownerOf(ctx, s.db, tenant, &row)
+	}
 	return row, err
 }
 
@@ -276,5 +282,15 @@ func withOwners(ctx context.Context, db *gorm.DB, tenant string, rows []Record) 
 	for i := range rows {
 		rows[i].Owner = owners[rows[i].OwnerID]
 	}
+	return nil
+}
+
+// ownerOf attaches the owner display to a row this caller just wrote, so write responses match reads.
+func ownerOf(ctx context.Context, db *gorm.DB, tenant string, row *Record) error {
+	rows := []Record{*row}
+	if err := withOwners(ctx, db, tenant, rows); err != nil {
+		return err
+	}
+	*row = rows[0]
 	return nil
 }

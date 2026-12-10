@@ -7,6 +7,7 @@ starter-crud/v2 manifest、tenant-permissions-v1、startergen/v5与starter-bundl
 每候选生成9个普通文件：Go service.go/http.go/permissions.go、追加SQL、Vue API/view/静态module descriptor、规范manifest、显式seed计划。
 permissions.go声明Spec：CRUD key、read/update/delete依赖。服务用身份context与单SQL AuthorizeAll/单Decision，
 tenant/owner在分页前；update/delete前读和写相同交集、version与事务审计。无平台/角色/manager隐式绕过。
+create/update的返回与随后get一致（含owner显示）；下游自定义命令返回记录前同样调用模块内`ownerOf`。
 
 ```bash
 (cd web && corepack pnpm install --frozen-lockfile)

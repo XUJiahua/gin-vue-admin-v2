@@ -16,6 +16,18 @@ spec.loader.exec_module(installer)
 
 
 class InstallationTest(unittest.TestCase):
+    def test_supported_wiring_matches_this_repository(self):
+        # A downstream's installed wiring changes intentionally. Its pins still
+        # describe the locked foundation, never the application's mutable files.
+        context_spec = importlib.util.spec_from_file_location('verification_context', ROOT / 'scripts/verification-context.py')
+        context = importlib.util.module_from_spec(context_spec)
+        context_spec.loader.exec_module(context)
+        identity = context.context(ROOT)
+        for name, expected in installer.SUPPORTED_WIRING.items():
+            data = ((ROOT / name).read_bytes() if identity['mode'] == 'foundation' else
+                    subprocess.check_output(['git', 'show', identity['foundationCommit'] + ':' + name], cwd=ROOT))
+            self.assertEqual(installer.digest(data), expected, name)
+
     def test_plan_patch_doctor_and_refusals(self):
         with tempfile.TemporaryDirectory(prefix='starter-install-test-') as temporary:
             base = Path(temporary)

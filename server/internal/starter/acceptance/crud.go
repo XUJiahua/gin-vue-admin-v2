@@ -179,8 +179,13 @@ func Run(t *testing.T, spec modulecontract.Manifest, register Register) {
 			case 2:
 				f.call(-1, "POST", f.path("alpha", ""), string(spec.Acceptance.Create), 401)
 			case 3:
-				id := f.create(0, "alpha")
+				created := object(f.call(0, "POST", f.path("alpha", ""), string(spec.Acceptance.Create), 200))
+				id, _ := created["id"].(string)
 				row := object(f.call(0, "GET", f.path("alpha", id), "", 200))
+				// A write response is the same representation as a later read, owner display included.
+				if !reflect.DeepEqual(created, row) {
+					t.Fatalf("create response differs from read: %v vs %v", created, row)
+				}
 				if row["ownerId"] != f.subjects[0] || row["tenantId"] != "alpha" || row["version"] != float64(1) {
 					t.Fatalf("server ownership/version: %v", row)
 				}
