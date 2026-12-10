@@ -1,6 +1,7 @@
 -- DESIGN DRAFT ONLY: not an installed migration, no DROP or production seed.
 -- Read identity-design.md; governance invariants require its locked service transaction.
--- Shared PostgreSQL / SQLite DDL. UUIDs and UTC timestamps are supplied by the service.
+-- Shared PostgreSQL / SQLite DDL. Resource UUIDs and UTC timestamps come from the service.
+-- Tenant IDs are immutable user-editable-at-creation slugs, NOT UUIDs (1..100 ASCII chars).
 -- SQLite callers MUST enable PRAGMA foreign_keys=ON on EVERY connection.
 -- Application validates lengths, canonical UUID/usernames and compiled permission keys.
 -- C1-C8, G1, online provider management and P1/P2 are confirmed design decisions.
@@ -104,23 +105,34 @@ CREATE TABLE starter_oidc_provider_checks (
 );
 CREATE INDEX starter_oidc_provider_checks_expiry ON starter_oidc_provider_checks(expires_at);
 -- Only SUCCESSFUL discovery/JWKS checks create receipts (default 5 minutes).
--- Candidate includes validated metadata + encrypted pending secret, never API-readable.
+-- Candidate includes CONNECTION FIELDS + validated metadata + encrypted pending secret.
+-- Label, reason, allow_jit and optional display claim mappings are NOT connection inputs;
+-- changing them alone requires permission/version/audit, not a new receipt.
+-- New providers, connection changes and enabling always require a fresh receipt.
 -- New provider IDs do not exist yet: deliberately no FK for candidate_provider_id.
--- Save rechecks actor/version/HMAC/policy/freshness under governance lock,
+-- With receipt: save rechecks actor/version/connection-HMAC/policy/freshness under governance lock,
 -- writes provider + scrubbed audit, then DELETEs receipt in the SAME transaction.
 
 CREATE TABLE starter_tenants (
- id VARCHAR(36) PRIMARY KEY NOT NULL,
+ id VARCHAR(100) PRIMARY KEY NOT NULL,
  display_name VARCHAR(100) NOT NULL,
  enabled BOOLEAN NOT NULL DEFAULT TRUE CHECK (enabled IN (TRUE,FALSE)),
  version BIGINT NOT NULL DEFAULT 1 CHECK (version > 0),
  created_at TIMESTAMP NOT NULL,
- updated_at TIMESTAMP NOT NULL
+ updated_at TIMESTAMP NOT NULL,
+ CHECK (length(id) BETWEEN 1 AND 100),
+ CHECK (trim(id,'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-')=''),
+ CHECK (trim(substr(id,1,1),'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789')='')
 );
+-- The trim checks enforce ^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$ on both engines.
+-- Generated defaults are lowercase-hyphenated; manual ASCII case/underscore is retained.
+-- PK/UNIQUE uses exact case-sensitive IDs. No separate UUID or slug/alias table.
+-- Service rejects ID updates after creation; default FK NO ACTION prevents changing
+-- a referenced ID too. Display-name changes never rename IDs or business tenant keys.
 
 CREATE TABLE starter_tenant_members (
  id VARCHAR(36) PRIMARY KEY NOT NULL,
- tenant_id VARCHAR(36) NOT NULL REFERENCES starter_tenants(id),
+ tenant_id VARCHAR(100) NOT NULL REFERENCES starter_tenants(id),
  account_id VARCHAR(36) NOT NULL REFERENCES starter_accounts(id),
  enabled BOOLEAN NOT NULL DEFAULT TRUE CHECK (enabled IN (TRUE,FALSE)),
  version BIGINT NOT NULL DEFAULT 1 CHECK (version > 0),
@@ -145,7 +157,7 @@ CREATE INDEX starter_tenant_members_account ON starter_tenant_members(account_id
 CREATE TABLE starter_roles (
  id VARCHAR(36) PRIMARY KEY NOT NULL,
  kind VARCHAR(10) NOT NULL CHECK (kind IN ('platform','tenant')),
- tenant_id VARCHAR(36) REFERENCES starter_tenants(id),
+ tenant_id VARCHAR(100) REFERENCES starter_tenants(id),
  builtin_key VARCHAR(30),
  name VARCHAR(100) NOT NULL,
  canonical_name VARCHAR(100) NOT NULL,
@@ -191,7 +203,7 @@ CREATE TABLE starter_platform_assignments (
 -- DELETE revokes. Version for PUT set replacement is on starter_accounts.
 
 CREATE TABLE starter_tenant_assignments (
- tenant_id VARCHAR(36) NOT NULL,
+ tenant_id VARCHAR(100) NOT NULL,
  member_id VARCHAR(36) NOT NULL,
  role_id VARCHAR(36) NOT NULL,
  source VARCHAR(10) NOT NULL CHECK (source IN ('tenant','platform')),
@@ -337,7 +349,7 @@ CREATE INDEX starter_oidc_flows_expiry ON starter_oidc_flows(expires_at);
 
 CREATE TABLE starter_identity_audit_events (
  id VARCHAR(36) PRIMARY KEY NOT NULL,
- tenant_id VARCHAR(36),
+ tenant_id VARCHAR(100),
  actor VARCHAR(200) NOT NULL,
  auth_method VARCHAR(20) NOT NULL,
  action VARCHAR(80) NOT NULL,
@@ -358,3 +370,8 @@ CREATE INDEX starter_identity_audit_resource ON starter_identity_audit_events(re
 -- Existing starter_audit_events remains the business CRUD audit table (not redefined here).
 -- Last-owner/admin counts, own-assignment, snapshot decisions and audit atomicity
 -- are mandatory locked service invariants, NOT guaranteed by this DDL alone.
+
+-- Without receipt, save must prove every submitted connection field equals the current
+-- stored connection under the same lock (no stale-hash trust); only nonconnection edits.
+-- Temporary password plaintext is never stored or returned: the UI retains its submitted
+-- value only until the one-time success panel closes. No password-reveal database table.

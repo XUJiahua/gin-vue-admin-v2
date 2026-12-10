@@ -1,6 +1,6 @@
 # Starter 账号、租户、角色与 OIDC 设计草案
 
-状态：**C1–C8、通用OIDC G1、在线provider管理及P1/P2均已确认；本阶段仍仅设计，尚未实现**。日期：2026-12-10。代码核对基线：`eff01b57f6d4a77cf9a967d0da818e11fb1e15d5`（PR #40），分支 `feat/identity-tenancy-redesign`。
+状态：**C1–C8、通用OIDC G1、在线provider管理及P1/P2、交互I1–I8（含slug/抽屉修订）均已确认；仍为设计与假数据原型，尚未实现**。日期：2026-12-10。代码核对基线：`eff01b57f6d4a77cf9a967d0da818e11fb1e15d5`（PR #40），分支 `feat/identity-tenancy-redesign`。
 
 本设计是下一阶段提案，不覆盖现行运行契约。集中放在 `docs/starter/identity-design.md`，便于同时审阅账号、租户与认证边界；现行 [架构](architecture.md)、[成员](members.md)、[角色](roles.md)、[OIDC](oidc.md) 在实施时再一起改写，避免把提案误读为已上线能力。[SQL 草案](identity-schema-draft.sql) 不在迁移目录；[需求与阶段记录](../../aiDoc/memory/business/active/starter-identity-tenancy-redesign.md) 承载状态。
 
@@ -23,6 +23,7 @@
 | 通用OIDC事实差距 | `server/internal/starter/externalauth/config.go:143`附近强制introspection URL通过SafeURL，且固定RS256和openid scope。当前不能声称任意OIDC IdP可用；G1拟按能力处理端点、配置claims/scope/认证方式与安全算法，并增加refresh分支，尚未实现。 |
 | 在线provider与SSRF差距 | `server/config/starter_oidc.go`、`runtime/starter_oidc.go`当前从配置列表/secret环境变量构造固定provider；`externalauth/config.go`的SafeURL接受一般HTTPS，不检查私网/DNS解析地址。新在线输入面不能照搬该检查，需DB权威、成熟安全client、每次建连防护与热生效。 |
 | Keycloak 失效证据 | `web/tests/oidc.spec.js` 的 disabling 用例已有“停用后下一请求拒绝”证据；不能据此声称删除、所有种类 logout 或任意 IdP 都同样即时，也不等于会同步修改本地账号/成员。 |
+| 租户ID现行字符规则 | `server/internal/starter/access/catalog.go:21`、`projects/service.go:29`一致使用`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$`；本次用户确认保留该规则，将前版拟用UUID改为可编辑初始slug、创建后锁定。 |
 | 邮箱事实偏差 | `migrate/sql/v2/0001_accounts_postgres.sql` 的 `sys_users` 无 email；`oidc.md` 已说明历史 matching-email 用例实际是同名未绑定拒绝。后续要补真正邮箱碰撞测试。 |
 
 ## 2. 五个概念与两层
@@ -30,7 +31,7 @@
 | 中文名称 | 定义与边界 |
 | --- | --- |
 | 账号 | 内部仅用UUID的应用访问记录，可有本地凭据或外部身份；登录方式不决定权限。OIDC人员由IdP管理，可先有无成员/角色的裸账号；显示名/邮箱是可空资料快照。username只属于可选本地密码凭据。保留deleted_at墓碑，无在线硬删。 |
-| 租户 | 独立业务空间，有不可变 ID、可改显示名与启用状态。ID 用服务端 UUID，显示名不唯一；不从 URL 名字推导成员资格。 |
+| 租户 | 独立业务空间，有不可变 ID、可改显示名与启用状态。ID为创建时可编辑、创建后不可变的可读slug，1–100位，沿用`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$`；自动默认小写连字符，手填保留合法大小写/下划线；精确区分大小写。显示名不唯一；不从slug推导成员资格。 |
 | 成员 | 账号加入某租户的关系，仅含启用状态和来源；没有数据范围、Manager 或成员上限。 |
 | 角色 | 某一层的“权限键 → 范围”集合；同一租户共享角色，不能跨租户引用。无行政/业务角色两套规则。 |
 | 分配 | 把角色授给账号；租户分配必须依附成员。多角色逐键取并集，没有 deny、角色继承或 active-role。 |
@@ -116,7 +117,7 @@
 ### 3.4 最后管理员、并发与审计
 
 - 平台至少一个**账号启用、未删除且有平台管理员分配**的人；每租户（包括停用租户）至少一个**账号启用、未删除、成员启用且有内置所有者分配**的人。不能用自定义等价权限矩阵冒充所有者计数。外部 IdP 的实时可用性不能成为本地事务可保证的事实。
-- 启停账号/成员、删除分配、移除成员均检查提交后的计数。平台停用账号若使任一租户零所有者，整体 409，返回平台可见的需交接租户 ID/显示名，不披露业务。先在线指派继任者，再停用。
+- 启停账号/成员、删除分配、移除成员均检查提交后的计数。平台停用账号若使任一租户零所有者，整体 409，返回平台可见的需交接租户 ID/显示名，不披露业务；界面仅显示名称并链接租户详情，ID只在详情显式展示/复制。先在线指派继任者，再停用。
 - 推荐首版所有身份/租户/角色/分配写入串行锁一个既有平台设置行；PostgreSQL `SELECT ... FOR UPDATE`，SQLite `BEGIN IMMEDIATE`。锁后重读操作者、目标、版本、全部受影响计数；账号停用和跨租户写均用同一锁顺序。牺牲管理写并发换取可靠简单；业务 CRUD 不拿这个锁。
 - version 是普通乐观锁，非 generation。成员、角色、账号、租户独立 version；每位成员另有分配集合 version，替换/移除/重新启用时递增，避免并发覆盖。单事务验证 version、授权、全部计数、写变更与审计。初始化也使用该锁。不存在“先检查再另外提交”。
 - 登录/自助关联先在锁外完成密码验证或远端OIDC交换、按provider能力检查，发会话前锁内重读账号、凭据/绑定version与flow发起会话。变化则拒绝；并发重置/解绑不能签发旧凭据会话。G1续期以会话version/租约串行处理，提交前同锁重验；网络不占治理锁，普通读和退出不拿治理写锁。
@@ -127,8 +128,8 @@
 ## 4. 典型使用流程
 
 1. **首次安装**：离线install/migrate后，以mixed（或先local）且allow-local-password-login=true运行`starterctl init`建立首位本地平台管理员，首登强改密码。进入“平台→身份提供方”测试/保存首个IdP，mixed下自助关联并实际验证外部登录后，才按部署政策切oidc/关闭本地入口。init不认邮箱/显示名、不输入sub、不创建IdP人员；只成功一次，全部审计。零provider时不凭空提供外部入口，也不把任何首次JIT者自动升管理员。上一版“纯oidc先JIT再init”因P1的首次配置闭环被本流程覆盖。
-2. **开租户**：平台按显示名/邮箱找到已有启用UUID（含裸账号），或在local/mixed先建本地账号；输入租户名/首位所有者后原子建立完整集合。OIDC人员先在IdP存在并登录，无外部开户按钮。
-3. **组建团队**：所有者建自定义角色；有accounts.search者搜索全站显示名/邮箱，选UUID加入本租户。local/mixed也可本地开户同时加入；初始roleIds需assignments.manage及可授边界，失败全部回滚。同名/邮箱不自动选中或合并。
+2. **开租户**：平台按显示名/邮箱找到已有启用UUID（含裸账号），或在local/mixed先建本地账号；按显示名生成可编辑slug，输入首位所有者后原子建立完整集合；slug冲突409保留草稿并建议新ID，不自动改名重试。OIDC人员先在IdP存在并登录，无外部开户按钮。
+3. **组建团队**：所有者建自定义角色；有accounts.search者搜索全站显示名/邮箱，选UUID加入本租户。local/mixed也可内联开户：先全局创建裸账号/凭据，再将其选中并显式提交加入；初始roleIds需assignments.manage及可授边界，添加与初始分配同事务失败全回滚，但已创建账号保留为裸账号，页面明确提示。同名/邮箱不自动选中或合并。
 4. **日常授权**：矩阵展示可授范围，提交分配集合version原子替换changed项，服务端锁内重算。平台普通加成员只给零角色，业务权限由租户授予或显式所有者指派产生。
 5. **停用与移除**：成员停用暂停、启用重验后恢复、移除删分配，保留业务owner和审计；账号停用只停Starter访问，不改IdP人员；租户停用保留结构。最后管理员/所有者与审计保护保持。
 6. **本地密码**：仅local/mixed建立本地凭据，正常创建必填唯一username；临时密码建议24小时有效，首登5分钟受限改密会话，完成后撤旧会话重登。密码12–72个UTF-8字节，无控制字符、bcrypt保存；租户不能重置已有全局凭据，外部账号无本地reset。
@@ -202,7 +203,7 @@ OIDC 账号**没有 Starter username**，不生成随机用户名，也不把 pr
 
 | 操作 | local / mixed 的本地凭据 | oidc / mixed 的外部身份 |
 | --- | --- | --- |
-| 创建 | 在线创建本地凭据账号；租户开户同时仅加入当前租户 | 不提供外部开户/手工sub绑定；由IdP建人，首次登录JIT裸账号。 |
+| 创建 | 在线创建本地凭据裸账号；租户内联开户再显式加入当前租户，取消加入保留裸账号 | 不提供外部开户/手工sub绑定；由IdP建人，首次登录JIT裸账号。 |
 | 重置密码 | 只重置已有本地凭据，首登强改；租户管理员不能重置已有全局账号 | 不显示外部重置按钮；去IdP管理，不调用Admin API。 |
 | 停用账号 | 暂停该UUID全部Starter访问并撤会话，分配保留 | 完全相同；不改外部人员enabled，不影响其他应用。 |
 | 添加登录方式 | mixed本地用户明确自助关联外部身份 | 外部账号不经平台密码重置获得本地方式；多IdP可经本地会话逐一明确关联。 |
@@ -253,10 +254,10 @@ refresh token只存服务端AES-GCM密文，AAD绑定session hash/provider/身�
 
 **测试与保存**：
 
-1. 新增/编辑/启用先对完整候选做连接测试，所有网络复用第5.8节安全client：discovery返回issuer必须与输入精确一致，必需端点和可选introspection端点均验URL；抓取并用成熟JOSE库解析JWKS，至少一把可用且符合算法策略的公钥，拒绝畸形、仅私钥/对称密钥、空集合及超限响应，保留TLS校验。只返回脱敏通过/失败与能力摘要。**discovery+JWKS通过不证明client ID/secret或具体管理员能登录**，UI明确标注需实际登录验证，不能虚报“凭据已验证”。
-2. 成功测试产生5分钟、操作者绑定、一次性checkId，保存服务端加密候选与经过校验的metadata，包含原provider version、部署SSRF策略指纹及候选HMAC；失败不保存provider或有效check。secret可在本次输入，编辑省略表示保留旧值，空串不等于清除或已设置。测试不把输入secret发给discovery/JWKS站点。
-3. 保存只提交checkId/expectedVersion/reason，锁内重验当前平台权限、候选未过期未消费、完整参数/版本/策略一致、issuer不可变、唯一性和防锁死，原子写provider与审计并消费check。过期、参数变化、并发编辑或失败不能保存；不能仅凭前端“测试成功”布尔值授权。启用停用项也要重新测试，防止复活过期连接配置。
-4. 停用是独立的本地撤销操作，不是保存一份新连接配置：只需版本、原因与防锁死，**不依赖失联IdP再次通过网络测试**。它不能借机更改issuer/client/secret/端点；新增、编辑和启用仍严格测试后保存。这使故障provider可以下线，不以远端响应决定能否撤销信任。
+1. 新增、连接字段编辑、重新启用先对连接候选做连接测试，所有网络复用第5.8节安全client：discovery返回issuer必须与输入精确一致，必需端点和可选introspection端点均验URL；抓取并用成熟JOSE库解析JWKS，至少一把可用且符合算法策略的公钥，拒绝畸形、仅私钥/对称密钥、空集合及超限响应，保留TLS校验。只返回脱敏通过/失败与能力摘要。**discovery+JWKS通过不证明client ID/secret或具体管理员能登录**，UI明确标注需实际登录验证，不能虚报“凭据已验证”。
+2. 成功测试产生5分钟、操作者绑定、一次性checkId，保存服务端加密候选与经过校验的metadata，包含原provider version、部署SSRF策略指纹及连接候选HMAC；失败不保存provider或有效check。secret可在本次输入，编辑省略表示保留旧值，空串不等于清除或已设置。测试不把输入secret发给discovery/JWKS站点。
+3. 保存提交checkId（需要时）/expectedVersion、非连接字段与reason。连接字段为issuer、client ID/secret、scope、端点认证方式/算法/续期参数与已验metadata；名称、审计原因、allowJit及可选显示声明映射为非连接字段。新增/连接变化/启用必须持有有效checkId；锁内重验权限、连接候选HMAC/版本/策略、issuer不可变/唯一和防锁死，写provider/审计并消费check。纯非连接编辑无需重新测试或checkId，但仍带expectedVersion；锁内将提交的所有连接字段与当前DB逐项比较，确实未变才保存，不能相信浏览器“没有变化”。名称/原因等改变不使已通过的连接测试失效；连接变化、过期、并发编辑或失败不得保存。启用一律重新测试。
+4. 停用是独立的本地撤销操作，不是保存一份新连接配置：只需版本、原因与防锁死，**不依赖失联IdP再次通过网络测试**。它不能借机更改issuer/client/secret/端点；新增、连接字段变更和启用仍严格测试后保存，纯非连接编辑按上一步校验。这使故障provider可以下线，不以远端响应决定能否撤销信任。
 
 **secret只写不读**：
 
@@ -301,23 +302,23 @@ refresh token只存服务端AES-GCM密文，AAD绑定session hash/provider/身�
 | POST /starter/account/external-links/:provider/complete | 回调返回后页面自动提交，以一次性flow句柄定位服务端已验证结果，不收外部身份/声明 | 同原发起x-token与flow Cookie/Origin，重验版本/期限后原子关联并消费flow，切账号拒绝 |
 | POST /starter/auth/refresh | 仅G1无introspection分支，以已有Cookie定位服务端refresh密文；不接收外部token | 精确Origin、会话租约/CAS、未绝对到期；成功才延长，失败不放行 |
 | GET /starter/platform/identity-providers[/:id] | provider配置、enabled/JIT/claims/版本与能力摘要；secret仅secretConfigured布尔 | platform.providers.read；无secret明文/密文、无部署密钥/白名单值 |
-| POST /starter/platform/identity-providers/test | 完整候选：id?/expectedVersion/name/issuer/clientId/clientSecret?/allowJit/claims及有限高级字段；编辑省略secret为保留；成功checkId五分钟有效 | platform.providers.manage；同一安全HTTP client测试discovery/JWKS，失败无可保存receipt |
-| POST /starter/platform/identity-providers；PATCH /:id | checkId/expectedVersion/reason；候选取服务端测试结果；issuer不可变，过期/变更需重测 | platform.providers.manage；锁内版本/防锁死/审计，失败不部分保存，无需重启 |
+| POST /starter/platform/identity-providers/test | 连接候选：id?/expectedVersion/issuer/clientId/clientSecret?及有限scope/认证/算法/端点参数；编辑省略secret为保留；成功checkId五分钟有效，不绑定名称/原因/JIT/显示声明字段 | platform.providers.manage；同一安全HTTP client测试discovery/JWKS，失败无可保存receipt |
+| POST /starter/platform/identity-providers；PATCH /:id | expectedVersion/name/allowJit/claims/reason及checkId?；新增/连接变化必须checkId，连接候选取服务端测试记录；仅非连接编辑可无checkId，锁内比对连接未变。issuer不可改，启用独立入口 | platform.providers.manage；锁内版本/防锁死/审计，失败不部分保存，无需重启 |
 | POST /starter/platform/identity-providers/:id/enable | 测试成功checkId/expectedVersion/reason重新启用 | platform.providers.manage；防锁死与审计，原绑定保留，旧session不复活 |
 | POST /starter/platform/identity-providers/:id/disable | version/reason，本地撤销、删该provider全部session/flow | platform.providers.manage；最后可登录平台管理员检查；无DELETE/issuer修改/部署开关API |
 | GET/POST /starter/platform/accounts；GET /starter/platform/accounts/:id | GET全部账号含裸账号，按显示名/邮箱q搜索；POST username/displayName/email?/temporaryPassword仅建本地凭据 | platform.accounts.read/create；POST仅local/mixed；oidc不注册开户 |
 | PATCH /starter/platform/accounts/:id | enabled/version只影响Starter；本地来源账号可改本地资料，OIDC快照只由登录更新；不能变ID/username/外部身份 | platform.accounts.update；停用/启用及最后持有人保护 |
 | POST /starter/platform/accounts/:id/reset-password | temporaryPassword/version；仅已有本地凭据，返回无密码 | platform.accounts.resetPassword；仅local/mixed，无凭据拒绝，不能凭reset给外部账号加本地方式 |
 | GET /starter/platform/accounts/:id/identities；DELETE /identities/:bindingID | GET来源最小摘要；DELETE reason/version解绑并撤相关会话；无POST/replace/transfer | read / manageIdentities；最后方式保护及误建裸账号例外，第5.3节 |
-| GET/POST /starter/platform/tenants | POST displayName、initialOwnerAccountId、reason；返回完整租户版本 | platform.tenants.read/create |
-| PATCH /starter/platform/tenants/:id | displayName、enabled、version；保留最后所有者 | platform.tenants.update |
+| GET/POST /starter/platform/tenants；GET /:id | POST id（slug）、displayName、initialOwnerAccountId、reason；id沿用1–100位ASCII规则，精确唯一，冲突409含suggestedId；GET列表UI只呈名称/成员数/状态，详情呈ID及复制；返回租户版本 | platform.tenants.read/create |
+| PATCH /starter/platform/tenants/:id | displayName、enabled、version；拒绝id字段/改名ID，保留最后所有者 | platform.tenants.update |
 | POST /starter/platform/tenants/:id/members | accountId/reason/tenantVersion；新建零角色成员并标记由平台指派，不恢复既有分配 | platform.tenants.addMember；现有成员409，不借此调整权限 |
 | POST /starter/platform/tenants/:id/owners | accountId、reason、tenantVersion；原子加入/恢复成员并新增固定所有者分配，可指派自己 | platform.tenants.assignOwner；治理例外 |
 | GET/PUT /starter/platform/accounts/:id/assignments | GET 平台角色集合及 assignmentVersion；PUT roleIds、assignmentVersion，只能固定管理员角色，不能改自己 | platform.assignments.read/manage |
 | GET/PATCH /starter/tenants/:tid | GET 租户 ID/显示名；PATCH displayName/version | tenant.read/update |
 | GET /starter/tenants/:tid/account-search | q按显示名/邮箱字面搜索全站，data元素仅accountId/displayName/email/inTenant；UI只显示后三项 | accounts.search + members.read/manage；限流/有限分页，无其他租户/角色/凭据字段 |
 | GET/POST /starter/tenants/:tid/members | POST选中accountId，可附roleIds；锁内重验启用账号后加入，重复409 | members.read/manage；附角色需assignments.manage与可授边界 |
-| POST /starter/tenants/:tid/accounts | username/displayName/email?/temporaryPassword，可附roleIds；仅本地账号+加入+初始分配同事务 | accounts.create + members.manage；仅local/mixed，附角色再需assignments.manage；不接受provider/sub |
+| POST /starter/tenants/:tid/accounts | username/displayName/email?/temporaryPassword；仅创建全局裸账号与本地凭据（无成员/分配），UI再选中并调用members添加；无roleIds，取消加入保留账号 | accounts.create + members.manage；仅local/mixed。账号/凭据/创建审计同事务，不接受provider/sub；加入/分配另行验权 |
 | PATCH/DELETE /starter/tenants/:tid/members/:mid | PATCH enabled/version/assignmentVersion；DELETE 带同版本删除成员与全部分配 | members.manage；恢复或删除分配需 assignments.manage，执行第3节边界 |
 | GET/POST /starter/tenants/:tid/roles；PATCH/DELETE /roles/:rid | name、description、permissions；修改/删除带 version；builtin 只读 | roles.read/manage 与完整矩阵边界 |
 | GET/PUT /starter/tenants/:tid/members/:mid/assignments | roleIds、assignmentVersion、memberVersion；一次原子替换 changed 项，不能本人 | assignments.read/manage |
@@ -337,24 +338,37 @@ roles删除要求无分配（包括暂停），否则409列出本租户受影响
 | 我的账号 / 尚未加入租户 | UUID、可空资料/来源、退出；裸账号显示“尚未加入任何租户，请联系管理员”；mixed本地用户可重验密码后添加外部登录。 |
 | 平台 · 账号 | 全部账号含裸账号，显示名/邮箱搜索并直接选租户加入；Starter启停、身份解绑与平台分配；local/mixed另有本地开户/已有凭据重置，无手工sub绑定。 |
 | 平台 · 身份提供方 | 新增/编辑/启停、测试连接后保存；名称/issuer/client ID/只写secret/JIT开关/声明映射。secret仅“已设置”，issuer创建后只读；无删除。展示防锁死/测试失效/版本冲突，保存即时生效；不能改本地应急开关。 |
-| 平台 · 租户 | ID/显示名/状态、开租户、首位所有者、零角色加入或指派所有者；平台来源和原因可追溯，不在此查看业务数据。 |
+| 平台 · 租户 | 列表只显示名称/成员数/状态，详情显示并复制不可变slug；开租户/首位所有者/零角色加入或指派所有者；平台来源和原因可追溯，不在此查看业务数据。 |
 | 平台 · 审计 | 账号、租户与指派追踪；指派记录链接回租户/账号，不泄漏租户业务。 |
 | 租户选择 / 无权限 | 多租户选空间；无成员或无业务权仍可进入自己的账号信息和获准管理入口。 |
 | 租户 · 成员 | 显示名/邮箱搜索全站账号，结果只显示名称/邮箱/本租户是否已有，选UUID加入；local/mixed可本地开户；启停/移除/分配，显示“你”/所有者/平台指派。自身分配控件禁用。 |
 | 租户 · 角色与授权 | 同一矩阵展示业务和管理键、范围；自定义角色 CRUD、成员角色集合、变更影响。内置所有者只读；本人持有角色的权限编辑禁用。 |
 | 租户 · 设置与审计 | 显示名修改、治理与业务事件；权限受 tenant.update/audit.read。 |
 
-页面隐藏按钮只是可用性，服务端独立检查；冲突保留草稿供核对，未知提交结果不自动重放。密码字段提交后清空、不回显、不下载包含密码的计划文件。
+页面隐藏按钮只是可用性，服务端独立检查；冲突保留草稿供核对，未知提交结果不自动重放。本地密码输入默认隐藏、提供显示/隐藏按钮。临时密码设置成功后，前端仅用本次提交时短暂保留的内存明文完整展示一次并可复制；API不返回明文，关闭/继续/导航/退出后清空，不能再次查询。普通密码提交后清空，不下载含密码计划；provider secret始终只写、读接口仅返回“已设置”。
+
+### 7.1 已确认的最终交互规则（I1–I8）
+
+本节合并[原型交互说明](identity-prototype-notes.md)，以本节为后续产品页面规范；原型只是独立假数据验证，不接后端、不进入最终PR。已确认的八项不再列为待决定。账号UUID、tenant slug各司其职，任何显示名/slug/邮箱都不是授权证明。
+
+1. **当前空间**：平台与租户共用顶栏下拉。平台仅对平台管理员显示；租户仅列本人启用成员资格的启用租户，以显示名呈现。平台管理员开租户不自动进入，需显式零角色加入或指派所有者（含本人）、填写原因、审计并在成员页持续显示来源。非平台用户不出现平台入口。正式路由仍独立验权，切空间不等于获权。
+2. **裸账号**：显示“尚未加入任何租户，请联系管理员”、可空显示名/邮箱、UUID与复制；手动刷新成员资格。浏览器visibilitychange由hidden转visible时自动检查一次，仅正式会话、裸账号当前落地页发起，不轮询，不把普通focus事件当触发；请求合并，失败保留当前页并允许重试，不自动回退凭据。发现一个启用租户进工作台，多个由用户选择；强改密码状态不能访问该刷新接口。原型中外部管理员添加只是待刷新假数据，不借该按钮直接跳过刷新。
+3. **开租户与详情**：显示名自动生成slug：英文/可规范化拉丁字符转小写、非字母数字连续段转连字符、去首尾连字符、截至100位；无法转写时用tenant-加6位随机后缀，不为中文拼音引入依赖。用户手动编辑后不再随名称覆盖；接受现有`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$`（含手填大小写/下划线），不静默trim/降小写手填值。id作为真正租户主键，创建后锁定；显示名可重名及改名。列表仅名称/成员数/状态，ID仅在创建表单、租户详情内显示并可复制，不在列表或空间选项旁重复。初始所有者精确选账号UUID，表单缺失不提交；409唯一冲突保留名称/人员/ID，服务器建议当前前缀+随机短后缀（<=100），用户确认采用或自行改，不声称建议预留成功。路径按此slug查租户，再独立验证成员。
+4. **授权矩阵**：业务模块×读取/新建/修改/删除，管理项使用中文说明为主、原始键为次要小字；完整中文清单为查看/修改租户信息、查看/管理成员、搜索/新建账号、查看/管理角色、查看/管理角色分配、查看审计记录。超范围选项保留、禁用并说明原因。所有业务格上限相同就在矩阵标题/表头说明一次；行上限相同在行首说明一次；只有个别例外在格下标注。新建列与其他列控件对齐，不用重复小字撑开单元格；新建own限制集中说明。缺read的requiredKeys依赖提示不自动补授。本人持有角色不可改矩阵/启停/删除，内置所有者完全只读。
+5. **添加成员与内联开户**：按显示名/邮箱搜索全站，仅显示显示名、邮箱、是否已在本租户；已是成员不可重复添加，包括停用成员。选人和多选角色同表单，角色可空。local/mixed可先创建全局本地裸账号，再返回添加表单选中并提交加入；取消添加明确保留裸账号，不能伪称开户回滚。OIDC无开户/重置。目录空结果给下一步建议，搜索不创建账号；失败不丢选择。加入与初始分配同事务，已有裸账号不因后续失败被删。
+6. **成员抽屉与预览**：成员详情采用业务详情一致的右侧抽屉（桌面700px以内，手机不超过视口），显示多选角色、停启/移除及平台指派者/时间/原因。自己的角色与停用/移除控件禁用并解释。保存角色分配先显示当前→目标角色、受影响成员与停用分配状态；角色矩阵保存先显示逐键差异与全部持有人（含暂停），用户确认才提交，能够返回修改。409最后所有者/版本冲突保留草稿，先交接再刷新；403越权不自动补角色。停用确认说明暂停/恢复，移除确认说明删除分配/重新加入不恢复、账号/记录保留。确认框沿用28rem。
+7. **身份提供方**：列表/新增/编辑/停启，无删除，issuer创建后不可改。连接测试覆盖discovery/JWKS，进行中/失败/成功明确；新增、真正连接变化或重新启用须新鲜测试，名称、审计原因、JIT、可选资料声明映射等非连接字段改变不重测，也不使连接receipt失效。保存时独立验证这些字段并锁内比对连接版本；不能凭前端标记跳过测试。secret只写，旧值只显示已设置，留空保留；不会因加显示密码按钮而回读secret。停用独立本地撤销，填写原因、撤会话保留绑定，防锁死409保留表单，不依赖远端再次通过测试。
+8. **我的账号与密码**：账号UUID/资料来源/绑定列表可查看；mixed且本地密码正式会话可近期重验本地凭据→选provider→外部回调→同发起会话完成关联，失败可重试，409已属他人不合并。密码默认隐藏，提供显示/隐藏（aria-pressed/明确可访问名称），不改变secret只写规则。开户或重置临时密码成功后，本次前端内存保留提交值，在成功面板完整展示一次、可复制，提示24小时/首登强改/安全告知；继续、关闭、导航、退出即清空且不可再查，API不回传明文、不写storage/日志/审计/截图产品遥测。创建失败不弹成功明文页。首次登录只允许改密/退出，成功撤旧会话并重新登录；退出仅退出Starter。平台账号停用造成零所有者时409列需交接租户名称，链接租户详情而非在列表泄露/重复ID；身份解绑仍按第5.3节保护，无直接转移。
 
 ## 8. Schema 草案与迁移建议
 
-独立 [SQL 草案](identity-schema-draft.sql) 使用 PostgreSQL 与 SQLite 共有语法；UUID 在服务生成，不依赖数据库扩展。时间由服务以 UTC 写入；SQLite 每连接开外键。SQL 不带 DROP、seed 或 AutoMigrate，不应直接当真实迁移执行。
+独立 [SQL 草案](identity-schema-draft.sql) 使用 PostgreSQL 与 SQLite 共有语法；租户字符CHECK使用两者支持的双参数trim/substr，见[PostgreSQL字符串函数](https://www.postgresql.org/docs/16/functions-string.html)、[SQLite核心函数](https://sqlite.org/lang_corefunc.html)。账号、成员、角色、provider等资源UUID由服务生成；租户主键单独为VARCHAR(100) slug，所有tenant_id外键/审计列同步100，不另设UUID/别名表，不依赖数据库扩展。时间由服务以 UTC 写入；SQLite 每连接开外键。SQL 不带 DROP、seed 或 AutoMigrate，不应直接当真实迁移执行。
 
 | 对象 | 拟用表 | 主要约束 |
 | --- | --- | --- |
 | 账号/本地凭据 | starter_accounts、starter_password_credentials | 账号只有UUID，显示名/email可空且非唯一；username唯一性只在可选本地密码凭据表（列可NULL，无值不能本地登录），正常本地开户必填；密码hash/must_change/expiry分离。 |
-| 身份提供方/测试记录 | starter_oidc_providers、starter_oidc_provider_checks | provider UUID/issuer唯一、issuer服务端不可变，secret仅密文+key ID，enabled/JIT/claims/metadata/版本；成功测试receipt绑定actor/候选/版本/策略，短期加密、一次消费，无物理删除API。 |
-| 租户/成员 | starter_tenants、starter_tenant_members | 真租户 FK；每租户账号唯一，成员 ID 不复用；分配集合 version。 |
+| 身份提供方/测试记录 | starter_oidc_providers、starter_oidc_provider_checks | provider UUID/issuer唯一、issuer服务端不可变，secret仅密文+key ID，enabled/JIT/claims/metadata/版本；成功测试receipt绑定actor/连接候选/版本/策略，短期加密、一次消费，非连接编辑不需要新receipt，无物理删除API。 |
+| 租户/成员 | starter_tenants、starter_tenant_members | slug主键/所有tenant_id为VARCHAR(100)，字符CHECK/精确唯一；成员FK，每租户账号唯一，成员 ID 不复用；分配集合 version。 |
 | 角色/矩阵 | starter_roles、starter_role_permissions | tenant_id 空只允许固定平台管理员；租户内名称、builtin 唯一，权限范围形状检查；编译目录进一步限制键。 |
 | 分配 | starter_platform_assignments、starter_tenant_assignments | 同一个“分配”概念的两种物理表，避免 NULL 多态 FK 绕过；平台复合 FK 强制 platform 角色；租户复合 FK 同时绑定成员/角色的 tenant。 |
 | 外部身份/会话 | starter_external_identities、starter_sessions、starter_oidc_flows | issuer/sub唯一；解绑保留身份行、account_id=NULL，不再JIT；双重验证后可自助关联。flow区分login/link且固定发起账号/本地会话/验密证据。G1已确认，记录refresh策略/密文/期限/CAS租约，provider版本与身份归属复合FK确保不能串用。 |
@@ -403,7 +417,7 @@ provider与身份通过(provider_id,issuer)复合FK关联，会话再以provider
 | 并发撤尽所有者/管理员 | 所有治理写同锁后重读、提交后计数、version与审计同事务；PostgreSQL barrier 两连接竞争证明至多一个成功，SQLite实际写事务证明不产生零人。 |
 | CSRF/会话窃取 | HttpOnly/Secure、Cookie写精确Origin；本地显式header；会话hash/加密access及G1 refresh token、密文AAD、短TTL/绝对期限；改密/解绑/停用撤销。续期在业务写前验Origin，轮换CAS、租约与删除优先防旧会话复活。 |
 | 管理员已撤权仍提交草稿 | 提交时锁内重算全部权限，不信任 capabilities/前端预览；角色/成员/集合 version 冲突，失败不写成功审计。 |
-| 临时密码滥用 | 凭据仅限改密、短期到期、密码12–72字节且bcrypt保存、不回显；首登完成前无业务；管理员可知初始密码是代管的明确边界。 |
+| 临时密码滥用 | 凭据仅限改密、短期到期、密码12–72字节且bcrypt保存；设置成功仅本次页面完整显示/复制，关闭清空，API无明文读回；首登完成前无业务；管理员可知初始密码是代管的明确边界。 |
 | IdP故障/外部最后所有者失效 | fail closed；本地计数不假装知道远端状态；平台显式指派恢复，建议多位持有人；mixed本地可用性与企业离职语义明确。 |
 | G1无introspection撤权延迟 | 周期内不查IdP，默认最多15分钟才强制续期；停用后的单周期失效依赖IdP拒绝refresh及传播，不能宣称通用硬保证。续期失败不放行业务，无refresh则重登；测试延迟/轮换/并发/网络未知结果。 |
 | 新增恶意IdP接管旧账号 | issuer唯一且不可改、provider无物理删除，新provider JIT只产裸UUID；既有email/sub/名称不能触发合并或默认租户/角色。修改label不转移绑定，只有已验证本地凭据+外部flow才能明确关联。平台引入新的信任源是有审计的高权操作，不因“管理员配置”就放开业务。 |
@@ -489,7 +503,7 @@ provider与身份通过(provider_id,issuer)复合FK关联，会话再以provider
 - provider密文/AAD错误、key缺失/轮换、SQL/trace/错误/审计无secret、API不返密文、备份恢复带密钥管理分别验收；依赖transport适配、成熟OP而非自研、许可证与新go.sum专项按第14节执行。fixture创建provider也走平台测试/保存路径，不恢复隐藏YAML入口。
 - 生成模板、模块重放、fixed verifier、receipt mutant 与 catalog检查、最小PG权限/备份恢复、两应用evolution都随schema和auth变化更新；保留代码独立测试方向，不能让模板自己认证自己。
 
-本阶段验证只做文档diff/相对链接/路径一致性；SQLite内存执行SQL草案并核对凭据username、裸账号、解绑/link及G1会话形状，属于辅助设计检查，不算实现验收。不运行服务、完整verify、PG、Keycloak或测试OP。
+本阶段仍不做产品实现：文档diff/相对链接/路径一致性、SQLite内存SQL草案（含slug字符边界/外键）仅辅助设计；独立假数据Vue原型在28186运行build与统一Playwright点击/截图，不连接产品后端。未运行完整产品verify、PG、Keycloak或真实OP，不能当作实现/安全验收。
 
 后续实施候选冻结后必须运行（命令沿用现有入口，不引入新控制层）：
 
@@ -510,14 +524,14 @@ node scripts/test-e2e.mjs --suite oidc --source "$(git rev-parse HEAD)"
 | --- | --- |
 | AC01 | P1首次安装用部署允许的本地入口init首位管理员，再在线配置/关联验证provider，之后可切严格oidc；无provider YAML/离线维护/默认IdP、不输入sub、不自动升管理员；并发/重复init不能接管。 |
 | AC02 | local/mixed在线本地开户、三模式在线开租户/选所有者；oidc无开户/重置；平台可搜索裸账号并零角色加入租户，有来源/审计，失败无半成品。 |
-| AC03 | 真租户ID/显示名与账号UUID可用；账号表没有username，username仅可选本地凭据；OIDC资料可空且非身份；无角色成员无业务权，平台无成员不读业务。 |
+| AC03 | 租户slug/显示名与账号UUID可用：slug默认生成、可编辑、1–100位现行字符规则、创建后锁定，列表无ID、详情复制；冲突保留草稿并建议新ID；账号表没有username，username仅可选本地凭据；OIDC资料可空且非身份；无角色成员无业务权，平台无成员不读业务。 |
 | AC04 | 创建/编辑/分配完整矩阵不超过本人有效并集；超键、超范围、跨层或跨租户拒绝。 |
 | AC05 | 本人分配变更、本人成员启停/移除、本人持有角色矩阵变化拒绝；所有者无需第二管理员即可管理全租户。 |
 | AC06 | 平台指派所有者（含自己）必须走专用入口；原因/来源/审计与租户标记保留；普通租户Guard无平台旁路。 |
 | AC07 | 最后启用所有者/平台管理员不能被并发撤尽；账号停用跨多个租户原子检查；PG与SQLite均有证据。 |
 | AC08 | 停用暂停全部分配、启用恢复且重验可授范围；移除删除分配，重新加入不复活；无generation。 |
 | AC09 | 租户本地开户仅local/mixed并只入本租户；不能操作已有全局凭据/身份/状态。按名称/邮箱搜索全站账号，结果只显示名称/邮箱/是否在本租户，UUID仅选取；权限、分页/限流、隐私代价有证据。 |
-| AC10 | 临时密码只能改密、首登强改、到期与重置撤会话；正式会话/受限会话不可混用。 |
+| AC10 | 临时密码只能改密、首登强改、到期与重置撤会话；密码默认隐藏可显示，成功页面一次展示复制/关闭清空且API无明文读回；正式会话/受限会话不可混用。 |
 | AC11 | local/oidc/mixed路由与配置一致；外部账号无本地reset；切模式不产生凭据；首版两个provider独立secret/client/issuer/callback和登录入口，不能串用。 |
 | AC12 | oidc/mixed默认issuer/sub JIT只建裸UUID，无username/成员/角色；未入租户页可用；并发唯一、邮箱/用户名碰撞不关联、外部角色不授权；资料可空且每次成功登录刷新。 |
 | AC13 | 有endpoint每请求introspect且live-account，故障不降级/不回退；直连外token拒绝，Origin/PKCE/nonce/state/TLS通过。无endpoint可启动，短周期/refresh/无refresh重登、密文/轮换CAS/租约/绝对期限与失败关闭独立验收。 |
@@ -530,14 +544,15 @@ node scripts/test-e2e.mjs --suite oidc --source "$(git rev-parse HEAD)"
 | AC20 | 完整verify、适用PG/Keycloak/strict-TLS/生成/delivery/evolution与精确HEAD CI/starter-gate通过，独立源码review；未覆盖项、风险、SHA与证据逐项报告。 |
 | AC21 | mixed本地用户近期重验密码+外部验证后，用同一发起x-token完成关联；purpose/回调重放/账号切换/凭据变更/已占用pair/审计回滚拒绝；无手工sub绑定或跨账号权限合并。 |
 | AC22 | 平台解绑撤旧会话、保留unlinked唯一记录，普通登录不再JIT；无成员/分配裸账号可停用保留，双重证明后重关联到另一UUID；有权账号最后登录方式/最后管理员保护不绕过。 |
-| AC23 | 平台provider新增/编辑/启用必须先discovery+JWKS测试；失败/过期/候选变化/跨actor/版本冲突/receipt重放不可保存；成功保存与审计/一次消费同事务、无需重启。 |
+| AC23 | 平台provider新增/连接字段变更/启用必须先discovery+JWKS测试；失败/过期/连接候选变化/跨actor/版本冲突/receipt重放不可保存；纯非连接编辑无需receipt，但锁内重验连接未变/版本/权限；成功保存与审计/一次消费同事务、无需重启。 |
 | AC24 | provider secret环境主密钥AES-GCM，key ID/AAD/nonce正确；API/页面只显示已设置，明文/密文不进入响应/日志/审计/浏览器存储；缺key、篡改与轮换有明确失败/恢复证据。 |
 | AC25 | issuer创建后不可改且全库唯一（含停用），新provider/JIT只能建裸UUID，不能靠同sub/email/名称接管账号；JIT开关不阻止已有绑定或明确self-link，不产生默认成员/角色。 |
 | AC26 | 默认HTTPS、全出站路径DNS/实际IP/重定向/代理检查，拒绝私网/回环/link-local/metadata及IPv4-mapped绕过；部署内网白名单精确有限，开发loopback例外不泄漏到production。 |
 | AC27 | provider无物理删除API；停用立即撤其全部session/flow并保留绑定，live检查覆盖两实例/cache/在途refresh；重新启用须测试，旧会话不复活。 |
 | AC28 | 停用/关键凭据编辑后至少一位启用平台管理员仍有部署允许且已验证的登录路径；仅有当前session/连通测试不算兜底；并发停用不撤尽，页面不能修改本地应急开关。 |
-| AC29 | provider仅DB/页面权威，无providers/client-secret-env YAML；热生效区分普通version/auth_revision，新增/保存/停用/启用与失败审计清楚；实际客户端secret/人员验证不被discovery成功冒充。 |
+| AC29 | provider仅DB/页面权威，无providers/client-secret-env YAML；热生效区分普通version/auth_revision，新增/连接变化/启用先测试，名称/原因/JIT/可选显示声明单独修改不重测；保存/停用与失败审计清楚；实际客户端secret/人员验证不被discovery成功冒充。 |
 | AC30 | 依赖按第14节复用/锁定且记录许可与传递影响；SDK的所有HTTP路径使用安全client，OP/加密/密码/PKCE/限流由成熟库实现，仅胶水与Starter规则自写；新增依赖完整安全/许可门禁及fixture通过。 |
+| AC31 | 第7.1节I1–I8最终页面交互可用：空间入口、裸账号手动/visibilitychange刷新、成员抽屉与分配预览、中文权限/统一上限/对齐、内联开户取消保留裸账号、一次密码清空；1440/390无溢出，服务端与页面规则分别验收。 |
 
 以上是后续实现标准，本阶段不声称已满足。设计阶段D01–D06见需求记录。
 
@@ -562,7 +577,8 @@ node scripts/test-e2e.mjs --suite oidc --source "$(git rev-parse HEAD)"
 
 | 本轮决定 | 已确认内容 | 设计边界 |
 | --- | --- | --- |
-| 在线provider管理 | 平台新增/编辑/启停，测试后保存，运行时生效；secret加密只写不读，issuer不可改；SSRF与防锁死、审计 | 测试只证明discovery/JWKS，不证明具体人员/客户端secret能登录；停用独立本地撤销，不依赖失联IdP再次通过测试。 |
+| 在线provider管理 | 平台新增/连接变更/启用先测试，纯非连接编辑不重测；启停运行时生效；secret加密只写不读，issuer不可改；SSRF与防锁死、审计 | 测试只证明discovery/JWKS，不证明具体人员/客户端secret能登录；停用独立本地撤销，不依赖失联IdP再次通过测试。 |
+| I1–I8 | 顶栏空间、裸账号手动/visibilitychange刷新、可编辑初始slug/详情复制、禁用超范围、取消保留裸账号、成员抽屉/影响预览、仅连接变化重测、密码显隐/一次成功复制，详见第7.1节 | 用户全部确认；只修订设计与假数据原型，仍未授权产品实施。 |
 | P1 | provider仅页面管理，部署只留mode/本地应急开关/主密钥/SSRF等全局边界 | 首次安装先本地初始化平台管理员，在线配IdP后切部署模式；不另加YAML或离线provider维护。 |
 | P2 | provider不可物理删除，停用撤其全部会话/flow，绑定保留，重新启用需测试 | 历史会话不复活，issuer全库唯一，停用不能通过新建同issuer绕过。 |
 | 库选型 | 先复用现有成熟库；候选维护/许可/awesome-go有日期与主来源，自己写仅胶水和Starter规则 | 选型不等于安装或源码安全审计；新go.mod/许可影响见第14节，本阶段不改依赖。 |
