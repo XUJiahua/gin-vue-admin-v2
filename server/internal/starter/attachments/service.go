@@ -168,6 +168,9 @@ func (s *Service) Upload(ctx context.Context, tenant, name string, data []byte) 
 		}
 		return Audit(tx, tenant, p.Subject, "attachment.upload", row.ID)
 	})
+	if err == nil {
+		err = ownerOf(ctx, s.db, tenant, &row)
+	}
 	return row, err
 }
 func (s *Service) Download(ctx context.Context, tenant, id string) (Record, []byte, error) {
@@ -260,6 +263,9 @@ func (s *Service) change(ctx context.Context, tenant, id, name string, version i
 		row.UpdatedAt = now
 		return Audit(tx, tenant, p.Subject, action, id)
 	})
+	if err == nil {
+		err = ownerOf(ctx, s.db, tenant, &row)
+	}
 	return row, err
 }
 
@@ -276,5 +282,15 @@ func withOwners(ctx context.Context, db *gorm.DB, tenant string, rows []Record) 
 	for i := range rows {
 		rows[i].Owner = owners[rows[i].OwnerID]
 	}
+	return nil
+}
+
+// ownerOf attaches the owner display to a row this caller just wrote, so write responses match reads.
+func ownerOf(ctx context.Context, db *gorm.DB, tenant string, row *Record) error {
+	rows := []Record{*row}
+	if err := withOwners(ctx, db, tenant, rows); err != nil {
+		return err
+	}
+	*row = rows[0]
 	return nil
 }

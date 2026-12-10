@@ -239,6 +239,9 @@ func (s *Service) Create(ctx context.Context, tenant string, in Input) (Record, 
 		}
 		return audit(tx, tenant, p.Subject, "workorders.create", row.ID)
 	})
+	if err == nil {
+		err = ownerOf(ctx, s.db, tenant, &row)
+	}
 	return row, err
 }
 
@@ -261,6 +264,9 @@ func (s *Service) Update(ctx context.Context, tenant, id string, in Input, versi
 		}
 		return audit(tx, tenant, currentActor(ctx), "workorders.update", id)
 	})
+	if err == nil {
+		err = ownerOf(ctx, s.db, tenant, &row)
+	}
 	return row, err
 }
 
@@ -301,4 +307,14 @@ func (s *Service) mutate(ctx context.Context, tenant, id string, version int64, 
 		}
 		return run(tx, row, scope)
 	})
+}
+
+// ownerOf attaches the owner display to a row this caller just wrote, so write responses match reads.
+func ownerOf(ctx context.Context, db *gorm.DB, tenant string, row *Record) error {
+	rows := []Record{*row}
+	if err := withOwners(ctx, db, tenant, rows); err != nil {
+		return err
+	}
+	*row = rows[0]
+	return nil
 }

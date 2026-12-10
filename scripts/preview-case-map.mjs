@@ -37,6 +37,11 @@ try{
   ,'R1 ST1 captcha failures use safe localized messages in zh-CN'
   ,'R1 ST1 captcha failures use safe localized messages in en-US'
   ,'R1 ST1 superseded and old-session captcha failures remain silent'
+  // UI modernization phases 3-6: shared CRUD lifecycle and workspace shortcut cases.
+  ,'leaving attachments while an upload is pending stops the remaining queue'
+  ,'returning from a pending detail keeps the shared list usable'
+  ,'unknown upload locks new uploads and stops the remaining files until outcome review'
+  ,'workspace New shortcut opens the editor once and drops the flag'
  ].sort(),'unexpected additions to original-suite inventory')
  assert.ok(additional.every(row=>row.title.startsWith('R1 ST1 ') ? row.project==='frontend-integration'&&row.networkMode==='mocked' : row.networkMode==='fault-injected-live'))
  assert.equal(rows.length+additional.length,current.cases.length);result={format:'starter-case-migration/v1',status:'passed',scope:'discovery-only; no live test PASS implied',baseline:old.source.commit,source:current.source.commit,oldInventorySHA256:old.rawSHA256,newInventorySHA256:current.rawSHA256,denominator:rows.length,rows,additionalDenominator:additional.length,additional}

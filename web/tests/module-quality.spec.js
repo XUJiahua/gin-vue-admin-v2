@@ -51,10 +51,13 @@ for (const width of [320, 390, 1280]) test(`default generated captions, keyboard
   const record = (await response.json()).data
   expect(record.status).toBe('in_progress')
   await expect(dialog).not.toBeVisible()
-  const link = page.getByRole('link', { name: '默认成品 & "特殊普通文本"', exact: true }).filter({ visible: true })
+  // Earlier widths share the dataset, so address this case's own record.
+  const own = page.locator(`a[href*="/workorders/${record.id}?"]`)
+  const link = page.getByRole('link', { name: '默认成品 & "特殊普通文本"', exact: true }).and(own).filter({ visible: true })
   await link.click()
   await expect(page.getByRole('heading', { name: '默认成品 & "特殊普通文本"', exact: true })).toBeVisible()
-  const recordInfo = page.getByRole('main')
+  // The detail is a panel beside the list (wide) or its own page (narrow); scope to it, not the list.
+  const recordInfo = page.locator('.starter-detail-panel, .starter-detail-page')
   // System fields sit in a collapsed record-information group below the business fields.
   await recordInfo.locator('summary', { hasText: '记录信息' }).click()
   await expect(recordInfo.locator('[data-tone=warning]')).toHaveText('处理中')
@@ -77,6 +80,6 @@ for (const width of [320, 390, 1280]) test(`default generated captions, keyboard
   // Wide viewports show the detail beside the list; narrow ones show a page with a back link.
   if (width >= 1024) await page.getByRole('button', { name: '关闭详情', exact: true }).click()
   else await page.getByRole('link', { name: '返回工单列表', exact: true }).click()
-  await expect(page.getByRole('link', { name: '已编辑默认成品', exact: true }).filter({ visible: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: '已编辑默认成品', exact: true }).and(own).filter({ visible: true })).toBeVisible()
   await page.screenshot({ path: info.outputPath('normal-live-list.png'), fullPage: true, animations: 'disabled' })
 })

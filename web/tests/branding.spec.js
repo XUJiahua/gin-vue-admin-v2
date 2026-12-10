@@ -1,12 +1,15 @@
-import { signOut } from './helpers/account.js'
+import { signOut, chooseLanguage } from './helpers/account.js'
 // 008-B live production presentation cases; separate from the fixed business/security denominator.
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 const application = JSON.parse(readFileSync(new URL('../application.json', import.meta.url), 'utf8'))
 const personas = JSON.parse(readFileSync(process.env.STARTER_E2E_PERSONAS, 'utf8'))
+// Only the login page keeps tools in a disclosure; the application header shows them directly.
 async function tools(page) {
   const disclosure = page.locator('details.starter-tools-disclosure')
-  await expect(disclosure).toBeAttached()
+  // Wait for either the login disclosure or the signed-in account button before deciding.
+  await expect(disclosure.or(page.getByRole('button', { name: /^(账号|Account) / })).first()).toBeAttached()
+  if (!await disclosure.count()) return
   if (await disclosure.locator('summary').isVisible() && !await disclosure.evaluate(node => node.open)) {
     await disclosure.locator('summary').focus(); await page.keyboard.press('Enter')
     await expect(disclosure).toHaveJSProperty('open', true)
@@ -45,9 +48,8 @@ test('008-B production initial HTML and routed brand keep special text literal',
   await page.getByRole('button', { name: /登\s*录/, exact: true }).click()
   await expect(page.getByRole('heading', { name: '项目管理', exact: true })).toBeVisible()
   for (const language of ['zh-CN', 'en-US']) {
-    await tools(page)
-    await expect(languageControl).toHaveAccessibleName(/^(语言|Language)$/)
-    await languageControl.selectOption(language)
+    // In the application, language is chosen from the account menu.
+    await chooseLanguage(page, language)
     const name = application.name[language], heading = language === 'en-US' ? 'Projects' : '项目管理'
     await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible()
     await expect(page.getByRole('link', { name, exact: true })).toBeVisible()

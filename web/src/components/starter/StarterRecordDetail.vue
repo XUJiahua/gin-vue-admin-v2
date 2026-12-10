@@ -4,7 +4,7 @@
      Business fields are the default slot; system information is a collapsible group. -->
 <template>
   <component :is="split ? 'aside' : 'article'" :class="split ? 'starter-detail-panel' : 'starter-detail-page'" :aria-labelledby="headingId" @keydown.esc="onEscape">
-    <RouterLink v-if="!split" class="starter-detail-back" :to="crud.listLocation.value">← {{ backLabel }}</RouterLink>
+    <RouterLink v-if="!split" class="starter-detail-back" :to="crud.listLocation.value"><span aria-hidden="true">← </span>{{ backLabel }}</RouterLink>
     <div class="starter-detail-head">
       <!-- The page h1 stays the module title; the record name is the panel or page section heading and
            is not repeated in the field list. -->

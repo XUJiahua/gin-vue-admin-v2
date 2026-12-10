@@ -179,9 +179,11 @@ test('all actual consumers retain fields and keyboard-scrollable tables', async 
   await page.goto('/#/starter/projects')
   await page.getByRole('button', { name: '新建项目' }).click()
   await page.getByRole('textbox', { name: '项目名称' }).fill('视觉回归保留草稿')
-  // Close the business form first, then reopen to verify it remains stateful.
-  // The native about is available from chrome after a dialog is closed; it never routes.
+  // Escape on a changed form asks before discarding; leave it, then the native about is
+  // available from chrome after the dialog is closed; it never routes.
   await page.keyboard.press('Escape')
+  await page.getByRole('dialog').filter({ has: page.getByRole('button', { name: '继续编辑', exact: true }) }).getByRole('button', { name: '离开', exact: true }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await about(page)
 })
 

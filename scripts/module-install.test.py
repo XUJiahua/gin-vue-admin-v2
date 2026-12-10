@@ -16,6 +16,11 @@ spec.loader.exec_module(installer)
 
 
 class InstallationTest(unittest.TestCase):
+    def test_supported_wiring_matches_this_repository(self):
+        # The pinned hashes describe this foundation's real wiring files; a stale fixture copy alone must not pass.
+        for name, expected in installer.SUPPORTED_WIRING.items():
+            self.assertEqual(installer.digest((ROOT / name).read_bytes()), expected, name)
+
     def test_plan_patch_doctor_and_refusals(self):
         with tempfile.TemporaryDirectory(prefix='starter-install-test-') as temporary:
             base = Path(temporary)

@@ -68,7 +68,7 @@ func(s *Service) Activate(ctx context.Context,tenant,id string,version int64)(Re
     p=repo/'web/src/api/starter/generated/stocktasks.js';p.write_text(p.read_text()+"\nexport const activate = (tenant, row) => request({ url: path(tenant, row.id) + '/activate', method: 'post', data: { version: row.version } })\n")
     p=repo/'web/src/view/starter/generated/stocktasks.vue'
     # Downstream commands extend the thin generated page through the shared detail-actions slot.
-    anchor='    <template #compare="{ record }">'
+    anchor='    <template #compare="{ record, changed }">'
     importline="import { invalidResponse } from '@/starter/records'\n"
     text=p.read_text()
     assert text.count(anchor)==1 and text.count(importline)==1, 'generated command insertion point changed'

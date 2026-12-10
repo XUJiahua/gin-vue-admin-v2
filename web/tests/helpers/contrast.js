@@ -17,7 +17,8 @@ export async function dangerStates(page, button, info) {
     expect(value.disabled).toBe(false); expect(value.opacity).toBe('1')
     records.push({ state, ...value })
   }
-  await page.mouse.move(0, 0); await page.getByRole('heading').first().click(); await sample('normal')
+  // Clear hover and focus without clicking elsewhere: the button may sit in a modal confirmation.
+  await page.mouse.move(0, 0); await button.evaluate((element) => element.blur()); await sample('normal')
   await button.hover(); await sample('hover')
   await page.mouse.move(0, 0); await button.focus(); await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab')
   await expect(button).toBeFocused(); await sample('keyboard-focus')
