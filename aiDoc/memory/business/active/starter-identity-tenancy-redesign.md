@@ -167,3 +167,6 @@
 - 后续用户确认覆盖前述统一最小默认值：省略 scopes 时按 discovery 能力推荐，有 introspection 用 openid/profile/email，无则加 offline_access；显式管理员列表不覆盖，回执绑定最终列表。无端点实际登录同事务记录 provider 最近续期观察+审计，列表/详情对缺失明显提示，连接变更/启用重置。追加0013两列，0012字节不变；新增观察不参与授权、不改变配置版本。验收补充 AC13/AC26：能力默认、显式覆盖、真实轮换、缺失即时提示/平台状态/审计、变更重置均验证。
 
 - 开发复现已通过：受影响 OIDC/identityadmin/migrate race；补充 OIDC 回归（观察审计失败使登录、绑定和会话全部回滚，名称保留/连接变更重置、配置版本稳定、实际 token 轮换）通过；frontend lint 与52项state通过。独立增量安全复核无新增阻断项。下一步固定候选，完整子检查及新预览九流程结果记 PR，不移动验证中的候选。
+
+- c476bbe7固定验收结果：完整verify-backend通过（format/vet/全race/e2e-tag/build）；前端52state/lint/native build通过；PG17.6全race与双连接snapshot变异通过（/private/tmp/starter-identity-pg-9zcdhw8j），自有资源已清理；生成三模块各28/14/12及owner/read/role有效receipt变异均通过（/private/tmp/starter-identity-generated-evidence-c476bbe7）。独立最终安全源码评审无阻断，涵盖0013及此前P2修复。
+- c476bbe7新库/新Keycloak冻结预览首轮8/9：真实外部登录、裸账号、显式加入已成功，第九组测试导航定位同时命中首页与侧栏两个合法链接。仅修浏览器脚本为限定业务区域，并每次新建自有realm下未登录人员，避免复跑时既有账号破坏JIT前置条件；不改运行时/前端产品/数据库。新SHA只重跑受影响lint/九流程；PG/生成/后端结果保留为相同运行源码的c476证据，明确来源SHA。预览会按新SHA重建，明确复用本次新库与Keycloak，旧25资源待新预览成功后清理。PR #41保持draft，全部规定结果与本地限制写正文。

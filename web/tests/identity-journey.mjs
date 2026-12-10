@@ -294,6 +294,12 @@ try {
     if (!clientResponse.ok || client.id !== idp.clientUUID) throw Error('owned client identity mismatch')
     const changed = await fetch(clientURL, { method: 'PUT', headers, body: JSON.stringify({ ...client, redirectUris: [`${origin}/api/starter/auth/oidc/${provider.id}/callback`], webOrigins: [origin] }) })
     if (changed.status !== 204) throw Error('owned redirect registration failed')
+    if (provider.scopes.join(' ') !== 'openid profile email') throw Error('introspection provider acquired unnecessary offline scope')
+    // Each complete rerun must demonstrate JIT with a person who has never
+    // logged in. Preserve earlier evidence and existing accounts/assignments.
+    const person = { id: crypto.randomUUID(), username: `journey-${suffix}`, email: `journey-${suffix}@example.test`, enabled: true, emailVerified: true, firstName: 'Journey', lastName: suffix, credentials: [{ type: 'password', value: idp.password, temporary: false }] }
+    const createdPerson = await fetch(`${idp.origin}/admin/realms/${idp.realm}/users`, { method: 'POST', headers, body: JSON.stringify(person) })
+    if (createdPerson.status !== 201) throw Error('owned fresh test person creation failed')
     const externalContext = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1440, height: 1100 } })
     const external = await externalContext.newPage(); monitor(external)
     try {
@@ -302,7 +308,7 @@ try {
       await expect(external).toHaveURL(url => url.origin === idp.origin)
       const auth = new URL(external.url())
       if (auth.searchParams.get('code_challenge_method') !== 'S256' || !auth.searchParams.get('nonce') || !auth.searchParams.get('state')) throw Error('missing OIDC browser protections')
-      await external.getByRole('textbox', { name: /username|email/i }).fill('oidc-alice')
+      await external.getByRole('textbox', { name: /username|email/i }).fill(person.username)
       await external.getByLabel('Password', { exact: true }).fill(idp.password)
       await external.getByRole('button', { name: /sign in/i }).click()
       await expect(external.getByText('尚未加入任何租户，请联系管理员')).toBeVisible()
@@ -311,28 +317,29 @@ try {
       const externalCapabilities = await external.request.get(`${origin}/api/starter/capabilities`)
       if (!meResponse.ok() || externalMe.username || !externalCapabilities.ok() || (await externalCapabilities.json()).data.spaces.length) throw Error('external login acquired implicit username or membership')
       await goto(page, '/starter/platform/accounts?space=platform')
-      await page.getByLabel('显示名或邮箱', { exact: true }).fill('oidc-alice@example.com')
+      await page.getByLabel('显示名或邮箱', { exact: true }).fill(person.email)
       await page.getByRole('button', { name: '搜索', exact: true }).click()
-      await expect(page.getByRole('row').filter({ hasText: 'oidc-alice@example.com' })).toBeVisible()
+      await expect(page.getByRole('row').filter({ hasText: person.email })).toBeVisible()
       const tenantState = await api(admin.token, `/starter/platform/tenants/${tenant}`)
       await api(admin.token, `/starter/platform/tenants/${tenant}/members`, 'POST', { accountId: externalMe.account.id, tenantVersion: tenantState.version, reason: 'explicit platform directory appointment after JIT' })
       const memberRows = await api(ownerLogin.token, `/starter/tenants/${tenant}/members`)
       const externalMember = memberRows.find(m => m.accountId === externalMe.account.id)
       await api(ownerLogin.token, `/starter/tenants/${tenant}/members/${externalMember.id}/assignments`, 'PUT', { roleIds: [role.id], memberVersion: externalMember.version, assignmentVersion: externalMember.assignmentVersion, reason: 'explicit bounded external reader assignment' })
       await external.getByRole('button', { name: '刷新成员资格', exact: true }).click()
-      await expect(external.getByRole('link', { name: '项目管理', exact: true })).toBeVisible()
-      await external.getByRole('link', { name: '项目管理', exact: true }).click()
+      const projectsLink = external.getByRole('region', { name: '业务', exact: true }).getByRole('link', { name: '项目管理', exact: true })
+      await expect(projectsLink).toBeVisible()
+      await projectsLink.click()
       await expect(external.getByRole('heading', { name: '项目管理', exact: true })).toBeVisible()
       await shot(external, '09-keycloak-authorized')
       await goto(op, `/starter/members?tenant=${tenant}`)
-      await op.getByRole('row').filter({ hasText: 'oidc-alice@example.com' }).getByRole('button', { name: '成员详情', exact: true }).click()
+      await op.getByRole('row').filter({ hasText: person.email }).getByRole('button', { name: '成员详情', exact: true }).click()
       await expect(op.getByRole('dialog', { name: '成员详情', exact: true }).getByText('由平台指派', { exact: false }).first()).toBeVisible()
       await shot(op, '09-platform-appointment-source')
       // IdP revocation is checked on the next protected request. Restore only the
       // exact owned fixture user afterwards so the retained preview stays usable.
-      const userURL = `${idp.origin}/admin/realms/${idp.realm}/users/00000000-0000-0000-0000-000000000001`
+      const userURL = `${idp.origin}/admin/realms/${idp.realm}/users/${person.id}`
       const userResponse = await fetch(userURL, { headers }), user = await userResponse.json()
-      if (!userResponse.ok() || user.username !== 'oidc-alice') throw Error('owned fixture user mismatch')
+      if (!userResponse.ok() || user.id !== person.id || user.username !== person.username) throw Error('owned fixture user mismatch')
       const disabled = await fetch(userURL, { method: 'PUT', headers, body: JSON.stringify({ ...user, enabled: false }) })
       if (disabled.status !== 204) throw Error('owned user disable failed')
       try {
