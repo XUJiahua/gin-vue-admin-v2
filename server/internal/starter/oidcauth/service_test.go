@@ -52,6 +52,9 @@ func must(t *testing.T, e error) {
 	}
 }
 func setup(t *testing.T, modes ...bool) *fixture {
+	return setupScopes(t, []string{"openid", "profile", "email", "offline_access"}, modes...)
+}
+func setupScopes(t *testing.T, scopes []string, modes ...bool) *fixture {
 	t.Helper()
 	db := testutil.Open(t)
 	must(t, migrate.Install(context.Background(), db))
@@ -75,7 +78,7 @@ func setup(t *testing.T, modes ...bool) *fixture {
 		server.Config.Handler = op.Handler
 		server.Start()
 		t.Cleanup(server.Close)
-		check, e := pv.Test(ctx, providers.TestInput{Connection: oidcclient.Connection{Issuer: server.URL, ClientID: "fixture-client", ClientSecret: "fixture-secret", Scopes: []string{"openid", "profile", "email", "offline_access"}}})
+		check, e := pv.Test(ctx, providers.TestInput{Connection: oidcclient.Connection{Issuer: server.URL, ClientID: "fixture-client", ClientSecret: "fixture-secret", Scopes: scopes}})
 		must(t, e)
 		row, e := pv.Save(ctx, check.ProviderID, providers.SaveInput{CheckID: check.CheckID, Name: "测试提供方", AllowJIT: true, DisplayNameClaim: "name", EmailClaim: "email", EmailVerifiedClaim: "email_verified", Reason: "disposable fixture"}, false)
 		must(t, e)
@@ -205,6 +208,115 @@ func TestRealOPMultiIssuerJITAndLiveRevocation(t *testing.T) {
 		t.Fatalf("local disabled account: %v", e)
 	}
 }
+func TestRealOPDefaultScopesReportsMissingRefreshBeforeExpiry(t *testing.T) {
+	// ZITADEL requires offline_access. Do not teach the fixture to mint a
+	// refresh token its maintained protocol implementation would not issue.
+	f := setupScopes(t, []string{"openid", "profile", "email"}, true)
+	login := f.login(0)
+	row := f.row(login.Token)
+	if strings.Join(f.rows[0].Scopes, " ") != "openid profile email" || row.RefreshCipher != nil {
+		t.Fatal("default scopes unexpectedly granted offline access")
+	}
+	provider, e := f.providers.Get(f.ctx, f.rows[0].ID)
+	must(t, e)
+	var observations int64
+	must(t, f.db.Table("starter_identity_audit_events").Where("action='provider.renewal_observed' AND resource_id=?", provider.ID).Count(&observations).Error)
+	if provider.RenewalStatus != "unavailable" || provider.RenewalObservedAt == nil || observations != 1 {
+		t.Fatal("provider did not persist and audit missing refresh token")
+	}
+	ctx, _, e := f.auth.Authenticate(context.Background(), login.Token)
+	must(t, e)
+	self, e := f.admin.Self(ctx)
+	must(t, e)
+	if self.ExternalSession == nil || self.ExternalSession.CheckMode != "refresh" || self.ExternalSession.RenewalAvailable || !self.ExternalSession.ExpiresAt.Equal(row.ExpiresAt) {
+		t.Fatal("missing refresh was not visible immediately after login")
+	}
+	raw, e := json.Marshal(self)
+	must(t, e)
+	if strings.Contains(string(raw), *row.AccessCipher) || strings.Contains(string(raw), row.TokenHash) {
+		t.Fatal("session presentation leaked token storage")
+	}
+	f.expire(login.Token)
+	_, _, e = f.auth.Authenticate(context.Background(), login.Token)
+	if !errors.Is(e, ErrUnauthenticated) || f.op[0].RefreshCalls.Load() != 0 {
+		t.Fatal("missing refresh permitted renewal or expired access")
+	}
+}
+
+func TestRealOPCapabilityDefaultScopes(t *testing.T) {
+	f := setupScopes(t, nil, true, false)
+	if strings.Join(f.rows[0].Scopes, " ") != "openid profile email offline_access" || strings.Join(f.rows[1].Scopes, " ") != "openid profile email" {
+		t.Fatal("scope defaults did not follow introspection capability")
+	}
+	login := f.login(0)
+	provider, e := f.providers.Get(f.ctx, f.rows[0].ID)
+	must(t, e)
+	if provider.RenewalStatus != "available" || provider.Version != f.rows[0].Version || provider.AuthRevision != f.rows[0].AuthRevision {
+		t.Fatal("login observation changed configuration version or lost capability")
+	}
+	saved, e := f.providers.Save(f.ctx, provider.ID, providers.SaveInput{ExpectedVersion: provider.Version, Name: "Renamed", AllowJIT: true, Reason: "metadata only"}, false)
+	must(t, e)
+	if saved.RenewalStatus != "available" || saved.RenewalObservedAt == nil {
+		t.Fatal("name edit discarded observation")
+	}
+	before := f.row(login.Token)
+	if before.RefreshCipher == nil {
+		t.Fatal("capability default did not obtain refresh token")
+	}
+	old, e := f.auth.vault.Open("oidc-refresh", sessionOwner(before), *before.RefreshCipher)
+	must(t, e)
+	f.expire(login.Token)
+	_, after, e := f.auth.Authenticate(context.Background(), login.Token)
+	must(t, e)
+	if after.RefreshCipher == nil {
+		t.Fatal("refresh response lost rotation")
+	}
+	rotated, e := f.auth.vault.Open("oidc-refresh", sessionOwner(after), *after.RefreshCipher)
+	must(t, e)
+	if string(old) == string(rotated) || f.op[0].RefreshCalls.Load() != 1 {
+		t.Fatal("capability default did not rotate refresh token")
+	}
+	check, e := f.providers.Test(f.ctx, providers.TestInput{ID: saved.ID, ExpectedVersion: saved.Version, Connection: oidcclient.Connection{Issuer: saved.Issuer, ClientID: saved.ClientID, Scopes: []string{"openid", "profile", "email"}}})
+	must(t, e)
+	saved, e = f.providers.Save(f.ctx, saved.ID, providers.SaveInput{ExpectedVersion: saved.Version, CheckID: check.CheckID, Name: "Changed scope", AllowJIT: true, Reason: "explicit minimal scopes"}, false)
+	must(t, e)
+	if saved.RenewalStatus != "unverified" || saved.RenewalObservedAt != nil || saved.AuthRevision != provider.AuthRevision+1 {
+		t.Fatal("connection edit retained stale observation")
+	}
+}
+
+func TestProviderRenewalObservationAuditFailureRollsBackLogin(t *testing.T) {
+	for _, scopes := range [][]string{nil, {"openid", "profile", "email"}} {
+		f := setupScopes(t, scopes, true)
+		start, e := f.auth.Start(context.Background(), f.rows[0].ID, "login", "")
+		must(t, e)
+		code := f.code(start, 0)
+		const hook = "renewal:rollback"
+		must(t, f.db.Callback().Create().Before("gorm:create").Register(hook, func(tx *gorm.DB) {
+			if tx.Statement.Table == "starter_identity_audit_events" {
+				tx.AddError(errors.New("fixture audit failure"))
+			}
+		}))
+		_, e = f.auth.Callback(context.Background(), f.rows[0].ID, start.State, start.State, code)
+		must(t, f.db.Callback().Create().Remove(hook))
+		if e == nil {
+			t.Fatal("audit failure allowed login")
+		}
+		provider, e := f.providers.Get(f.ctx, f.rows[0].ID)
+		must(t, e)
+		if provider.RenewalStatus != "unverified" || provider.RenewalObservedAt != nil {
+			t.Fatal("failed login retained observation")
+		}
+		for _, table := range []string{"starter_sessions", "starter_external_identities"} {
+			var n int64
+			must(t, f.db.Table(table).Count(&n).Error)
+			if n != 0 {
+				t.Fatal("failed login committed identity or session")
+			}
+		}
+	}
+}
+
 func TestRealOPRefreshRotationNoIdTokenAndFailureClosed(t *testing.T) {
 	f := setup(t, true)
 	login := f.login(0)
@@ -212,11 +324,21 @@ func TestRealOPRefreshRotationNoIdTokenAndFailureClosed(t *testing.T) {
 	if before.RefreshCipher == nil {
 		t.Fatal("OP did not return refresh")
 	}
+	beforeToken, e := f.auth.vault.Open("oidc-refresh", sessionOwner(before), *before.RefreshCipher)
+	must(t, e)
 	f.expire(login.Token)
 	_, after, e := f.auth.Authenticate(context.Background(), login.Token)
 	must(t, e)
 	if after.RefreshCipher == nil || *after.RefreshCipher == *before.RefreshCipher || !after.ExpiresAt.After(identitystore.Now()) || !after.AbsoluteExpiresAt.Equal(before.AbsoluteExpiresAt) {
 		t.Fatal("refresh rotation/absolute expiry")
+	}
+	afterToken, e := f.auth.vault.Open("oidc-refresh", sessionOwner(after), *after.RefreshCipher)
+	must(t, e)
+	if string(beforeToken) == string(afterToken) {
+		t.Fatal("OP did not rotate the actual refresh token")
+	}
+	if _, _, e := f.op[0].Store.GetRefreshTokenInfo(context.Background(), "fixture-client", string(beforeToken)); e == nil {
+		t.Fatal("OP accepted consumed refresh token")
 	}
 	f.op[0].OmitRefreshIDToken.Store(true)
 	f.expire(login.Token)

@@ -22,6 +22,12 @@ mixed 自助关联要求正式本地会话、近期重新验证本地密码、�
 
 有 introspection_endpoint：每个受保护请求 RFC7662 introspection，失败/inactive/身份或客户端不符即拒绝。无端点：登录验证 ID token，默认 15 分钟短会话，到期用加密 refresh token 续期；DB lease/CAS 管轮换，失败或结果未知结束会话，不重放旧 refresh token，绝对期限默认 8 小时。refresh 可不返回新 ID token，返回时仍严格验签和原身份。IdP 停用延迟最多一个短会话周期的说法，以 IdP 下一次续期确实拒绝及其传播为前提；仍签发 token 时不能承诺硬 15 分钟。introspection 也依赖 IdP 撤销语义。Starter 本地停用、解绑、撤权实时查库。SCIM/事件监听/定期对账、外部角色映射本期不做。
 
+默认 scopes 按连接测试发现的能力推荐：有 introspection 为 `openid profile email`，无端点则增加 `offline_access`；管理员可改，显式列表不被覆盖。Keycloak 有端点路径保持最小 scope；Google 等还可能需要 `access_type=offline` / `prompt=consent`，按提供方文档配置。测试回执绑定最终 scopes，页面显示采用的推荐值。
+
+连接测试只验证 discovery/JWKS，不能证明人员授权后返回 refresh token，页面明确提示实际登录核实。每次无端点登录在同一事务记录最近续期观察并写 `provider.renewal_observed` 审计。提供方列表/详情对缺失标“无法续期，会话到期即需重新登录”；有 token 只说明最近成功登录，不保证所有人员或未来续期。连接变更/重新启用重置，名称编辑保留。观察不参与授权；追加迁移0013，不修改0012字节。`/starter/me.externalSession` 只展示检查方式、是否可续期与到期时间；缺失时全页面即时提示，不暴露 token 或密文。
+
+ZITADEL OP fixture 在按能力默认追加 offline_access 后验证取得及轮换真实 token，并断言旧 token 失效；显式最小 scope 的测试验证缺失提示及到期拒绝。不能以密文随机变化代替实际轮换断言。
+
 ## Cookie、退出与验收
 
 本地会话为随机 opaque token，显式 x-token，DB 只存摘要，不接受旧 JWT 或本地 ambient Cookie。外部 Cookie 生产用 __Host- 前缀、Secure/HttpOnly/SameSite=Lax/Path=/；写请求校验精确 Origin。存在外部 Cookie（含空/重复/失效）不能回退本地 header。退出可清理失效外部 Cookie，但不回退撤销另一个本地凭据。Starter 退出不等于 IdP 全局 SSO 退出。部署须有稳定 public origin；开发显式设置 STARTER_PUBLIC_BASE_URL，例如 http://127.0.0.1:28187/api。

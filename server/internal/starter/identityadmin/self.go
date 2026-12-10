@@ -15,6 +15,14 @@ type SelfView struct {
 	Username                *string                          `json:"username"`
 	Authentication          string                           `json:"authentication"`
 	Identities              []identitystore.ExternalIdentity `json:"identities"`
+	ExternalSession         *ExternalSessionView             `json:"externalSession,omitempty"`
+}
+
+// Presentation only: never return token material, hashes or encrypted tokens.
+type ExternalSessionView struct {
+	CheckMode        string    `json:"checkMode"`
+	RenewalAvailable bool      `json:"renewalAvailable"`
+	ExpiresAt        time.Time `json:"expiresAt"`
 }
 
 func (s *Service) Self(ctx context.Context) (SelfView, error) {
@@ -37,6 +45,15 @@ func (s *Service) Self(ctx context.Context) (SelfView, error) {
 	}
 	out.AllowLocalPasswordLogin = s.localLogin
 	out.Authentication = identity.Authentication(ctx).Kind
+	if out.Authentication == "oidc" {
+		var row identitystore.Session
+		if e := s.db.WithContext(ctx).Select("oidc_check_mode, refresh_cipher, expires_at").Where("token_hash=? AND account_id=? AND kind='oidc'", identity.Authentication(ctx).SessionHash, id).Take(&row).Error; e != nil {
+			return out, identity.ErrUnauthenticated
+		}
+		if row.OIDCCheckMode != nil {
+			out.ExternalSession = &ExternalSessionView{CheckMode: *row.OIDCCheckMode, RenewalAvailable: row.RefreshCipher != nil && *row.RefreshCipher != "", ExpiresAt: row.ExpiresAt}
+		}
+	}
 	var credentials []identitystore.PasswordCredential
 	if e := s.db.WithContext(ctx).Where("account_id=?", id).Find(&credentials).Error; e != nil {
 		return out, e

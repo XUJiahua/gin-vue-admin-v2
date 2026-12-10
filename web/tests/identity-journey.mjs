@@ -259,6 +259,96 @@ try {
     await expect(op.getByRole('heading', { name: '添加外部登录' })).toBeVisible()
     await shot(op, '08-my-account')
   })
+  if (process.env.STARTER_IDENTITY_KEYCLOAK) await step('09 Keycloak online provider, bare JIT, explicit join and revocation', async () => {
+    const idp = JSON.parse(await readFile(process.env.STARTER_IDENTITY_KEYCLOAK, 'utf8'))
+    await goto(page, '/starter/platform/providers?space=platform')
+    const existing = (await api(admin.token, '/starter/platform/providers')).find(p => p.issuer === idp.issuer)
+    if (existing) await page.getByRole('row').filter({ hasText: idp.issuer }).getByRole('button', { name: '编辑', exact: true }).click()
+    else await page.getByRole('button', { name: '新增身份提供方', exact: true }).click()
+    const drawer = page.getByRole('dialog', { name: '身份提供方配置', exact: true })
+    await drawer.getByLabel('名称', { exact: true }).fill('Keycloak')
+    if (!existing) await drawer.getByLabel('Issuer', { exact: true }).fill(idp.issuer)
+    await drawer.getByLabel('Client ID', { exact: true }).fill(idp.clientId)
+    await drawer.getByLabel(/^Client secret/).fill(idp.clientSecret)
+    if (existing) {
+      await drawer.getByText('连接选项', { exact: true }).click()
+      await drawer.getByLabel('Scopes（空格分隔，必须包含 openid）', { exact: true }).fill('openid profile email')
+    }
+    await drawer.getByLabel('变更原因', { exact: true }).fill('exact owned frozen preview provider')
+    await drawer.getByRole('button', { name: '测试连接', exact: true }).click()
+    await expect(drawer.getByRole('status')).toContainText('连接测试通过')
+    await expect(drawer.getByLabel(/^Client secret/)).toHaveValue('')
+    await drawer.getByRole('button', { name: '保存', exact: true }).click()
+    await expect(drawer.getByLabel(/^Issuer/)).toHaveAttribute('readonly', '')
+    await expect(drawer.getByLabel('Client secret（已设置；留空保留）', { exact: true })).toHaveValue('')
+    await shot(page, '09-provider-configured')
+    const provider = (await api(admin.token, '/starter/platform/providers')).find(p => p.issuer === idp.issuer)
+    if (!provider) throw Error('online provider not persisted')
+    const master = await fetch(`${idp.origin}/realms/master/protocol/openid-connect/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'password', client_id: 'admin-cli', username: idp.adminUsername, password: idp.adminPassword }) })
+    if (!master.ok) throw Error('owned Keycloak administration login failed')
+    const headers = { Authorization: `Bearer ${(await master.json()).access_token}`, 'Content-Type': 'application/json' }
+    const realmResponse = await fetch(`${idp.origin}/admin/realms/${idp.realm}`, { headers })
+    if (!realmResponse.ok || (await realmResponse.json()).id !== idp.realmId) throw Error('owned realm identity mismatch')
+    const clientURL = `${idp.origin}/admin/realms/${idp.realm}/clients/${idp.clientUUID}`
+    const clientResponse = await fetch(clientURL, { headers }), client = await clientResponse.json()
+    if (!clientResponse.ok || client.id !== idp.clientUUID) throw Error('owned client identity mismatch')
+    const changed = await fetch(clientURL, { method: 'PUT', headers, body: JSON.stringify({ ...client, redirectUris: [`${origin}/api/starter/auth/oidc/${provider.id}/callback`], webOrigins: [origin] }) })
+    if (changed.status !== 204) throw Error('owned redirect registration failed')
+    const externalContext = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1440, height: 1100 } })
+    const external = await externalContext.newPage(); monitor(external)
+    try {
+      await external.goto(`${origin}/#/login`)
+      await external.getByRole('button', { name: '使用 Keycloak 登录', exact: true }).click()
+      await expect(external).toHaveURL(url => url.origin === idp.origin)
+      const auth = new URL(external.url())
+      if (auth.searchParams.get('code_challenge_method') !== 'S256' || !auth.searchParams.get('nonce') || !auth.searchParams.get('state')) throw Error('missing OIDC browser protections')
+      await external.getByRole('textbox', { name: /username|email/i }).fill('oidc-alice')
+      await external.getByLabel('Password', { exact: true }).fill(idp.password)
+      await external.getByRole('button', { name: /sign in/i }).click()
+      await expect(external.getByText('尚未加入任何租户，请联系管理员')).toBeVisible()
+      await shot(external, '09-keycloak-bare')
+      const meResponse = await external.request.get(`${origin}/api/starter/me`), externalMe = (await meResponse.json()).data
+      const externalCapabilities = await external.request.get(`${origin}/api/starter/capabilities`)
+      if (!meResponse.ok() || externalMe.username || !externalCapabilities.ok() || (await externalCapabilities.json()).data.spaces.length) throw Error('external login acquired implicit username or membership')
+      await goto(page, '/starter/platform/accounts?space=platform')
+      await page.getByLabel('显示名或邮箱', { exact: true }).fill('oidc-alice@example.com')
+      await page.getByRole('button', { name: '搜索', exact: true }).click()
+      await expect(page.getByRole('row').filter({ hasText: 'oidc-alice@example.com' })).toBeVisible()
+      const tenantState = await api(admin.token, `/starter/platform/tenants/${tenant}`)
+      await api(admin.token, `/starter/platform/tenants/${tenant}/members`, 'POST', { accountId: externalMe.account.id, tenantVersion: tenantState.version, reason: 'explicit platform directory appointment after JIT' })
+      const memberRows = await api(ownerLogin.token, `/starter/tenants/${tenant}/members`)
+      const externalMember = memberRows.find(m => m.accountId === externalMe.account.id)
+      await api(ownerLogin.token, `/starter/tenants/${tenant}/members/${externalMember.id}/assignments`, 'PUT', { roleIds: [role.id], memberVersion: externalMember.version, assignmentVersion: externalMember.assignmentVersion, reason: 'explicit bounded external reader assignment' })
+      await external.getByRole('button', { name: '刷新成员资格', exact: true }).click()
+      await expect(external.getByRole('link', { name: '项目管理', exact: true })).toBeVisible()
+      await external.getByRole('link', { name: '项目管理', exact: true }).click()
+      await expect(external.getByRole('heading', { name: '项目管理', exact: true })).toBeVisible()
+      await shot(external, '09-keycloak-authorized')
+      await goto(op, `/starter/members?tenant=${tenant}`)
+      await op.getByRole('row').filter({ hasText: 'oidc-alice@example.com' }).getByRole('button', { name: '成员详情', exact: true }).click()
+      await expect(op.getByRole('dialog', { name: '成员详情', exact: true }).getByText('由平台指派', { exact: false }).first()).toBeVisible()
+      await shot(op, '09-platform-appointment-source')
+      // IdP revocation is checked on the next protected request. Restore only the
+      // exact owned fixture user afterwards so the retained preview stays usable.
+      const userURL = `${idp.origin}/admin/realms/${idp.realm}/users/00000000-0000-0000-0000-000000000001`
+      const userResponse = await fetch(userURL, { headers }), user = await userResponse.json()
+      if (!userResponse.ok() || user.username !== 'oidc-alice') throw Error('owned fixture user mismatch')
+      const disabled = await fetch(userURL, { method: 'PUT', headers, body: JSON.stringify({ ...user, enabled: false }) })
+      if (disabled.status !== 204) throw Error('owned user disable failed')
+      try {
+        const revoked = await external.request.get(`${origin}/api/starter/me`)
+        if (revoked.status() !== 401) throw Error(`disabled IdP user accepted: ${revoked.status()}`)
+      } finally {
+        const restored = await fetch(userURL, { method: 'PUT', headers, body: JSON.stringify(user) })
+        expect(restored.status, 'owned preview user restoration').toBe(204)
+      }
+    } catch (error) {
+      await shot(external, '09-keycloak-failure').catch(() => {})
+      const location = new URL(external.url())
+      error.message += `; external location: ${location.origin}${location.pathname}${location.hash}`
+      throw error
+    } finally { await externalContext.close() }
+  })
   await oc.close()
 } finally {
   await browser.close()

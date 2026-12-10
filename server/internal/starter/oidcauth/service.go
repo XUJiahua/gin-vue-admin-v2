@@ -401,6 +401,20 @@ func (s *Service) Callback(ctx context.Context, providerID, state, cookie, code 
 			return e
 		}
 		authctx := externalContext(ctx, row)
+		if p.SessionCheckMode == "refresh" {
+			status := "unavailable"
+			if row.RefreshCipher != nil {
+				status = "available"
+			}
+			// Same identity lock and transaction as login; configuration changes
+			// invalidate flows and reset this informational observation.
+			if e := tx.Model(&identitystore.Provider{}).Where("id=? AND auth_revision=?", p.ID, p.AuthRevision).Updates(map[string]any{"renewal_status": status, "renewal_observed_at": now}).Error; e != nil {
+				return e
+			}
+			if e := identityadmin.Audit(authctx, tx, "", "provider.renewal_observed", p.ID, "oidc", "", nil, map[string]any{"status": status, "authRevision": p.AuthRevision}); e != nil {
+				return e
+			}
+		}
 		if fresh {
 			if e := identityadmin.Audit(authctx, tx, "", "account.jit", account.ID, "oidc", "", nil, map[string]any{"providerId": p.ID, "bare": true}); e != nil {
 				return e

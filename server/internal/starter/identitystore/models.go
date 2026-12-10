@@ -136,6 +136,8 @@ type Provider struct {
 	JWKSJSON              string            `json:"-"`
 	IntrospectionEndpoint *string           `json:"-"`
 	SessionCheckMode      string            `json:"sessionCheckMode"`
+	RenewalStatus         string            `json:"renewalStatus"`
+	RenewalObservedAt     *time.Time        `json:"renewalObservedAt"`
 	Version               int64             `json:"version"`
 	AuthRevision          int64             `json:"authRevision"`
 	LastCheckedAt         time.Time         `json:"lastCheckedAt"`

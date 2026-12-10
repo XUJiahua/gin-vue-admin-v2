@@ -149,6 +149,7 @@ type CheckResult struct {
 	ExpiresAt          time.Time `json:"expiresAt"`
 	SessionCheckMode   string    `json:"sessionCheckMode"`
 	CredentialVerified bool      `json:"credentialVerified"`
+	Scopes             []string  `json:"scopes"`
 }
 type candidate struct {
 	Connection oidcclient.Connection `json:"connection"`
@@ -210,6 +211,11 @@ func (s *Service) Test(ctx context.Context, in TestInput) (CheckResult, error) {
 		}
 		return out, checkErr
 	}
+	// Only an omitted scope list requests capability-based defaults. Explicit
+	// administrator choices are preserved, including omission of offline_access.
+	if len(in.Scopes) == 0 && metadata.IntrospectionEndpoint == "" {
+		c.Scopes = append(c.Scopes, "offline_access")
+	}
 	id := uuid.NewString()
 	raw, err := json.Marshal(candidate{c, metadata, jwks})
 	if err != nil {
@@ -254,7 +260,7 @@ func (s *Service) Test(ctx context.Context, in TestInput) (CheckResult, error) {
 	if metadata.IntrospectionEndpoint != "" {
 		mode = "introspection"
 	}
-	return CheckResult{CheckID: id, ProviderID: in.ID, ExpiresAt: receipt.ExpiresAt, SessionCheckMode: mode, CredentialVerified: false}, nil
+	return CheckResult{CheckID: id, ProviderID: in.ID, ExpiresAt: receipt.ExpiresAt, SessionCheckMode: mode, CredentialVerified: false, Scopes: c.Scopes}, nil
 }
 
 type SaveInput struct {
@@ -411,6 +417,10 @@ func (s *Service) Save(ctx context.Context, id string, in SaveInput, enabling bo
 		}
 		if enabling {
 			out.Enabled = true
+		}
+		if changed || enabling {
+			out.RenewalStatus = "unverified"
+			out.RenewalObservedAt = nil
 		}
 		if creating {
 			if err := tx.Create(&out).Error; err != nil {

@@ -239,6 +239,12 @@ OIDC 账号**没有 Starter username**，不生成随机用户名，也不把 pr
 
 无endpoint分支每个周期最长 `min(配置TTL,该次token响应中有效的expiry)`；首次还受已验证ID token expiry约束，不能按每次业务请求滚动延长。建议保留当前60–3600秒配置边界，默认900秒。到期入口可由受保护请求中间件触发续期（写请求需先验证Origin），但在成功前**不执行原业务操作**；显式refresh接口同样先校验Cookie/Origin，只能用服务端已存token，不能提交外部token作为凭据。Cookie的opaque定位符可保留到绝对到期，expires_at之外仅允许尝试续期而非访问业务；必须再设absolute_expires_at（部署级推荐8小时），达到后删除会话并重新登录。
 
+默认 scope 按 provider 能力推荐：连接测试发现有 introspection_endpoint 时为 `openid profile email`，无端点时追加 `offline_access`。省略 scopes 表示采用该默认值；管理员显式提交的列表（包括移除 offline_access）保留原样。回执及保存候选绑定最终推荐列表，页面展示测试后生效的列表。Keycloak 普通 refresh token 不需要 offline_access，有端点路径不默认申请它。Google 等还可能要求 `access_type=offline` 或 `prompt=consent`，须按 IdP 文档设置连接选项。ZITADEL 测试 OP 验证推荐默认值取得并轮换真实 refresh token，也独立验证管理员显式使用最小 scope 导致缺失的路径；不篡改 OP 签发规则。
+
+连接测试只做 discovery/JWKS，无法在没有人员授权时证明 refresh token 获取；无端点测试/保存页明确解释这一限制及所需额外参数，保存后须实际登录核实。每次成功的无端点登录，在登录事务内保存 provider 的最近续期观察 `renewal_status`（unverified/available/unavailable）与观察时间，并写 `provider.renewal_observed` 审计，不存 token。列表与详情对 unavailable 明示“无法续期，会话到期即需重新登录”；available 仅表示最近登录取得 refresh token，不保证其他人员或未来续期。连接变更或重新启用重置观察，纯名称编辑保留；观察不改变配置 version/auth_revision、不参与授权或有效性判定。新增追加迁移0013，历史0012字节不改。
+
+首次登录后 `/starter/me.externalSession` 只返回检查方式、是否可续期和本周期到期时间；缺失 refresh token 时所有页面（含裸账号）立即提示到期重登。仍允许当前短会话，无失败宽限；展示不返回 token、密文或定位摘要。
+
 refresh token只存服务端AES-GCM密文，AAD绑定session hash/provider/身份；不进浏览器、日志、审计。只在无endpoint分支按provider要求申请续期权限（有些用offline_access，有些需要access_type=offline等受控固定参数），不保证每次登录都返回refresh；缺失不能伪造“已续期”。Google的refresh获取条件并非所有IdP通用，见[Google OIDC文档](https://developers.google.com/identity/openid-connect/openid-connect)。
 
 同一会话续期以version/CAS和限时refresh租约串行化，远端调用在锁外；成功后锁内重验原session未删、账号/身份版本、租约owner、有效期，保存轮换后的密文和下一周期，审计后才放行。并发请求不重复消费一次性refresh；租约超时、响应丢失或轮换结果未知，不盲目重试旧token，结束会话重新登录。Starter停用/解绑/退出若先提交，续期不能重建被删会话。
@@ -412,7 +418,7 @@ provider与身份通过(provider_id,issuer)复合FK关联，会话再以provider
 | 租户 | tenant.created/renamed/enabled/disabled；tenant.member_appointed/owner_appointed（含平台来源、原因/本人标记） |
 | 成员 | member.added/disabled/enabled/removed |
 | 角色与分配 | role.created/updated/disabled/enabled/deleted；assignment.granted/revoked；builtin.catalog_updated |
-| 会话 | session.login/logout/revoked；强改会话建立/完成；G1 session.refreshed；自助关联发起/失败、账号搜索、登录失败、已解绑身份拒绝与IdP故障另入脱敏安全日志，无token或目录结果全集 |
+| 会话 | session.login/logout/revoked；强改会话建立/完成；G1 session.refreshed、provider.renewal_observed（无端点实际登录的非敏感续期观察）；自助关联发起/失败、账号搜索、登录失败、已解绑身份拒绝与IdP故障另入脱敏安全日志，无token或目录结果全集 |
 | 身份提供方 | provider.created/updated/enabled/disabled、provider.secret_rotated、provider.test_succeeded/failed；成功保存/停启及receipt消费同事务审计；只记secretChanged、metadata/候选摘要，不记secret密文、输入或JWKS私钥 |
 
 同一复合操作记录父事件与必要子事件，全部同事务。平台来源既写全局治理事件，也供该租户审计检索（同一 event tenantId 可索引，无需两份不一致副本）。JIT 创建与身份绑定同事务，Cookie 只在提交成功后发出。

@@ -375,3 +375,6 @@ CREATE INDEX starter_identity_audit_resource ON starter_identity_audit_events(re
 -- stored connection under the same lock (no stale-hash trust); only nonconnection edits.
 -- Temporary password plaintext is never stored or returned: the UI retains its submitted
 -- value only until the one-time success panel closes. No password-reveal database table.
+-- Operational observation only, never an authorization or token-validity input.
+ALTER TABLE starter_oidc_providers ADD COLUMN renewal_status VARCHAR(20) NOT NULL DEFAULT 'unverified' CHECK (renewal_status IN ('unverified','available','unavailable'));
+ALTER TABLE starter_oidc_providers ADD COLUMN renewal_observed_at TIMESTAMP;

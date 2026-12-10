@@ -22,6 +22,7 @@
     <template v-if="openPageTabs" #tabs><ApplicationTabs :inert="drawer" :items="application.tabs" @close="(tab) => closeApplicationTab(router, tab)" /></template>
     <el-drawer id="application-drawer" v-model="drawer" :title="t('nav.business')" direction="ltr" size="85%" class="starter-application application-drawer" @closed="restoreNavigationFocus"><ApplicationNav :active-name="location.activeName" :pages="visiblePages" :tenant="application.tenant" @navigate="drawer = false" /></el-drawer>
     <main :inert="drawer" id="starter-main" ref="main" tabindex="-1" class="application-main">
+      <p v-if="application.context?.externalSession?.checkMode === 'refresh' && !application.context.externalSession.renewalAvailable" role="status">本次外部登录未收到 refresh token，无法自动续期；会话于 {{ application.context.externalSession.expiresAt }} 到期后须重新登录。请联系管理员按身份提供方要求配置额外 scope 或离线访问参数。</p>
       <el-alert v-if="application.error || error" :title="error ? t(error) : application.error?.key ? t(application.error.key) : ''" type="error" :closable="false" />
       <template v-if="!application.context">
         <h1>{{ t('nav.home') }}</h1><p>{{ application.status === 'loading' ? t('shell.loading') : t('shell.unavailable') }}</p>

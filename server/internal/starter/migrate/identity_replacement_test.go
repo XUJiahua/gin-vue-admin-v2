@@ -28,7 +28,10 @@ func beforeIdentity(t *testing.T) *gorm.DB {
 	}
 	names = append([]string{"sql/v2/0001_accounts_" + db.Dialector.Name() + ".sql"}, names...)
 	for _, n := range names {
-		if n == "sql/0004_platform_admin.sql" || n == "sql/0012_identity_tenancy.sql" {
+		if n == "sql/0012_identity_tenancy.sql" {
+			break
+		}
+		if n == "sql/0004_platform_admin.sql" {
 			continue
 		}
 		data, err := source.ReadFile(n)

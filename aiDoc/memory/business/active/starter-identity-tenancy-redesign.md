@@ -155,3 +155,15 @@
 - 发布包新增实际生产Go依赖清单和LICENSE/NOTICE/版权原文保留（57模块），由readonly go list实际闭包生成，缺许可/替换模块拒绝；不新增工具依赖。清单无本机缓存路径。发布manifest自动计入两文件。
 - 浏览器第07轮完整8/8通过、无pageerror、1440/390无横向溢出，证据/private/tmp/starter-identity-ui-development-07。连续停启失败由确认框关闭/前次请求未完成导致；等待确认框隐藏且按钮可用后再填下一次原因，未降低产品保护。仍为本地1248开发证据，待最终冻结新库重跑。
 - 生成开发验收三种形状均28/28、14/14、12/12。owner/read/role变异均被检出，但旧role汇总器要求固定28全部通过，与新模型撤权断言冲突；改为强制检出独立“无角色读取”和“分配撤销”，不改任何验收用例或数量，待完整重跑。
+
+### 2026-12-10：scope 与最终预览补充（开发中）
+
+- 用户同意默认 scope 改为 openid/profile/email；Keycloak 普通 refresh 不需要 offline_access。事实核实：ZITADEL OP 库要求 offline_access，此前无端点轮换 fixture 已显式申请，不能声称默认 scope 下也可续期。分别验证默认 scope 缺失提示/到期拒绝与额外 scope 下的实际 token 轮换/旧 token 失效；不自研或篡改库的签发规则。
+- 无端点 provider 测试/保存页解释 discovery/JWKS 不能证明 refresh 获取、额外 scope/参数及实际登录核实要求；首次实际登录后立即显示不可续期提示。Self 仅增加非敏感 externalSession 投影，无 schema/权限变化。
+- 25a2dfb5 预览已转为开发排错状态，不再作为最终冻结证据。新候选将重新构建、新临时库及新自有 Keycloak 实例，跑完整九流程；就绪后按精确 PID/完整容器和网络 ID + owner 标签清理旧 25 资源。保留独立演示人员未登录、provider 启用。
+- 本机固定验收限制：verify.sh 的 EPOCHREALTIME 来自 upstream d170981c9，不改入口、不安装 Bash。按子清单分别运行；Linux /proc、flock、GNU du -sb、非法 UTF-8 文件名、默认 Chromium1228 等本地不覆盖，交 Linux CI。共享 node_modules 不安装/修改，构建用 Vite native config loader；本机浏览器证据使用缓存 Chromium1248，CI 使用仓库锁定1228。
+- 25 候选已有 Go race（受限监听包另行批准运行）、PG17.6 全包及独立 snapshot 变异通过，生成三模块各28/14/12与精确重放通过。完整依赖树 moderate 为既有开发依赖 glob7.2.3（eslint→file-entry-cache→flat-cache→rimraf→glob，GHSA-c6wh-w8c3-cv3g），本 PR package/lockfile 未变；生产依赖 audit 零漏洞。新候选须重新验收，不把历史结果冒充最终结果。
+
+- 后续用户确认覆盖前述统一最小默认值：省略 scopes 时按 discovery 能力推荐，有 introspection 用 openid/profile/email，无则加 offline_access；显式管理员列表不覆盖，回执绑定最终列表。无端点实际登录同事务记录 provider 最近续期观察+审计，列表/详情对缺失明显提示，连接变更/启用重置。追加0013两列，0012字节不变；新增观察不参与授权、不改变配置版本。验收补充 AC13/AC26：能力默认、显式覆盖、真实轮换、缺失即时提示/平台状态/审计、变更重置均验证。
+
+- 开发复现已通过：受影响 OIDC/identityadmin/migrate race；补充 OIDC 回归（观察审计失败使登录、绑定和会话全部回滚，名称保留/连接变更重置、配置版本稳定、实际 token 轮换）通过；frontend lint 与52项state通过。独立增量安全复核无新增阻断项。下一步固定候选，完整子检查及新预览九流程结果记 PR，不移动验证中的候选。

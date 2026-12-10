@@ -19,7 +19,7 @@ func checkCatalog(db *gorm.DB) error {
 		"starter_role_permissions":      {"role_id", "role_kind", "permission_key", "data_range"},
 		"starter_platform_assignments":  {"account_id", "role_id", "role_kind", "source"},
 		"starter_tenant_assignments":    {"tenant_id", "member_id", "role_id", "source"},
-		"starter_oidc_providers":        {"id", "issuer", "enabled", "auth_revision", "client_secret_cipher", "session_check_mode"},
+		"starter_oidc_providers":        {"id", "issuer", "enabled", "auth_revision", "client_secret_cipher", "session_check_mode", "renewal_status", "renewal_observed_at"},
 		"starter_oidc_provider_checks":  {"id", "actor_account_id", "candidate_cipher", "expires_at"},
 		"starter_external_identities":   {"id", "account_id", "provider_id", "issuer", "external_subject", "link_state", "version"},
 		"starter_sessions":              {"token_hash", "account_id", "kind", "provider_id", "refresh_cipher", "expires_at", "absolute_expires_at", "version"},
