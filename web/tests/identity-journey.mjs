@@ -171,6 +171,7 @@ try {
     await expect(local.getByRole('heading', { name: '临时密码仅显示这一次' })).toBeVisible()
     await local.getByRole('button', { name: '继续', exact: true }).click()
     await dialog.getByRole('button', { name: /^取消加入/ }).click()
+    await expect(dialog).toBeHidden()
     const inline = (await api(admin.token, `/starter/platform/accounts?q=${encodeURIComponent(`inline.${suffix}@example.test`)}`)).find(a => a.email === `inline.${suffix}@example.test`)
     if (!inline?.bare) throw Error('cancelled inline account must remain bare')
     await op.getByRole('button', { name: '添加成员', exact: true }).click()

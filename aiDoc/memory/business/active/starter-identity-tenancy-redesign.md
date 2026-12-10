@@ -146,3 +146,6 @@
 - `go mod tidy -diff` 找到旧 JWT 与三个无源码依赖 indirect 残留及测试闭包 checksum 缺项；已用默认 `go mod tidy` 清理/补齐，不使用 -mod=mod。JWT v5.2.2 移除（不是版本升级），kr/pretty、go-difflib、go-internal 不再显式 require。后续 readonly 测试/再跑 tidy -diff 验证，不改变版本安全门禁。
 
 - 兼容标记同步：新身份语义不兼容旧成员范围，foundation compatibilityMajor=5、policy=tenant-permissions-v2；当前 manifest 字段仍 crud/v2，生成 bundle/gen v5。不新增旧 reader。当前示例、installer/下游工具和生成模板一并更新；历史计划/迁移不改。
+
+- PostgreSQL 17.6 development race: the task owned a new isolated network and disposable container, then cleaned both exact IDs after checking owner labels. The first run found a PostgreSQL ::text catalog deparse mismatch in migrate/runtime; other packages passed. The corrected full-predicate check and weakened-index rejection tests passed the smallest PostgreSQL reproduction (migrate 2.358s, runtime 69.248s). This is not final-HEAD acceptance or minimum-PG16 evidence.
+- Go vet ./..., build-tagged e2e entry, 52 frontend state tests, affected ESLint and production Vite build passed. Native config loader avoids writing shared node_modules/.vite-temp. UI development round 05 passed 7/8; the remaining script selector waited too little for dialog closing. A wait for the closed dialog is added before opening it again; the complete script will be rerun in one browser.

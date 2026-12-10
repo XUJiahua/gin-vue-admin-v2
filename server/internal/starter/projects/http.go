@@ -8,14 +8,14 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identity"
 	"github.com/gin-gonic/gin"
- "github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identity"
 	"github.com/google/uuid"
 )
 
 // Register expects an authenticated group. The service still requires a Principal,
 // so forgetting the authentication adapter denies requests instead of widening access.
-func Register(group *gin.RouterGroup, service *Service) { RegisterBusiness(group,service) }
+func Register(group *gin.RouterGroup, service *Service) { RegisterBusiness(group, service) }
 func RegisterBusiness(group *gin.RouterGroup, service *Service) {
 	projects := group.Group("/tenants/:tenantID/projects")
 	projects.GET("", func(c *gin.Context) {

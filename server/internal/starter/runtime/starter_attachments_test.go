@@ -306,7 +306,7 @@ func TestAttachmentPolicyMatrix(t *testing.T) {
 				f.engine = Routers()
 				f.call(t, 0, "GET", path, "", 404)
 				w := f.call(t, 0, "GET", "/starter/capabilities", "", 200)
-				if strings.Contains(strings.Split(w.Body.String(),`"spaces"`)[0], `"attachments"`) {
+				if strings.Contains(strings.Split(w.Body.String(), `"spaces"`)[0], `"attachments"`) {
 					t.Fatal("feature remains enabled")
 				}
 			case 29:
