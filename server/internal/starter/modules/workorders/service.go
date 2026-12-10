@@ -252,7 +252,7 @@ func (s *Service) Update(ctx context.Context, tenant, id string, in Input, versi
 		if err != nil {
 			return err
 		}
-		result := decision.Constrain(tx).Model(&Record{}).Where("id = ? AND tenant_id = ? AND version = ?", id, tenant, version).Updates(map[string]interface{}{"title": *values.Title, "status": *values.Status, "priority": *values.Priority, "urgent": *values.Urgent, "version": version + 1, "updated_at": time.Now().UTC()})
+		result := decision.Constrain(tx).Model(&Record{}).Where("id = ? AND tenant_id = ? AND version = ?", id, tenant, version).Updates(map[string]interface{}{"title": *values.Title, "status": *values.Status, "priority": *values.Priority, "urgent": *values.Urgent, "version": version + 1, "updated_at": time.Now().UTC().Truncate(time.Microsecond)})
 		if result.Error != nil {
 			return result.Error
 		}

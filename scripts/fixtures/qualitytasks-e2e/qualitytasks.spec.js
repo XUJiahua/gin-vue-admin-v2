@@ -122,6 +122,8 @@ test('hidden detail deep link, refresh, Back, invalid IDs and dirty tenant cance
   await expect(page.getByRole('textbox', { name: nameLabel })).toHaveValue('尚未保存')
   await page.evaluate(() => { location.hash = '/starter/qualitytasks?tenant=alpha' })
   await page.getByRole('dialog').getByRole('button', { name: '离开', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: '编辑产品质量任务', exact: true })).toBeHidden()
+  await expect(page).toHaveURL(/\/qualitytasks\?tenant=alpha$/)
   await expect(page.getByRole('heading', { name: '产品质量任务管理' })).toBeVisible()
   await page.goBack()
   await expect(page.getByRole('heading', { name: '质量任务编号 Q-006', exact: true })).toBeVisible()

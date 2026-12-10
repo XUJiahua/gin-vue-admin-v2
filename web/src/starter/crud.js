@@ -126,7 +126,10 @@ export function useCrudPage(options) {
   // component mounted across both, so stale responses are discarded by request sequence above.
   watch(() => JSON.stringify([route.query, showList.value]), () => { if (showList.value) loadList() })
   watch(routeId, (id, previous) => { if (!id && previous) returnFocusId = previous; loadDetail(); if (!id && previous && listLoaded.value && showList.value) nextTick(() => { if (returnFocusId === previous) { returnFocusId = ''; rowLinks.get(previous)?.focus() } }) })
-  watch(() => route.fullPath, () => { result.value = null })
+  // Only committed router changes reach this watcher. A cancelled dirty
+  // navigation preserves the editor; an admitted one discards it even when
+  // list and detail reuse this component. Keep uncertain-write locks intact.
+  watch(() => route.fullPath, () => { result.value = null; editorOpen.value = false })
   usePageLoader(load)
   onMounted(load)
   // Workspace "New" shortcut: open the editor once, then drop the flag from the URL.

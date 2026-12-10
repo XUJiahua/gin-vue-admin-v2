@@ -185,7 +185,7 @@ func (s *Service) Update(ctx context.Context, tenant, id, title string, version 
 		if err != nil {
 			return err
 		}
-		result := decision.Constrain(tx).Model(&Project{}).Where("id = ? AND tenant_id = ? AND version = ?", id, tenant, version).Updates(map[string]interface{}{"title": clean, "version": version + 1, "updated_at": time.Now().UTC()})
+		result := decision.Constrain(tx).Model(&Project{}).Where("id = ? AND tenant_id = ? AND version = ?", id, tenant, version).Updates(map[string]interface{}{"title": clean, "version": version + 1, "updated_at": time.Now().UTC().Truncate(time.Microsecond)})
 		if result.Error != nil {
 			return result.Error
 		}

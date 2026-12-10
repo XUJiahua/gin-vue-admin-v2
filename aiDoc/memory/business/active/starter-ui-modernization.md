@@ -91,13 +91,13 @@
 
 ## PR #40 CI 修复（2026-12-10）
 
-范围：基于 PR 最新提交 `17575a4a` 修复 PostgreSQL 写入/读取表示不一致、用例清单分类和 fresh/default-product/retention 的失败；先逐项复现，再集中冻结候选验收。
+范围：基于 PR 最新提交 `17575a4a` 修复 PostgreSQL 写入/读取表示不一致、用例清单分类和 fresh/default-product/retention 的失败；同一共享视图内确认离开后清理编辑器，保留取消导航的草稿与未知写入锁；先逐项复现，再集中冻结候选验收。
 排除：权限模型、身份流程、schema/迁移、验证门槛与日志保密策略；权限矩阵继续采用原 tenant/owner、read/create/update/delete 和 domain command 限制，schema 无变化。
 
 验收标准：
 1. PostgreSQL 与 SQLite 下，业务写入响应的时间与所有者表示与随后读取一致；生成源精确重放，完整固定权限检查不降级。
 2. 原有用例 ID/分母保持，新增用例按实际 project/networkMode 显式分类，清单验证通过。
-3. fresh 与默认生成应用执行真实 CRUD、只读/只写、详情/冲突、domain command 和失败证据保留；禁止 skip 或以环境成功替代业务断言。
+3. fresh 与默认生成应用执行真实 CRUD、只读/只写、详情/冲突、domain command 和失败证据保留；取消导航保留草稿，确认离开后关闭编辑器，Back 不再触发旧草稿确认；禁止 skip 或以环境成功替代业务断言。
 4. 最终同一干净 HEAD 完整本地验收及适用专项通过，推送 PR 并跟进所有适用 CI jobs/starter-gate。
 
 验证：开发阶段使用 PG `TestWorkordersContract/03_server_ownership`、`node scripts/preview-case-map.mjs` 以及现有 fresh/default-product 入口最小复现。此任务涉及业务运行时与 case 安全断言，最终适用完整 `bash scripts/verify.sh`、PostgreSQL race/snapshot mutant、fresh verify/runtime/retention 与 default-product 专项；实际结果、最终 SHA 和 CI 链接在交付回复记录。仅使用本任务一次性数据库与私有 state，保留现有 preview 和失败证据。
