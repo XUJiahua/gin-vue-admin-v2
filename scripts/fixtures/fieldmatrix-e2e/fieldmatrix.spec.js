@@ -10,11 +10,15 @@ async function login(page) {
   await expect(page.getByRole('heading', { name: '字段压力样例管理', exact: true })).toBeVisible()
 }
 const longTitle = '超长合同名称'.repeat(40).slice(0, 200)
-const extreme = { title: longTitle, reference: 'X'.repeat(64), counterparty: '某某科技股份有限公司华东区域总部销售与渠道合作部门'.repeat(4).slice(0, 120), status: 'review', amount: -1000000, term: 120, renewable: false, confidential: true, summary: '第一条 合同标的。'.repeat(250).slice(0, 2000), notes: '第一行\n第二行' }
+const extreme = { title: longTitle, reference: 'X'.repeat(64), counterparty: '某某科技股份有限公司华东区域总部销售与渠道合作部门'.repeat(4).slice(0, 120), status: 'review', amount: -1000000, term: 120, renewable: false, confidential: true, summary: '第一条 合同标的。'.repeat(250).slice(0, 2000), notes: '需要提醒他人的备注。'.repeat(60).slice(0, 500) }
 for (const width of [1440, 390]) test(`extreme values keep the generated list, detail and editor usable at ${width}`, async ({ page }, info) => {
   await page.setViewportSize({ width, height: 900 })
   await login(page)
   const token = await page.evaluate(() => localStorage.getItem('token'))
+  // Generated strings reject control characters, including embedded newlines.
+  const invalid = await page.request.post('/api/starter/tenants/alpha/fieldmatrix', { headers: { 'x-token': token }, data: { ...extreme, notes: '第一行\n第二行' } })
+  expect(invalid.status()).toBe(400)
+  expect((await invalid.json()).error.field).toBe('notes')
   const created = await page.request.post('/api/starter/tenants/alpha/fieldmatrix', { headers: { 'x-token': token }, data: extreme })
   expect(created.status()).toBe(200)
   const record = (await created.json()).data
@@ -41,6 +45,7 @@ for (const width of [1440, 390]) test(`extreme values keep the generated list, d
   expect(box.width).toBeGreaterThanOrEqual(width - 1)
   for (const group of ['基本信息', '金额与期限', '说明']) await expect(dialog.getByRole('group', { name: group })).toBeVisible()
   await expect(dialog.getByRole('textbox', { name: '合同摘要', exact: true })).toHaveValue(extreme.summary)
+  await expect(dialog.getByRole('textbox', { name: '备注', exact: true })).toHaveValue(extreme.notes)
   await expect(dialog.getByRole('spinbutton', { name: '合同金额（元，可为负数表示退款）', exact: true })).toHaveValue('-1000000')
   await page.screenshot({ path: info.outputPath('editor.png'), animations: 'disabled' })
   await dialog.getByRole('button', { name: '取消', exact: true }).click()
