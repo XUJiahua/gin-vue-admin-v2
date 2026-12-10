@@ -3,7 +3,7 @@
 ## 基本信息
 
 - 提出日期：2026-12-10
-- 当前状态：`active`；C1–C8、G1、在线provider与P1/P2已确认；本轮仍仅设计修订，未获实施授权。
+- 当前状态：`active`；C1–C8、G1、在线provider与P1/P2已确认；当前为设计交互原型阶段，未获产品实施授权。
 - 需求类型：身份、租户、授权与 OIDC 设计；优先级高。
 - 基线：PR #40，`eff01b57f6d4a77cf9a967d0da818e11fb1e15d5`；既有独立 worktree 的 `feat/identity-tenancy-redesign`。用户明确指定沿用，不另从 main 分叉。
 
@@ -64,3 +64,20 @@
 
 - 文档检查/本地提交后停止，等待另行实施授权；G1/P1/P2均不重复询问。后续实现先验证安全transport注入与成熟OP fixture兼容，再落地Starter特有规则。
 - 实施必须使用一次性数据库、完整 verify 及 PostgreSQL/Keycloak/生成/delivery/evolution 专项，精确最终 HEAD CI/starter-gate 与独立源码审阅。
+
+
+## 交互原型阶段（2026-12-10）
+
+- 用户新授权：独立 Vue 3 / Element Plus 假数据原型 `web/prototype/identity/`，不新增 npm 依赖，不改 server、web/src 生产页面/路由/测试；允许 Paseo 终端持续运行在 127.0.0.1:28186。此授权覆盖上文「不启动长期服务」的设计阶段限制，其他保留端口仍禁止。
+- 本阶段不进入真实实现。原型可本地提交，commit 标注 prototype，不推送、不进最终 PR；后续只挑选文档设计提交。交互决定/备选/待拍板集中在 [原型说明](../../../../docs/starter/identity-prototype-notes.md)，不复制新流程记录。
+- P01：六种身份与三种认证模式可切换；平台入口只对平台管理员可见，平台需显式加入/指派才进入租户。
+- P02：裸账号、开租户、添加成员、权限矩阵、成员详情、provider、我的账号/强改密码八条流程可点通，含失败/空状态；补平台账号搜索、跨租户所有者停用冲突、临时密码与解绑。
+- P03：复用现有主题 token、原生 select/44px 控件/28rem 确认框；桌面1440与裸账号/添加成员/矩阵390无页面横向溢出。
+- P04：全部假数据，不调用 API 或外部 IdP；SSRF/加密/事务/真实授权/会话仅模拟，不能混称实现完成；schema 草案不改。
+- P05：一个 `verify.mjs`、每次一次浏览器启动，所有流程点击/截图/页面异常/网络边界汇总。只用本机缓存 Chromium1248，不下载安装；截图与 index.html 保存在 `~/.local/state/starter-ui-evidence/identity-prototype-<SHA>/`，不提交截图。
+- P06：本地 prototype commit 后保持预览、停止等待交互确认，不推送、不进入实现。
+- 权限矩阵沿用设计第2.1节，原型模拟 owner 全权限/admin own与部分管理键/member无管理/bare无成员/first受限。schema 影响为零，生产依赖/迁移/测试为零。
+- 验证选择：用户明确授权一次性交互原型且不得接后端/改生产代码，本阶段使用独立 Vite build、原型 Playwright 脚本、diff/链接/范围检查。完整产品 verify/PG/Keycloak/CI未运行，不以原型测试替代安全验收。
+- 启动：Paseo terminal `73d42b6e-79ab-4365-b66c-177c072ea3ec`，命令 `node node_modules/vite/bin/vite.js --config prototype/identity/vite.config.mjs`。node_modules为被忽略的现成依赖 symlink，锁文件字节相同，无包安装；独立缓存/产物在原型目录忽略。
+- 开发首轮：11组中7通过，27截图、页面/控制台/API异常0；失败定位为帮助文字混入控件可访问名称及模拟下拉框缺稳定标签，已集中修正。独立 Vite build退出0，仅全量Element Plus导致单块大于500kB的体积提示，不是产品构建变化。
+- 开发第二轮完整11组通过、41截图、浏览器异常/警告/API请求为0；已人工复查三类390截图。集中补重置矩阵回归与手机管理键截屏，独立 Vite build/native 和 node --check退出0。提交后对固定HEAD整体重跑，最终证据目录由SHA命名，实际结果以 summary.json 与最终汇报为准，不为写回结果而改变证据SHA。
