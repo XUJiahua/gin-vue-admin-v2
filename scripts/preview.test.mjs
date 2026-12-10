@@ -5,12 +5,45 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
+import { createServer } from 'node:http'
+import { fileURLToPath } from 'node:url'
 import { hash, run, lock, identity, stopProcess, alive, privateRoot } from './runtime-env/core.mjs'
 import { snapshot, fingerprint } from './runtime-env/source.mjs'
 import { selectSuites } from './runtime-env/suites.mjs'
 import { Environment } from './runtime-env/environment.mjs'
 
 async function temp(t){const p=await fs.mkdtemp(join(tmpdir(),'starter-preview-test-'));t.after(()=>fs.rm(p,{recursive:true,force:true}));return p}
+test('trusted HTTP helper accepts only explicitly expected empty 204 and rejects malformed or unexpected responses',async t=>{
+ const server=createServer((request,response)=>{
+  if(request.url==='/empty'){response.writeHead(204);response.end()}
+  else if(request.url==='/framed-empty'){response.writeHead(204,{'Content-Length':'1'});response.end()}
+  else if(request.url==='/error'){response.writeHead(503,{'Content-Type':'application/json'});response.end('{}')}
+  else if(request.url==='/redirect'){response.writeHead(302,{Location:'/json'});response.end()}
+  else {response.writeHead(200,{'Content-Type':'application/json'});response.end(request.url==='/json'?'{}':'invalid')}
+ })
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+ t.after(()=>new Promise(resolve=>server.close(resolve)))
+ const request=async(path,contract={})=>JSON.parse(await run(process.execPath,[fileURLToPath(new URL('./runtime-env/fetch-trusted.mjs',import.meta.url))],{input:JSON.stringify({url:`http://127.0.0.1:${server.address().port}${path}`,options:{},...contract})}))
+ assert.deepEqual(await request('/empty',{expectedStatus:204,expectEmpty:true}),{status:204,body:null})
+ assert.deepEqual(await request('/json'),{status:200,body:{}})
+ await assert.rejects(request('/empty'))
+ await assert.rejects(request('/empty',{expectedStatus:204}))
+ await assert.rejects(request('/framed-empty',{expectedStatus:204,expectEmpty:true}))
+ await assert.rejects(request('/error'))
+ await assert.rejects(request('/bad'))
+ await assert.rejects(request('/redirect'))
+})
+test('service log publication rejects current and retired external cookie names',async t=>{
+ const {publishServiceLogs}=await import('./runtime-env/evidence.mjs'),root=await temp(t),runtime=join(root,'runtime'),evidence=join(root,'evidence')
+ await fs.mkdir(runtime);await fs.mkdir(evidence)
+ for(const name of ['starter_oidc','__Host-starter_oidc','starter_session','__Host-starter_session']){
+  await fs.writeFile(join(runtime,'service.log'),`${name}=private-cookie-value`)
+  await assert.rejects(publishServiceLogs({root},evidence,[]),/redaction failed/)
+  assert.deepEqual(await fs.readdir(evidence),[])
+ }
+ await fs.writeFile(join(runtime,'service.log'),'service ready\n')
+ assert.equal((await publishServiceLogs({root,dataset:{datasetId:'test'},source:{sourceHash:'test'}},evidence,[])).length,1)
+})
 test('explicit suites reject unknown, empty, duplicate selections',()=>{
  for(const s of ['',',','app,','APP','app,app','unknown'])assert.throws(()=>selectSuites(s))
  assert.deepEqual(selectSuites('app,roles'),['app','roles'])

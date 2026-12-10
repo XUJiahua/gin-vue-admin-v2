@@ -12,7 +12,7 @@ async function rowAction(page, name, action) {
   await page.getByRole('button', { name: `“${name}”的更多操作`, exact: true }).filter({ visible: true }).click()
   await page.getByRole('menuitem', { name: action, exact: true }).filter({ visible: true }).click()
 }
-test.beforeAll(() => {
+test.beforeEach(() => {
   test.setTimeout(90000)
   state = JSON.parse(readFileSync(process.env.STARTER_E2E_PROVISIONING_STATE, 'utf8'))
   binary = join(state.root, 'starterctl')
@@ -25,7 +25,7 @@ test('fresh production account: reviewed CLI plan, no grants, explicit grant, br
   cli('init', ['-username', 'setupadmin', '-display-name', 'Setup administrator', '-password-env', 'PREVIEW_INIT_PASSWORD'], { PREVIEW_INIT_PASSWORD: temporaryPassword })
   const restricted = await json(page.request, '/api/base/login', {}, 'post', { username: 'setupadmin', password: temporaryPassword })
   expect(restricted.nextAction).toBe('changePassword')
-  await json(page.request, '/api/starter/platform/accounts', { 'x-token': restricted.token }, 'get', undefined, 403)
+  await json(page.request, '/api/starter/platform/accounts', { 'x-token': restricted.token }, 'get', undefined, 401)
   await json(page.request, '/api/starter/auth/change-password', { 'x-token': restricted.token }, 'post', { currentPassword: temporaryPassword, newPassword: password })
   const admin = await json(page.request, '/api/base/login', {}, 'post', { username: 'setupadmin', password })
   adminHeaders = { 'x-token': admin.token }
@@ -75,6 +75,11 @@ test('fresh production account: reviewed CLI plan, no grants, explicit grant, br
 })
 
 test('external-only provisioning creates no local password or implicit business access', async ({ request }) => {
+  cli('init', ['-username', 'setupadmin', '-password-env', 'PREVIEW_INIT_PASSWORD'], { PREVIEW_INIT_PASSWORD: temporaryPassword })
+  const restricted = await json(request, '/api/base/login', {}, 'post', { username: 'setupadmin', password: temporaryPassword })
+  await json(request, '/api/starter/auth/change-password', { 'x-token': restricted.token }, 'post', { currentPassword: temporaryPassword, newPassword: password })
+  const admin = await json(request, '/api/base/login', {}, 'post', { username: 'setupadmin', password })
+  adminHeaders = { 'x-token': admin.token }
   // External identities can only originate in a verified OIDC callback (covered by the OIDC suite).
   const retired = spawnSync(binary, ['account-apply', '-driver', 'sqlite'], { env: { ...process.env, STARTER_DATABASE_DSN: state.dsn }, encoding: 'utf8' })
   expect(retired.status).not.toBe(0)

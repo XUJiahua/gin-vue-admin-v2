@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -122,6 +123,24 @@ func readConfig(env func(string) string) (runtimeConfig, error) {
 	}
 	if err = r.Server.ValidateStarter(); err != nil {
 		return r, err
+	}
+	if r.Server.Starter.Auth.EffectiveMode() != "local" {
+		keys := []string{r.Server.Starter.OIDC.ProviderSecretKeyEnv, r.Server.Starter.OIDC.SessionKeyEnv}
+		defaults := []string{"STARTER_PROVIDER_SECRET_KEY", "STARTER_SESSION_KEY"}
+		var previous []byte
+		for i, name := range keys {
+			if name == "" {
+				name = defaults[i]
+			}
+			key, decodeErr := base64.StdEncoding.DecodeString(env(name))
+			if decodeErr != nil || len(key) != 32 {
+				return r, fmt.Errorf("identity encryption key environment variable %s must contain base64 of 32 bytes", name)
+			}
+			if i == 1 && string(previous) == string(key) {
+				return r, fmt.Errorf("provider and session encryption keys must differ")
+			}
+			previous = key
+		}
 	}
 	return r, nil
 }

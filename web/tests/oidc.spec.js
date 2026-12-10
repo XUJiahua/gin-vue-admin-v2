@@ -7,7 +7,7 @@ async function rowAction(page, name, action) {
   await page.getByRole('button', { name: `“${name}”的更多操作`, exact: true }).filter({ visible: true }).click()
   await page.getByRole('menuitem', { name: action, exact: true }).filter({ visible: true }).click()
 }
-const cookieName = process.env.STARTER_E2E_STRICT_TLS === '1' ? '__Host-starter_session' : 'starter_session'
+const cookieName = process.env.STARTER_E2E_STRICT_TLS === '1' ? '__Host-starter_oidc' : 'starter_oidc'
 const realm = new URL(process.env.STARTER_E2E_KEYCLOAK_ISSUER).pathname.split('/').at(-1)
 const idpUsername = process.env.STARTER_E2E_KEYCLOAK_ADMIN_USERNAME || 'starter-ci-admin'
 const idpPassword = process.env.STARTER_E2E_KEYCLOAK_ADMIN_PASSWORD || 'starter-ci-admin-password'
@@ -45,19 +45,27 @@ async function administrator(request) {
   const logged = await json(request, '/api/base/login', {}, 'post', { username: 'operator', password: fixturePassword() })
   const headers = { 'x-token': logged.token }
   const me = await json(request, '/api/starter/me', headers)
-  if (!me.memberships.some(member => member.tenantId === 'alpha')) {
+  const caps = await json(request, '/api/starter/capabilities', headers)
+  if (!caps.spaces.some(space => space.kind === 'tenant' && space.tenantId === 'alpha')) {
     const tenant = await json(request, '/api/starter/platform/tenants/alpha', headers)
     await json(request, '/api/starter/platform/tenants/alpha/owners', headers, 'post', { accountId: me.account.id, tenantVersion: tenant.version, reason: 'explicit audited test operator entry' })
   }
   return headers
 }
 async function joinBare(page, request, headers, permissions) {
+  await expect(page.getByText('尚未加入任何租户，请联系管理员')).toBeVisible()
   const me = await json(page.request, '/api/starter/me', {})
-  expect(me.username).toBeFalsy(); expect(me.memberships).toEqual([])
+  expect(me.username).toBeFalsy()
+  expect((await json(page.request, '/api/starter/capabilities', {})).spaces.filter(space => space.kind === 'tenant')).toEqual([])
   const role = (await json(request, tenantBase + '/roles', headers, 'post', { name: 'External explicit role ' + me.account.id, enabled: true, permissions, reason: 'explicit external grant' })).after
   await json(request, tenantBase + '/members', headers, 'post', { accountId: me.account.id, roleIds: [role.id], reason: 'directory selection after JIT' })
-  await page.getByRole('button', { name: '刷新成员资格', exact: true }).click()
-  await page.goto('/#/starter/projects?tenant=alpha')
+  // A visibility refresh may already have left the bare page after the grant.
+  // The shell refresh is always available and waits for the same live capabilities.
+  await page.getByRole('button', { name: '刷新权限', exact: true }).click()
+  await expect(page.getByText('尚未加入任何租户，请联系管理员')).toBeHidden()
+  await page.getByRole('combobox', { name: '当前空间', exact: true }).selectOption('alpha')
+  await expect(page).toHaveURL(/#\/starter\?tenant=alpha$/)
+  await page.getByRole('navigation', { name: '业务导航', exact: true }).getByRole('link', { name: '项目管理', exact: true }).click()
   await expect(page.getByRole('heading', { name: '项目管理' })).toBeVisible()
   return me
 }
@@ -102,8 +110,11 @@ test('external realm-admin with matching email is not automatically bound', asyn
   await oidcSignIn(page, 'oidc-unbound')
   await expect(page.getByText('尚未加入任何租户，请联系管理员')).toBeVisible()
   const me = await json(page.request, '/api/starter/me', {})
+  expect(existing.account.email).toBe('alice@example.com')
+  expect(me.account.email).toBe(existing.account.email)
   expect(me.account.id).not.toBe(existing.account.id)
-  expect(me.username).toBeFalsy(); expect(me.memberships).toEqual([])
+  expect(me.username).toBeFalsy()
+  expect((await json(page.request, '/api/starter/capabilities', {})).spaces.filter(space => space.kind === 'tenant')).toEqual([])
   const caps = await json(page.request, '/api/starter/capabilities', {})
   expect(caps.spaces).toEqual([])
   await json(page.request, tenantBase + '/projects', {}, 'get', undefined, 403)
@@ -153,17 +164,38 @@ test('password and Keycloak share local role management; external roles grant no
   await page.getByPlaceholder('请输入用户名').fill('local.bob')
   await page.getByPlaceholder('请输入密码', { exact: true }).fill(fixturePassword())
   await page.getByRole('button', { name: /^登\s*录$/ }).click()
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('token'))).toMatch(/^[A-Za-z0-9_-]{43}$/)
   const token = await page.evaluate(() => localStorage.getItem('token'))
-  const localHeaders = { 'x-token': token }
+  let localHeaders = { 'x-token': token }
   const before = await json(request, '/api/starter/me', localHeaders)
+  let completionCalls = 0
+  page.on('request', request => { if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/starter/account/external-login/complete') completionCalls++ })
   await page.goto('/#/starter/account?tenant=alpha')
   const provider = (await json(request, '/api/starter/platform/providers', operator))[0]
-  await page.getByLabel('身份提供方', { exact: true }).selectOption(provider.id)
+  await page.getByRole('combobox', { name: '身份提供方', exact: true }).selectOption(provider.id)
   await page.getByLabel('用于关联的本地密码', { exact: true }).fill(fixturePassword())
   await page.getByRole('button', { name: '添加外部登录', exact: true }).click()
   await externalForm(page, 'oidc-bob')
   await expect(page.getByText('外部登录已关联，账号与授权保持不变')).toBeVisible()
+  const linked = await json(request, '/api/starter/me', localHeaders)
+  expect(linked.account.id).toBe(before.account.id)
+  expect(linked.authentication).toBe('local')
+  const identity = linked.identities.find(item => item.providerId === provider.id)
+  expect(identity?.issuer).toBe(process.env.STARTER_E2E_KEYCLOAK_ISSUER)
+  expect(identity?.displayName).toBeTruthy()
+  await expect(page.getByText(`显示名：${identity.displayName}；邮箱：${identity.email}`, { exact: true })).toBeVisible()
+  await expect(page.getByText('尚未关联外部登录方式。', { exact: true })).toHaveCount(0)
+  expect(new URL(page.url()).hash).not.toContain('link=ready')
+  expect(completionCalls).toBe(1)
+  await page.reload()
+  await expect(page.getByText(`显示名：${identity.displayName}；邮箱：${identity.email}`, { exact: true })).toBeVisible()
+  expect(completionCalls).toBe(1)
   await signOut(page)
+  await expect(page).toHaveURL(/#\/login/)
+  await json(request, '/api/starter/me', localHeaders, 'get', undefined, 401)
+  // Compare a fresh password session: the browser logout revoked its old token.
+  const local = await json(request, '/api/base/login', {}, 'post', { username: 'local.bob', password: fixturePassword() })
+  localHeaders = { 'x-token': local.token }
   // A new browser context ensures a fresh external authentication with no local token.
   const context = await browser.newContext({ locale: 'zh-CN', baseURL: new URL(page.url()).origin }), peer = await context.newPage()
   await oidcSignIn(peer, 'oidc-bob')

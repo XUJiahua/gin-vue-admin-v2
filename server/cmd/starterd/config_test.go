@@ -38,3 +38,23 @@ func TestProductionConfigFailsClosed(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestProductionOIDCRequiresExplicitDistinctKeysBeforeDatabase(t *testing.T) {
+	base := map[string]string{"STARTER_PUBLIC_URL": "https://starter.example", "STARTER_DATABASE_DSN": "postgres://app:private@db.example/starter?sslmode=verify-full", "STARTER_OBSERVE_TOKEN": strings.Repeat("o", 40), "STARTER_AUTH_MODE": "mixed"}
+	read := func() error { _, e := readConfig(func(k string) string { return base[k] }); return e }
+	if e := read(); e == nil || !strings.Contains(e.Error(), "STARTER_PROVIDER_SECRET_KEY") {
+		t.Fatal("missing provider key must have a clear error")
+	}
+	base["STARTER_PROVIDER_SECRET_KEY"] = "cHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHA="
+	if e := read(); e == nil || !strings.Contains(e.Error(), "STARTER_SESSION_KEY") {
+		t.Fatal("missing session key must have a clear error")
+	}
+	base["STARTER_SESSION_KEY"] = base["STARTER_PROVIDER_SECRET_KEY"]
+	if e := read(); e == nil || !strings.Contains(e.Error(), "must differ") {
+		t.Fatal("equal keys accepted")
+	}
+	base["STARTER_SESSION_KEY"] = "c3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3M="
+	if e := read(); e != nil {
+		t.Fatal(e)
+	}
+}

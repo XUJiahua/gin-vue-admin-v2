@@ -19,22 +19,32 @@ func runtimeRole(ctx context.Context, db *gorm.DB) error {
 	if err != nil || unsafe {
 		return fmt.Errorf("runtime database role is unsafe")
 	}
-	tables := []string{"sys_users", "starter_v2_schema_migrations", "starter_account_provisions", "starter_membership_managers", "starter_identity_bindings", "starter_attachment_imports", "starter_customer_imports", "starter_access_profiles"}
+	// Check the current schema, including column-only grants. Removed identity
+	// tables must not be queried: a missing relation is an error, not a denial.
+	tables := []string{"starter_v2_schema_migrations", "starter_attachment_imports", "starter_customer_imports"}
 	for _, table := range tables {
 		var write bool
-		if err := db.WithContext(ctx).Raw("SELECT has_table_privilege(current_user, ?, 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')", table).Scan(&write).Error; err != nil || write {
+		if err := db.WithContext(ctx).Raw("SELECT has_table_privilege(current_user, ?, 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') OR has_any_column_privilege(current_user, ?, 'INSERT,UPDATE,REFERENCES')", table, table).Scan(&write).Error; err != nil || write {
 			return fmt.Errorf("runtime operator privilege is unsafe")
 		}
 	}
-	for _, column := range []string{"id", "kind", "tenant_id", "bootstrapped", "version"} {
+	for _, table := range []string{"starter_audit_events", "starter_identity_audit_events"} {
 		var write bool
-		if err := db.WithContext(ctx).Raw("SELECT has_column_privilege(current_user, 'starter_access_namespaces', ?, 'INSERT,UPDATE,REFERENCES')", column).Scan(&write).Error; err != nil || write {
-			return fmt.Errorf("runtime bootstrap privilege is unsafe")
+		if err := db.WithContext(ctx).Raw("SELECT has_table_privilege(current_user, ?, 'UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') OR has_any_column_privilege(current_user, ?, 'UPDATE,REFERENCES')", table, table).Scan(&write).Error; err != nil || write {
+			return fmt.Errorf("runtime audit privilege is unsafe")
+		}
+	}
+	for _, table := range []string{"starter_accounts", "starter_tenants", "starter_oidc_providers"} {
+		var write bool
+		if err := db.WithContext(ctx).Raw("SELECT has_table_privilege(current_user, ?, 'DELETE,TRUNCATE,REFERENCES,TRIGGER') OR has_any_column_privilege(current_user, ?, 'REFERENCES')", table, table).Scan(&write).Error; err != nil || write {
+			return fmt.Errorf("runtime identity deletion privilege is unsafe")
 		}
 	}
 	var forbidden bool
-	if err := db.WithContext(ctx).Raw("SELECT has_table_privilege(current_user, 'starter_access_namespaces', 'INSERT,DELETE,TRUNCATE,TRIGGER')").Scan(&forbidden).Error; err != nil || forbidden {
-		return fmt.Errorf("runtime namespace privilege is unsafe")
+	if err := db.WithContext(ctx).Raw(`SELECT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+WHERE n.nspname='public' AND c.relkind IN ('r','p') AND
+(has_table_privilege(current_user,c.oid,'TRUNCATE,REFERENCES,TRIGGER') OR has_any_column_privilege(current_user,c.oid,'REFERENCES')))`).Scan(&forbidden).Error; err != nil || forbidden {
+		return fmt.Errorf("runtime table privilege is unsafe")
 	}
 	return nil
 }

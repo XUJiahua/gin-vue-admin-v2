@@ -14,7 +14,7 @@ export async function publishServiceLogs(d,evidence,secrets){
   const path=join(dir,name),stat=await fs.lstat(path)
   if(!stat.isFile()||stat.isSymbolicLink()||stat.size>32*1024**2)fail('invalid or oversized service log; private bytes retained')
   const raw=await fs.readFile(path),text=raw.toString()
-  if(secrets.some(value=>text.includes(value))||/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/.test(text)||/(?:__Host-)?starter_session=[^;\s]+/.test(text))fail('service log redaction failed; original retained privately')
+  if(secrets.some(value=>text.includes(value))||/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/.test(text)||/(?:__Host-)?starter_(?:session|oidc)=[^;\s]+/.test(text))fail('service log redaction failed; original retained privately')
   const file='public-service-'+uuid()+'.log'
   await fs.writeFile(join(evidence,file),raw,{mode:0o600,flag:'wx'})
   result.push({file,originalName:basename(path),sha256:hash(raw),bytes:raw.length,instanceId:d.instanceId,datasetId:d.dataset.datasetId,sourceHash:d.source.sourceHash})

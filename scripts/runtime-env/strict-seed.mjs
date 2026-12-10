@@ -13,7 +13,7 @@ try{
  await page.goto('/#/login');await page.getByRole('button',{name:'使用 Keycloak 登录'}).click();await page.waitForURL(/protocol\/openid-connect\/auth/)
  const auth=new URL(page.url());assert.equal(auth.protocol,'https:');assert.equal(auth.searchParams.get('code_challenge_method'),'S256');assert.equal(auth.searchParams.get('redirect_uri'),c.origin+'/api/starter/auth/oidc/'+c.providerId+'/callback')
  await page.getByRole('textbox',{name:/username|email/i}).fill('oidc-unbound');await page.getByLabel('Password',{exact:true}).fill(c.oidcPassword);await page.getByRole('button',{name:/sign in/i}).click();await page.getByText('尚未加入任何租户，请联系管理员').waitFor()
- const cookie=(await context.cookies()).find(value=>value.name==='__Host-starter_session');assert.ok(cookie?.secure&&cookie.httpOnly&&cookie.path==='/'&&cookie.sameSite==='Lax')
+ const cookie=(await context.cookies()).find(value=>value.name==='__Host-starter_oidc');assert.ok(cookie?.secure&&cookie.httpOnly&&cookie.path==='/'&&cookie.sameSite==='Lax')
  if(c.sessionEvidence)writeFileSync(c.sessionEvidence,JSON.stringify({cookie:{name:cookie.name,value:cookie.value},localToken:token})+'\n',{mode:0o600})
  await context.close()
  writeFileSync(c.result,JSON.stringify({status:'passed',method:'explicit API test samples; HTTPS CodePKCE; verified production cookie',checks:['Bob owner samples','JIT bare witness has no tenant grants','normal browser CA/hostname validation','S256 PKCE/exact callback','__Host Secure HttpOnly Lax cookie']})+'\n',{mode:0o600})

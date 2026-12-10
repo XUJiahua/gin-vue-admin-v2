@@ -9,7 +9,7 @@ import { pauseForModal } from './presentation'
 // inferred again from a separate /me request or a private tenant dropdown.
 export function usePageContext() {
   return {
-    memberships: computed(() => application.context?.memberships || []),
+    hasTenant: computed(() => application.context?.capabilities.spaces.some(space => space.kind === 'tenant' && space.tenantId === application.tenant) || false),
     principal: computed(() => application.context?.principal.subject || ''),
     tenant: computed(() => application.tenant),
     capabilities: computed(() => application.context?.capabilities || {}),

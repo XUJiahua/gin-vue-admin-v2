@@ -38,12 +38,15 @@ try{
  const token=await login(a,'alice'),reader=await login(a,'reader'),operator=await login(a,'operator')
  await http(b,'/api/starter/me',{token,expected:401})
  const record=(await http(a,'/api/starter/tenants/alpha/projects',{token,method:'POST',data:{title:'Persistent preview continuity'}})).data
- const p=await json(datasetPrivate(a.dataset,'personas.json')),path='/api/starter/tenants/alpha/access/bindings'
- const bindings=(await http(a,path+'?subject='+encodeURIComponent(p.subjects.reader),{token:operator})).data
- const change={kind:'bindings',expectedRevision:bindings.namespace.revision,bindings:{subject:p.subjects.reader,setHash:bindings.setHash,items:[]}}
- const preview=(await http(a,path+'/preview',{token:operator,method:'POST',data:change})).data
- await http(a,path,{token:operator,method:'PUT',data:{...change,previewHash:preview.previewHash}})
- await http(a,'/api/starter/tenants/alpha/projects',{token:reader,expected:403})
+ const p=await json(datasetPrivate(a.dataset,'personas.json')),path='/api/starter/tenants/alpha'
+ // The platform token starts without tenant access; entering as owner is an
+ // explicit, audited governance action before it can revoke tenant grants.
+ await http(a,path+'/members',{token:operator,expected:403})
+ const me=(await http(a,'/api/starter/me',{token:operator})).data,tenant=(await http(a,'/api/starter/platform/tenants/alpha',{token:operator})).data
+ await http(a,'/api/starter/platform/tenants/alpha/owners',{token:operator,method:'POST',data:{accountId:me.account.id,tenantVersion:tenant.version,reason:'explicit lifecycle revocation operator entry'}})
+ const member=(await http(a,path+'/members',{token:operator})).data.find(row=>row.accountId===p.subjects.reader.slice(4));assert.ok(member)
+ await http(a,path+'/members/'+member.id+'/assignments',{token:operator,method:'PUT',data:{roleIds:[],memberVersion:member.version,assignmentVersion:member.assignmentVersion,reason:'explicit reader revocation continuity control'}})
+ await http(a,path+'/projects',{token:reader,expected:403})
  const bytes=Buffer.from('owned-recovery-blob-'+runId),form=new FormData();form.set('file',new Blob([bytes]),'recovery.txt')
  const upload=await fetch(a.origins.local+'/api/starter/tenants/alpha/attachments',{method:'POST',headers:{'x-token':token},body:form});assert.equal(upload.status,200);const attachment=(await upload.json()).data
  assert.deepEqual(await http(a,'/api/starter/tenants/alpha/attachments/'+attachment.id+'/content',{token}),bytes)

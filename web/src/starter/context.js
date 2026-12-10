@@ -12,7 +12,7 @@ export function spaceOptions(context = application.context) {
   return context?.capabilities.spaces.map(space => ({ value: space.kind === 'platform' ? '' : space.tenantId, label: space.displayName })) || []
 }
 function validate(me, capabilities) {
-  if (typeof me?.account?.id !== 'string' || capabilities?.format !== 'starter-capabilities/v4' || typeof capabilities.fingerprint !== 'string' || !Array.isArray(capabilities.spaces) || !Array.isArray(capabilities.enabledModules) || capabilities.spaces.some(space => !['platform', 'tenant'].includes(space.kind) || typeof space.displayName !== 'string' || !space.actions || !space.permissions || space.kind === 'tenant' && !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$/.test(space.tenantId))) throw Error('应用上下文版本不兼容')
+  if (typeof me?.account?.id !== 'string' || capabilities?.format !== 'starter-capabilities/v4' || typeof capabilities.fingerprint !== 'string' || !Array.isArray(capabilities.spaces) || !Array.isArray(capabilities.enabledModules) || capabilities.enabledModules.some(id => typeof id !== 'string' || !/^[a-z][a-z0-9]*$/.test(id)) || new Set(capabilities.enabledModules).size !== capabilities.enabledModules.length || capabilities.spaces.some(space => !['platform', 'tenant'].includes(space.kind) || typeof space.displayName !== 'string' || !space.actions || !space.permissions || space.kind === 'tenant' && !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$/.test(space.tenantId))) throw Error('应用上下文版本不兼容')
   return { ...me, principal: { subject: `gva:${me.account.id}` }, capabilities }
 }
 export function clearContext() {

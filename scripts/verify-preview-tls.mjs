@@ -62,14 +62,14 @@ async function browserTLSControls(d,evidence,execution){
 }
 async function idpOutage(d,evidence,execution){
  const witness=await json(join(d.root,'private/seed-session.json')),url=d.origins.local+'/api/starter/me'
- const request=async headers=>JSON.parse(await run(process.execPath,[fileURLToPath(new URL('./runtime-env/fetch-trusted.mjs',import.meta.url))],{env:execution.environment,input:JSON.stringify({url,options:{headers}})}))
+ const request=async(headers,expectedStatus=200)=>JSON.parse(await run(process.execPath,[fileURLToPath(new URL('./runtime-env/fetch-trusted.mjs',import.meta.url))],{env:execution.environment,input:JSON.stringify({url,expectedStatus,options:{headers}})}))
  const local=await request({'x-token':witness.localToken});assert.equal(local.status,200)
  const cookie={Cookie:witness.cookie.name+'='+witness.cookie.value},external=await request(cookie);assert.equal(external.status,200)
  assert.notEqual(local.body.data.account.id,external.body.data.account.id)
  assert.equal((await request({...cookie,'x-token':witness.localToken})).body.data.account.id,external.body.data.account.id)
  await stopIdP(d.idp);await manager.save(d)
  let outage,noFallback
- try{assert.equal((await request({'x-token':witness.localToken})).status,200,'local opaque session remains valid during real IdP outage');outage=await request(cookie);noFallback=await request({...cookie,'x-token':witness.localToken});assert.equal(outage.status,503);assert.equal(noFallback.status,503)}
+ try{assert.equal((await request({'x-token':witness.localToken})).status,200,'local opaque session remains valid during real IdP outage');outage=await request(cookie,503);noFallback=await request({...cookie,'x-token':witness.localToken},503);assert.equal(outage.status,503);assert.equal(noFallback.status,503)}
  finally{await withCleanup(()=>resumeIdP(d.idp));await manager.save(d)}
  assert.equal((await request(cookie)).status,200)
  await write(join(evidence,'idp-outage-control.json'),{status:'passed',layer:'embedded-strict-tls-security-control',sourceHash:artifact.source.sourceHash,buildId:artifact.buildId,artifactSHA256:artifact.artifactSHA256,datasetId:d.dataset.datasetId,realmId:d.idp.realmId,clientUUID:d.idp.clientUUID,checks:['genuine browser session accepted before outage','local opaque session independent positive principal','real owned HTTPS IdP stopped','session request503 while IdP down','valid local opaque session cannot bypass failed external session','same verified realm/client resumed; original session200'],outageStatus:outage.status,noFallbackStatus:noFallback.status})

@@ -55,7 +55,7 @@ so an installed downstream's handwritten wiring cannot redefine their baseline;
 the real plan/doctor still refuses unknown or evolved public structures.
 
 The `oidc` dev-fixture suite and `oidc-embedded` production TLS suite have separate
-results. The latter uses the production `__Host-starter_session` cookie, real
+results. The latter uses the production `__Host-starter_oidc` cookie, real
 per-request introspection and an offline owned-PG account-state operator. The app
 has only its minimum DB role and confidential-client/session settings. Realm
 administration credentials go only to the test worker. Browser downloads use a

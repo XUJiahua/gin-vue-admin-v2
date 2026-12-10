@@ -91,7 +91,7 @@ const crud = useCrudPage({
   deleteText: { message: name => t('attachments.revokeNamed', { name }), title: () => t('attachments.revoke'), confirm: () => t('attachments.revoke'), result: 'revoked' }
 })
 const f = useCrudFields(crud)
-const enabled = computed(() => crud.capabilities.value.attachments)
+const enabled = computed(() => crud.capabilities.value.enabledModules?.includes('attachments'))
 const fileInput = ref(null), dragOver = ref(false), queue = ref([]), uploading = ref(false)
 const uploadDisabled = computed(() => crud.busy.value || uploading.value || !crud.canCreate.value)
 const fileProblem = file => !file || file.size < 1 ? 'empty' : file.size > 5 * 1024 * 1024 ? 'tooLarge' : !file.name.trim() || [...file.name].length > 200 || /[\p{Cc}/\\]/u.test(file.name) || ['.', '..'].includes(file.name) ? 'badName' : ''

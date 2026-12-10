@@ -12,7 +12,7 @@ async function signIn(page, username = 'alice') {
 }
 const row = (page, name) => page.getByRole('row').filter({ has: page.getByRole('link', { name, exact: true }) })
 // Row actions live in a per-record menu whose trigger names the record.
-async function openMenu(page, name) { await page.getByRole('button', { name: `“${name}”的更多操作`, exact: true }).filter({ visible: true }).click() }
+async function openMenu(page, name) { await expect(page.getByRole('menu').filter({ visible: true })).toHaveCount(0); await page.getByRole('button', { name: `“${name}”的更多操作`, exact: true }).filter({ visible: true }).click() }
 const menuItem = (page, name) => page.getByRole('menuitem', { name, exact: true }).filter({ visible: true })
 const headers = async (page) => ({ 'x-token': await page.evaluate(() => localStorage.getItem('token')) })
 async function downloadedBytes(page, target, filename) {
@@ -47,6 +47,7 @@ test('mapped legacy bytes stay private; owner uploads, downloads, renames, revok
   await page.getByRole('button', { name: '清除上传记录', exact: true }).click()
   // Choosing a file uploads it; the labelled native input is the control.
   await page.getByLabel('上传附件', { exact: true }).setInputFiles({ name: '浏览器.txt', mimeType: 'text/plain', buffer: Buffer.from('Browser upload bytes') })
+  await expect(page.getByRole('status').filter({ hasText: '已上传附件“浏览器.txt”。' })).toBeVisible()
   await expect(row(page, '浏览器.txt')).toBeVisible()
   expect(await downloadedBytes(page, row(page, '浏览器.txt'), '浏览器.txt')).toBe('Browser upload bytes')
   await openMenu(page, '浏览器.txt'); await menuItem(page, '重命名').click()
@@ -64,6 +65,7 @@ test('mapped legacy bytes stay private; owner uploads, downloads, renames, revok
   expect((await page.request.get(`/api/starter/tenants/alpha/attachments/${created.id}/content`, { headers: await headers(page) })).status()).toBe(404)
   const select = page.getByRole('combobox', { name: '当前空间' })
   await select.selectOption('beta')
+  await page.getByRole('navigation', { name: '业务导航' }).getByRole('link', { name: '业务附件', exact: true }).click()
   await expect(row(page, 'Beta attachment.txt')).toBeVisible()
   await expect(row(page, 'Imported private.txt')).toHaveCount(0)
 })
@@ -76,7 +78,7 @@ test('tenant reader downloads but cannot upload, rename or revoke', async ({ pag
   await openMenu(page, 'Imported private.txt')
   for (const name of ['重命名', '撤销']) await expect(menuItem(page, name)).toBeDisabled()
   await expect(menuItem(page, '下载')).toBeEnabled()
-  await openMenu(page, 'Imported private.txt')
+  await page.getByRole('button', { name: '“Imported private.txt”的更多操作', exact: true }).click()
   await expect(menuItem(page, '下载')).toBeHidden()
   expect(await downloadedBytes(page, row(page, 'Imported private.txt'), 'Imported private.txt')).toBe('Reviewed legacy attachment bytes\n')
   const denied = await page.request.post('/api/starter/tenants/alpha/attachments', { headers: await headers(page), multipart: { file: { name: 'denied.txt', mimeType: 'text/plain', buffer: Buffer.from('deny') } } })

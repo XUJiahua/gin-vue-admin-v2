@@ -170,3 +170,26 @@
 
 - c476bbe7固定验收结果：完整verify-backend通过（format/vet/全race/e2e-tag/build）；前端52state/lint/native build通过；PG17.6全race与双连接snapshot变异通过（/private/tmp/starter-identity-pg-9zcdhw8j），自有资源已清理；生成三模块各28/14/12及owner/read/role有效receipt变异均通过（/private/tmp/starter-identity-generated-evidence-c476bbe7）。独立最终安全源码评审无阻断，涵盖0013及此前P2修复。
 - c476bbe7新库/新Keycloak冻结预览首轮8/9：真实外部登录、裸账号、显式加入已成功，第九组测试导航定位同时命中首页与侧栏两个合法链接。仅修浏览器脚本为限定业务区域，并每次新建自有realm下未登录人员，避免复跑时既有账号破坏JIT前置条件；不改运行时/前端产品/数据库。新SHA只重跑受影响lint/九流程；PG/生成/后端结果保留为相同运行源码的c476证据，明确来源SHA。预览会按新SHA重建，明确复用本次新库与Keycloak，旧25资源待新预览成功后清理。PR #41保持draft，全部规定结果与本地限制写正文。
+
+### PR #41 CI 修复批次（2026-12-10，进行中）
+
+- 纳入同一修复提交：app/frontend、keycloak、admin-boundary、members、provisioning、attachments、customers、generated/workorders、preview-manager、delivery、strict-tls、module-quality、fresh-runtime、fresh-retention、fresh-oidc、default-shape、fresh-verify，共 17 个失败 job（run 48535380338）。生成固定验收在该 run 已通过，不能以删除/弱化断言换绿。
+- 本机以现有 release 构建脚本在私有源快照生成 linux/amd64 制品（仅构建调用适配 native Vite loader/macOS CA 文件路径），使用实际 Dockerfile、runtime-grants.sql、host networking/read-only/UID65532/资源限制与独占 PG17.6 复现容器退出：退出码1，固定错误为 offline schema check failed。源码确认 starterd/role.go 仍查询 0012 已删除的旧身份表；修复当前表的权限检查，增加列级授权拒绝与实际部署 grants 正控。
+- 复现资源已按 docker-owner.json 精确 ID 和 starter.identity-ci-owner 标签清理两个容器、网络与唯一镜像 tag；不 prune。原始日志只在 /private/tmp/starter-identity-ci-repro/（0700），container.env为0600，不发布 DSN/密码。
+- 原有多个 spec/fixture 已改为新模型，并非全部仍用旧计划；逐项检查实际问题。当前发现登录 helper 的重定向正则过早通过、独立 case 错误依赖前例 adminHeaders、operator 登录 helper 错误要求业务页面。保留授权/越权/撤权语义。
+- 本批次涉及运行时安全检查，按严格验收；受影响检查先最小复现，收敛后固定新 SHA，按既有 macOS 限制逐子检查记录；Linux /proc、flock、GNU du 的完整 runner 与下游生命周期由 CI 覆盖。生产代码变化后重建冻结预览。
+
+- 确认产品缺陷：共享 CRUD 仍读取已移除的 /me.memberships；客户/附件仍读取旧 capabilities 模块布尔字段。后端列表可返回200而页面显示无权/未启用。改为仅使用 v4 spaces 与 enabledModules；全局检索生产前端无旧读取，删除未使用的旧成员上限/Manager/profile文案。内部 principal 是从当前 account UUID 派生的业务 subject 适配，并非旧 /me.principal。
+- 漏测说明：identity-journey 第九组只检项目入口/标题，且先遇到重复链接定位失败，冻结8/9未完成该组；标题在拒绝内容之前已渲染，不能证明列表可用。新断言先证未授模块入口隐藏/API403，再显式授四模块 own read，逐一检查列表200、空数据/空状态与无拒绝提示。新 SHA 必须重建冻结预览，不沿用旧8/9结论。
+- 原有8组真实浏览器用例本地私有诊断（非Linux完整runner）由14失败/16通过收敛至2失败/33通过；剩余为菜单关闭动画与下一菜单定位竞态、分配保存尚未完成即断言撤权。等待真实交互完成，不删除下载字节/撤权断言；继续最小复验。Linux/proc/flock/tmpfs生命周期不改。
+- default-shape 的 qualitytasks、fresh-runtime 的 stocktasks 仍有旧 access API/previewHash/UI步骤，改为当前 role-preview/roles 与版本机制。原 profile 可委派但自身无业务权的 fixture 不符合新唯一授予规则：拆出受益人的窄 read/命令角色，操作者显式仅 own read/命令，仍验证列表为空、他人记录404、创建403，不授 tenant 数据。生成器没有输出 e2e spec/fixture，此次修复受影响的安装验收 fixture；同步 starterd 配置快照与 installer 精确 hash。
+
+- Keycloak client PUT实际返回204；trusted helper只在调用方明确expectedStatus=204+expectEmpty时接受空正文，默认精确200/JSON，未声明204、带内容长度204、意外503、非法JSON、重定向均拒绝。TLS既有401/403/503负控显式声明状态，不减少断言。最小Node回归1/1通过；公开日志拒绝新旧外部Cookie名1/1通过。
+- 全局脚本扫描找到preview integration/migrations/TLS lifecycle遗留access/bindings，改为先证明平台无成员权限403，再普通API显式指派operator所有者、按member/assignment版本撤reader分配；保留refresh/backup/recover后撤权不复活。
+- OIDC spec/strict-seed错误Cookie名starter_session改为实际starter_oidc（生产__Host-前缀）；保护标志、退出后旧Cookie401、无效外部Cookie加有效本地token仍401均保留，日志保护新旧名字。mixed用例原本退出后复用已撤本地token，改为先证旧token401，再新建密码会话同权对比；服务端删除另有RealOP并发logout行数为0断言。
+- 产品缺陷另列：我的账号完成外部关联后移除link=ready触发view epoch重建，成功notice丢失，me引用旧快照仍显示未关联。改为me计算最新context、成功刷新并通过仅展示用router history state保留按账号限定的提示；绑定安全仍由双重证明及后端complete执行。oidc spec覆盖新快照/成功提示/刷新不重放complete，最终预览须新SHA重建。
+- 诊断Keycloak每次独占创建，测试总脚本finally从descriptor.json读取调用destroyDevIdP，已完成实例均精确删除。最新五项中前四通过，第五安全断言和关联UI均通过，末尾私有适配器漏传access状态路径，补齐后复验；不混称Linux完整runner通过。最终汇报列全部运行资源与清理证明。
+
+- 扩大诊断共98项：74通过；其中4项fresh-application误用普通dev fixture（缺shell人员/stocktasks），不作产品结论；13项product-experience暴露旧登录等待/私有适配器未传密码，改用公共新模型signIn；其余旧成员标题、租户chooser、owner标识以及附件菜单切换适配。修复后最小复验25项通过、附件只读另1项通过；OIDC五项完整通过。纯mock外来租户测试仍证明无foreign请求，并新增正向alpha列表请求；不兼容capabilities测试发现enabledModules元素未校验的产品边界缺口，修复严格字符串/格式/去重，负控通过。
+- 原有角色导航单测仅保留明确伪造旧memberships/managedTenants的负控，其余fixture删去旧结构；生产前端全局无旧结构访问。52state与lint通过。独立增量源码复核无阻断（未代替浏览器/容器/最终SHA验收）。
+- 本修复批次将固定为单一候选提交；后续测试证据/资源清单与最终SHA记现有PR，避免验证期间改动候选。新候选需新库、新Keycloak、四模块列表与九流程预览；CI未绿前保持draft。

@@ -50,7 +50,7 @@ export async function startDev(manager,d,request){
  try{
   if(request.suite==='oidc'){
    const idp=await createDevIdP(d,join(dir,'source/server/internal/starter/e2e/keycloak'))
-   Object.assign(env,{STARTER_E2E_KEYCLOAK_ISSUER:idp.issuer,STARTER_E2E_OIDC_SECRET:idp.clientSecret,STARTER_E2E_OIDC_KEY:randomBytes(32).toString('base64')})
+   Object.assign(env,{STARTER_E2E_KEYCLOAK_ISSUER:idp.issuer,STARTER_E2E_OIDC_SECRET:idp.clientSecret,STARTER_PROVIDER_SECRET_KEY:randomBytes(32).toString('base64'),STARTER_SESSION_KEY:randomBytes(32).toString('base64')})
    d.testEnvironmentFile=join(d.dataset.path,'test-env.json')
    await write(d.testEnvironmentFile,{STARTER_E2E_KEYCLOAK_ADMIN_USERNAME:idp.adminUsername,STARTER_E2E_KEYCLOAK_ADMIN_PASSWORD:idp.adminPassword,STARTER_E2E_OIDC_PASSWORD:idp.password})
    await write(d.privateEnvironmentFile,env);await manager.save(d)

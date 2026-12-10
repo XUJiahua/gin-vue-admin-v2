@@ -57,6 +57,6 @@ const crud = useCrudPage({
   toForm: row => ({ name: row?.name ?? '', phone: row?.phone ?? '' }),
   unknownQuery: values => values.name
 })
-const enabled = computed(() => crud.capabilities.value.customers)
+const enabled = computed(() => crud.capabilities.value.enabledModules?.includes('customers'))
 const f = useCrudFields(crud)
 </script>

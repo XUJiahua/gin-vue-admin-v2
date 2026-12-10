@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules"
@@ -133,7 +134,11 @@ func main() {
 		var user identitystore.Account
 		must(db.Where("id=?", id).Take(&user).Error)
 		user.DisplayName = &name
-		must(db.Model(&user).Update("display_name", name).Error)
+		email := name + "@example.com"
+		if name == "oidc-unbound" {
+			email = "alice@example.com"
+		}
+		must(db.Model(&user).Updates(map[string]any{"display_name": name, "email": email}).Error)
 		username := name
 		if name == "bob" {
 			username = "local.bob"
@@ -221,9 +226,12 @@ func main() {
 	if issuer := os.Getenv("STARTER_E2E_KEYCLOAK_ISSUER"); issuer != "" {
 		cfg.Starter.Auth.Mode = "mixed"
 		cfg.Starter.OIDC.PublicBaseURL = "http://127.0.0.1:" + webPort() + "/api"
-		for key, value := range map[string]string{"STARTER_PROVIDER_SECRET_KEY": "provider-key-test-only-32-bytes!!!", "STARTER_SESSION_KEY": "session-key-test-only--32-bytes!!!"} {
+		for _, key := range []string{"STARTER_PROVIDER_SECRET_KEY", "STARTER_SESSION_KEY"} {
 			if os.Getenv(key) == "" {
-				must(os.Setenv(key, base64.StdEncoding.EncodeToString([]byte(value))))
+				value := make([]byte, 32)
+				_, err := rand.Read(value)
+				must(err)
+				must(os.Setenv(key, base64.StdEncoding.EncodeToString(value)))
 			}
 		}
 		decoded, err := base64.StdEncoding.DecodeString(os.Getenv("STARTER_PROVIDER_SECRET_KEY"))

@@ -34,9 +34,9 @@ export async function createDevIdP(instance,templates,{tls}={}){
  await verifyDevRealm(d);d.ready=true;await write(join(path,'idp.json'),d);await saveState(instance)
  return d
 }
-export async function idpRequest(d,url,options={}){
+export async function idpRequest(d,url,options={},responseContract={}){
  if(!url.startsWith(d.origin+'/'))fail('IdP request origin mismatch')
- const raw=await run(process.execPath,[fileURLToPath(new URL('./fetch-trusted.mjs',import.meta.url))],{input:JSON.stringify({url,options}),env:{...process.env,...(d.caPath?{NODE_EXTRA_CA_CERTS:d.caPath}:{})}})
+ const raw=await run(process.execPath,[fileURLToPath(new URL('./fetch-trusted.mjs',import.meta.url))],{input:JSON.stringify({url,options,...responseContract}),env:{...process.env,...(d.caPath?{NODE_EXTRA_CA_CERTS:d.caPath}:{})}})
  return JSON.parse(raw)
 }
 // Ordinary governance HTTP, after the app is ready. Fixtures never prebind sub.
@@ -59,7 +59,7 @@ export async function configureOwnedProvider(instance,{username,password}){
  if(auth.status!==200)fail('owned client configuration authentication failed')
  const adminHeaders={Authorization:'Bearer '+auth.body.access_token,'Content-Type':'application/json'},path=d.origin+'/admin/realms/'+d.realm+'/clients/'+d.clientUUID
  const client=await idpRequest(d,path,{headers:adminHeaders});if(client.status!==200||client.body.id!==d.clientUUID)fail('owned client configuration identity changed')
- const changed=await idpRequest(d,path,{method:'PUT',headers:adminHeaders,body:JSON.stringify({...client.body,redirectUris:[instance.origins.local+'/api/starter/auth/oidc/'+provider.id+'/callback'],webOrigins:[instance.origins.local]})})
+ const changed=await idpRequest(d,path,{method:'PUT',headers:adminHeaders,body:JSON.stringify({...client.body,redirectUris:[instance.origins.local+'/api/starter/auth/oidc/'+provider.id+'/callback'],webOrigins:[instance.origins.local]})},{expectedStatus:204,expectEmpty:true})
  if(changed.status!==204)fail('owned client redirect registration failed')
  await request('/starter/auth/logout',{method:'POST',headers})
  instance.idp.providerId=provider.id

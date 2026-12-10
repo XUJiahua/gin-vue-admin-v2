@@ -113,7 +113,6 @@ test('focus refresh retains dirty form and 503 preserves draft while locking sub
 })
 test('write-only projects create without issuing a list GET', async ({ page }) => {
   await context(page)
-  await page.route('**/api/starter/me', (route) => route.fulfill({ json: { code: 0, data: { ...me, memberships: [{ tenantId: 'alpha', readScope: 'none', writeScope: 'own' }] } } }))
   await page.route('**/api/starter/capabilities', (route) => route.fulfill({ json: { code: 0, data: { ...caps, fingerprint: 'create-only', spaces: [effective('alpha', { projects: { create: 'own' } })] } } }))
   let lists = 0
   await page.route('**/api/starter/tenants/**', (route) => { if (route.request().method() === 'GET') lists++; return route.fulfill({ json: { code: 0, data: { id: 'created' } } }) })
@@ -175,15 +174,16 @@ test('A B A rejects first A payload even with identical tenant string', async ({
   await context(page); let first; let count = 0
   await page.route('**/api/starter/tenants/alpha/projects*', (route) => {
     if (++count === 1) { first = route; return }
-    return route.fulfill({ json: { code: 0, data: [{ id: '00000000-0000-0000-0000-000000000001', title: '最新A', ownerId: 'gva:alice', tenantId: 'alpha', version: 1 }], meta: { limit: 20, offset: 0, hasMore: false } } })
+    return route.fulfill({ json: { code: 0, data: [{ id: '00000000-0000-0000-0000-000000000001', title: '最新A', ownerId: `gva:${me.account.id}`, tenantId: 'alpha', version: 1 }], meta: { limit: 20, offset: 0, hasMore: false } } })
   })
   await page.goto('/#/starter/projects?tenant=alpha'); await expect.poll(() => Boolean(first)).toBe(true)
   for (const tenant of ['beta', 'alpha']) {
     await page.getByRole('combobox', { name: '当前空间' }).selectOption(tenant)
     await expect(page).toHaveURL(new RegExp(`tenant=${tenant}`))
+    await page.getByRole('navigation', { name: '业务导航', exact: true }).getByRole('link', { name: '项目管理', exact: true }).click()
   }
   await expect(page.getByRole('cell', { name: '最新A', exact: true })).toBeVisible()
-  await first.fulfill({ json: { code: 0, data: [{ title: '过时A', ownerId: 'gva:alice', tenantId: 'alpha', version: 1 }] } })
+  await first.fulfill({ json: { code: 0, data: [{ title: '过时A', ownerId: `gva:${me.account.id}`, tenantId: 'alpha', version: 1 }] } })
   await expect(page.getByRole('cell', { name: '最新A', exact: true })).toBeVisible()
   await expect(page.getByText('过时A')).toHaveCount(0)
 })
@@ -249,7 +249,7 @@ test('confirmed role reduction removes draft with unchanged membership; manageme
   await expect(page.getByText('403：没有此租户的页面访问权限')).toBeVisible()
   await expect(page.getByRole('navigation', { name: '业务导航' }).getByRole('link', { name: '项目管理' })).toHaveCount(0)
   await page.getByRole('navigation', { name: '业务导航' }).getByRole('link', { name: '成员管理' }).click()
-  await expect(page.getByRole('heading', { name: '成员管理' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '成员', exact: true })).toBeVisible()
 })
 
 test('ambiguous mutation response preserves input without automatic replay', async ({ page }) => {
@@ -339,10 +339,14 @@ test('foreign URL tenant hint is canonicalized without a foreign data request', 
   await context(page); const requests = []
   page.on('request', (request) => { if (request.url().includes('/api/starter/tenants/')) requests.push(request.url()) })
   await page.goto('/#/starter/projects?tenant=foreign')
-  await expect(page.getByRole('heading', { name: '选择要进入的租户' })).toBeVisible()
+  await expect(page).not.toHaveURL(/tenant=foreign/)
+  await expect(page.getByRole('combobox', { name: '当前空间', exact: true })).toHaveValue('')
+  await expect(page.getByText('403：没有此租户的页面访问权限')).toBeVisible()
   expect(requests).toEqual([])
-  await page.getByRole('button', { name: 'alpha', exact: true }).click()
+  await page.getByRole('combobox', { name: '当前空间', exact: true }).selectOption('alpha')
+  await page.getByRole('navigation', { name: '业务导航' }).getByRole('link', { name: '项目管理', exact: true }).click()
   await expect(page).toHaveURL(/tenant=alpha/)
+  await expect.poll(() => requests.some(url => url.includes('/tenants/alpha/projects'))).toBe(true)
   expect(requests.some((url) => url.includes('/tenants/foreign/'))).toBe(false)
 })
 
@@ -393,7 +397,7 @@ test('leaving a confirmed-action view cannot start its old mutation', async ({ p
   await context(page); let deletes = 0
   await page.route('**/api/starter/tenants/**', (route) => {
     if (route.request().method() === 'DELETE') deletes++
-    return route.fulfill({ json: { code: 0, data: [{ id: '00000000-0000-0000-0000-000000000002', title: '旧视图项目', ownerId: 'gva:alice', tenantId: 'alpha', version: 1 }], meta: { limit: 20, offset: 0, hasMore: false } } })
+    return route.fulfill({ json: { code: 0, data: [{ id: '00000000-0000-0000-0000-000000000002', title: '旧视图项目', ownerId: `gva:${me.account.id}`, tenantId: 'alpha', version: 1 }], meta: { limit: 20, offset: 0, hasMore: false } } })
   })
   await page.goto('/#/starter/projects?tenant=alpha')
   await page.getByRole('button', { name: '“旧视图项目”的更多操作', exact: true }).click()

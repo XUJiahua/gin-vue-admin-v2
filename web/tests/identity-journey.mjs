@@ -10,6 +10,7 @@ await mkdir(evidence, { recursive: true, mode: 0o700 })
 const browser = await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } : {})
 const results = [], errors = [], shots = []
 const suffix = Date.now().toString(36), tenant = `journey-${suffix}`
+const businessModules = [['projects', '项目管理'], ['customers', '客户管理'], ['workorders', '工单管理'], ['attachments', '业务附件']]
 const password = credentials.password, temporary = credentials.temporaryPassword
 let admin, owner, bare, role, member
 function monitor(page) { page.setDefaultTimeout(8000); page.on('pageerror', error => errors.push(error.message)); page.on('dialog', dialog => dialog.accept()) }
@@ -140,7 +141,7 @@ try {
     await api(admin.token, `/starter/platform/tenants/${tenant}/members`, 'POST', { accountId: bare.id, tenantVersion: t.version, reason: 'bare account joins with no role' })
     await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
     await expect(p.getByRole('combobox', { name: '当前空间' })).toHaveValue(tenant)
-    await expect(p.getByRole('link', { name: '项目管理', exact: true })).toHaveCount(0)
+    for (const [, label] of businessModules) await expect(p.getByRole('link', { name: label, exact: true })).toHaveCount(0)
     await c.close()
   })
   const oc = await browser.newContext({ locale: 'zh-CN' }), op = await oc.newPage(); monitor(op)
@@ -300,6 +301,11 @@ try {
     const person = { id: crypto.randomUUID(), username: `journey-${suffix}`, email: `journey-${suffix}@example.test`, enabled: true, emailVerified: true, firstName: 'Journey', lastName: suffix, credentials: [{ type: 'password', value: idp.password, temporary: false }] }
     const createdPerson = await fetch(`${idp.origin}/admin/realms/${idp.realm}/users`, { method: 'POST', headers, body: JSON.stringify(person) })
     if (createdPerson.status !== 201) throw Error('owned fresh test person creation failed')
+    // Keycloak assigns its own ID; bind cleanup to its verified creation Location.
+    const personLocation = new URL(createdPerson.headers.get('location'))
+    const personPrefix = `/admin/realms/${idp.realm}/users/`
+    if (personLocation.origin !== idp.origin || personLocation.search || personLocation.hash || !personLocation.pathname.startsWith(personPrefix) || !/^[0-9a-f-]{36}$/.test(personLocation.pathname.slice(personPrefix.length))) throw Error('owned fresh person location mismatch')
+    person.id = personLocation.pathname.slice(personPrefix.length)
     const externalContext = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1440, height: 1100 } })
     const external = await externalContext.newPage(); monitor(external)
     try {
@@ -330,7 +336,39 @@ try {
       await expect(projectsLink).toBeVisible()
       await projectsLink.click()
       await expect(external.getByRole('heading', { name: '项目管理', exact: true })).toBeVisible()
-      await shot(external, '09-keycloak-authorized')
+      // An entry/title alone does not prove the shared list is rendered. First
+      // prove the narrower project-only role hides every ungranted module.
+      const nav = external.getByRole('navigation', { name: '业务导航' })
+      for (const [id, label] of businessModules.slice(1)) {
+        await expect(nav.getByRole('link', { name: label, exact: true })).toHaveCount(0)
+        expect((await external.request.get(`${origin}/api/starter/tenants/${tenant}/${id}`)).status()).toBe(403)
+      }
+      const caps = (await (await external.request.get(`${origin}/api/starter/capabilities`)).json()).data
+      for (const [id] of businessModules) expect(caps.enabledModules).toContain(id)
+      const allReader = (await api(ownerLogin.token, `/starter/tenants/${tenant}/roles`, 'POST', {
+        name: `All module reader ${suffix}`, enabled: true,
+        permissions: Object.fromEntries(businessModules.map(([id]) => [`${id}.read`, 'own'])),
+        reason: 'four enabled module list regression'
+      })).after
+      const latest = (await api(ownerLogin.token, `/starter/tenants/${tenant}/members`)).find(m => m.id === externalMember.id)
+      await api(ownerLogin.token, `/starter/tenants/${tenant}/members/${latest.id}/assignments`, 'PUT', {
+        roleIds: [allReader.id], memberVersion: latest.version, assignmentVersion: latest.assignmentVersion,
+        reason: 'explicit four-module own read grant'
+      })
+      await external.getByRole('button', { name: '刷新权限', exact: true }).click()
+      await goto(external, `/starter?tenant=${tenant}`)
+      for (const [id, label] of businessModules) {
+        await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible()
+        const list = external.waitForResponse(r => r.request().method() === 'GET' && new URL(r.url()).pathname === `/api/starter/tenants/${tenant}/${id}`)
+        await nav.getByRole('link', { name: label, exact: true }).click()
+        const response = await list
+        expect(response.status(), `${id} authorized list`).toBe(200)
+        expect((await response.json()).data, `${id} own list excludes other owners`).toEqual([])
+        await expect(external.getByRole('heading', { name: label, exact: true })).toBeVisible()
+        await expect(external.getByText('暂无记录', { exact: true })).toBeVisible()
+        await expect(external.getByText(/无权访问|尚未启用|403：|没有此租户的页面访问权限/)).toHaveCount(0)
+        await shot(external, `09-keycloak-authorized-${id}`)
+      }
       await goto(op, `/starter/members?tenant=${tenant}`)
       await op.getByRole('row').filter({ hasText: person.email }).getByRole('button', { name: '成员详情', exact: true }).click()
       await expect(op.getByRole('dialog', { name: '成员详情', exact: true }).getByText('由平台指派', { exact: false }).first()).toBeVisible()
@@ -339,7 +377,7 @@ try {
       // exact owned fixture user afterwards so the retained preview stays usable.
       const userURL = `${idp.origin}/admin/realms/${idp.realm}/users/${person.id}`
       const userResponse = await fetch(userURL, { headers }), user = await userResponse.json()
-      if (!userResponse.ok() || user.id !== person.id || user.username !== person.username) throw Error('owned fixture user mismatch')
+      if (!userResponse.ok || user.id !== person.id || user.username !== person.username) throw Error('owned fixture user mismatch')
       const disabled = await fetch(userURL, { method: 'PUT', headers, body: JSON.stringify({ ...user, enabled: false }) })
       if (disabled.status !== 204) throw Error('owned user disable failed')
       try {

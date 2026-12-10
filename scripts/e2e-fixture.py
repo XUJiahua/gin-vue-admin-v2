@@ -4,7 +4,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
-from starter_fixture import IdentityFixture, CORE_MODULES, MANAGEMENT_KEYS, business_permissions
+from starter_fixture import IdentityFixture, CORE_MODULES, MANAGEMENT_KEYS, business_permissions, literal
 
 p = argparse.ArgumentParser(); p.add_argument('--dataset', required=True); p.add_argument('--ctl', required=True); a = p.parse_args()
 f = Path(a.dataset); d = json.loads(f.read_text()); assert d['format'] == 'starter-dataset/v1'
@@ -27,6 +27,8 @@ names = ['alice', 'bob', 'reader', 'newmember', 'manager', 'oidc-unbound'] if st
 for name in names:
     usernames[name] = 'local.bob' if strict and name == 'bob' else prefix + name
     subjects[name] = fixture.account(usernames[name], name, account_id='00000000-0000-0000-0000-000000000010' if strict and name == 'newmember' else None)
+if strict:
+    fixture.sql("UPDATE starter_accounts SET email='alice@example.com' WHERE id=" + literal(subjects['oidc-unbound'].removeprefix('gva:')) + ';')
 modules = CORE_MODULES + ([module] if module else [])
 for tenant in ['alpha', 'beta'] if strict or module else ['alpha']:
     # A separate owner preserves Alice's actual own-only business boundary.
@@ -36,6 +38,16 @@ for tenant in ['alpha', 'beta'] if strict or module else ['alpha']:
         if name in ['newmember', 'oidc-unbound', 'ungranted'] or subjects[name] == owner: continue
         grants = business_permissions(modules, 'tenant' if name == 'reader' else 'none' if name in ['writer', 'manager'] else 'own', 'none' if name in ['reader', 'manager'] else 'own')
         if name in ['alice','manager']: grants.update(dict.fromkeys(MANAGEMENT_KEYS, 'tenant'))
+        # Generated read/command delegation uses a separate narrow role. A
+        # manager must actually possess every granted range in the new model;
+        # own read reveals none of Alice's rows and never grants create/update.
+        extra = []
+        if module and name == 'alice':
+            grants.pop(module + '.read', None)
+            extra.append(fixture.role(tenant, 'Module reader ' + subjects[name], {module + '.read': 'own'}))
+        if module and name == 'manager':
+            grants[module + '.read'] = 'own'
+            grants.update(recipe.get('delegation', {}))
         rid = fixture.role(tenant, subjects[name], grants) if grants else None
-        fixture.member(tenant, subjects[name], [rid] if rid else [])
+        fixture.member(tenant, subjects[name], ([rid] if rid else []) + extra)
 (private / 'personas.json').write_text(json.dumps({'password': password, 'subjects': subjects, 'usernames': usernames})); (private / 'personas.json').chmod(0o600)

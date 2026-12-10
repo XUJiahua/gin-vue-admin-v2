@@ -13,13 +13,15 @@ export async function signIn(page, username = 'alice', path = '/starter/projects
   await page.getByPlaceholder('请输入用户名').fill(username)
   await page.getByPlaceholder('请输入密码', { exact: true }).fill(fixturePassword())
   await page.getByRole('button', { name: /^登\s*录$/ }).click()
-  await expect(page).not.toHaveURL(/#\/login$/)
+  await expect(page).not.toHaveURL(/#\/login(?:\?|$)/)
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('token'))).toMatch(/^[A-Za-z0-9_-]{43}$/)
   return { 'x-token': await page.evaluate(() => localStorage.getItem('token')) }
 }
 export async function json(request, path, headers, method = 'get', data, status = 200) {
   const response = await request[method](path, { headers, ...(data === undefined ? {} : { data }) })
   expect(response.status(), `${method} ${path}`).toBe(status)
-  return (await response.json()).data
+  const body = await response.text()
+  return body ? JSON.parse(body).data : undefined
 }
 export async function createRole(request, headers, name, permissions = { 'projects.read': 'own' }) {
   return (await json(request, `${tenantBase}/roles`, headers, 'post', { name, enabled: true, permissions, reason: 'disposable browser acceptance' })).after

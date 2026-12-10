@@ -110,7 +110,7 @@ test('011 page tabs stay real links with keyboard scrolling, close and current l
     const drawer = page.getByRole('dialog', { name: '业务导航', exact: true })
     await drawer.getByRole('link', { name: title, exact: true }).click()
     await expect(drawer).toBeHidden()
-    await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: title === '成员管理' ? '成员' : title, exact: true })).toBeVisible()
   }
   const tabs = page.getByRole('navigation', { name: '已打开页面', exact: true })
   if (!openPageTabs) {
