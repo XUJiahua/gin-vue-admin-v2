@@ -3,8 +3,8 @@
 -- Shared PostgreSQL / SQLite DDL. UUIDs and UTC timestamps are supplied by the service.
 -- SQLite callers MUST enable PRAGMA foreign_keys=ON on EVERY connection.
 -- Application validates lengths, canonical UUID/usernames and compiled permission keys.
--- C1-C8 reflect confirmed revisions. Refresh/session-check additions are G1,
--- RECOMMENDED, PENDING CONFIRMATION, not authorization to implement them.
+-- C1-C8, G1, online provider management and P1/P2 are confirmed design decisions.
+-- This file is STILL a proposal; no runtime/migration implementation is authorized.
 
 CREATE TABLE starter_identity_settings (
  singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
@@ -47,6 +47,67 @@ CREATE TABLE starter_password_credentials (
 );
 -- No credential row => no local password login/reset; NULL username cannot log in.
 -- Normal local/mixed password provisioning requires a canonical, non-NULL username.
+
+CREATE TABLE starter_oidc_providers (
+ id VARCHAR(36) PRIMARY KEY NOT NULL,
+ name VARCHAR(100) NOT NULL,
+ issuer VARCHAR(512) NOT NULL UNIQUE,
+ client_id VARCHAR(255) NOT NULL,
+ client_secret_cipher TEXT NOT NULL,
+ secret_key_id VARCHAR(64) NOT NULL,
+ enabled BOOLEAN NOT NULL DEFAULT TRUE CHECK (enabled IN (TRUE,FALSE)),
+ allow_jit BOOLEAN NOT NULL DEFAULT TRUE CHECK (allow_jit IN (TRUE,FALSE)),
+ display_name_claim VARCHAR(100) NOT NULL DEFAULT 'name',
+ email_claim VARCHAR(100) NOT NULL DEFAULT 'email',
+ email_verified_claim VARCHAR(100) NOT NULL DEFAULT 'email_verified',
+ scopes_json TEXT NOT NULL DEFAULT '["openid","profile","email"]',
+ token_auth_method VARCHAR(30) NOT NULL DEFAULT 'client_secret_basic'
+   CHECK (token_auth_method IN ('client_secret_basic','client_secret_post')),
+ signing_algs_json TEXT NOT NULL DEFAULT '["RS256"]',
+ auth_params_json TEXT NOT NULL DEFAULT '{}',
+ discovery_json TEXT NOT NULL,
+ jwks_json TEXT NOT NULL,
+ introspection_endpoint VARCHAR(2048),
+ session_check_mode VARCHAR(20) NOT NULL CHECK (session_check_mode IN ('introspection','refresh')),
+ version BIGINT NOT NULL DEFAULT 1 CHECK (version > 0),
+ auth_revision BIGINT NOT NULL DEFAULT 1 CHECK (auth_revision > 0),
+ last_checked_at TIMESTAMP NOT NULL,
+ created_by VARCHAR(36) NOT NULL,
+ created_at TIMESTAMP NOT NULL,
+ updated_at TIMESTAMP NOT NULL,
+ UNIQUE (id,issuer),
+ CHECK (length(issuer) BETWEEN 1 AND 512),
+ CHECK (length(client_id)>0 AND length(client_secret_cipher)>0 AND length(secret_key_id)>0),
+ CHECK ((session_check_mode='introspection' AND introspection_endpoint IS NOT NULL
+          AND length(introspection_endpoint)>0)
+     OR (session_check_mode='refresh' AND introspection_endpoint IS NULL))
+);
+-- Issuer is SERVICE-IMMUTABLE; there is NO physical-delete API or soft-delete flag.
+-- Retaining UNIQUE issuer prevents a replacement provider from claiming old bindings.
+-- client_secret_cipher: versioned AES-GCM envelope, fresh nonce, AAD includes
+-- provider UUID + issuer + purpose. Key material ONLY comes from the environment.
+-- All GET/diagnostics/audit responses omit ciphertext/plaintext; show boolean only.
+-- auth_revision is a technical credential/cache revision, NOT member generation.
+
+CREATE TABLE starter_oidc_provider_checks (
+ id VARCHAR(36) PRIMARY KEY NOT NULL,
+ actor_account_id VARCHAR(36) NOT NULL REFERENCES starter_accounts(id),
+ candidate_provider_id VARCHAR(36) NOT NULL,
+ expected_version BIGINT NOT NULL CHECK (expected_version>=0),
+ candidate_hmac VARCHAR(64) NOT NULL CHECK (length(candidate_hmac)=64),
+ candidate_cipher TEXT NOT NULL,
+ secret_key_id VARCHAR(64) NOT NULL,
+ ssrf_policy_hash VARCHAR(64) NOT NULL CHECK (length(ssrf_policy_hash)=64),
+ checked_at TIMESTAMP NOT NULL,
+ expires_at TIMESTAMP NOT NULL,
+ CHECK (expires_at>checked_at AND length(candidate_cipher)>0)
+);
+CREATE INDEX starter_oidc_provider_checks_expiry ON starter_oidc_provider_checks(expires_at);
+-- Only SUCCESSFUL discovery/JWKS checks create receipts (default 5 minutes).
+-- Candidate includes validated metadata + encrypted pending secret, never API-readable.
+-- New provider IDs do not exist yet: deliberately no FK for candidate_provider_id.
+-- Save rechecks actor/version/HMAC/policy/freshness under governance lock,
+-- writes provider + scrubbed audit, then DELETEs receipt in the SAME transaction.
 
 CREATE TABLE starter_tenants (
  id VARCHAR(36) PRIMARY KEY NOT NULL,
@@ -149,6 +210,7 @@ CREATE INDEX starter_tenant_assignments_role ON starter_tenant_assignments(tenan
 CREATE TABLE starter_external_identities (
  id VARCHAR(36) PRIMARY KEY NOT NULL,
  account_id VARCHAR(36) REFERENCES starter_accounts(id),
+ provider_id VARCHAR(36) NOT NULL,
  issuer VARCHAR(512) NOT NULL,
  external_subject VARCHAR(255) NOT NULL,
  link_state VARCHAR(10) NOT NULL DEFAULT 'bound' CHECK (link_state IN ('bound','unlinked')),
@@ -157,15 +219,22 @@ CREATE TABLE starter_external_identities (
  external_email VARCHAR(320),
  external_email_verified BOOLEAN CHECK (external_email_verified IN (TRUE,FALSE)),
  profile_seen_at TIMESTAMP,
+ authenticated_auth_revision BIGINT,
+ authenticated_at TIMESTAMP,
  created_at TIMESTAMP NOT NULL,
  linked_at TIMESTAMP NOT NULL,
  unlinked_at TIMESTAMP,
  UNIQUE (issuer,external_subject),
  UNIQUE (id,account_id),
+ UNIQUE (provider_id,id,account_id),
+ FOREIGN KEY (provider_id,issuer) REFERENCES starter_oidc_providers(id,issuer),
  CHECK (length(issuer) BETWEEN 1 AND 512),
  CHECK (length(external_subject) BETWEEN 1 AND 255),
  CHECK ((link_state='bound' AND account_id IS NOT NULL AND unlinked_at IS NULL)
-     OR (link_state='unlinked' AND account_id IS NULL AND unlinked_at IS NOT NULL))
+     OR (link_state='unlinked' AND account_id IS NULL AND unlinked_at IS NOT NULL)),
+ CHECK ((authenticated_auth_revision IS NULL AND authenticated_at IS NULL)
+     OR (authenticated_auth_revision IS NOT NULL AND authenticated_auth_revision>0
+          AND authenticated_at IS NOT NULL))
 );
 CREATE INDEX starter_external_identities_account ON starter_external_identities(account_id,link_state);
 -- issuer/sub are immutable. Platform unlink deletes related sessions FIRST, then
@@ -173,13 +242,16 @@ CREATE INDEX starter_external_identities_account ON starter_external_identities(
 -- Login does NOT JIT an unlinked identity. Only verified mixed self-link can bind
 -- it to a new UUID; no direct admin transfer or movement of memberships/roles.
 -- Snapshot claims may be NULL and emails are NOT unique.
+-- Only a real validated login/self-link sets authentication proof for the current
+-- provider auth_revision. A discovery/JWKS check alone does not prove login works.
 
 CREATE TABLE starter_sessions (
  token_hash VARCHAR(64) PRIMARY KEY NOT NULL,
  account_id VARCHAR(36) NOT NULL REFERENCES starter_accounts(id),
  kind VARCHAR(20) NOT NULL CHECK (kind IN ('local','oidc','password_change')),
  external_identity_id VARCHAR(36),
- provider_id VARCHAR(50),
+ provider_id VARCHAR(36),
+ provider_auth_revision BIGINT,
  access_cipher TEXT,
  oidc_check_mode VARCHAR(20) CHECK (oidc_check_mode IN ('introspection','refresh')),
  refresh_cipher TEXT,
@@ -193,13 +265,17 @@ CREATE TABLE starter_sessions (
  absolute_expires_at TIMESTAMP NOT NULL,
  UNIQUE (token_hash,account_id),
  FOREIGN KEY (external_identity_id,account_id) REFERENCES starter_external_identities(id,account_id),
+ FOREIGN KEY (provider_id,external_identity_id,account_id)
+   REFERENCES starter_external_identities(provider_id,id,account_id),
  CHECK (length(token_hash)=64),
  CHECK (expires_at > created_at),
  CHECK (absolute_expires_at >= expires_at),
  CHECK ((kind='oidc' AND external_identity_id IS NOT NULL AND provider_id IS NOT NULL
+          AND provider_auth_revision IS NOT NULL AND provider_auth_revision>0
           AND access_cipher IS NOT NULL AND oidc_check_mode IS NOT NULL AND oidc_nonce IS NOT NULL)
      OR (kind IN ('local','password_change') AND external_identity_id IS NULL
-          AND provider_id IS NULL AND access_cipher IS NULL AND oidc_check_mode IS NULL
+          AND provider_id IS NULL AND provider_auth_revision IS NULL
+          AND access_cipher IS NULL AND oidc_check_mode IS NULL
           AND refresh_cipher IS NULL AND oidc_nonce IS NULL AND original_auth_time IS NULL
           AND absolute_expires_at=expires_at)),
  CHECK (refresh_cipher IS NULL OR (kind='oidc' AND oidc_check_mode='refresh')),
@@ -213,16 +289,19 @@ CREATE INDEX starter_sessions_expiry ON starter_sessions(expires_at);
 -- Local token is opaque x-token; OIDC token is opaque HttpOnly cookie.
 -- Password-change sessions authorize ONLY change-password/logout, enforced on every request.
 -- Revoke via deletion, not generation. No JWT blacklist.
--- G1 ONLY: refresh_cipher is AES-GCM ciphertext, AAD-bound to session/provider/identity.
+-- refresh_cipher is AES-GCM ciphertext, AAD-bound to session/provider/identity.
 -- expires_at is the current verified period; after it, NO business access before
 -- successful refresh. Cookie lookup can last to absolute_expires_at (default 8h).
 -- Lease + version/CAS serialize rotating refresh; network calls remain outside locks.
 -- Deletion/unlink during refresh must win: never recreate a deleted session.
 -- Introspection sessions never store refresh; no refresh grant => re-login on expiry.
+-- Every OIDC request checks live provider.enabled and auth_revision. Disable or
+-- credential changes DELETE ALL provider sessions/flows atomically, keeping bindings.
 
 CREATE TABLE starter_oidc_flows (
  state_hash VARCHAR(64) PRIMARY KEY NOT NULL,
- provider_id VARCHAR(50) NOT NULL,
+ provider_id VARCHAR(36) NOT NULL REFERENCES starter_oidc_providers(id),
+ provider_version BIGINT NOT NULL CHECK (provider_version>0),
  nonce VARCHAR(100) NOT NULL,
  verifier VARCHAR(100) NOT NULL,
  purpose VARCHAR(10) NOT NULL CHECK (purpose IN ('login','link')),
