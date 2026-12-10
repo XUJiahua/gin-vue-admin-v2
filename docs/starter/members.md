@@ -36,6 +36,8 @@ Manager 交接先离线授新、用新账号验证成员 API，再撤旧：
 读取/写入上限均 none/own/tenant。未知/重复字段、body tenant/owner/role、尾随JSON拒绝；失效版本409。
 停用递增 generation，历史 binding 保留并失效；重新启用不会复活，角色页需显式重新审批。
 可撤销 disabled/deleted 目标，不豁免 actor 权限、委派、version、审计与最后管理员保护。
+任何在线路径（成员撤销、成员编辑、角色管理 member 变更）都不能停用操作者自己的成员资格，统一在 `access.writeMember` 拒绝（403）；成员页对自己那一行隐藏撤销并锁定启用开关。
+成员列表返回 `displayName`（本租户有效成员的账号昵称，空则为空，从不回退到用户名或邮箱）与 `self`；页面显示名称并标注“（你）”，账号标识仍可展开与复制。
 
 tenant 与 platform access 及 members 使用统一不可变管理凭据策略：本地必须 x-token（GET也拒绝环境Cookie），
 OIDC外部Cookie每次 introspection/live-account，写操作精确 Origin，无效外部Cookie不回退本地JWT。
@@ -43,3 +45,5 @@ OIDC外部Cookie每次 introspection/live-account，写操作精确 Origin，无
 
 验证包括首次create、dormant role合法编辑、重新启用旧binding不活、单profile ceiling/跨tenant/self-raise/stale/审计回滚，
 以及双管理员审批、Manager授新→验新→撤旧和PG并发最后管理员。浏览器用 `STARTER_E2E_MEMBERS=1` 与 `STARTER_E2E_ROLES=1`。
+
+成员页文案以“可查看的数据 / 可修改的数据”表达读写上限；账号 ID 可省略 `gva:` 前缀；新增成员恒为启用，停用只在编辑中进行；对已存在成员的新增请求（409）提示“已是本租户成员”，不显示版本冲突文案。

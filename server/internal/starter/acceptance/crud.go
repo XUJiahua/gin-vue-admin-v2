@@ -179,10 +179,19 @@ func Run(t *testing.T, spec modulecontract.Manifest, register Register) {
 			case 2:
 				f.call(-1, "POST", f.path("alpha", ""), string(spec.Acceptance.Create), 401)
 			case 3:
-				id := f.create(0, "alpha")
+				created := object(f.call(0, "POST", f.path("alpha", ""), string(spec.Acceptance.Create), 200))
+				id, _ := created["id"].(string)
 				row := object(f.call(0, "GET", f.path("alpha", id), "", 200))
+				// A write response is the same representation as a later read, owner display included.
+				if !reflect.DeepEqual(created, row) {
+					t.Fatalf("create response differs from read: %v vs %v", created, row)
+				}
 				if row["ownerId"] != f.subjects[0] || row["tenantId"] != "alpha" || row["version"] != float64(1) {
 					t.Fatalf("server ownership/version: %v", row)
+				}
+				// The owner is presented by tenant display name only, never by username.
+				if owner, _ := row["owner"].(map[string]interface{}); owner == nil || owner["name"] != "Disposable fixture" || owner["former"] != false || len(owner) != 2 {
+					t.Fatalf("owner display: %v", row["owner"])
 				}
 			case 4:
 				f.fields(f.call(0, "GET", alpha, "", 200), spec.Acceptance.Create)
@@ -216,6 +225,17 @@ func Run(t *testing.T, spec modulecontract.Manifest, register Register) {
 				for _, r := range rows {
 					if r["tenantId"] != "alpha" {
 						t.Fatal("cross-tenant leak")
+					}
+				}
+				// A revoked owner's records stay readable to the tenant reader but show as a former member.
+				must(t, f.db.Exec("UPDATE starter_memberships SET enabled=? WHERE tenant_id=? AND subject=?", false, "alpha", f.subjects[1]).Error)
+				for _, r := range f.list(2, "alpha", "") {
+					owner, _ := r["owner"].(map[string]interface{})
+					if r["ownerId"] == f.subjects[1] && (owner["former"] != true || owner["name"] != "") {
+						t.Fatalf("revoked owner display: %v", owner)
+					}
+					if r["ownerId"] == f.subjects[0] && owner["name"] != "Disposable fixture" {
+						t.Fatalf("member owner display: %v", owner)
 					}
 				}
 			case 14:

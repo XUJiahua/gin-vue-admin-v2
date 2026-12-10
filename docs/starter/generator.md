@@ -1,12 +1,13 @@
 # 离线模块生成与独立验收
 
 生产只编译普通Go/Vue源码，不读取manifest、不运行生成器。离线startergen/starterverify使用
-starter-crud/v2 manifest、tenant-permissions-v1、startergen/v4与starter-bundle/v4；只读写一种当前格式。
+starter-crud/v2 manifest、tenant-permissions-v1、startergen/v5与starter-bundle/v5；只读写一种当前格式。
 支持1–12个必填受限string/enum/integer/boolean字段；指针DTO区分null/缺失和0/false，未知/重复/尾随JSON拒绝。
 
 每候选生成9个普通文件：Go service.go/http.go/permissions.go、追加SQL、Vue API/view/静态module descriptor、规范manifest、显式seed计划。
 permissions.go声明Spec：CRUD key、read/update/delete依赖。服务用身份context与单SQL AuthorizeAll/单Decision，
 tenant/owner在分页前；update/delete前读和写相同交集、version与事务审计。无平台/角色/manager隐式绕过。
+create/update的返回与随后get一致（含owner显示）；下游自定义命令返回记录前同样调用模块内`ownerOf`。
 
 ```bash
 (cd web && corepack pnpm install --frozen-lockfile)
@@ -45,6 +46,8 @@ PG另外运行两连接barrier混合快照反例和split-key mutant，无sleep�
 ## 默认展示声明与安装预检
 
 当前manifest中每个enum必须声明完整 `enumLabels` 映射（1–60字符普通文本；禁止控制符、HTML/模板分隔符）；额外/缺失key拒绝。稳定key继续用于API、DTO与SQL，caption只静态生成进Vue文本。未知回包保留原值并提示，不能默认为合法值。可选 `displayField` 只允许引用已声明非enum string；展示顺序优先该字段，未声明保持字段顺序及明确ID。无需wrapper或调用端props。当前格式仍为starter-crud/v2、bundle/v4，不提供旧缺caption输入的兼容reader。
+
+生成的 Vue 页面是基于 `StarterCrudView` 与 `useCrudPage` 的显式薄页面（字段、列、校验、filters 均为生成代码，无运行时 schema 解释）：`displayField` 始终为链接到详情的主列（未声明时显示“模块 · ID 前缀”），其后为 `presentation.columns` 中的其他字段与更新时间；整数右对齐，超过 200 字符的字符串在列表截为两行、编辑用多行输入；`query.filters` 变更即应用；多分组时详情按组加标题；字段超过 8 个时编辑抽屉占满宽度。descriptor 为列表入口声明 `sharedView: true` 与 `group: 'business'`；manifest 各语言可选 `description`（双语同时声明，≤120 字符）用于工作台卡片。服务在已授权读取的行上附带 `owner`（`{ name, former }`，由 `internal/starter/display` 在本租户有效成员内解析昵称），固定验收 03、13 断言其值。详情页以记录名为标题，字段列表不再重复 `displayField`；409 对照对不同的字段显示“已变化”。列表 meta 含 `count`/`countCapped`：由 `listquery.Page` 在同一授权、过滤后的查询上以 `LIMIT 1001` 子查询计数，固定验收的 query 检查断言计数排除其他 owner 与租户。v4 bundle 与报告不再接受，须用 startergen/v5 重新生成。下游命令（如 activate）通过 `#detail-actions` slot 与 `extraMenu` 扩展，见 `scripts/verify-fresh-application.py`。`contracts/examples/fieldmatrix.json`（10 字段、3 组，含负数范围、2000 字符文本、枚举与布尔）由 `scripts/verify-generated.sh` 生成并通过 28+14 验收。
 
 新模块独立verify通过后，从干净下游生成只读安装计划（输出目录必须不存在且在源码/候选外）：
 

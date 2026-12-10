@@ -33,6 +33,7 @@ starter:
 | POST | 空 | multipart，仅一个名为 file 的文件 part |
 | GET | /:id | 仅 metadata，无内容及公开 URL |
 | GET | /:id/content | 逐次授权、SHA/size 校验、访问审计后返回字节 |
+| GET | /:id/preview | 同 content 的授权与校验；仅当文件头为 PNG/JPEG/GIF/WebP/PDF 时以 inline 返回（nosniff、sandbox CSP、CORP same-origin），SVG、HTML 等一律 400，只能下载 |
 | PATCH | /:id | `{ "name":"report.txt", "version":1 }` |
 | DELETE | /:id | `{ "version":1 }`；清除 blob，保留 tombstone |
 
@@ -121,3 +122,5 @@ metadata/blob/import ledger/audit 整批同一事务；PG用事务 advisory lock
 
 当前业务角色/动作依赖与数据硬上限见 [角色](roles.md)。update/delete 均要求read，最终范围同快照取交集，不能通过返回旧记录泄露phone/metadata。
 离线导入是operator显式数据映射；它不授业务role、member或Manager，不恢复旧管理产品。
+
+页面支持拖拽与多选上传：文件按顺序逐个上传，每个显示进度与结果；空文件、超过 5 MiB 与不合规文件名在发送前拒绝，上传中切换租户则停止剩余文件。图片在页面内弹窗预览，PDF 在新标签页由浏览器查看器打开；预览字节经带令牌的请求取得后以 blob URL 显示，不暴露公开地址。

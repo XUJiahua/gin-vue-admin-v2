@@ -15,7 +15,13 @@ export function applicationAsset(value, name, empty = false) {
   if (typeof value !== 'string' || value.length > 200 || !/^\/[a-zA-Z0-9][a-zA-Z0-9_./-]*\.(?:svg|png|jpe?g|webp|avif|ico)$/u.test(value) || value.includes('//') || value.split('/').some(segment => segment === '.' || segment === '..')) fail(name + ' local static asset')
 }
 export function validateApplication(value) {
-  fields(value, ['format', 'name', 'subtitle', 'logo', 'favicon', 'about', 'links'], 'application')
+  const keys = ['format', 'name', 'subtitle', 'logo', 'favicon', 'about', 'links']
+  fields(value, value.navigation === undefined ? keys : [...keys, 'navigation'], 'application')
+  // Optional navigation settings; the open-page tabs bar is off unless enabled here.
+  if (value.navigation !== undefined) {
+    fields(value.navigation, ['openPageTabs'], 'navigation')
+    if (typeof value.navigation.openPageTabs !== 'boolean') fail('navigation.openPageTabs')
+  }
   if (value.format !== 'starter-application/v1') fail('format')
   localized(value.name, 'name', 120)
   localized(value.subtitle, 'subtitle', 240, true)

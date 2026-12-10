@@ -1,5 +1,10 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+// Row actions live in a per-record menu whose trigger names the record.
+async function rowAction(page, name, action) {
+  await page.getByRole('button', { name: `“${name}”的更多操作`, exact: true }).filter({ visible: true }).click()
+  await page.getByRole('menuitem', { name: action, exact: true }).filter({ visible: true }).click()
+}
 const fixturePassword = process.env.STARTER_E2E_PERSONAS ? JSON.parse(readFileSync(process.env.STARTER_E2E_PERSONAS, 'utf8')).password : 'shell-fixture-password'
 async function login(page, username = 'alice') {
   await page.goto('/'); await expect(page).toHaveURL(/#\/login/)
@@ -17,10 +22,15 @@ test('fresh embedded application discovers generated module and performs domain 
   await page.getByRole('dialog').getByRole('button', { name: '保存' }).click()
   await expect(page.getByRole('dialog')).toBeHidden()
   const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: '3', exact: true }) })
-  await row.getByRole('button', { name: '启用库存任务', exact: true }).click()
+  await row.getByRole('link').click()
+  const activated = page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/activate'))
+  await page.getByRole('complementary').getByRole('button', { name: '启用库存任务', exact: true }).click()
+  const response = await activated
+  expect(response.status()).toBe(200)
+  expect((await response.json()).data.enabled).toBe(true)
   await expect(row.getByRole('cell', { name: '是', exact: true })).toBeVisible()
-  await page.getByRole('combobox', { name: '当前租户' }).press('Enter')
-  await page.getByRole('option', { name: 'beta', exact: true }).click()
+  await page.getByRole('button', { name: '关闭详情', exact: true }).click()
+  await page.getByRole('combobox', { name: '当前租户' }).selectOption('beta')
   await expect(row).toHaveCount(0); expect(admin).toEqual([])
   await page.reload(); await expect(page.getByRole('heading', { name: '库存任务管理' })).toBeVisible()
 })
@@ -28,7 +38,8 @@ test('fresh read-only account sees disabled mutation controls', async ({ page })
   await login(page, 'reader')
   await page.getByRole('navigation', { name: '业务导航' }).getByRole('link', { name: '库存任务管理' }).click()
   await expect(page.getByRole('button', { name: '新建库存任务' })).toBeDisabled()
-  await expect(page.getByRole('button', { name: '启用库存任务', exact: true }).first()).toBeDisabled()
+  await page.getByRole('table').getByRole('link').first().click()
+  await expect(page.getByRole('complementary').getByRole('button', { name: '启用库存任务', exact: true })).toBeDisabled()
 })
 test('fresh write-only account can create project without list request', async ({ page }) => {
   await login(page, 'writer'); let lists = 0
@@ -62,7 +73,7 @@ test('fresh embedded workorder page uses Chinese captions and identifiable unkno
   })
   await page.getByRole('button', { name: '刷新数据', exact: true }).click()
   await expect(row.getByRole('cell', { name: '未知状态（future_paused）', exact: true })).toBeVisible()
-  await row.getByRole('button', { name: '编辑', exact: true }).click()
+  await rowAction(page, '嵌入应用中文状态工单', '编辑')
   const hint = dialog.locator('.enum-hint')
   await expect(hint).toHaveText('未知状态（future_paused）')
   await expect(hint).toBeVisible()

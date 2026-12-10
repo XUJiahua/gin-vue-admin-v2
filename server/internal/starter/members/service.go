@@ -4,7 +4,9 @@ package members
 import (
 	"context"
 	"errors"
+	"fmt"
 	authz "github.com/flipped-aurora/gin-vue-admin/server/internal/starter/access"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/display"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identity"
 	"gorm.io/gorm"
 	"time"
@@ -15,6 +17,8 @@ var (
 	ErrInvalid   = authz.ErrInvalid
 	ErrNotFound  = authz.ErrNotFound
 	ErrConflict  = authz.ErrConflict
+	// ErrSelf rejects a manager revoking their own membership; it is a 403.
+	ErrSelf = fmt.Errorf("cannot revoke own membership: %w", authz.ErrForbidden)
 )
 
 type Record = authz.Membership
@@ -84,7 +88,15 @@ func (s *Service) ManagedTenants(ctx context.Context) ([]string, error) {
 	}
 	return out, nil
 }
-func (s *Service) List(ctx context.Context, tenant string, limit, offset int) ([]Record, error) {
+
+// Member is one membership with its tenant display; the display never changes authorization.
+type Member struct {
+	Record
+	DisplayName string `json:"displayName"`
+	Self        bool   `json:"self"`
+}
+
+func (s *Service) List(ctx context.Context, tenant string, limit, offset int) ([]Member, error) {
 	if _, err := access(ctx, s.db, tenant); err != nil {
 		return nil, err
 	}
@@ -92,12 +104,33 @@ func (s *Service) List(ctx context.Context, tenant string, limit, offset int) ([
 		return nil, ErrInvalid
 	}
 	rows := []Record{}
-	err := s.db.WithContext(ctx).Where("tenant_id=?", tenant).Order("subject").Limit(limit).Offset(offset).Find(&rows).Error
-	return rows, err
+	if err := s.db.WithContext(ctx).Where("tenant_id=?", tenant).Order("subject").Limit(limit).Offset(offset).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	p, _ := identity.FromContext(ctx)
+	subjects := make([]string, len(rows))
+	for i := range rows {
+		subjects[i] = rows[i].Subject
+	}
+	// Disabled memberships stay listed for re-enabling, so they keep their name on this page only.
+	names, err := display.Members(ctx, s.db, tenant, subjects)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Member, len(rows))
+	for i, row := range rows {
+		out[i] = Member{Record: row, DisplayName: names[row.Subject].Name, Self: row.Subject == p.Subject}
+	}
+	return out, nil
 }
 func (s *Service) change(ctx context.Context, tenant, subject string, v Values, version int64) (Record, error) {
-	if _, err := identity.FromContext(ctx); err != nil {
+	p, err := identity.FromContext(ctx)
+	if err != nil {
 		return Record{}, err
+	}
+	// No path (revoke or update) may disable the actor's own membership; another manager must do it.
+	if p.Subject == subject && !v.Enabled {
+		return Record{}, ErrSelf
 	}
 	if !authz.ValidTenant(tenant) {
 		return Record{}, ErrInvalid

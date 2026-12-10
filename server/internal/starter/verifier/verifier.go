@@ -104,8 +104,8 @@ func load(root string) (candidate, error) {
 	if err = httpinput.Decode(receiptRaw, &receipt); err != nil {
 		return c, err
 	}
-	if receipt.Format != "starter-bundle/v4" || receipt.Generator != "startergen/v4" || receipt.ManifestSHA256 != hash(raw) {
-		return c, fmt.Errorf("unsupported or inconsistent bundle; regenerate with startergen/v4 (older bundle formats are not accepted)")
+	if receipt.Format != "starter-bundle/v5" || receipt.Generator != "startergen/v5" || receipt.ManifestSHA256 != hash(raw) {
+		return c, fmt.Errorf("unsupported or inconsistent bundle; regenerate with startergen/v5 (older bundle formats are not accepted)")
 	}
 	m := c.spec
 	// This allowlist is owned by the verifier, not imported from generator output.
@@ -308,7 +308,7 @@ func verify(ctx context.Context, repo, root, logs string) (report Report) {
 		return output, nil
 	}
 
-	report = Report{Format: "starter-verification/v2", ModuleContract: modulecontract.Version, Generator: "startergen/v4", BundleFormat: "starter-bundle/v4", QueryExpected: len(acceptance.QueryChecks), Status: "failed", Expected: len(acceptance.Checks), RoleExpected: len(acceptance.RoleChecks)}
+	report = Report{Format: "starter-verification/v2", ModuleContract: modulecontract.Version, Generator: "startergen/v5", BundleFormat: "starter-bundle/v5", QueryExpected: len(acceptance.QueryChecks), Status: "failed", Expected: len(acceptance.Checks), RoleExpected: len(acceptance.RoleChecks)}
 	for _, name := range acceptance.QueryChecks {
 		report.QueryChecks = append(report.QueryChecks, Check{Name: name, Status: "not_run"})
 	}
@@ -448,7 +448,7 @@ func checkImports(path string, data []byte) error {
 		}
 		if strings.HasPrefix(name, own) {
 			relative := strings.TrimPrefix(name, own)
-			if relative != "internal/starter/listquery" && relative != "internal/starter/identity" && relative != "internal/starter/httpinput" && relative != "internal/starter/access" && relative != "internal/starter/audit" && relative != "internal/starter/routecontract" {
+			if relative != "internal/starter/listquery" && relative != "internal/starter/display" && relative != "internal/starter/identity" && relative != "internal/starter/httpinput" && relative != "internal/starter/access" && relative != "internal/starter/audit" && relative != "internal/starter/routecontract" {
 				return fmt.Errorf("candidate runtime import forbidden: %s", name)
 			}
 		} else if strings.Contains(strings.Split(name, "/")[0], ".") && !thirdParty[name] {

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 const target = 'gva:00000000-0000-0000-0000-000000000010'
-const confirmation = '我确认本次变更影响该租户所有业务模块'
+const confirmation = '我了解：此上限适用于本租户的全部业务模块'
 async function signIn(page, username = 'alice') {
   await page.goto('/#/starter/projects')
   await expect(page).toHaveURL(/#\/login/)
@@ -9,15 +9,12 @@ async function signIn(page, username = 'alice') {
   await page.getByRole('button', { name: /登\s*录/ }).click()
   await expect(page.getByRole('heading', { name: '项目管理' })).toBeVisible()
 }
-const memberRow = (page) => page.getByRole('row').filter({ has: page.getByRole('cell', { name: target, exact: true }) })
+// Rows show a display name plus the compact identifier; the full value is the copy action's name.
+const memberRow = (page) => page.getByRole('row').filter({ has: page.getByRole('button', { name: `复制标识 ${target}`, exact: true }) })
 async function acknowledge(page) { await page.getByRole('dialog').getByText(confirmation, { exact: true }).click() }
+// Scope controls are native selects labelled by their caption.
 async function choose(page, field, value) {
-  const control = page.getByRole('dialog').getByRole('combobox', { name: field })
-  await control.press('Enter')
-  const listboxId = await control.getAttribute('aria-controls')
-  expect(listboxId).toBeTruthy()
-  await page.locator(`[id="${listboxId}"]`).getByRole('option', { name: value, exact: true }).click()
-  await expect(control).toHaveAttribute('aria-expanded', 'false')
+  await page.getByRole('dialog').getByRole('combobox', { name: field, exact: true }).selectOption({ label: value })
 }
 async function save(page) {
   await page.getByRole('dialog').getByRole('button', { name: '保存', exact: true }).click()
@@ -46,7 +43,7 @@ test('manager creates and re-enables membership; only explicit current-generatio
   const headers = { 'x-token': await token(page) }
   expect((await page.request.get('/api/starter/tenants/beta/members', { headers })).status()).toBe(403)
   await page.getByRole('button', { name: '添加成员' }).click()
-  await page.getByRole('dialog').getByRole('textbox', { name: '账号标识' }).fill(target)
+  await page.getByRole('dialog').getByRole('textbox', { name: '账号 ID' }).fill(target)
   await expect(page.getByRole('dialog').getByRole('button', { name: '保存', exact: true })).toBeDisabled()
   await acknowledge(page)
   await save(page)
@@ -60,10 +57,10 @@ test('manager creates and re-enables membership; only explicit current-generatio
   expect((await request.get(`http://127.0.0.1:${process.env.STARTER_E2E_BACKEND_PORT || 18888}/starter/tenants/alpha/projects`, { headers: targetHeaders })).status()).toBe(200)
   expect((await request.post(`http://127.0.0.1:${process.env.STARTER_E2E_BACKEND_PORT || 18888}/starter/tenants/alpha/projects`, { headers: targetHeaders, data: { title: 'readonly denied' } })).status()).toBe(403)
   await memberRow(page).getByRole('button', { name: '编辑', exact: true }).click()
-  await choose(page, '读取范围', '本租户数据')
+  await choose(page, '可查看的数据', '本租户全部')
   await acknowledge(page)
   await save(page)
-  await expect(memberRow(page).getByRole('cell', { name: '本租户数据', exact: true })).toBeVisible()
+  await expect(memberRow(page).getByRole('cell', { name: '本租户全部', exact: true })).toBeVisible()
   await memberRow(page).getByRole('button', { name: '撤销', exact: true }).click()
   await acknowledge(page)
   await page.getByRole('dialog').getByRole('button', { name: '确认撤销', exact: true }).click()
@@ -73,9 +70,9 @@ test('manager creates and re-enables membership; only explicit current-generatio
     expect((await request.get(`http://127.0.0.1:${process.env.STARTER_E2E_BACKEND_PORT || 18888}/starter/tenants/alpha/${module}`, { headers: targetHeaders })).status()).toBe(403)
   }
   await memberRow(page).getByRole('button', { name: '编辑', exact: true }).click()
-  await choose(page, '读取范围', '本人数据')
+  await choose(page, '可查看的数据', '仅自己的')
   await page.getByRole('dialog').getByRole('switch', { name: '启用成员' }).click()
-  await choose(page, '写入范围', '本人数据')
+  await choose(page, '可修改的数据', '仅自己的')
   await acknowledge(page)
   await save(page)
   expect((await request.get(`http://127.0.0.1:${process.env.STARTER_E2E_BACKEND_PORT || 18888}/starter/tenants/alpha/projects`, { headers: targetHeaders })).status()).toBe(403)
@@ -134,12 +131,12 @@ test('fault-injected-live committed membership create with gateway 502 keeps the
   })
   await page.getByRole('button', { name: '添加成员', exact: true }).click()
   const dialog = page.getByRole('dialog')
-  await dialog.getByRole('textbox', { name: '账号标识', exact: true }).fill(target)
+  await dialog.getByRole('textbox', { name: '账号 ID', exact: true }).fill(target)
   await acknowledge(page)
   const save = dialog.getByRole('button', { name: '保存', exact: true })
   await save.click()
   await expect(save).toBeDisabled()
-  await expect(dialog.getByRole('textbox', { name: '账号标识', exact: true })).toHaveValue(target)
+  await expect(dialog.getByRole('textbox', { name: '账号 ID', exact: true })).toHaveValue(target)
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(save).toBeDisabled()
   await dialog.locator('form').evaluate(form => form.requestSubmit())

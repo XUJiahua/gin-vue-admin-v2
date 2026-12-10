@@ -1,10 +1,11 @@
+import { watch } from 'vue'
 import { t } from './locale'
 import { session } from './session'
 import { ElMessageBox } from 'element-plus'
 import { application, chooseTenant, commitNavigation, refreshContext } from './context'
 import { pages } from './modules'
-import { canEnter } from './modules/registry'
-import { pauseForModal } from './presentation'
+import { allowedTabs, canEnter } from './modules/registry'
+import { discardOptions, pauseForModal } from './presentation'
 let navigationSeq = 0
 let confirmation = null
 let cancelConfirmation = null
@@ -14,7 +15,7 @@ function confirmNavigation() {
   if (confirmation) return confirmation
   const release = pauseForModal()
   const pending = Promise.race([
-    ElMessageBox.confirm(t('nav.unsaved'), t('nav.leaveTitle'), { customClass: 'starter-application starter-confirmation', confirmButtonText: t('nav.leave'), cancelButtonText: t('nav.continue'), closeOnHashChange: false, type: 'warning' }),
+    ElMessageBox.confirm(t('nav.unsaved'), t('nav.leaveTitle'), discardOptions({ confirmButtonText: t('nav.leave'), cancelButtonText: t('nav.continue'), closeOnHashChange: false })),
     new Promise((_, reject) => { cancelConfirmation = () => reject(new Error('视图已失效')) })
   ]).finally(() => { release(); if (confirmation === pending) { confirmation = null; cancelConfirmation = null } })
   confirmation = pending
@@ -25,7 +26,12 @@ export function cancelNavigationConfirmation() {
   confirmation = null; cancelConfirmation = null
   ElMessageBox.close()
 }
+// Remove open-page tabs whose page the confirmed context no longer allows (permission or tenant loss).
+export function pruneApplicationTabs(router, context = application.context) {
+  application.tabs = allowedTabs(application.tabs, pages, context, (path) => router.resolve(path).name)
+}
 export function installApplicationNavigation(router) {
+  watch(() => application.context?.capabilities.fingerprint, (now, before) => { if (before && now !== before) pruneApplicationTabs(router) })
   router.beforeEach(async (to) => {
     if (!to.meta.starterBusiness && !application.location) return true
     const seq = ++navigationSeq

@@ -11,8 +11,9 @@
 import StarterViewport from '@/components/starter/StarterViewport.vue'
 </script>
 <style scoped>
-.starter-layout { min-block-size: 100%; }
-.starter-layout-body { display: flex; align-items: stretch; min-inline-size: 0; }
+/* Column layout so the body (and the sidebar) fill the viewport height on short pages. */
+.starter-layout { min-block-size: 100%; display: flex; flex-direction: column; background: var(--starter-page); }
+.starter-layout-body { flex: 1; display: flex; align-items: stretch; min-inline-size: 0; }
 .starter-layout-content { flex: 1; min-inline-size: 0; }
 .starter-layout-header { border-block-end: 1px solid var(--starter-border); background: var(--starter-surface); }
 </style>

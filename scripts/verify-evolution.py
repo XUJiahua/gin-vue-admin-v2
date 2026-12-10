@@ -90,7 +90,9 @@ func(s *Service)Activate(ctx context.Context,tenant,id string,version int64)(Rec
   now:=time.Now().UTC();r:=d.Constrain(tx).Model(&Record{}).Where("id=? AND version=?",id,version).Updates(map[string]any{"BOOLEAN_JSON":true,"version":version+1,"updated_at":now})
   if r.Error!=nil{return r.Error};if r.RowsAffected!=1{return ErrConflict};row.BOOLEAN_FIELD=true;row.Version++;row.UpdatedAt=now
   return audit(tx,tenant,d.Principal().Subject,"MODULE.activate",id)
- });return row,err
+ })
+ // Downstream commands return the same representation as reads, owner display included.
+ if err==nil{err=ownerOf(ctx,s.db,tenant,&row)};return row,err
 }
 '''.replace('MODULE',module).replace('BOOLEAN_JSON',boolean_json).replace('BOOLEAN_FIELD',boolean_field)
     write(repo/f'server/internal/starter/modules/{module}/activate.go',command)

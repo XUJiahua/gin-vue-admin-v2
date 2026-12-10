@@ -136,6 +136,7 @@ func TestAttachmentPolicyMatrix(t *testing.T) {
 			switch i + 1 {
 			case 1:
 				f.call(t, -1, "GET", path+"/content", "", 401)
+				f.call(t, -1, "GET", path+"/preview", "", 401)
 				f.upload(t, -1, "x.txt", []byte("x"), "", 401)
 			case 2:
 				naked := gin.New()
@@ -160,11 +161,11 @@ func TestAttachmentPolicyMatrix(t *testing.T) {
 					}
 				}
 			case 5:
-				for _, suffix := range []string{"", "/content"} {
+				for _, suffix := range []string{"", "/content", "/preview"} {
 					f.call(t, 0, "GET", attachmentPath("beta", a.ID)+suffix, "", 404)
 				}
 			case 6:
-				for _, suffix := range []string{"", "/content"} {
+				for _, suffix := range []string{"", "/content", "/preview"} {
 					f.call(t, 0, "GET", attachmentPath("alpha", f.records[1].ID)+suffix, "", 404)
 				}
 				f.call(t, 0, "PATCH", attachmentPath("alpha", f.records[1].ID), `{"name":"stolen","version":1}`, 404)
@@ -173,12 +174,17 @@ func TestAttachmentPolicyMatrix(t *testing.T) {
 				if w.Body.String() != "<script>private</script>" || w.Header().Get("Content-Type") != "application/octet-stream" || w.Header().Get("X-Content-Type-Options") != "nosniff" || !strings.HasPrefix(w.Header().Get("Content-Disposition"), "attachment;") || !strings.Contains(w.Header().Get("Cache-Control"), "no-store") || w.Header().Get("Content-Security-Policy") == "" {
 					t.Fatal("unsafe/corrupt download")
 				}
+				// HTML bytes are never previewed inline; the download stays the only way to read them.
+				if w := f.call(t, 2, "GET", path+"/preview", "", 400); strings.Contains(w.Body.String(), "<script>") || strings.Contains(w.Header().Get("Content-Disposition"), "inline") {
+					t.Fatal("unsafe inline preview")
+				}
 			case 8:
 				f.upload(t, 2, "x", []byte("x"), "", 403)
 				f.call(t, 2, "PATCH", path, `{"name":"x","version":1}`, 403)
 				f.call(t, 2, "DELETE", path, `{"version":1}`, 403)
 			case 9:
 				f.call(t, 3, "GET", path+"/content", "", 403)
+				f.call(t, 3, "GET", path+"/preview", "", 403)
 			case 10:
 				f.call(t, 4, "GET", attachmentPath("alpha", ""), "", 403)
 			case 11:
@@ -186,6 +192,14 @@ func TestAttachmentPolicyMatrix(t *testing.T) {
 				attachmentData(t, f.upload(t, 0, "new.txt", []byte("new"), "", 200), &row)
 				if row.OwnerID != f.subjects[0] || row.TenantID != "alpha" || row.Version != 1 || row.SHA256 != attachments.Digest([]byte("new")) {
 					t.Fatal("client-controlled ownership/integrity")
+				}
+				// A PNG named like text previews by its bytes, inline, with scripts sandboxed.
+				var image attachments.Record
+				png := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
+				attachmentData(t, f.upload(t, 0, "picture.txt", png, "", 200), &image)
+				w := f.call(t, 0, "GET", attachmentPath("alpha", image.ID)+"/preview", "", 200)
+				if w.Header().Get("Content-Type") != "image/png" || w.Header().Get("X-Content-Type-Options") != "nosniff" || !strings.HasPrefix(w.Header().Get("Content-Disposition"), "inline") || !strings.HasPrefix(w.Header().Get("Content-Security-Policy"), "sandbox") || w.Body.String() != string(png) {
+					t.Fatal("image preview headers", w.Header())
 				}
 			case 12:
 				for _, field := range []string{"ownerId", "tenantId", "id"} {

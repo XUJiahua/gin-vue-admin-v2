@@ -16,6 +16,18 @@ spec.loader.exec_module(installer)
 
 
 class InstallationTest(unittest.TestCase):
+    def test_supported_wiring_matches_this_repository(self):
+        # A downstream's installed wiring changes intentionally. Its pins still
+        # describe the locked foundation, never the application's mutable files.
+        context_spec = importlib.util.spec_from_file_location('verification_context', ROOT / 'scripts/verification-context.py')
+        context = importlib.util.module_from_spec(context_spec)
+        context_spec.loader.exec_module(context)
+        identity = context.context(ROOT)
+        for name, expected in installer.SUPPORTED_WIRING.items():
+            data = ((ROOT / name).read_bytes() if identity['mode'] == 'foundation' else
+                    subprocess.check_output(['git', 'show', identity['foundationCommit'] + ':' + name], cwd=ROOT))
+            self.assertEqual(installer.digest(data), expected, name)
+
     def test_plan_patch_doctor_and_refusals(self):
         with tempfile.TemporaryDirectory(prefix='starter-install-test-') as temporary:
             base = Path(temporary)
@@ -46,7 +58,7 @@ class InstallationTest(unittest.TestCase):
             for name, h in sorted(receipt['files'].items()):
                 state.extend(name.encode() + b'\0' + h.encode() + b'\0')
             report = base / 'synthetic-report.json'
-            report.write_text(json.dumps(dict(format='starter-verification/v2', moduleContract='starter-crud/v2', generator='startergen/v4', bundleFormat='starter-bundle/v4', module='qualitytasks', status='passed', expected=28, passed=28, roleExpected=14, rolePassed=14, queryExpected=12, queryPassed=12, checks=[dict(name=name,status='pass') for name in installer.CHECK_NAMES], roleChecks=[dict(name=name,status='pass') for name in installer.ROLE_CHECK_NAMES], queryChecks=[dict(name=name,status='pass') for name in installer.QUERY_CHECK_NAMES], candidateSha256=installer.digest(state), baselineCommit=git('rev-parse', 'HEAD').decode().strip())))
+            report.write_text(json.dumps(dict(format='starter-verification/v2', moduleContract='starter-crud/v2', generator='startergen/v5', bundleFormat='starter-bundle/v5', module='qualitytasks', status='passed', expected=28, passed=28, roleExpected=14, rolePassed=14, queryExpected=12, queryPassed=12, checks=[dict(name=name,status='pass') for name in installer.CHECK_NAMES], roleChecks=[dict(name=name,status='pass') for name in installer.ROLE_CHECK_NAMES], queryChecks=[dict(name=name,status='pass') for name in installer.QUERY_CHECK_NAMES], candidateSha256=installer.digest(state), baselineCommit=git('rev-parse', 'HEAD').decode().strip())))
             valid_report = report.read_bytes()
             for mutation in ('old format', 'unknown field', 'missing check', 'skipped query', 'wrong module'):
                 invalid = json.loads(valid_report)

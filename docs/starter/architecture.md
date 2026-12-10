@@ -22,6 +22,7 @@ AuthorizeAll 用一条 SQL 获取全部依赖的一致快照，单 Decision 约�
 
 没有有效membership或动作所需角色权限返回403；范围外单条资源返回404。tenant/owner条件在分页前生效；空列表为data数组`[]`。
 DTO显式列字段，未知/重复字段和尾随JSON拒绝。owner、tenant、UUID由服务赋值；update/delete检查version。
+业务记录时间戳在写入前统一为 UTC 微秒精度，与 PostgreSQL timestamp 的持久化精度一致，保证写入响应与随后读取一致。
 业务写入与审计同事务；审计故障回滚。审计包含actor、tenant、action及服务端关联ID，不保存token或正文。
 manager是逐租户独立委派，不由数据scope、旧角色或外部角色推断。
 

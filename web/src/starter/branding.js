@@ -4,6 +4,7 @@ import { locale } from './locale'
 
 // Ordinary build-time application source, not an API, preference or runtime manifest.
 export const application = declaration
+export const openPageTabs = application.navigation?.openPageTabs === true
 export const applicationName = computed(() => application.name[locale.value])
 export const applicationSubtitle = computed(() => application.subtitle[locale.value])
 export const applicationAbout = computed(() => application.about[locale.value])

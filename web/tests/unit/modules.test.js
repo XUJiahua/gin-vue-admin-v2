@@ -58,3 +58,46 @@ test('compiled page titles require both supported languages with bounded text', 
   defineModule({ ...module, pages: [{ ...page, titles: { 'zh-CN': '组件', 'en-US': 'Widgets' } }] })
   for (const titles of [{ 'zh-CN': '组件' }, { 'zh-CN': '组件', 'en-US': '' }, { 'zh-CN': '组件', 'en-US': 'Widgets', 'fr-FR': 'Widgets' }]) assert.throws(() => defineModule({ ...module, pages: [{ ...page, titles }] }))
 })
+
+test('shared view is opt-in on a visible entry and covers its hidden details', () => {
+  const list = { ...page, name: 'StarterWidgets', sharedView: true }
+  const detail = { ...page, name: 'StarterWidgetDetail', path: 'widgets/:id', hidden: true, navOwner: 'StarterWidgets' }
+  const other = { ...page, name: 'StarterGadgets', path: 'gadgets' }
+  const views = Object.fromEntries(collectPages([{ id: 'widgets', pages: [list, detail] }, { id: 'gadgets', pages: [other] }]).map((item) => [item.name, item.view]))
+  assert.deepEqual(views, { StarterWidgets: 'StarterWidgets', StarterWidgetDetail: 'StarterWidgets', StarterGadgets: '' })
+  for (const bad of [{ sharedView: false }, { sharedView: 'yes' }]) assert.throws(() => defineModule({ id: 'widgets', pages: [{ ...list, ...bad }] }))
+  assert.throws(() => defineModule({ id: 'widgets', pages: [list, { ...detail, sharedView: true }] }))
+})
+
+test('view epoch: shared-view query and detail moves keep the view; other views and tenants change it', async () => {
+  const { nextView } = await import('../../src/starter/modules/registry.js')
+  const list = { fullPath: '/starter/projects?tenant=a&q=x', meta: { view: 'StarterProjects' } }
+  const detail = { fullPath: '/starter/projects/1?tenant=a', meta: { view: 'StarterProjects' } }
+  const members = { fullPath: '/starter/members?tenant=a', meta: { view: '' } }
+  const current = { view: 'StarterProjects', tenant: 'a' }
+  assert.equal(nextView(current, list, 'a').changed, false)
+  assert.equal(nextView(current, detail, 'a').changed, false)
+  assert.equal(nextView(current, list, 'b').changed, true)
+  assert.equal(nextView(current, members, 'a').changed, true)
+  // Pages without a shared view are keyed by full URL, so their own query changes remount them.
+  const m1 = nextView({ view: '', tenant: 'a' }, members, 'a')
+  assert.equal(nextView({ view: m1.view, tenant: 'a' }, { ...members, fullPath: members.fullPath + '&offset=20' }, 'a').changed, true)
+})
+
+test('navigation groups are declared per module and default to business', async () => {
+  const { collectPages, defineModule } = await import('../../src/starter/modules/registry.js')
+  const page = (name, path) => ({ name, path, title: name, icon: 'Folder', order: 1, entry: 'dataAccessible', component: () => null })
+  const pages = collectPages([{ id: 'alpha', pages: [page('StarterAlpha', 'alpha')] }, { id: 'beta', group: 'admin', pages: [page('StarterBeta', 'beta')] }])
+  assert.deepEqual(pages.map((p) => p.group), ['business', 'admin'])
+  assert.throws(() => defineModule({ id: 'gamma', group: 'other', pages: [page('StarterGamma', 'gamma')] }), /导航分组/)
+})
+
+test('open-page tabs are pruned to pages the confirmed context still allows', async () => {
+  const { allowedTabs } = await import('../../src/starter/modules/registry.js')
+  const pages = collectPages([module])
+  const context = (read) => ({ memberships: [{ tenantId: 'a', readScope: 'tenant', writeScope: 'tenant' }], capabilities: { enabledModules: ['widgets'], namespaces: [{ namespace: { id: 'tenant:a', kind: 'tenant', tenantId: 'a' }, actions: { widgets: read ? { read: 'own' } : {} } }] } })
+  const tabs = [{ key: '/starter/widgets:a', fullPath: '/starter/widgets?tenant=a' }, { key: '/starter/widgets:b', fullPath: '/starter/widgets?tenant=b' }, { key: '/starter/gone:a', fullPath: '/starter/gone?tenant=a' }]
+  const resolve = (path) => path.startsWith('/starter/widgets') ? 'StarterWidgets' : undefined
+  assert.deepEqual(allowedTabs(tabs, pages, context(true), resolve).map((tab) => tab.key), ['/starter/widgets:a'])
+  assert.deepEqual(allowedTabs(tabs, pages, context(false), resolve), [])
+})

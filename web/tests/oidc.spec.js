@@ -1,6 +1,11 @@
 import { signOut } from './helpers/account.js'
 import { test, expect } from './support/owned-browser.js'
 import { changeLiveAccount as accountState } from '../../scripts/runtime-env/account-state.mjs'
+// Row actions live in a per-record menu whose trigger names the record.
+async function rowAction(page, name, action) {
+  await page.getByRole('button', { name: `“${name}”的更多操作`, exact: true }).filter({ visible: true }).click()
+  await page.getByRole('menuitem', { name: action, exact: true }).filter({ visible: true }).click()
+}
 const cookieName = process.env.STARTER_E2E_STRICT_TLS === '1' ? '__Host-starter_session' : 'starter_session'
 const realm = new URL(process.env.STARTER_E2E_KEYCLOAK_ISSUER).pathname.split('/').at(-1)
 const idpUsername = process.env.STARTER_E2E_KEYCLOAK_ADMIN_USERNAME || 'starter-ci-admin'
@@ -72,22 +77,23 @@ test('external-only Keycloak browser login, scoped CRUD, CSRF rejection and logo
   })
   expect(memberCsrf.status()).toBe(403)
   await page.getByRole('button', { name: '添加成员' }).click()
-  await page.getByRole('dialog').getByRole('textbox', { name: '账号标识' }).fill('gva:00000000-0000-0000-0000-000000000010')
-  await page.getByRole('dialog').getByText('我确认本次变更影响该租户所有业务模块', { exact: true }).click()
+  await page.getByRole('dialog').getByRole('textbox', { name: '账号 ID' }).fill('gva:00000000-0000-0000-0000-000000000010')
+  await page.getByRole('dialog').getByText('我了解：此上限适用于本租户的全部业务模块', { exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: '保存', exact: true }).click()
   await expect(page.getByRole('dialog')).not.toBeVisible()
-  await expect(page.getByRole('cell', { name: 'gva:00000000-0000-0000-0000-000000000010', exact: true })).toBeVisible()
+  // Member rows show a display name and a compact identifier; the full value names its copy action.
+  await expect(page.getByRole('row').filter({ has: page.getByRole('button', { name: '复制标识 gva:00000000-0000-0000-0000-000000000010', exact: true }) })).toBeVisible()
   await page.getByRole('navigation', { name: '业务导航' }).getByRole('link', { name: '项目管理', exact: true }).click()
   await page.getByRole('button', { name: '新建项目' }).click()
   await page.getByRole('dialog').getByRole('textbox').fill('OIDC project')
   await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认|保存/i }).click()
   await expect(page.getByRole('cell', { name: 'OIDC project', exact: true })).toBeVisible()
-  await page.getByRole('button', { name: '编辑', exact: true }).click()
+  await rowAction(page, 'OIDC project', '编辑')
   await page.getByRole('dialog').getByRole('textbox').fill('OIDC revised')
   await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认|保存/i }).click()
   await expect(page.getByRole('cell', { name: 'OIDC revised', exact: true })).toBeVisible()
-  await page.getByRole('button', { name: '删除', exact: true }).click()
-  await page.getByRole('dialog').getByRole('button', { name: /OK|确定|确认|保存/i }).click()
+  await rowAction(page, 'OIDC revised', '删除')
+  await page.getByRole('dialog').getByRole('button', { name: '删除', exact: true }).click()
   await expect(page.getByText('暂无记录')).toBeVisible()
   await expect(page.getByRole('dialog')).not.toBeVisible()
   await signOut(page)
@@ -141,12 +147,11 @@ test('Keycloak cookie session uploads and downloads private attachments with Ori
     multipart: { file: { name: 'forged.txt', mimeType: 'text/plain', buffer: Buffer.from('deny') } }
   })
   expect(forged.status()).toBe(403)
-  await page.getByLabel('选择附件').setInputFiles({ name: 'OIDC attachment.txt', mimeType: 'text/plain', buffer: Buffer.from('External session bytes') })
-  await page.getByRole('button', { name: '上传附件', exact: true }).click()
+  await page.getByLabel('上传附件', { exact: true }).setInputFiles({ name: 'OIDC attachment.txt', mimeType: 'text/plain', buffer: Buffer.from('External session bytes') })
   const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'OIDC attachment.txt', exact: true }) })
   await expect(row).toBeVisible()
   const pending = page.waitForEvent('download')
-  await row.getByRole('button', { name: '下载', exact: true }).click()
+  await rowAction(page, 'OIDC attachment.txt', '下载')
   const download = await pending
   expect(download.suggestedFilename()).toBe('OIDC attachment.txt')
   const stream = await download.createReadStream()

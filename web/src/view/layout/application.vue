@@ -4,23 +4,24 @@
     <a href="#starter-main" :inert="drawer" class="skip-navigation" @click.prevent="focusMain">{{ t('nav.skip') }}</a>
     <HeaderFrame :inert="drawer" class="application-header">
       <div class="application-header-main">
-      <IconAction id="application-navigation-trigger" ref="menuButton" :icon="Menu" :label="drawer ? t('nav.close') : t('nav.open')" aria-controls="application-drawer" class="mobile-menu" :aria-expanded="drawer" @click="drawer = !drawer" />
+      <IconAction id="application-navigation-trigger" ref="menuButton" :icon="MenuIcon" :label="drawer ? t('nav.close') : t('nav.open')" aria-controls="application-drawer" class="mobile-menu" :aria-expanded="drawer" @click="drawer = !drawer" />
       <div class="application-identity-group"><router-link to="/starter" class="application-brand" :aria-label="applicationName"><ApplicationBrand /></router-link><PreviewVersion compact :paused="modalOpen || application.dirty || authBusy" /></div>
-      <label class="tenant-label"><span class="tenant-caption">{{ t('shell.tenantShort') }}</span><el-select :model-value="application.tenant" :aria-label="t('shell.tenant')" @change="selectTenant"><el-option v-for="tenant in tenantRange()" :key="tenant" :label="tenant" :value="tenant" /></el-select></label>
-      <ToolsDisclosure :label="t('shell.tools')"><div class="application-tools">
-        <LanguagePicker />
+      <!-- Native select for a short tenant list; a searchable select only when the list is long. -->
+      <label v-if="tenantRange().length <= 10" class="starter-control-label is-inline tenant-label">{{ t('shell.tenantShort') }}<select class="starter-native-field tenant-select" :value="application.tenant" :aria-label="t('shell.tenant')" @change="selectTenant($event.target.value, $event.target)"><option v-for="tenant in tenantRange()" :key="tenant" :value="tenant">{{ tenant }}</option></select></label>
+      <label v-else class="starter-control-label is-inline tenant-label">{{ t('shell.tenantShort') }}<el-select class="tenant-select" filterable :model-value="application.tenant" :aria-label="t('shell.tenant')" @change="selectTenant"><el-option v-for="tenant in tenantRange()" :key="tenant" :label="tenant" :value="tenant" /></el-select></label>
+      <div class="application-tools">
         <IconAction :icon="Refresh" :label="t('shell.refresh')" @click="refresh" />
         <IconAction :icon="appStore.isDark ? Sunny : Moon" :label="appStore.isDark ? t('shell.light') : t('shell.dark')" @click="appStore.toggleTheme(!appStore.isDark)" />
         <AboutLicense />
-      </div></ToolsDisclosure>
-      <AccountMenu v-if="application.context" :name="accountName" :busy="authBusy" @logout="logout" />
+      </div>
+      <AccountMenu v-if="application.context" :name="accountName" :busy="authBusy" @logout="logout"><LanguagePicker /></AccountMenu>
       </div>
     </HeaderFrame>
     </template>
     <template #aside>
     <aside :inert="drawer" :class="{ collapsed }" class="application-sidebar"><ApplicationNav :active-name="location.activeName" :pages="visiblePages" :tenant="application.tenant" :collapsed="collapsed" /><IconAction class="collapse-navigation" :icon="collapsed ? Expand : Fold" :aria-expanded="!collapsed" :label="collapsed ? t('nav.expand') : t('nav.collapse')" @click="collapsed = !collapsed" /></aside>
     </template>
-    <template #tabs><ApplicationTabs :inert="drawer" :items="application.tabs" @close="(tab) => closeApplicationTab(router, tab)" /></template>
+    <template v-if="openPageTabs" #tabs><ApplicationTabs :inert="drawer" :items="application.tabs" @close="(tab) => closeApplicationTab(router, tab)" /></template>
     <el-drawer id="application-drawer" v-model="drawer" :title="t('nav.business')" direction="ltr" size="85%" class="starter-application application-drawer" @closed="restoreNavigationFocus"><ApplicationNav :active-name="location.activeName" :pages="visiblePages" :tenant="application.tenant" @navigate="drawer = false" /></el-drawer>
     <main :inert="drawer" id="starter-main" ref="main" tabindex="-1" class="application-main">
       <el-alert v-if="application.error || error" :title="error ? t(error) : application.error?.key ? t(application.error.key) : ''" type="error" :closable="false" />
@@ -36,10 +37,9 @@
 </template>
 <script setup>
 import { t } from '@/starter/locale'
-import { applicationName } from '@/starter/branding'
+import { applicationName, openPageTabs } from '@/starter/branding'
 import ApplicationBrand from '@/components/starter/ApplicationBrand.vue'
 import { routeTitle } from '@/starter/page-title'
-import ToolsDisclosure from '@/components/starter/ToolsDisclosure.vue'
 import AccountMenu from '@/components/starter/AccountMenu.vue'
 import LanguagePicker from '@/components/starter/LanguagePicker.vue'
 import { useAppStore } from '@/pinia'
@@ -50,7 +50,8 @@ import HeaderFrame from './header/frame.vue'
 import PreviewVersion from '@/components/starter/PreviewVersion.vue'
 import IconAction from '@/components/starter/IconAction.vue'
 import AboutLicense from '@/components/starter/AboutLicense.vue'
-import { Menu, Refresh, Sunny, Moon, Expand, Fold } from '@element-plus/icons-vue'
+import { Refresh, Sunny, Moon, Expand, Fold } from '@element-plus/icons-vue'
+import MenuIcon from '@/components/starter/MenuIcon.vue'
 import { modalOpen, useModalPause } from '@/starter/presentation'
 import ApplicationTabs from './tabs/applicationTabs.vue'
 import ApplicationNav from './aside/applicationNav.vue'
@@ -78,7 +79,12 @@ async function restoreNavigationFocus(event) {
 }
 const focusMain = () => main.value?.focus()
 async function refresh() { try { await refreshContext() } catch { /* Store presents retry. */ } }
-const selectTenant = (tenant) => requestNavigation(router, { path: route.path, query: { ...route.query, tenant } })
+// A cancelled switch (dirty draft kept) leaves the committed tenant in place; the native control is
+// reset to it so it never shows a tenant that is not active.
+async function selectTenant(tenant, control) {
+  await requestNavigation(router, { path: route.path, query: { ...route.query, tenant } })
+  if (control) control.value = application.tenant
+}
 async function logout() {
   if (application.dirty) { try { await confirmAction(t('shell.logoutConfirm'), t('shell.logout')) } catch { return } }
   authBusy.value = true; error.value = ''
@@ -105,8 +111,7 @@ onUnmounted(() => { cancelNavigationConfirmation(); window.removeEventListener('
 .application-tools { gap: .5rem; }
 .application-brand { display: flex; align-items: center; gap: .5rem; font-size: 1.125rem; font-weight: 700; color: inherit; text-decoration: none; min-inline-size: 0; max-inline-size: 100%; }
 .tenant-label { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-inline-size: 0; max-inline-size: 100%; }
-.tenant-label .el-select { inline-size: 9rem; max-inline-size: 100%; }
-.tenant-caption { color: var(--starter-muted); font-size: .875rem; }
+.tenant-select { inline-size: 9rem; max-inline-size: 100%; }
 .application-main { min-inline-size: 0; padding: 1.75rem; }
 .application-main .starter-projects { max-width: none; margin: 0; padding: 0; }
 .skip-navigation { position: fixed; inset-block-start: -100px; z-index: 3000; background: var(--starter-surface); padding: .75rem; }
@@ -119,8 +124,8 @@ onUnmounted(() => { cancelNavigationConfirmation(); window.removeEventListener('
   .application-header-main { gap: .5rem; }
   .application-identity-group { flex: 1 1 calc(100% - 7rem); }
   .tenant-label { flex: 1 1 10rem; }
-  .tenant-label .el-select { inline-size: 7.5rem; }
-  .application-header-main > .starter-tools-disclosure { margin-inline-start: auto; }
+  .tenant-select { inline-size: 7.5rem; }
+  .application-tools { gap: 0; }
   .application-header .starter-icon-action.mobile-menu { display: inline-flex; }
   .application-brand span { font-size: 1rem; }
   .application-main { padding: 1rem .75rem; }

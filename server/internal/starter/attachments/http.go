@@ -48,6 +48,33 @@ func Register(group *gin.RouterGroup, s *Service) {
 		// Authorization precedes all HTTP range/conditional handling on every request.
 		http.ServeContent(c.Writer, c.Request, row.Name, row.UpdatedAt, bytes.NewReader(data))
 	})
+	// Inline preview only for allowlisted raster images and PDF, decided from the stored bytes.
+	// Every other type (including SVG and HTML) is refused here and stays download-only.
+	routes.GET("/:id/preview", func(c *gin.Context) {
+		row, data, e := s.Download(c.Request.Context(), c.Param("tenantID"), c.Param("id"))
+		if e != nil {
+			send(c, nil, e)
+			return
+		}
+		kind, ok := PreviewType(data)
+		if !ok {
+			send(c, nil, ErrInvalid)
+			return
+		}
+		c.Header("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": row.Name}))
+		c.Header("Content-Type", kind)
+		c.Header("X-Content-Type-Options", "nosniff")
+		c.Header("Cache-Control", "private, no-store")
+		c.Header("Cross-Origin-Resource-Policy", "same-origin")
+		// Defense in depth for direct navigation; the app itself renders previews from blob URLs.
+		// PDF viewers need object rendering; scripts stay blocked for every preview.
+		if kind == "application/pdf" {
+			c.Header("Content-Security-Policy", "sandbox; default-src 'none'; object-src 'self'")
+		} else {
+			c.Header("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self'")
+		}
+		http.ServeContent(c.Writer, c.Request, row.Name, row.UpdatedAt, bytes.NewReader(data))
+	})
 	routes.POST("", func(c *gin.Context) {
 		if e := s.CanUpload(c.Request.Context(), c.Param("tenantID")); e != nil {
 			send(c, nil, e)

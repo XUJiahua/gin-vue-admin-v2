@@ -920,7 +920,7 @@ jobs:
           node-version: '24'
       - uses: ./.github/actions/preview-setup
         with:
-          image-suites: module:qualitytasks,module:inventory
+          image-suites: module:qualitytasks,module:inventory,module:fieldmatrix
       - run: pnpm install --frozen-lockfile
         working-directory: web
       - run: pnpm exec playwright install --with-deps chromium
@@ -934,6 +934,11 @@ jobs:
         run: |
           bash scripts/ci-step.sh <<'STARTER_CI_STAGE'
           python3 scripts/verify-default-experience.py --module inventory --out "$RUNNER_TEMP/starter-noenum-product"
+          STARTER_CI_STAGE
+      - name: Ten-field generated shape keeps extreme values usable
+        run: |
+          bash scripts/ci-step.sh <<'STARTER_CI_STAGE'
+          python3 scripts/verify-default-experience.py --module fieldmatrix --out "$RUNNER_TEMP/starter-fieldmatrix-product"
           STARTER_CI_STAGE
       - name: Legal columns subset preserves desktop read-only detail access
         run: |
@@ -959,6 +964,8 @@ jobs:
             ${{ runner.temp }}/starter-noenum-product/independent-verification.json
             ${{ runner.temp }}/starter-columns-subset-product/report.json
             ${{ runner.temp }}/starter-columns-subset-product/independent-verification.json
+            ${{ runner.temp }}/starter-fieldmatrix-product/report.json
+            ${{ runner.temp }}/starter-fieldmatrix-product/independent-verification.json
             ${{ runner.temp }}/starter-fresh-dependencies
             ${{ runner.temp }}/starter-fresh-verification
             ${{ runner.temp }}/starter-fresh-ui

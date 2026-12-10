@@ -1,4 +1,5 @@
-import { openAccount } from './helpers/account.js'
+import { openAccount, chooseLanguage } from './helpers/account.js'
+import { openPageTabs } from './helpers/shell.js'
 // Product presentation acceptance on the real embedded artifact, separate from 28+14.
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
@@ -49,7 +50,7 @@ async function about(page, close = 'escape') {
 for (const language of ['zh-CN', 'en-US']) test(`011 production shell keeps account and paged detail navigation in ${language}`, async ({ page, context }, info) => {
   await login(page)
   const english = language === 'en-US'
-  await page.locator('details.starter-tools-disclosure').getByRole('combobox', { name: /^(语言|Language)$/ }).selectOption(language)
+  await chooseLanguage(page, language)
   const token = await page.evaluate(() => localStorage.getItem('token'))
   for (let i = 0; i < 25; i++) expect((await page.request.post('/api/starter/tenants/alpha/projects', { headers: { 'x-token': token }, data: { title: `011 Shell ${String(i).padStart(2, '0')}` } })).status()).toBe(200)
   await page.goto('/#/starter/projects?tenant=alpha&q=011&sort=title&direction=asc&offset=0')
@@ -59,24 +60,29 @@ for (const language of ['zh-CN', 'en-US']) test(`011 production shell keeps acco
   const detail = page.getByRole('link', { name: '011 Shell 20', exact: true }).filter({ visible: true })
   const href = await detail.getAttribute('href')
   await detail.click()
-  await expect(page.getByRole('heading', { name: english ? 'Projects details' : '项目详情', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '011 Shell 20', exact: true })).toBeVisible()
   const other = await context.newPage()
   await other.goto(href)
-  await expect(other.getByRole('heading', { name: english ? 'Projects details' : '项目详情', exact: true })).toBeVisible()
+  await expect(other.getByRole('heading', { name: '011 Shell 20', exact: true })).toBeVisible()
   await other.close()
-  await page.getByRole('link', { name: english ? 'Back to Projects' : '返回项目列表', exact: true }).click()
+  // The detail is a non-modal panel beside the list on wide viewports.
+  await page.getByRole('button', { name: english ? 'Close details' : '关闭详情', exact: true }).click()
   await expect(page).toHaveURL(listURL)
   await expect(page.getByRole('link', { name: '011 Shell 20', exact: true }).filter({ visible: true })).toBeVisible()
   const tabs = page.getByRole('navigation', { name: english ? 'Open pages' : '已打开页面', exact: true })
-  await expect(tabs.getByRole('link', { name: english ? 'Projects' : '项目管理', exact: true })).toHaveCount(1)
-  await expect(tabs.locator('a[aria-current=page]')).toHaveAttribute('href', /offset=20/)
+  if (openPageTabs) {
+    await expect(tabs.getByRole('link', { name: english ? 'Projects' : '项目管理', exact: true })).toHaveCount(1)
+    await expect(tabs.locator('a[aria-current=page]')).toHaveAttribute('href', /offset=20/)
+  } else await expect(tabs).toHaveCount(0)
   for (const width of [1440, 1280, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
     await expect(page.locator('.application-context')).toHaveCount(0)
     await expect(page.getByRole('combobox', { name: english ? 'Current tenant' : '当前租户', exact: true })).toBeVisible()
-    await expect(page.locator('.tenant-label')).toContainText('alpha')
+    await expect(page.getByRole('combobox', { name: english ? 'Current tenant' : '当前租户', exact: true })).toHaveValue('alpha')
     const trigger = page.getByRole('button', { name: /^(账号 |Account )/ })
     await trigger.focus(); await page.keyboard.press('Enter')
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('combobox', { name: english ? 'Language' : '语言', exact: true })).toBeFocused()
     await page.keyboard.press('Tab')
     await expect(page.getByRole('button', { name: english ? 'Sign out' : '退出登录', exact: true })).toBeFocused()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -106,7 +112,7 @@ for (const width of [1440, 390, 320]) test(`real chrome, icons and about preserv
     await expect(trigger).toHaveAttribute('aria-expanded', 'false')
     await expect(trigger).toHaveAttribute('aria-label', '打开业务导航')
   }
-  const url = page.url(), tenant = await page.locator('.tenant-label').textContent()
+  const url = page.url(), tenant = await page.getByRole('combobox', { name: '当前租户', exact: true }).inputValue()
   for (const label of ['关于应用', '刷新权限']) {
     await openTools(page)
     const button = page.getByRole('button', { name: label, exact: true })
@@ -141,7 +147,7 @@ for (const width of [1440, 390, 320]) test(`real chrome, icons and about preserv
     if (mode === 'dark') await page.getByRole('button', { name: '切换主题：使用深色' }).click()
     if (mode === 'forced') await page.emulateMedia({ forcedColors: 'active' })
     await about(page, close)
-    expect(page.url()).toBe(url); await expect(page.locator('.tenant-label')).toHaveText(tenant)
+    expect(page.url()).toBe(url); await expect(page.getByRole('combobox', { name: '当前租户', exact: true })).toHaveValue(tenant)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await closeTools(page)
     await page.getByRole('main').focus(); await page.mouse.move(0, 0)
@@ -167,15 +173,17 @@ test('all actual consumers retain fields and keyboard-scrollable tables', async 
     await page.goto('/#/starter' + (path ? '/' + path : ''))
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: '关于应用', exact: true })).toBeVisible()
-    for (const region of await page.locator('.starter-table-region, .table-region').all()) await expect(region).toHaveAttribute('tabindex', '0')
+    for (const region of await page.locator('.starter-table-region, .table-region, .starter-data-region').all()) await expect(region).toHaveAttribute('tabindex', '0')
     await page.screenshot({ path: info.outputPath(`consumer-${path || 'home'}.png`), fullPage: true, animations: 'disabled' })
   }
   await page.goto('/#/starter/projects')
   await page.getByRole('button', { name: '新建项目' }).click()
   await page.getByRole('textbox', { name: '项目名称' }).fill('视觉回归保留草稿')
-  // Close the business form first, then reopen to verify it remains stateful.
-  // The native about is available from chrome after a dialog is closed; it never routes.
+  // Escape on a changed form asks before discarding; leave it, then the native about is
+  // available from chrome after the dialog is closed; it never routes.
   await page.keyboard.press('Escape')
+  await page.getByRole('dialog').filter({ has: page.getByRole('button', { name: '继续编辑', exact: true }) }).getByRole('button', { name: '离开', exact: true }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await about(page)
 })
 
@@ -221,7 +229,8 @@ test('fault-injected-live clipboard denial and malformed display values retain e
   const response = await created; expect(response.status()).toBe(200); const record = (await response.json()).data
   await expect(dialog).toBeHidden()
   await page.getByRole('link', { name: longName, exact: true }).filter({ visible: true }).click()
-  await expect(page.getByRole('heading', { name: '工单详情', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: longName, exact: true })).toBeVisible()
+  await page.getByRole('main').locator('summary', { hasText: '记录信息' }).click()
   const cdp = await context.newCDPSession(page)
   const { targetInfo } = await cdp.send('Target.getTargetInfo')
   expect(targetInfo.browserContextId).toBeTruthy()
@@ -238,6 +247,7 @@ test('fault-injected-live clipboard denial and malformed display values retain e
   const paste = page.getByRole('dialog').getByRole('textbox', { name: '标题' })
   await paste.focus(); await page.keyboard.press('Control+v'); await expect(paste).toHaveValue(record.id)
   await page.getByRole('dialog').getByRole('button', { name: '取消', exact: true }).click()
+  await page.getByRole('dialog').filter({ has: page.getByRole('button', { name: '继续编辑', exact: true }) }).getByRole('button', { name: '离开', exact: true }).click()
   await page.getByRole('link', { name: '返回工单列表', exact: true }).click()
   const longID = 'long-id-'.repeat(40)
   await page.route('**/api/starter/tenants/*/workorders*', async (route) => {
@@ -246,10 +256,14 @@ test('fault-injected-live clipboard denial and malformed display values retain e
     await route.fulfill({ response: live, json: body })
   })
   await page.getByRole('button', { name: '刷新数据', exact: true }).click()
-  const unnamed = page.locator('.starter-generated-cards > li').filter({ has: page.getByText('未命名记录', { exact: true }) })
-  await unnamed.locator('summary').focus(); await page.keyboard.press('Enter')
-  await expect(unnamed.locator('code')).toHaveText(longID)
-  await expect(page.locator('.starter-generated-cards').getByText('暂无标识', { exact: true })).toBeVisible()
+  // Malformed identifiers are never linked or copied; names still render and wrap.
+  const cards = page.locator('.starter-data-cards')
+  await expect(cards.getByText('未命名记录', { exact: true })).toBeVisible()
+  await expect(cards.getByText('缺失标识回退', { exact: true })).toBeVisible()
+  await expect(cards.getByRole('link')).toHaveCount(0)
+  await page.getByRole('button', { name: '“未命名记录”的更多操作', exact: true }).click()
+  await expect(page.getByRole('menuitem', { name: '复制 ID', exact: true }).filter({ visible: true })).toBeDisabled()
+  await page.keyboard.press('Escape')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({ path: info.outputPath('fallbacks-320.png'), fullPage: true })
 })

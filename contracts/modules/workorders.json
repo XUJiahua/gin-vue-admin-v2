@@ -50,6 +50,7 @@
   "locales": {
     "en-US": {
       "label": "Work orders",
+      "description": "Record and follow up on work items.",
       "fields": {
         "priority": {
           "label": "Priority",
@@ -79,6 +80,7 @@
     },
     "zh-CN": {
       "label": "工单",
+      "description": "记录和跟进待处理事项。",
       "fields": {
         "priority": {
           "label": "优先级",
