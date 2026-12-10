@@ -89,7 +89,7 @@ test('hidden detail deep link, refresh, Back, invalid IDs and dirty tenant cance
   const detail = `/#/starter/qualitytasks/${record.id}?tenant=alpha`
   await page.goto(detail)
   await expect(page.getByRole('heading', { name: '质量任务编号 Q-006', exact: true })).toBeVisible()
-  await expect(page.getByRole('main').getByText('质量任务编号 Q-006', { exact: true })).toBeVisible()
+  await expect(page.getByRole('complementary', { name: '质量任务编号 Q-006', exact: true })).toBeVisible()
   const navigation = page.getByRole('navigation', { name: '业务导航' })
   await expect(navigation.getByRole('link', { name: '产品质量任务详情' })).toHaveCount(0)
   await expect(navigation.getByRole('link', { name: '产品质量任务管理' })).toHaveAttribute('aria-current', 'location')
@@ -326,7 +326,7 @@ test('unmodified rich product real conflict retains draft until explicit version
   await expect(dialog.getByRole('button', { name: '保存', exact: true })).toBeDisabled()
   await expect(dialog.getByRole('textbox', { name: nameLabel })).toHaveValue('My preserved input')
   await dialog.getByRole('button', { name: '读取当前记录用于对照', exact: true }).click()
-  await expect(dialog.getByText('Concurrent value', { exact: true })).toBeVisible()
+  await expect(dialog.getByRole('definition').filter({ hasText: /^Concurrent value\s*已变化$/ })).toBeVisible()
   await dialog.getByRole('button', { name: '保留我的输入，基于最新版本继续编辑', exact: true }).click()
   await dialog.getByRole('button', { name: '保存', exact: true }).click()
   await expect(dialog).toBeHidden()
