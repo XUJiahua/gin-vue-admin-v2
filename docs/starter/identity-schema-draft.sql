@@ -3,6 +3,8 @@
 -- Shared PostgreSQL / SQLite DDL. UUIDs and UTC timestamps are supplied by the service.
 -- SQLite callers MUST enable PRAGMA foreign_keys=ON on EVERY connection.
 -- Application validates lengths, canonical UUID/usernames and compiled permission keys.
+-- C1-C8 reflect confirmed revisions. Refresh/session-check additions are G1,
+-- RECOMMENDED, PENDING CONFIRMATION, not authorization to implement them.
 
 CREATE TABLE starter_identity_settings (
  singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
@@ -13,30 +15,38 @@ CREATE TABLE starter_identity_settings (
 
 CREATE TABLE starter_accounts (
  id VARCHAR(36) PRIMARY KEY NOT NULL,
- username VARCHAR(64) NOT NULL UNIQUE,
- display_name VARCHAR(100) NOT NULL,
+ display_name VARCHAR(100),
+ email VARCHAR(320),
+ profile_seen_at TIMESTAMP,
  enabled BOOLEAN NOT NULL DEFAULT TRUE CHECK (enabled IN (TRUE,FALSE)),
  deleted_at TIMESTAMP,
  version BIGINT NOT NULL DEFAULT 1 CHECK (version > 0),
  platform_assignment_version BIGINT NOT NULL DEFAULT 1 CHECK (platform_assignment_version > 0),
  created_at TIMESTAMP NOT NULL,
- updated_at TIMESTAMP NOT NULL,
- CHECK (length(username) BETWEEN 5 AND 64),
- CHECK (username = lower(username))
+ updated_at TIMESTAMP NOT NULL
 );
+-- UUID is the ONLY internal account identity. No username on OIDC accounts.
+-- display_name/email are nullable verified-claim display/search projections;
+-- local creation may initialize local profile values. No identity matching by them.
+CREATE INDEX starter_accounts_display ON starter_accounts(display_name,id);
+CREATE INDEX starter_accounts_email ON starter_accounts(email,id);
+-- B-tree indexes do not promise substring search acceleration. Search remains bounded.
 
 CREATE TABLE starter_password_credentials (
  account_id VARCHAR(36) PRIMARY KEY NOT NULL REFERENCES starter_accounts(id),
+ username VARCHAR(64) UNIQUE,
  password_hash TEXT NOT NULL,
  must_change BOOLEAN NOT NULL CHECK (must_change IN (TRUE,FALSE)),
  temporary_expires_at TIMESTAMP,
  version BIGINT NOT NULL DEFAULT 1 CHECK (version > 0),
  changed_at TIMESTAMP NOT NULL,
+ CHECK (username IS NULL OR (length(username) BETWEEN 5 AND 64 AND username=lower(username))),
  CHECK (length(password_hash) > 0),
  CHECK ((must_change=TRUE AND temporary_expires_at IS NOT NULL)
      OR (must_change=FALSE AND temporary_expires_at IS NULL))
 );
--- No credential row => local password login/reset forbidden.
+-- No credential row => no local password login/reset; NULL username cannot log in.
+-- Normal local/mixed password provisioning requires a canonical, non-NULL username.
 
 CREATE TABLE starter_tenants (
  id VARCHAR(36) PRIMARY KEY NOT NULL,
@@ -138,26 +148,31 @@ CREATE INDEX starter_tenant_assignments_role ON starter_tenant_assignments(tenan
 
 CREATE TABLE starter_external_identities (
  id VARCHAR(36) PRIMARY KEY NOT NULL,
- account_id VARCHAR(36) NOT NULL REFERENCES starter_accounts(id),
+ account_id VARCHAR(36) REFERENCES starter_accounts(id),
  issuer VARCHAR(512) NOT NULL,
  external_subject VARCHAR(255) NOT NULL,
- enabled BOOLEAN NOT NULL DEFAULT TRUE CHECK (enabled IN (TRUE,FALSE)),
+ link_state VARCHAR(10) NOT NULL DEFAULT 'bound' CHECK (link_state IN ('bound','unlinked')),
  version BIGINT NOT NULL DEFAULT 1 CHECK (version > 0),
  external_display_name VARCHAR(100),
  external_email VARCHAR(320),
  external_email_verified BOOLEAN CHECK (external_email_verified IN (TRUE,FALSE)),
  profile_seen_at TIMESTAMP,
  created_at TIMESTAMP NOT NULL,
- closed_at TIMESTAMP,
+ linked_at TIMESTAMP NOT NULL,
+ unlinked_at TIMESTAMP,
  UNIQUE (issuer,external_subject),
  UNIQUE (id,account_id),
  CHECK (length(issuer) BETWEEN 1 AND 512),
  CHECK (length(external_subject) BETWEEN 1 AND 255),
- CHECK ((enabled=TRUE AND closed_at IS NULL) OR (enabled=FALSE AND closed_at IS NOT NULL))
+ CHECK ((link_state='bound' AND account_id IS NOT NULL AND unlinked_at IS NULL)
+     OR (link_state='unlinked' AND account_id IS NULL AND unlinked_at IS NOT NULL))
 );
-CREATE INDEX starter_external_identities_account ON starter_external_identities(account_id,enabled);
--- Never transfer account_id/issuer/sub; close, delete related sessions, retain unique key.
--- No automatic resurrection or JIT bypass for a closed identity. No email uniqueness.
+CREATE INDEX starter_external_identities_account ON starter_external_identities(account_id,link_state);
+-- issuer/sub are immutable. Platform unlink deletes related sessions FIRST, then
+-- clears account_id and increments version, retaining the unique identity row.
+-- Login does NOT JIT an unlinked identity. Only verified mixed self-link can bind
+-- it to a new UUID; no direct admin transfer or movement of memberships/roles.
+-- Snapshot claims may be NULL and emails are NOT unique.
 
 CREATE TABLE starter_sessions (
  token_hash VARCHAR(64) PRIMARY KEY NOT NULL,
@@ -166,32 +181,80 @@ CREATE TABLE starter_sessions (
  external_identity_id VARCHAR(36),
  provider_id VARCHAR(50),
  access_cipher TEXT,
+ oidc_check_mode VARCHAR(20) CHECK (oidc_check_mode IN ('introspection','refresh')),
+ refresh_cipher TEXT,
+ oidc_nonce VARCHAR(100),
+ original_auth_time TIMESTAMP,
+ version BIGINT NOT NULL DEFAULT 1 CHECK (version > 0),
+ refresh_owner VARCHAR(64),
+ refresh_lease_until TIMESTAMP,
  created_at TIMESTAMP NOT NULL,
  expires_at TIMESTAMP NOT NULL,
+ absolute_expires_at TIMESTAMP NOT NULL,
+ UNIQUE (token_hash,account_id),
  FOREIGN KEY (external_identity_id,account_id) REFERENCES starter_external_identities(id,account_id),
  CHECK (length(token_hash)=64),
  CHECK (expires_at > created_at),
- CHECK ((kind='oidc' AND external_identity_id IS NOT NULL AND provider_id IS NOT NULL AND access_cipher IS NOT NULL)
-     OR (kind IN ('local','password_change') AND external_identity_id IS NULL AND provider_id IS NULL AND access_cipher IS NULL))
+ CHECK (absolute_expires_at >= expires_at),
+ CHECK ((kind='oidc' AND external_identity_id IS NOT NULL AND provider_id IS NOT NULL
+          AND access_cipher IS NOT NULL AND oidc_check_mode IS NOT NULL AND oidc_nonce IS NOT NULL)
+     OR (kind IN ('local','password_change') AND external_identity_id IS NULL
+          AND provider_id IS NULL AND access_cipher IS NULL AND oidc_check_mode IS NULL
+          AND refresh_cipher IS NULL AND oidc_nonce IS NULL AND original_auth_time IS NULL
+          AND absolute_expires_at=expires_at)),
+ CHECK (refresh_cipher IS NULL OR (kind='oidc' AND oidc_check_mode='refresh')),
+ CHECK ((refresh_owner IS NULL AND refresh_lease_until IS NULL)
+     OR (refresh_owner IS NOT NULL AND refresh_lease_until IS NOT NULL
+          AND kind='oidc' AND oidc_check_mode='refresh' AND refresh_cipher IS NOT NULL))
 );
 CREATE INDEX starter_sessions_account ON starter_sessions(account_id,expires_at);
 CREATE INDEX starter_sessions_identity ON starter_sessions(external_identity_id);
 CREATE INDEX starter_sessions_expiry ON starter_sessions(expires_at);
 -- Local token is opaque x-token; OIDC token is opaque HttpOnly cookie.
 -- Password-change sessions authorize ONLY change-password/logout, enforced on every request.
--- Revoke via deletion, not generation. No refresh tokens or JWT blacklist.
+-- Revoke via deletion, not generation. No JWT blacklist.
+-- G1 ONLY: refresh_cipher is AES-GCM ciphertext, AAD-bound to session/provider/identity.
+-- expires_at is the current verified period; after it, NO business access before
+-- successful refresh. Cookie lookup can last to absolute_expires_at (default 8h).
+-- Lease + version/CAS serialize rotating refresh; network calls remain outside locks.
+-- Deletion/unlink during refresh must win: never recreate a deleted session.
+-- Introspection sessions never store refresh; no refresh grant => re-login on expiry.
 
 CREATE TABLE starter_oidc_flows (
  state_hash VARCHAR(64) PRIMARY KEY NOT NULL,
  provider_id VARCHAR(50) NOT NULL,
  nonce VARCHAR(100) NOT NULL,
  verifier VARCHAR(100) NOT NULL,
+ purpose VARCHAR(10) NOT NULL CHECK (purpose IN ('login','link')),
+ initiator_account_id VARCHAR(36),
+ initiator_session_hash VARCHAR(64),
+ initiator_credential_version BIGINT,
+ reauthenticated_at TIMESTAMP,
+ callback_verified_at TIMESTAMP,
+ link_proof_cipher TEXT,
  expires_at TIMESTAMP NOT NULL,
- CHECK (length(state_hash)=64)
+ FOREIGN KEY (initiator_session_hash,initiator_account_id)
+   REFERENCES starter_sessions(token_hash,account_id) ON DELETE CASCADE,
+ CHECK (length(state_hash)=64),
+ CHECK ((purpose='login' AND initiator_account_id IS NULL AND initiator_session_hash IS NULL
+          AND initiator_credential_version IS NULL AND reauthenticated_at IS NULL)
+     OR (purpose='link' AND initiator_account_id IS NOT NULL AND initiator_session_hash IS NOT NULL
+          AND initiator_credential_version IS NOT NULL AND initiator_credential_version > 0
+          AND reauthenticated_at IS NOT NULL AND expires_at > reauthenticated_at)),
+ CHECK ((callback_verified_at IS NULL AND link_proof_cipher IS NULL)
+     OR (purpose='link' AND callback_verified_at IS NOT NULL AND link_proof_cipher IS NOT NULL
+          AND callback_verified_at < expires_at))
 );
 CREATE INDEX starter_oidc_flows_expiry ON starter_oidc_flows(expires_at);
 -- Consume once transactionally; browser flow cookie/state correlation remains mandatory.
--- No self-link flow here; if C6 changes, add explicit purpose + initiator + reauth evidence.
+-- link requires a mixed-mode LOCAL full session and recent password reauthentication;
+-- the FK alone cannot prove session kind, credential version or 5-minute freshness.
+-- Callback must recheck these under the governance lock. Target UUID comes from
+-- this server-side flow, never a browser supplied target/sub. login and link differ.
+-- A link callback marks itself consumed and encrypts the verified issuer/sub/claim
+-- proof, AAD-bound to state_hash. The account page auto-POSTs complete with the
+-- ORIGINAL x-token and flow cookie; only then bind and DELETE the flow once.
+-- This avoids assuming a browser GET callback can carry the local x-token header.
 
 CREATE TABLE starter_identity_audit_events (
  id VARCHAR(36) PRIMARY KEY NOT NULL,
