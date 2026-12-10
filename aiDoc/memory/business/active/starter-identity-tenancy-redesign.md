@@ -206,3 +206,20 @@
 - 用户追加A/B/C：[复盘](starter-identity-tenancy-retro.md)及索引；退役守卫覆盖源码/测试并接现有verify-backend（含format-only），白名单仅两处历史SQL目录，设计清单不作为生产源码；Cookie名与EncryptionKeyBytes以identitystore/contract.go为唯一来源，Go/浏览器/fixture引用；testing.md汇总macOS限制，AGENTS只加一行链接。后续Linux lane入口、脚本ts-check/tsc/lint、CI脱敏失败摘要列独立待办，不在本PR安装依赖。
 
 - 本轮最终9个job失败（含fresh-verify），17个通过；集中readyz、frontend与A/B/C后再推送。退役guard 3/3（含私有fixture真实CLI退出1）、Cookie日志与trusted helper2/2、52state/lint、module-install2/2通过；迁移提取负控排除同次重建表后migrate race通过，其他受影响Go包通过。独立A/B/C增量review无阻断，值/权限/历史SQL/依赖未变；词法guard不替代源码评审。候选提交后再记录固定SHA运行证据于PR；产品就绪改动要求新库/新Keycloak重建冻结预览。
+
+### run 48576871509 修复批次（开发中）
+
+- c36f9902已推送，生产ready修复已使delivery/strict-TLS等越过原失败。provisioning与fresh-oidc在Playwright系统依赖apt字体包缺失时失败，零用例执行，按用户指示不改代码；全run结束后仅一次rerun --failed，仍同因则记录基础设施未通过。
+- preview-manager全表比较失败实际是测试窗口内登录：preview.integration取baseline后才启动preview-browser；后者POST /api/base/login，passwordauth.Login事务新增starter_sessions及session.login审计。将baseline移到draft-ready屏障之后、manager.refresh之前；屏障验证恰好1次登录、0次业务写。全部表继续比较，refresh/recover/reset旧库连续性断言不减少。
+- PG角色测试真实干净源复现frontend not embedded（仅README占位），本地带DSN专项先前已执行但忽略的release资产掩盖了失败；普通backend无DSN不算该专项证据。测试配置单独关闭静态UI，保留真实ready/health与实际grant正负控，不跳过PG测试；复盘补条。
+- 本批新增两处产品修复：登录后保留合法 `/starter?tenant=…` 首页跳转，角色列表恢复具名、可聚焦的滚动区域。授权、DDL、依赖无变化；最终固定 SHA 后须用新库、新 Keycloak 重建冻结预览。
+- fresh-runtime 原始 stocktasks 用例已在真实下游源及生产 UI 的本机诊断中复现：登录丢失首页 query，双租户账号没有当前空间，业务导航不可见。修复后原例 1/1 通过，仍检查 own 列表为空、他人记录 404、创建 403、显式授权、旧版本 409 与只读写入 403。app 首例补充该首页跳转断言。
+- module-quality 六处失败逐项本机复现并修复，6/6 通过；qualitytasks 隐藏详情例复现至旧“当前租户”选择器，改为“当前空间”并在切换后显式进入模块，验证 beta 列表真实 200/空数组而非首页空状态，原例 1/1 通过。这些私有本机适配结果不冒充完整 Linux lane。fresh-verify 的工单失败尚未在 Linux 复现，不能仅凭推测归因。
+- 用户批准推送前本机 Linux 门槛：独占带 owner 标签的 Ubuntu 26.04 容器，只挂载干净工作树快照，在容器内安装匹配 CI 的工具链并运行隔离 Docker daemon。至少完整执行 postgres、fresh-postgres、preview-manager、fresh-runtime、fresh-verify、default-shape、module-quality，并回归 delivery、strict-tls、frontend；先 Linux 基线复现，再修复验收，一次合并提交推送。命令和架构差异记 testing.md，宿主不安装软件、不改共享依赖。
+- 已按要求尝试一次 `gh run rerun 48576871509 --repo XUJiahua/starter --failed`，GitHub 返回需要仓库管理员权限；未改认证配置或反复重试。apt 字体包失败仍属基础设施，待有权限的管理员重跑。
+- Linux 干净 c36 基线已逐一确认：PG 角色测试无嵌入时真实报错，替换测试配置后相同 Go race 最小回归通过；原 preview integration 的 deepEqual 只差会话与身份审计两表，保留原始失败及清理结果。全量 lane 尚待新候选执行，不能将预期失败计为产品验收通过。
+- Linux 工具链为 Go1.26.10、Node24.22.0、pnpm10.34.8、Python3.14.4，安装仓库锁定 Chromium/headless-shell1228；无宿主1248覆写。独立 ARM64 runner 内执行实际 AMD64 release ELF 的控制通过；私有 cgroup 嵌套修正后实测内层128MiB/1核/128 PID限制生效，控制资源已清理。与AMD64托管runner的架构差异明确披露。
+- fresh-verify 的原工单首例，在按原流程重新生成、固定28/14/12与pack通过的 c36 Linux 下游上最小复现为1/1通过（无重试），尚不能说明原CI失败断言的根因；最终必须执行干净解包下游的完整verify.sh和receipt检查。
+- 仅替换两份快照测试脚本、继续使用同一 c36 原样生产制品的 Linux preview integration 已完整通过：10组控制（含刷新、崩溃恢复、备份恢复、失败证据、删除worktree恢复、重置与TTL），cleanup成功；所有表继续比较。两处已确认问题均完成旧版失败/修复通过的容器最小验证。按交付契约先固定本地干净候选供十个lane验收，全部通过前不推送；最终命令和结果统一记PR，不把最小复现替代完整lane。
+
+- b18本机Linux第一批完整通过：postgres（含快照变异）、release精确重放、fresh-prepare 28/14/12及pack、fresh-postgres全量race、preview-manager全部生命周期。delivery首次在tmpfs pnpm下载ECONNRESET，独立相同锁文件安装通过后原命令重跑，真实生产/备份恢复及源库和恢复库浏览器均通过。strict-tls因本地vfs双浏览器复制消耗宿主磁盘而主动取消，既有cleanup成功，不计用例通过；只在本任务容器内改用经验证的fuse-overlayfs并补文档，再固定候选运行完整lane。Go/npm依赖与产品源码未因该环境调整改变。

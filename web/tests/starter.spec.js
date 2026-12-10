@@ -6,18 +6,22 @@ async function rowAction(page, name, action) {
   await page.getByRole('button', { name: `“${name}”的更多操作`, exact: true }).filter({ visible: true }).click()
   await page.getByRole('menuitem', { name: action, exact: true }).filter({ visible: true }).click()
 }
-async function signIn(page, username) {
-  await page.goto('/#/starter/projects?tenant=alpha')
+async function signIn(page, username, home = false) {
+  await page.goto(home ? '/#/starter?tenant=alpha' : '/#/starter/projects?tenant=alpha')
   await expect(page).toHaveURL(/#\/login/)
   await page.getByPlaceholder('请输入用户名').fill(username)
   await page.getByPlaceholder('请输入密码', { exact: true }).fill((process.env.STARTER_E2E_PASSWORD || 'starter-e2e-password'))
   await page.getByRole('button', { name: /登\s*录/ }).click()
+  if (home) {
+    await expect(page.getByRole('combobox', { name: '当前空间', exact: true })).toHaveValue('alpha')
+    await page.getByRole('navigation', { name: '业务导航' }).getByRole('link', { name: '项目管理', exact: true }).click()
+  }
   await expect(page.getByRole('heading', { name: '项目管理' })).toBeVisible()
   await expect(page.getByText('暂无记录')).toBeVisible()
 }
 
 test('authenticated owner CRUD and tenant switch', async ({ page }) => {
-  await signIn(page, 'alice')
+  await signIn(page, 'alice', true)
   await expect(page.getByText('Bob private')).toHaveCount(0)
   await expect(page.getByText('Beta confidential')).toHaveCount(0)
   await page.getByRole('button', { name: '新建项目' }).click()

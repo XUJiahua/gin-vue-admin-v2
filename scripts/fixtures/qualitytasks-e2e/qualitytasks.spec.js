@@ -132,9 +132,13 @@ test('hidden detail deep link, refresh, Back, invalid IDs and dirty tenant cance
     await expect(page.getByRole('alert')).toContainText(id === 'invalid' ? '请求内容无效' : '记录不存在')
   }
   await page.goto('/#/starter/qualitytasks?tenant=alpha')
-  await page.getByRole('combobox', { name: '当前租户' }).selectOption('beta')
+  await page.getByRole('combobox', { name: '当前空间', exact: true }).selectOption('beta')
   await expect(page).toHaveURL(/tenant=beta/)
-  await expect(page.getByRole('combobox', { name: '当前租户' })).toHaveValue('beta')
+  await expect(page.getByRole('combobox', { name: '当前空间', exact: true })).toHaveValue('beta')
+  const betaList = page.waitForResponse(response => response.request().method() === 'GET' && new URL(response.url()).pathname === '/api/starter/tenants/beta/qualitytasks')
+  await page.getByRole('navigation', { name: '业务导航' }).getByRole('link', { name: '产品质量任务管理', exact: true }).click()
+  const betaResponse = await betaList; expect(betaResponse.status()).toBe(200); expect((await betaResponse.json()).data).toEqual([])
+  await expect(page.getByRole('heading', { name: '产品质量任务管理', exact: true })).toBeVisible()
   await expect(page.getByRole('cell', { name: '质量任务编号 Q-006', exact: true })).toHaveCount(0)
 
 })

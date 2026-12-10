@@ -223,7 +223,7 @@ import StarterViewport from '@/components/starter/StarterViewport.vue'
       if (result.nextAction === 'changePassword') { clearContext(); await router.replace('/change-password'); return true }
       clearContext()
       const redirect = router.currentRoute.value.query.redirect
-      await router.replace(typeof redirect === 'string' && (redirect === '/starter' || redirect.startsWith('/starter/')) && router.resolve(redirect).name !== 'StarterNotFound' ? redirect : '/starter')
+      await router.replace(typeof redirect === 'string' && (redirect === '/starter' || redirect.startsWith('/starter/') || redirect.startsWith('/starter?')) && router.resolve(redirect).name !== 'StarterNotFound' ? redirect : '/starter')
       return true
     } catch (err) { loginError.value = err.response?.status === 401 || (err.response?.status === 200 && err.response.data?.code === 7) ? credentialsMessage() : errorText(err); return false }
   }

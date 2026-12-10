@@ -104,8 +104,8 @@ func TestRuntimeRoleCurrentSchemaAndExcessGrants(t *testing.T) {
 	if e := runtimeRole(context.Background(), owner); e == nil {
 		t.Fatal("operator credentials accepted")
 	}
-	// Startup alone is insufficient: the real production readiness route must
-	// accept exactly the deployed grants, including soft-delete business tables.
+	// Probe the real readiness handler with production DB settings and grants.
+	// Static assets are release-build input, not a prerequisite of this PG test.
 	t.Setenv("STARTER_ROLE_TEST_OBSERVE", strings.Repeat("o", 40))
 	cfg, e := readConfig(func(key string) string {
 		return map[string]string{"STARTER_LISTEN": "127.0.0.1:18904", "STARTER_PUBLIC_URL": "http://127.0.0.1:18904", "STARTER_DATABASE_DSN": address.String(), "STARTER_LOOPBACK_TEST": "1", "STARTER_OBSERVE_TOKEN": strings.Repeat("o", 40)}[key]
@@ -114,6 +114,13 @@ func TestRuntimeRoleCurrentSchemaAndExcessGrants(t *testing.T) {
 		t.Fatal(e)
 	}
 	cfg.Server.Starter.ObserveTokenEnv = "STARTER_ROLE_TEST_OBSERVE"
+	cfg.Server.Starter.WebUI = false
+	// Startup, health and readiness are read paths. Enforce that in PostgreSQL,
+	// while the separate operator connection performs the grant controls.
+	runtimeSQL.SetMaxOpenConns(1)
+	if _, e := runtimeSQL.Exec("SET default_transaction_read_only=on"); e != nil {
+		t.Fatal(e)
+	}
 	engine, e := starterruntime.New(runtime, cfg.Server, zap.NewNop())
 	if e != nil {
 		t.Fatal(e)
@@ -126,6 +133,7 @@ func TestRuntimeRoleCurrentSchemaAndExcessGrants(t *testing.T) {
 			t.Fatalf("%s status=%d, want %d", path, w.Code, status)
 		}
 	}
+	probe("/", 404)
 	probe("/api/health", 200)
 	probe("/readyz", 200)
 	for _, table := range []string{"starter_identity_audit_events", "starter_audit_events", "starter_customers", "starter_attachments"} {

@@ -6,18 +6,19 @@ import {dirname,join} from 'node:path'
 import {hash} from './core.mjs'
 const c=JSON.parse(await fs.readFile(process.argv[2],'utf8')),require=createRequire(c.package),{chromium,expect}=require('@playwright/test')
 const browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE}:{})})
-let context,result={format:'starter-preview-browser-control/v1',status:'failed',source:c.source,oldBuildId:c.oldBuildId,instanceId:c.instanceId,datasetId:c.datasetId},writes=0,phase='launch'
+let context,result={format:'starter-preview-browser-control/v1',status:'failed',source:c.source,oldBuildId:c.oldBuildId,instanceId:c.instanceId,datasetId:c.datasetId},writes=0,loginWrites=0,phase='launch'
 try{
  result.browserVersion=browser.version()
  context=await browser.newContext({locale:'zh-CN'});await context.tracing.start({screenshots:true,snapshots:true,sources:true});const page=await context.newPage();await page.clock.install()
- page.on('request',request=>{if(!['GET','HEAD','OPTIONS'].includes(request.method())&&request.url().includes('/starter/tenants/'))writes++})
+ page.on('request',request=>{if(request.method()==='POST'&&new URL(request.url()).pathname==='/api/base/login')loginWrites++;if(!['GET','HEAD','OPTIONS'].includes(request.method())&&request.url().includes('/starter/tenants/'))writes++})
  phase='login'
  await page.goto(c.origin+'/#/starter/projects');await page.getByPlaceholder('请输入用户名').fill(c.username);await page.getByPlaceholder('请输入密码',{exact:true}).fill(c.password);await page.getByRole('button',{name:/登\s*录/}).click();await expect(page.getByRole('heading',{name:'项目管理'})).toBeVisible()
  phase='draft'
  const badge=page.locator('.preview-version');await expect(badge).toHaveAttribute('role','status');await expect(badge).toHaveAccessibleName(new RegExp(c.oldBuildId.slice(0,8)));await expect(badge).toHaveText('预览')
  await page.getByRole('button',{name:'新建项目'}).click();const dialog=page.getByRole('dialog',{name:'新建项目',exact:true}),input=dialog.getByRole('textbox');await input.fill('Unsaved actual refresh draft');await input.focus()
  const documentBuild=await page.locator('meta[name="starter-build"]').getAttribute('content');assert.equal(documentBuild,c.oldBuildId)
- await fs.writeFile(c.ready,JSON.stringify({status:'draft-ready',documentBuild,writes})+'\n',{mode:0o600,flag:'wx'})
+ assert.equal(loginWrites,1)
+ await fs.writeFile(c.ready,JSON.stringify({status:'draft-ready',documentBuild,writes,loginWrites})+'\n',{mode:0o600,flag:'wx'})
  phase='await-manager-refresh'
  let next
  for(let n=0;n<6000;n++){try{next=JSON.parse(await fs.readFile(c.continue,'utf8'));break}catch{}await new Promise(r=>setTimeout(r,50))}

@@ -82,6 +82,8 @@ for (const language of ['zh-CN', 'en-US']) test(`011 production shell keeps acco
     const trigger = page.getByRole('button', { name: /^(账号 |Account )/ })
     await trigger.focus(); await page.keyboard.press('Enter')
     await page.keyboard.press('Tab')
+    await expect(page.locator('.account-panel').getByRole('link', { name: '我的账号', exact: true })).toBeFocused()
+    await page.keyboard.press('Tab')
     await expect(page.getByRole('combobox', { name: english ? 'Language' : '语言', exact: true })).toBeFocused()
     await page.keyboard.press('Tab')
     await expect(page.getByRole('button', { name: english ? 'Sign out' : '退出登录', exact: true })).toBeFocused()
@@ -159,17 +161,19 @@ for (const width of [1440, 390, 320]) test(`real chrome, icons and about preserv
   }
 })
 test('login about is static and available when authentication endpoints fail', async ({ page }) => {
-  await page.route('**/api/**', (route) => route.abort('failed'))
+  await page.route(url => url.pathname.startsWith('/api/'), (route) => route.abort('failed'))
   await page.goto('/#/login')
   // Establish the login bootstrap boundary before measuring About's own work.
   await page.waitForLoadState('networkidle')
   const url = page.url(); let requests = 0; page.on('request', () => requests++)
   await about(page); expect(page.url()).toBe(url); expect(requests).toBe(0)
-  await expect(page.getByPlaceholder('请输入用户名')).toBeVisible()
+  await expect(page.getByRole('heading', { name: '登录', exact: true })).toBeVisible()
+  // Unknown provider configuration must not silently enable a local login.
+  await expect(page.getByPlaceholder('请输入用户名')).toHaveCount(0)
 })
 test('all actual consumers retain fields and keyboard-scrollable tables', async ({ page }, info) => {
   await login(page)
-  for (const [path, title] of [['', '工作台'], ['projects', '项目管理'], ['workorders', '工单管理'], ['customers', '客户管理'], ['attachments', '业务附件'], ['members', '成员管理'], ['access', '角色与授权']]) {
+  for (const [path, title] of [['', '工作台'], ['projects', '项目管理'], ['workorders', '工单管理'], ['customers', '客户管理'], ['attachments', '业务附件'], ['members', '成员'], ['access', '角色与授权']]) {
     await page.goto('/#/starter' + (path ? '/' + path : ''))
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: '关于应用', exact: true })).toBeVisible()
