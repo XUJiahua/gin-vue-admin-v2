@@ -141,6 +141,20 @@ node scripts/verify-native-default.mjs --orca --artifact /absolute/qualitytasks-
 
 显式性能job：`STARTER_PERFORMANCE_REPORT=/private/new-report.json go test -count=1 -run '^TestProductQueryPerformance$' ./internal/starter/runtime`（cwd server；PG另从私有文件设置STARTER_TEST_POSTGRES_DSN）。未给report时只明确skip该性能job，不计性能通过或安全分母；固定28+14+query12没有skip。输出含60/10000、own/tenant、首次/20次median/p95、EXPLAIN与工具信息；first表示候选查询首次调用，之前已执行基线，不称冷缓存。生产浏览器/双语言和资源开销另列。
 
+## 诊断用部分 CI（ci-lanes）
+
+修复回合只需复验少数失败 job 时，在 PR **最新 head 提交**的提交信息里单独写一行（推荐空提交）：
+
+```bash
+git commit --allow-empty -m 'ci: rerun selected jobs' -m 'ci-lanes: frontend,provisioning'
+```
+
+- 只认 `pull_request` 事件的 head 提交信息；PR 正文、更早的提交、`push`（main）与 `workflow_dispatch` 一律忽略，按原规则全量或 docs 分类。fork PR 没有 upstream 写权限，无法触发 upstream 的 `workflow_dispatch`，因此不提供 dispatch 输入。
+- 可选值是 `scripts/ci-inventory.json` 的 `full` 列表。`requires` 自动补齐依赖：选 `preview-manager`/`strict-tls`/`delivery`/`module-quality` 带上 `release`，选任一 `fresh-*` 带上 `fresh-prepare`。未知名称、空列表或多行指令让 `changes` 失败并列出可选值。
+- 被选 job 的内容、证据加密与保留与全量运行相同；未选 job 显示 skipped。
+- **部分运行不能作为合并证据。** lane 为 `partial` 时 `starter-gate` 必然失败，日志与摘要标注 "PARTIAL RUN"，并单独说明被选 job 是否全部成功。合并前必须再推一个不带 `ci-lanes:` 的提交，在最终 HEAD 上得到全量 CI 与 `starter-gate` 通过。
+- 回归：`node --test scripts/ci-lanes.test.mjs`。
+
 ## macOS 本地说明
 
 本节记录本机差异，不能据此放宽Linux CI或安全检查。只用已安装工具；不改全局PATH/shell配置、不安装软件，不在共享node_modules安装/修改包。私有快照的Vite须显式设置cacheDir到该任务私有目录，避免默认写共享node_modules/.vite。
