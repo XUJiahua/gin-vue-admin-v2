@@ -117,10 +117,18 @@ Existing structured suite reports remain the detailed case/receipt evidence.
 
 On job failure, the existing cleanup action also prints one
 `starter-ci-failure/v1` JSON line per failed browser case from the existing
-hash-matched result JSON (suite, title, first error line, `case-execution` phase).
-It uses the shared evidence secret guard with stricter credential/path/control
-checks and a value-free Playwright error-header allowlist. Uncertain fields are
-`[redacted]`; fields are capped at300 Unicode characters after safety checks.
+hash-matched result JSON (suite, title, structured first error, `case-execution`
+phase). Known secret values from the strict inventory (credential variable names
+plus URL credentials, Bearer, JWT, `password=` and Cookie shapes in any variable)
+are replaced first. The message then keeps only a recognized header (Playwright
+`expect(...)` matcher, `Timeout`/`Test timeout ... exceeded.`, Node
+`AssertionError` first line) and the first assertion block's
+`Locator`/`Expected`/`Received`/`Timeout`/`Error` lines, at most 400 characters.
+Each value that looks like a token, JWT, long random string, URL, DSN, Cookie,
+host or IP:port, e-mail or absolute path is replaced by `[redacted]`;
+unrecognized messages are `[redacted]` as a whole. Titles and suites use the same
+detectors and are capped at 300 Unicode characters. Lines are JSON and start with
+`{`; `::` inside values is `\u`-escaped, so they cannot form workflow commands.
 Passed cases and successful deliberate retention controls are excluded. Missing
 or unsafe results cannot supply case details; setup, Go and TAP failures still
 use the existing bounded stage classifications. Summary failures never block

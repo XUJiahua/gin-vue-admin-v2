@@ -137,9 +137,7 @@ test('public failure messages fail closed for credentials cookies DSNs private p
   ...failureCookies.map(name=>name+'=short'),'api_key: short','arbitrary opaque assertion value',
   'Error: expect(received).toEqual(superPrivateValue)',
   ...Object.values(environment),
-  'Error: expect(locator).toBeVisible() failed\nCookie: custom=private',
-  'Error: expect(locator).toBeVisible() failed\n'+'safe '.repeat(100)+'token=private',
-  '\u001b[31mError: expect(locator).toBeVisible() failed',
+  '\u202eError: expect(locator).toBeVisible() failed','Error: expect(locator).toBeVisible() failed\u0007',
  ]
  for(const message of messages){
   const rows=failureSummaries(failureReport(message),'app',secrets)
@@ -235,4 +233,94 @@ test('real summary CLI is silent without allocated state and never exports parse
  const output=run(f.home).trim().split('\n');assert.equal(output.length,1);assert.equal(JSON.parse(output[0]).stage,'case-execution')
  await fs.writeFile(join(f.dir,'result.json'),'PRIVATE_INVALID_JSON',{mode:0o600})
  assert.equal(run(f.home),'CI failure summary unavailable for an attempt; private evidence retained.\n')
+}))
+
+// Structured assertion messages: samples captured from Playwright 1.61.1 JSON
+// reporter output (colours on, as in CI) and Node assert.
+const esc='\u001b'
+const message=(text,secrets=[])=>publicFailureText(text,secrets,{message:true})
+const snippet='\n\nCall log:\n  - waiting for getByRole(\'button\')\n\n   5 | test(\'x\',()=>{})\n    at /home/runner/work/starter/starter/web/e2e/x.spec.js:5:3'
+test('recognized assertion headers and the first assertion block are published line by line',()=>{
+ const samples=[
+  ['Error: expect(locator).toBeVisible() failed\n\nLocator: getByRole(\'button\', { name: \'保存\' })\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found'+snippet,
+   'Error: expect(locator).toBeVisible() failed\nLocator: getByRole(\'button\', { name: \'保存\' })\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found'],
+  [`Error: ${esc}[2mexpect(${esc}[22m${esc}[31mreceived${esc}[39m${esc}[2m).${esc}[22mtoBe${esc}[2m(${esc}[22m${esc}[32mexpected${esc}[39m${esc}[2m) // Object.is equality${esc}[22m\n\nExpected: ${esc}[32m"ab${esc}[7md${esc}[27m"${esc}[39m\nReceived: ${esc}[31m"ab${esc}[7mc${esc}[27m"${esc}[39m`+snippet,
+   'Error: expect(received).toBe(expected) // Object.is equality\nExpected: "abd"\nReceived: "abc"'],
+  ['Error: expect(locator).toHaveText(expected) failed\n\nLocator:  locator(\'h1\')\nExpected: "world"\nReceived: "hello"\nTimeout:  500ms'+snippet,
+   'Error: expect(locator).toHaveText(expected) failed\nLocator: locator(\'h1\')\nExpected: "world"\nReceived: "hello"\nTimeout: 500ms'],
+  ['Error: expect(received).toEqual(expected) // deep equality\n\n- Expected  - 1\n+ Received  + 1\n\n  Object {\n-   "a": 2,', 'Error: expect(received).toEqual(expected) // deep equality'],
+  ['TimeoutError: locator.click: Timeout 5000ms exceeded.\nCall log:\n  - waiting for getByRole(\'button\')','TimeoutError: locator.click: Timeout 5000ms exceeded.'],
+  ['Timeout 5000ms exceeded.','Timeout 5000ms exceeded.'],
+  ['Test timeout of 30000ms exceeded.','Test timeout of 30000ms exceeded.'],
+  ['Error: locator.click: Test timeout of 30000ms exceeded.\nCall log:','Error: locator.click: Test timeout of 30000ms exceeded.'],
+  ['AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n1 !== 2\n','AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:'],
+  ['AssertionError: The expression evaluated to a falsy value:\n\n  assert.ok(false)\n','AssertionError: The expression evaluated to a falsy value:'],
+ ]
+ for(const [input,output] of samples)assert.equal(message(input),output,input)
+ // Bounded: at most the header plus six block lines and 400 characters.
+ const long=message('Error: expect(received).toBe(expected)\n\n'+Array.from({length:10},()=>'Expected: "'+'值'.repeat(150)+'"').join('\n'))
+ assert.ok(Array.from(long).length<=400);assert.ok(long.split('\n').length<=3)
+})
+test('credential-like Expected Received Locator and assertion values are replaced individually',()=>{
+ const header='Error: expect(received).toBe(expected)\n\n'
+ const values=[
+  'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJwcml2YXRlIn0.c2lnbmF0dXJl','Bearer abc.def','"Authorization: Bearer xyz"',
+  'postgres://app:hunter2@db/app','"https://user:pw@example.com/x"','host=db user=app password=hunter2 dbname=app','app:pw@tcp(db:3306)/app',
+  '"Cookie: sid=abc"','"starter_session=abc"','"/home/runner/.local/state/starter-preview/runs/x"','"/private/tmp/starter-dev.x/starter.sqlite"','"/Users/someone/x"','"C:\\\\Users\\\\x"',
+  '"a1B2c3D4e5F6g7H8i9J0k1L2m3"','"6f1c2b0e-4c7d-4a43-9e0b-2f5d6c7a8b9c"','"127.0.0.1:18891"','"db.internal:5432"','"postgres.svc.cluster.local"','"[::1]:443"','"someone@example.com"',
+ ]
+ for(const value of values){
+  assert.equal(message(header+'Expected: '+value+'\nReceived: "visible"'),'Error: expect(received).toBe(expected)\nExpected: [redacted]\nReceived: "visible"',value)
+ }
+ assert.equal(message('Error: expect(locator).toBeVisible() failed\n\nLocator: locator(\'#x\').filter({ hasText: \'/home/runner/x\' })\nExpected: visible'),'Error: expect(locator).toBeVisible() failed\nLocator: [redacted]\nExpected: visible')
+ assert.equal(message('Error: expect(locator).toBeVisible() failed\n\nLocator: page.evaluate(secretThing)'),'Error: expect(locator).toBeVisible() failed\nLocator: [redacted]')
+ assert.equal(message('Error: expect(locator).toBeVisible() failed\n\nTimeout: forever'),'Error: expect(locator).toBeVisible() failed\nTimeout: [redacted]')
+ assert.equal(message('AssertionError [ERR_ASSERTION]: token mismatch for /private/tmp/x'),'AssertionError [ERR_ASSERTION]: [redacted]')
+ // Known secret values are replaced first, even when ANSI codes split them.
+ const secrets=secretValues({APP_PASSWORD:'hunter2'},{strict:true})
+ assert.equal(message(header+`Expected: "hun${esc}[7mter2${esc}[27m"\nReceived: "x"`,secrets),'Error: expect(received).toBe(expected)\nExpected: "[redacted]"\nReceived: "x"')
+ // Lines after the first block, including Call log and stack paths, never appear.
+ const out=message('Error: expect(locator).toBeVisible() failed\nCookie: custom=private\n'+'safe '.repeat(100)+'token=private')
+ assert.equal(out,'Error: expect(locator).toBeVisible() failed')
+})
+test('unrecognized or tampered message formats are redacted as a whole',()=>{
+ for(const value of [undefined,'','Error: something private happened','Error: expect(received).toEqual(superPrivateValue)','Error: expect(locator).toBeVisible() failed and more','Error: Timed out 5000ms waiting for expect(locator).toBeVisible()',
+  'expect(locator).toBeVisible() failed\u202e','hunter2 Error: expect(locator).toBeVisible() failed','::error::expect(locator).toBeVisible() failed','Error: browserType.launch: Executable doesn\'t exist at /home/runner/x'])
+  assert.equal(message(value),'[redacted]',String(value))
+ // A secret inside the header itself garbles it, so the whole message is redacted.
+ assert.equal(message('Error: expect(locator).toBeVisible() failed',['toBeVisible']),'[redacted]')
+})
+test('titles and suites use the same host address and credential detectors as messages',()=>{
+ for(const title of ['connects to 10.0.0.5:5432','reaches db.internal','reaches postgres.svc.cluster.local','talks to localhost','opens host:8080','calls [fe80::1]','user someone@example.com','password reset works','opaque a1B2c3D4e5F6g7H8i9J0k1L2m3'])
+  assert.equal(publicFailureText(title,[]),'[redacted]',title)
+ for(const title of ['项目列表显示新建记录','v1.61.1 regression: tenant switch','generated typed form CRUD, ownership and tenant switch'])assert.equal(publicFailureText(title,[]),title)
+ const raw=failureReport();raw.suites[0].suites[0].specs[0].title='login via 192.168.1.20:443'
+ assert.equal(failureSummaries(raw,'app')[0].title,'[redacted]')
+})
+test('strict secret inventory recognizes credential names and value shapes beyond PASSWORD SECRET TOKEN',()=>{
+ const values=secretValues({
+  APP_PASSWD:'pw1',DB_PASS:'pw2',SMTP_PWD:'pw3',GPG_PASSPHRASE:'pw4',GH_PAT:'pw5',OIDC_CREDENTIALS:'pw6',WEB_SESSION:'pw7',CONNECTION_STRING:'pw8',
+  UPSTREAM:'https://bot:urlpass@git.example.com/x',HEADERS:'Authorization: Bearer bearer-value',ID_HINT:'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.sig',
+  DB:'host=db user=app password=kvpass',PROBE:'Cookie: sid=cookieval; theme=dark',PLAIN:'not secret',
+ },{strict:true})
+ for(const v of ['pw1','pw2','pw3','pw4','pw5','pw6','pw7','pw8','urlpass','https://bot:urlpass@','bearer-value','eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.sig','kvpass','cookieval','dark'])assert.ok(values.includes(v),v)
+ assert.ok(!values.includes('not secret'))
+ assert.deepEqual(secretValues({UPSTREAM:'https://bot:urlpass@git.example.com/x',DB_PASS:'pw2'}),[],'service-log inventory defaults are unchanged')
+})
+test('workflow command injection is neutralized: lines start with JSON and :: is escaped',async()=>{
+ const {publicSummaryLine}=await import('./runtime-env/evidence.mjs')
+ const row={format:'starter-ci-failure/v1',stage:'case-execution',suite:'::add-mask::x',title:'a\n::error::forged',message:'x\u2028::set-output name=y::z'}
+ const line=publicSummaryLine(row)
+ assert.ok(line.startsWith('{"format":'));assert.doesNotMatch(line,/::|\n|\r|\u2028|\u2029/);assert.deepEqual(JSON.parse(line),row)
+ // End to end: a raw report trying to inject commands through title and message.
+ const raw=failureReport('::error file=x::forged\nExpected: ::warning::y');raw.suites[0].suites[0].specs[0].title='::error::forged title'
+ for(const r of failureSummaries(raw,'::group::app')){const out=publicSummaryLine(r);assert.ok(out.startsWith('{'));assert.doesNotMatch(out,/::/)}
+ assert.equal(failureSummaries(raw,'app')[0].message,'[redacted]')
+})
+test('collector publishes the structured assertion and stays silent when every result passed',()=>withSummaryFixture(async f=>{
+ const raw=failureReport('Error: expect(locator).toBeVisible() failed\n\nLocator: getByRole(\'button\', { name: \'保存\' })\nExpected: visible\nTimeout: 5000ms'+snippet),bytes=JSON.stringify(raw)
+ await f.write(join(f.dir,'raw-result.json'),raw);await f.write(join(f.dir,'result.json'),{...f.result,rawSHA256:sha(bytes)})
+ await f.publish();assert.equal(f.lines.length,1);assert.ok(f.lines[0].startsWith('{'))
+ assert.equal(JSON.parse(f.lines[0]).message,'Error: expect(locator).toBeVisible() failed\nLocator: getByRole(\'button\', { name: \'保存\' })\nExpected: visible\nTimeout: 5000ms')
+ f.lines.length=0;await f.write(join(f.dir,'result.json'),{...f.result,rawSHA256:sha(bytes),status:'passed'});await f.publish();assert.deepEqual(f.lines,[])
 }))
