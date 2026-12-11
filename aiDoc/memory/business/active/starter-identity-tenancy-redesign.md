@@ -238,3 +238,11 @@
 - 独立增量源码评审指出的守卫多段/optional别名与直接解构遗漏已补负控；Self邮箱与验证标记合并单SQL，二次只读复核无新增阻断。Go/前端依赖与迁移均无改动。其余P2草稿仅存/private/tmp/starter-identity-review-9078ad89/followup-issue.md（0600），未建GitHub issue。CI/最终新预览结果随后记现有PR，不在验证中移动候选。
 
 - runtime身份/成员HTTP最小回归最初因目录字段白名单仍固定4项失败；更新为原4项+emailUnverified验证标记的完整5项，继续禁止额外披露字段，重跑通过。新增只读查询投影不写schema。最终提交前私有凭据diff比对、diff --check、受影响JS/shell语法通过。
+
+### 合入已合并的PR #42（2026-12-11）
+
+- d38febb6完整CI run48690220309已结束：25 job通过，attachments首例失败（其余5例通过），starter-gate随之失败，docs跳过。原始断言未在公开artifact中输出，不能猜根因。本机原附件spec6/6与150ms慢交互首例1/1均通过；用户确认无法复现则不改附件代码。
+- 按用户指令merge upstream/main的6532b641（PR#42），不rebase/force。唯一冲突evidence.mjs保留当前统一契约的新旧/Secure Cookie拒绝，保留#42严格secretValues、containsEvidenceSecret和publicFailureText；publicFailureText预截断检查、白名单、fail-closed与main字节一致。服务日志通过共享拒绝函数；新增测试从统一契约取Cookie名，原拒绝断言扩展至四种，不给退役守卫开白名单。
+- 仅合并接线/测试契约适配，不改产品/依赖/schema/附件断言。合并前相同私有真实TMPDIR下ci-suite-evidence20/20；合并后跑全套该Node回归、ci-lanes/受影响guard与日志保护最小例。随后一次推送；新run公开starter-ci-failure/v1后按摘要诊断，不搭本地Linux复刻；冻结预览仍等CI全绿后重建。
+
+- 合并最小验证：ci-suite-evidence31/31；日志拒绝当前/退役Cookie、secret名识别、trusted HTTP定向3/3；退役guard4/4；Node语法/diff通过。ci-lanes完整本地尝试6/7通过，唯一失败为已知macOS无法创建非法UTF-8文件名（EILSEQ），不改/跳过CI安全测试，交新LinuxCI。独立合并源码复核确认publicFailureText/strict secretValues未弱化；测试适配中错误展开参数被回归与评审检出，改为逐名循环后31/31。

@@ -115,6 +115,18 @@ phase; its line number refers to the retained `stage.sh` command file. Classific
 is best effort over the last256KiB; no match is reported as `unclassified`.
 Existing structured suite reports remain the detailed case/receipt evidence.
 
+On job failure, the existing cleanup action also prints one
+`starter-ci-failure/v1` JSON line per failed browser case from the existing
+hash-matched result JSON (suite, title, first error line, `case-execution` phase).
+It uses the shared evidence secret guard with stricter credential/path/control
+checks and a value-free Playwright error-header allowlist. Uncertain fields are
+`[redacted]`; fields are capped at300 Unicode characters after safety checks.
+Passed cases and successful deliberate retention controls are excluded. Missing
+or unsafe results cannot supply case details; setup, Go and TAP failures still
+use the existing bounded stage classifications. Summary failures never block
+resource cleanup. No raw log, trace, credential or encrypted artifact is read
+by this summary; artifact publication and retention remain unchanged.
+
 Raw command output, browser results, traces, screenshots and dumps remain private
 on the runner; they are not exported. Runner destruction makes those bytes
 unavailable. Reproduce a failure in a new task-owned environment when deeper

@@ -1,3 +1,5 @@
+import {sessionCookieName,secureCookiePrefix} from './runtime-env/identity-contract.mjs'
+import {retiredContract} from './retired-identity-contract.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as fs from 'node:fs/promises'
@@ -103,4 +105,130 @@ test('verifier-family exception refuses incomplete forged unsafe or run-index di
  await fs.chmod(p,0o644);await assert.rejects(f.check());await fs.unlink(p)
  await fs.symlink(join(f.dir,'case-inventory.json'),p);await assert.rejects(f.check());await fs.unlink(p)
  await fs.rm(root,{recursive:true});await fs.symlink(f.root,root);await assert.rejects(f.check())
+}))
+
+// Public diagnostics use the same evidence leak guard, with a fail-closed
+// message allowlist. These regressions join the existing CI wiring entry point.
+const {failureSummaries,publishFailureSummaries}=await import('./ci-failure-summary.mjs')
+const {publicFailureText,containsEvidenceSecret,secretValues}=await import('./runtime-env/evidence.mjs')
+const failureCookies=[sessionCookieName(false),sessionCookieName(true),retiredContract().retiredCookieName,secureCookiePrefix+retiredContract().retiredCookieName]
+const failureReport=(message='Error: expect(locator).toBeVisible() failed')=>({suites:[{suites:[{specs:[
+ {title:'项目列表显示新建记录',tests:[{status:'unexpected',results:[{status:'failed',errors:[{message},{message:'SECOND ERROR MUST NOT APPEAR'}]}]}]},
+ {title:'passing case',tests:[{status:'expected',results:[{status:'passed'}]}]}
+]}]}]})
+test('public failure summary emits one JSON line per failed case with suite title first error and phase',()=>{
+ const raw=failureReport('Error: expect(locator).toBeVisible() failed\nCall log: waiting for heading')
+ const expected={format:'starter-ci-failure/v1',stage:'case-execution',suite:'app',title:'项目列表显示新建记录',message:'Error: expect(locator).toBeVisible() failed'}
+ assert.deepEqual(failureSummaries(raw,'app'),[expected])
+ const tests=raw.suites[0].suites[0].specs[0].tests
+ tests.push({status:'unexpected',results:[{status:'timedOut',error:{message:'TimeoutError: locator.click: Timeout 30000ms exceeded.'}}]})
+ const rows=failureSummaries(raw,'app');assert.equal(rows.length,2)
+ assert.equal(rows[1].message,'TimeoutError: locator.click: Timeout 30000ms exceeded.')
+ assert.equal(JSON.stringify(rows[0]).split('\n').length,1)
+})
+test('public failure messages fail closed for credentials cookies DSNs private paths and arbitrary assertion values',()=>{
+ const environment={STARTER_PASSWORD:'fixture-password-123456',STARTER_TOKEN:'opaque-bearer-1234567890'},secrets=secretValues(environment)
+ const messages=[
+  'password=short','token: abc','Cookie: session=short','Set-Cookie: custom=short',
+  'client_secret: tiny','Authorization: Bearer short','postgresql://app:pass@localhost/db',
+  'host=localhost user=app password=short dbname=private','DSN: user:pass@tcp(localhost)/db',
+  '/Users/private-customer/private-run/result.json','C:\\Users\\private-customer\\result.json',
+  'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJwcml2YXRlIn0.signature',
+  ...failureCookies.map(name=>name+'=short'),'api_key: short','arbitrary opaque assertion value',
+  'Error: expect(received).toEqual(superPrivateValue)',
+  ...Object.values(environment),
+  'Error: expect(locator).toBeVisible() failed\nCookie: custom=private',
+  'Error: expect(locator).toBeVisible() failed\n'+'safe '.repeat(100)+'token=private',
+  '\u001b[31mError: expect(locator).toBeVisible() failed',
+ ]
+ for(const message of messages){
+  const rows=failureSummaries(failureReport(message),'app',secrets)
+  assert.equal(rows[0].message,'[redacted]',message)
+ }
+ assert.equal(containsEvidenceSecret(environment.STARTER_PASSWORD,secrets),true)
+ for(const name of failureCookies)assert.equal(containsEvidenceSecret(name+'=short',[]),true)
+ for(const value of ['Cookie: custom=private','/private/tmp/customer','token-private',environment.STARTER_TOKEN]){
+  const raw=failureReport();raw.suites[0].suites[0].specs[0].title=value
+  const row=failureSummaries(raw,value,secrets)[0]
+  assert.equal(row.suite,'[redacted]');assert.equal(row.title,'[redacted]')
+ }
+})
+test('safe titles are bounded by Unicode characters and secrets after the boundary cannot leak as prefixes',()=>{
+ const title='项目 '.repeat(120)
+ assert.equal(Array.from(publicFailureText(title,[])).length,300)
+ assert.equal(publicFailureText(title+'token=private',[]),'[redacted]')
+ assert.equal(publicFailureText('项目\u202e隐藏',[]),'[redacted]')
+})
+test('all passed skipped expected failures and empty reports emit no failure summary',()=>{
+ assert.deepEqual(failureSummaries({suites:[]},'app'),[])
+ for(const status of ['passed','skipped']){
+  const raw=failureReport();raw.suites[0].suites[0].specs[0].tests[0].results[0].status=status
+  assert.deepEqual(failureSummaries(raw,'app'),[])
+ }
+ const raw=failureReport();raw.suites[0].suites[0].specs[0].tests[0].status='expected'
+ assert.deepEqual(failureSummaries(raw,'app'),[])
+})
+async function withSummaryFixture(fn){
+ const home=await fs.realpath(await fs.mkdtemp(join(tmpdir(),'ci-public-summary-')))
+ await fs.chmod(home,0o700)
+ const root=join(home,'runs',randomUUID()),dir=join(root,suiteDirectory('app'),randomUUID())
+ await fs.mkdir(dir,{recursive:true,mode:0o700})
+ const write=async(p,v)=>fs.writeFile(p,JSON.stringify(v),{mode:0o600})
+ const raw=failureReport(),bytes=JSON.stringify(raw)
+ const result={format:'starter-test-result/v1',suite:'app',status:'failed',sourceCommit:source,rawSHA256:sha(bytes)}
+ await write(join(dir,'raw-result.json'),raw);await write(join(dir,'result.json'),result)
+ const lines=[],publish=()=>publishFailureSummaries(home,line=>lines.push(line),{})
+ try{await fn({home,root,dir,result,raw,write,lines,publish})}finally{await fs.rm(home,{recursive:true,force:true})}
+}
+test('real existing raw JSON and receipt produce public JSON; passed receipt and hash mismatch never expose raw bytes',()=>withSummaryFixture(async f=>{
+ await f.publish();assert.equal(f.lines.length,1);assert.equal(JSON.parse(f.lines[0]).message,'Error: expect(locator).toBeVisible() failed')
+ f.lines.length=0;await f.write(join(f.dir,'result.json'),{...f.result,status:'passed'});await f.publish();assert.deepEqual(f.lines,[])
+ await f.write(join(f.dir,'result.json'),f.result);await f.write(join(f.dir,'raw-result.json'),failureReport('PRIVATE CONTENT MUST NOT APPEAR'))
+ await f.publish();assert.deepEqual(f.lines,['CI failure summary unavailable for an attempt; private evidence retained.'])
+}))
+test('collector refuses symlink and unsafe evidence without publishing path or repairing it',()=>withSummaryFixture(async f=>{
+ const raw=join(f.dir,'raw-result.json'),original=join(f.home,'private.json')
+ await fs.rename(raw,original);await fs.symlink(original,raw)
+ await f.publish();assert.equal(f.lines.length,1);assert.doesNotMatch(f.lines.join(''),/private.json|expect\(/)
+ await fs.unlink(raw);await fs.rename(original,raw);await fs.chmod(raw,0o644);f.lines.length=0
+ await f.publish();assert.equal(f.lines.length,1);assert.equal((await fs.stat(raw)).mode&0o777,0o644)
+}))
+test('successful deliberate retention controls suppress only their own variant failure',()=>withSummaryFixture(async f=>{
+ const control=join(f.home,'retention-controls',randomUUID());await fs.mkdir(control,{recursive:true,mode:0o700})
+ await f.write(join(control,'retention-control-result.json'),{format:'starter-retention-control/v1',status:'passed',variantSourceCommit:source})
+ await f.publish();assert.deepEqual(f.lines,[])
+ await f.write(join(f.dir,'result.json'),{...f.result,sourceCommit:'b'.repeat(40)});await f.publish();assert.equal(f.lines.length,1)
+}))
+test('existing cleanup action publishes only on failure before cleanup and tolerates diagnostic failure',async()=>{
+ const action=await fs.readFile('.github/actions/preview-cleanup/action.yml','utf8')
+ assert.match(action,/name: Publish sanitized browser failure summaries\n      if: failure\(\)\n      continue-on-error: true\n      shell: bash\n      run: node scripts\/ci-failure-summary.mjs/)
+ assert.ok(action.indexOf('node scripts/ci-failure-summary.mjs')<action.indexOf('node scripts/preview-cleanup.mjs'))
+})
+
+test('strict shared secret inventory includes short credentials encoded DSN passwords and cookie values',()=>{
+ const values=secretValues({APP_PASSWORD:'tiny',APP_TOKEN:'tok',APP_COOKIE:'custom=crumb; other=morsel',DATABASE_URL:'postgres://app:p%40ss@localhost/db'},{strict:true})
+ for(const value of ['tiny','tok','crumb','morsel','p%40ss','p@ss']){
+  assert.ok(values.includes(value),value)
+  assert.equal(publicFailureText(value,values),'[redacted]')
+ }
+ assert.deepEqual(secretValues({APP_PASSWORD:'tiny',APP_COOKIE:'custom=crumb'}),[],'existing service-log inventory defaults are unchanged')
+})
+test('strict TLS and existing oracle result families share the same failure publication',()=>withSummaryFixture(async f=>{
+ await fs.rm(join(f.home,'runs'),{recursive:true})
+ const paths=[join(f.home,'strict-tls',randomUUID(),randomUUID()),join(f.home,'oracles','delivery-'+randomUUID(),'browser-restored'),join(f.home,'oracles','fresh-runtime-'+randomUUID(),'browser-source')]
+ for(const [index,dir] of paths.entries()){
+  await fs.mkdir(dir,{recursive:true,mode:0o700})
+  await f.write(join(dir,'result.json'),{...f.result,format:index===0?'starter-strict-tls/v2':f.result.format,suite:index===0?'oidc-embedded':'embedded'})
+  await f.write(join(dir,'raw-result.json'),f.raw)
+ }
+ await f.publish();assert.equal(f.lines.length,3)
+ assert.deepEqual(f.lines.map(line=>JSON.parse(line).suite),['oidc-embedded','embedded','embedded'])
+}))
+test('real summary CLI is silent without allocated state and never exports parser errors',()=>withSummaryFixture(async f=>{
+ const {execFileSync}=await import('node:child_process')
+ const run=home=>execFileSync(process.execPath,['scripts/ci-failure-summary.mjs'],{encoding:'utf8',env:{...process.env,STARTER_PREVIEW_HOME:home}})
+ assert.equal(run(''),'')
+ const output=run(f.home).trim().split('\n');assert.equal(output.length,1);assert.equal(JSON.parse(output[0]).stage,'case-execution')
+ await fs.writeFile(join(f.dir,'result.json'),'PRIVATE_INVALID_JSON',{mode:0o600})
+ assert.equal(run(f.home),'CI failure summary unavailable for an attempt; private evidence retained.\n')
 }))
