@@ -44,7 +44,7 @@
         <label class="starter-control-label identity-reason">操作原因<input v-model="reason" class="starter-native-field" maxlength="500" required placeholder="例如：员工离职、忘记密码"></label>
         <div class="identity-actions-grid">
           <div><strong>{{ selected.enabled ? '停用 Starter 访问' : '启用 Starter 访问' }}</strong><p class="identity-hint">{{ selected.enabled ? '立即撤销该账号的全部会话；成员与分配保留。' : '恢复访问，原有成员与分配保留，需要重新登录。' }}</p><el-button :type="selected.enabled ? 'danger' : 'primary'" plain :loading="busy" @click="toggleAccount">{{ selected.enabled ? '停用访问' : '启用访问' }}</el-button></div>
-          <div v-if="selected.hasLocalPassword && localProvision() && canReset"><strong>重置临时密码</strong><p class="identity-hint">系统生成新的临时密码并撤销现有会话，本人首次登录须修改。</p><el-button :loading="busy" @click="resetPassword">生成新临时密码</el-button></div>
+          <div v-if="selected.hasLocalPassword && localProvision() && canReset && selected.id !== ownAccountId()"><strong>重置临时密码</strong><p class="identity-hint">系统生成新的临时密码并撤销现有会话，本人首次登录须修改。</p><el-button :loading="busy" @click="resetPassword">生成新临时密码</el-button></div>
           <div v-for="item in identities" :key="item.id"><strong>解绑 {{ providerName(item.providerId) }}</strong><p class="identity-hint">立即撤销此身份的会话；之后只能从本地账号发起双重验证重新关联。</p><el-button type="danger" plain :disabled="busy" @click="unlink(item)">解绑外部身份</el-button></div>
         </div>
       </IdentitySection>

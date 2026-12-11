@@ -106,6 +106,11 @@ func TestIssuerIsImmutableAndPolicyReasons(t *testing.T) {
 	if _, err := strict.Test(f.ctx, TestInput{Connection: f.conn}); access.ReasonCode(err) != "issuer_policy" || !errors.Is(err, oidcclient.ErrInvalid) {
 		t.Fatalf("plain-http loopback issuer under production policy: %v", err)
 	}
+	slash := f.conn
+	slash.Issuer += "/"
+	if _, err := f.s.Test(f.ctx, TestInput{Connection: slash}); access.ReasonCode(err) != "issuer_mismatch" || !errors.Is(err, oidcclient.ErrInvalid) {
+		t.Fatalf("issuer mismatch: %v", err)
+	}
 	broken := f.conn
 	broken.ClientSecret = ""
 	if _, err := f.s.Test(f.ctx, TestInput{Connection: broken}); access.ReasonCode(err) != "connection_invalid" {

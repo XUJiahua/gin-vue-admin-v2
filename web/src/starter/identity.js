@@ -19,6 +19,7 @@ const identityErrors = Object.freeze({
   role_in_use: '仍有成员持有此角色，不能删除。请先移除这些成员的该角色，或改为停用角色。',
   role_name_taken: '本租户已有同名角色，请换一个名称。',
   unlink_last_login: '解绑后该账号将没有可用的登录方式，而它仍属于租户或持有平台角色。请先为它设置其他登录方式。',
+  self_reset: '不能重置自己的密码。请在“我的账号”中修改密码。',
   tenant_id_taken: '租户 ID 已存在，请重试创建。',
   search_length: '请输入 2–100 个字符后再搜索',
   range_invalid: '所选数据范围不被该权限支持，请重新选择。',

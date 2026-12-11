@@ -135,6 +135,10 @@ func Discover(ctx context.Context, c Connection, httpClient *http.Client, check 
 		return m, "", ErrIssuerPolicy
 	}
 	provider, err := core.NewProvider(core.ClientContext(ctx, httpClient), c.Issuer)
+	var mismatch *core.IssuerMismatchError
+	if errors.As(err, &mismatch) {
+		return m, "", ErrIssuerMismatch
+	}
 	if err != nil {
 		return m, "", ErrUnreachable
 	}

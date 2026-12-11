@@ -2,6 +2,7 @@ package identityadmin
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -145,7 +146,37 @@ func (s *Service) names(ctx context.Context, table, column, where string, ids []
 	return out, err
 }
 
+// projectSnapshots narrows stored before/after evidence to what the caller may read.
+// The database keeps the complete record. Tenant role definitions need roles.read;
+// tenant-defined role names restored by a platform appointment are reduced to a count
+// unless the caller reads roles in that tenant.
+func projectSnapshots(tenant string, effective map[string]string, rows []AuditView) {
+	readsRoles := tenant != "" && effective["roles.read"] != ""
+	for i := range rows {
+		r := &rows[i]
+		if strings.HasPrefix(r.Action, "role.") && !readsRoles {
+			r.BeforeJSON, r.AfterJSON = "", ""
+			continue
+		}
+		if readsRoles || !strings.Contains(r.AfterJSON, `"restoredRoles"`) {
+			continue
+		}
+		var after map[string]any
+		if json.Unmarshal([]byte(r.AfterJSON), &after) != nil {
+			r.AfterJSON = ""
+			continue
+		}
+		if roles, ok := after["restoredRoles"].([]any); ok {
+			delete(after, "restoredRoles")
+			after["restoredRoleCount"] = len(roles)
+		}
+		raw, _ := json.Marshal(after)
+		r.AfterJSON = string(raw)
+	}
+}
+
 func (s *Service) labelAudit(ctx context.Context, tenant string, effective map[string]string, rows []AuditView) error {
+	projectSnapshots(tenant, effective, rows)
 	accounts, members, ids := []string{}, []string{}, map[string][]string{}
 	for i := range rows {
 		if id, err := access.SubjectUUID(rows[i].Actor); err == nil {

@@ -1,12 +1,14 @@
 package identityadmin
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
 	"unicode"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/access"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identitystore"
 )
 
 func TestTenantSlugIsReadableAndValid(t *testing.T) {
@@ -149,5 +151,47 @@ func TestReasonCodesForConflictsAndSearch(t *testing.T) {
 	must(t, err)
 	if len(rows) != 1 || rows[0].Username == nil || *rows[0].Username != "platform" {
 		t.Fatalf("platform username search: %+v", rows)
+	}
+}
+
+func TestSelfResetIsRefused(t *testing.T) {
+	f := setup(t)
+	_, err := f.s.ResetPassword(ctx(f.platform), f.platform.ID, ResetPasswordInput{Version: f.platform.Version, Reason: "self"})
+	if access.ReasonCode(err) != "self_reset" || !errors.Is(err, access.ErrForbidden) {
+		t.Fatalf("self reset: %v", err)
+	}
+}
+
+func TestAuditSnapshotsFollowRoleVisibility(t *testing.T) {
+	f := setup(t)
+	// Pause the limited member, then appoint it owner: the restored custom role is recorded.
+	m := f.member(f.limited)
+	_, err := f.s.SetMember(ctx(f.owner), "alpha", m.ID, MemberStateInput{Version: m.Version, AssignmentVersion: m.AssignmentVersion, Enabled: false, Reason: "pause"}, false)
+	must(t, err)
+	var tenant TenantView
+	must(t, f.db.Table("starter_tenants").Where("id='alpha'").Take(&tenant.Tenant).Error)
+	_, err = f.s.PlatformAppoint(ctx(f.platform), "alpha", true, AppointmentInput{AccountID: f.limited.ID, TenantVersion: tenant.Version, Reason: "restore"})
+	must(t, err)
+	whole := func(rows []AuditView) string { raw, _ := json.Marshal(rows); return string(raw) }
+	platformRows, err := f.s.AuditEvents(ctx(f.platform), "", AuditFilter{Action: "tenant.owner.platform.assign"}, 25, 0)
+	must(t, err)
+	if len(platformRows) != 1 || strings.Contains(whole(platformRows), f.limitedRole.Name) || !strings.Contains(platformRows[0].AfterJSON, `"restoredRoleCount":1`) {
+		t.Fatalf("platform saw tenant role names: %s", whole(platformRows))
+	}
+	ownerRows, err := f.s.AuditEvents(ctx(f.owner), "alpha", AuditFilter{Action: "tenant.owner.platform.assign"}, 25, 0)
+	must(t, err)
+	if len(ownerRows) != 1 || !strings.Contains(ownerRows[0].AfterJSON, f.limitedRole.Name) {
+		t.Fatalf("role reader lost evidence: %s", whole(ownerRows))
+	}
+	_, err = f.s.SaveRole(ctx(f.owner), "alpha", "", RoleInput{Name: "审计只读", Enabled: true, Permissions: map[string]string{"audit.read": "tenant"}, Reason: "audit only"}, false)
+	must(t, err)
+	var role identitystore.Role
+	must(t, f.db.Where("tenant_id='alpha' AND name='审计只读'").Take(&role).Error)
+	_, err = f.s.AddMember(ctx(f.owner), "alpha", AddMemberInput{AccountID: f.target.ID, RoleIDs: []string{role.ID}, Reason: "auditor"})
+	must(t, err)
+	rows, err := f.s.AuditEvents(ctx(f.target), "alpha", AuditFilter{}, 100, 0)
+	must(t, err)
+	if text := whole(rows); strings.Contains(text, f.limitedRole.Name) || strings.Contains(text, "projects.read") {
+		t.Fatalf("audit-only caller saw role definitions: %s", text)
 	}
 }

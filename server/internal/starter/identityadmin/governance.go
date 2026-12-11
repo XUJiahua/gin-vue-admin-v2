@@ -247,6 +247,11 @@ func (s *Service) ResetPassword(ctx context.Context, id string, in ResetPassword
 	if _, err := s.require(ctx, s.db, "", "platform.accounts.read", "platform.accounts.resetPassword"); err != nil {
 		return TemporaryPasswordResult{}, err
 	}
+	// Resetting revokes every session of the account, so a self reset would end the
+	// caller's session before the one-time result can be saved. Use change-password.
+	if actor, _ := accountID(ctx); actor == id {
+		return TemporaryPasswordResult{}, access.Because("self_reset", access.ErrForbidden)
+	}
 	password, err := TemporaryPassword()
 	if err != nil {
 		return TemporaryPasswordResult{}, err
