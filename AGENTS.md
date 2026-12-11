@@ -45,6 +45,7 @@ acceptance criteria and a concise status record; do not create extra process doc
   the next candidate; never stop another task's processes.
 - After a failure, diagnose it and pass the smallest relevant reproduction before
   repeating full verification. Do not use repeated full runs as a substitute for diagnosis.
+  Diagnostic `ci-lanes:` partial CI is never merge evidence; see `docs/starter/testing.md`.
 - Prefer existing verification entry points and parameterized commands. Avoid per-SHA
   copies of controllers, polling loops, duplicate reports or new orchestration layers
   unless an acceptance criterion requires them. Use completion notifications when available.
