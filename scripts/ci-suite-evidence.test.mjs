@@ -266,7 +266,7 @@ test('credential-like Expected Received Locator and assertion values are replace
  const values=[
   'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJwcml2YXRlIn0.c2lnbmF0dXJl','Bearer abc.def','"Authorization: Bearer xyz"',
   'postgres://app:hunter2@db/app','"https://user:pw@example.com/x"','host=db user=app password=hunter2 dbname=app','app:pw@tcp(db:3306)/app',
-  '"Cookie: sid=abc"','"starter_session=abc"','"/home/runner/.local/state/starter-preview/runs/x"','"/private/tmp/starter-dev.x/starter.sqlite"','"/Users/someone/x"','"C:\\\\Users\\\\x"',
+  '"Cookie: sid=abc"','"'+failureCookies[2]+'=abc"','"/home/runner/.local/state/starter-preview/runs/x"','"/private/tmp/starter-dev.x/starter.sqlite"','"/Users/someone/x"','"C:\\\\Users\\\\x"',
   '"a1B2c3D4e5F6g7H8i9J0k1L2m3"','"6f1c2b0e-4c7d-4a43-9e0b-2f5d6c7a8b9c"','"127.0.0.1:18891"','"db.internal:5432"','"postgres.svc.cluster.local"','"[::1]:443"','"someone@example.com"','"opens foo.xyz"','"listens on :18910"',
  ]
  for(const value of values){
