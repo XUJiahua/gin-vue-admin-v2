@@ -42,7 +42,9 @@ try{
   ['leaving attachments while an upload is pending stops the remaining queue','attachments','fault-injected-live'],
   ['returning from a pending detail keeps the shared list usable','frontend-integration','mocked'],
   ['unknown upload locks new uploads and stops the remaining files until outcome review','attachments','fault-injected-live'],
-  ['workspace New shortcut opens the editor once and drops the flag','customers','live']
+  ['workspace New shortcut opens the editor once and drops the flag','customers','live'],
+  ['foreign tenant notice names the opened space, closes to the main region and clears on navigation','frontend-integration','mocked'],
+  ['a cancelled foreign-tenant navigation leaves no notice for the next navigation','frontend-integration','mocked']
  ].sort(byTitle),'unexpected additions or provenance in original-suite inventory')
  assert.equal(rows.length+additional.length,current.cases.length);result={format:'starter-case-migration/v1',status:'passed',scope:'discovery-only; no live test PASS implied',baseline:old.source.commit,source:current.source.commit,oldInventorySHA256:old.rawSHA256,newInventorySHA256:current.rawSHA256,denominator:rows.length,rows,additionalDenominator:additional.length,additional}
  const identity=rows=>rows.map(({file,title,oldCaseId,newCaseId,project})=>({file,title,oldCaseId,newCaseId,project}));assert.deepEqual(identity(rows),identity(expected.rows),'original case IDs/projects differ from reviewed map')

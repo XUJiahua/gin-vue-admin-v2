@@ -61,7 +61,7 @@ func (s *Service) SetPlatformAssignments(ctx context.Context, id string, in Plat
 		}
 		if len(in.RoleIDs) > 0 {
 			if !a.Enabled {
-				return access.ErrConflict
+				return access.Because("account_disabled", access.ErrConflict)
 			}
 			r, err := s.role(tx, "", in.RoleIDs[0])
 			if err != nil {

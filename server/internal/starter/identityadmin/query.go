@@ -45,8 +45,11 @@ type SearchAccount struct {
 // memberships, global state, login credentials or provider identity identifiers.
 func (s *Service) SearchAccounts(ctx context.Context, tenant, q string, limit, offset int) ([]SearchAccount, error) {
 	out := []SearchAccount{}
-	if !access.ValidTenant(tenant) || !text(q, 2, 100) || !validPage(limit, offset) {
+	if !access.ValidTenant(tenant) || !validPage(limit, offset) {
 		return out, access.ErrInvalid
+	}
+	if !text(q, 2, 100) {
+		return out, access.Because("search_length", access.ErrInvalid)
 	}
 	if _, err := s.require(ctx, s.db, tenant, "accounts.search", "members.read", "members.manage"); err != nil {
 		return out, err
@@ -58,21 +61,34 @@ func (s *Service) SearchAccounts(ctx context.Context, tenant, q string, limit, o
 
 type AccountView struct {
 	identitystore.Account
-	HasLocalPassword bool `json:"hasLocalPassword"`
-	Bare             bool `json:"bare"`
+	// Username is the local credential name; only platform account readers see it.
+	Username         *string `json:"username"`
+	HasLocalPassword bool    `json:"hasLocalPassword"`
+	Bare             bool    `json:"bare"`
 }
+
+const localUsernameSQL = `(SELECT c.username FROM starter_password_credentials c WHERE c.account_id=a.id AND c.username IS NOT NULL)`
 
 func (s *Service) Accounts(ctx context.Context, q string, limit, offset int) ([]AccountView, error) {
 	out := []AccountView{}
-	if !validPage(limit, offset) || (q != "" && !text(q, 2, 100)) {
+	if !validPage(limit, offset) {
 		return out, access.ErrInvalid
+	}
+	if q != "" && !text(q, 2, 100) {
+		return out, access.Because("search_length", access.ErrInvalid)
 	}
 	if _, err := s.require(ctx, s.db, "", "platform.accounts.read"); err != nil {
 		return out, err
 	}
-	db := s.db.WithContext(ctx).Table("starter_accounts a").Select(`a.*,` + emailUnverifiedSQL + ` AS email_unverified,EXISTS(SELECT 1 FROM starter_password_credentials c WHERE c.account_id=a.id AND c.username IS NOT NULL) AS has_local_password,
+	db := s.db.WithContext(ctx).Table("starter_accounts a").Select(`a.*,` + emailUnverifiedSQL + ` AS email_unverified,` + localUsernameSQL + ` AS username,EXISTS(SELECT 1 FROM starter_password_credentials c WHERE c.account_id=a.id AND c.username IS NOT NULL) AS has_local_password,
  NOT EXISTS(SELECT 1 FROM starter_tenant_members m WHERE m.account_id=a.id) AND NOT EXISTS(SELECT 1 FROM starter_platform_assignments x WHERE x.account_id=a.id) AS bare`)
-	err := searchQuery(db, q).Order("a.id").Limit(limit).Offset(offset).Scan(&out).Error
+	if q != "" {
+		// Platform account readers administer local credentials, so the platform
+		// directory (only) also matches the local username. Tenant search does not.
+		pattern := searchLiteral(q)
+		db = db.Where("(LOWER(a.display_name) LIKE ? ESCAPE '!' OR (NOT "+emailUnverifiedSQL+" AND LOWER(a.email) LIKE ? ESCAPE '!') OR LOWER("+localUsernameSQL+") LIKE ? ESCAPE '!')", pattern, pattern, pattern)
+	}
+	err := db.Order("a.id").Limit(limit).Offset(offset).Scan(&out).Error
 	return out, err
 }
 func (s *Service) Account(ctx context.Context, id string) (AccountView, error) {
@@ -85,6 +101,9 @@ func (s *Service) Account(ctx context.Context, id string) (AccountView, error) {
 	}
 	if err := s.db.WithContext(ctx).Table("starter_accounts a").Select("a.*,"+emailUnverifiedSQL+" AS email_unverified").Where("a.id=?", id).Take(&out.Account).Error; err != nil {
 		return out, access.ErrNotFound
+	}
+	if err := s.db.WithContext(ctx).Raw("SELECT username FROM starter_password_credentials WHERE account_id=? AND username IS NOT NULL", id).Scan(&out.Username).Error; err != nil {
+		return out, err
 	}
 	var n int64
 	if err := s.db.Model(&identitystore.PasswordCredential{}).Where("account_id=? AND username IS NOT NULL", id).Count(&n).Error; err != nil {
@@ -142,6 +161,8 @@ type MemberView struct {
 	Email          *string  `json:"email"`
 	RoleIDs        []string `json:"roleIds"`
 	CanChangeState bool     `json:"canChangeState"`
+	// Presentation of the platform assigner, under the tenant directory disclosure rules.
+	PlatformAppointedByLabel *Label `json:"platformAppointedByLabel,omitempty" gorm:"-"`
 }
 
 func (s *Service) Members(ctx context.Context, tenant string, limit, offset int) ([]MemberView, error) {
@@ -159,6 +180,23 @@ func (s *Service) Members(ctx context.Context, tenant string, limit, offset int)
 	}
 	// Role IDs are local authorization data; members.read alone must not expose
 	// allocation details. The assignments endpoint independently checks all keys.
+	assigners := []string{}
+	for _, m := range out {
+		if m.PlatformAppointedBy != nil {
+			assigners = append(assigners, *m.PlatformAppointedBy)
+		}
+	}
+	labels, _, err := s.people(ctx, tenant, effective, assigners, nil)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		if by := out[i].PlatformAppointedBy; by != nil {
+			if l, ok := labels[*by]; ok {
+				out[i].PlatformAppointedByLabel = &l
+			}
+		}
+	}
 	allowed := s.Require(ctx, s.db, tenant, "assignments.read", "members.read", "roles.read") == nil
 	actor, _ := accountID(ctx)
 	for i := range out {

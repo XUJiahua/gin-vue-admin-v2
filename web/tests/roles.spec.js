@@ -34,9 +34,9 @@ test('real role matrix, first member, explicit binding and immediate revocation 
   await dialog.getByRole('button', { name: '添加成员', exact: true }).click()
   await expect(dialog).toBeHidden()
   const c = await browser.newContext({ locale: 'zh-CN', baseURL: new URL(page.url()).origin }), peer = await c.newPage()
-  const restricted = await json(c.request, '/api/base/login', {}, 'post', { username: account.username, password: process.env.STARTER_E2E_PASSWORD || 'starter-e2e-password' })
+  const restricted = await json(c.request, '/api/base/login', {}, 'post', { username: account.username, password: account.temporaryPassword })
   const nextPassword = 'browser-formal-role-password'
-  await json(c.request, '/api/starter/auth/change-password', { 'x-token': restricted.token }, 'post', { currentPassword: process.env.STARTER_E2E_PASSWORD || 'starter-e2e-password', newPassword: nextPassword })
+  await json(c.request, '/api/starter/auth/change-password', { 'x-token': restricted.token }, 'post', { currentPassword: account.temporaryPassword, newPassword: nextPassword })
   const local = await json(c.request, '/api/base/login', {}, 'post', { username: account.username, password: nextPassword })
   await peer.addInitScript(token => localStorage.setItem('token', token), local.token)
   await peer.goto('/#/starter/projects?tenant=alpha')

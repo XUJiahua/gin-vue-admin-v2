@@ -28,7 +28,9 @@ export async function createRole(request, headers, name, permissions = { 'projec
 }
 export async function freshAccount(page, headers, stem) {
   const username = `browser.${stem}.${Date.now().toString(36)}`
-  const account = await json(page.request, `${tenantBase}/accounts`, headers, 'post', { username, displayName: username, email: `${username}@example.test`, temporaryPassword: fixturePassword(), reason: 'disposable browser acceptance' })
+  const account = await json(page.request, `${tenantBase}/accounts`, headers, 'post', { username, displayName: username, email: `${username}@example.test`, reason: 'disposable browser acceptance' })
+  // The server generates the temporary password and returns it once.
+  expect(account.temporaryPassword).toMatch(/^.{24}$/)
   return { ...account, username }
 }
 export async function addThroughUI(page, account, roleName) {

@@ -51,12 +51,19 @@ var blockedCIDRs = []string{
 	"::/128", "::1/128", "::ffff:0:0/96", "64:ff9b::/96", "64:ff9b:1::/48", "100::/64", "2001::/23", "2001:db8::/32", "2002::/16", "fc00::/7", "fe80::/10", "ff00::/8",
 }
 
+var blockedPrefixes = func() []netip.Prefix {
+	out := make([]netip.Prefix, len(blockedCIDRs))
+	for i, s := range blockedCIDRs {
+		out[i] = netip.MustParsePrefix(s)
+	}
+	return out
+}()
+
 func blocked(ip netip.Addr) bool {
 	if !ip.IsValid() || !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
 		return true
 	}
-	for _, s := range blockedCIDRs {
-		p := netip.MustParsePrefix(s)
+	for _, p := range blockedPrefixes {
 		if p.Contains(ip) {
 			return true
 		}

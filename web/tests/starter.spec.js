@@ -45,6 +45,7 @@ test('authenticated owner CRUD and tenant switch', async ({ page }) => {
   await expect(page.getByText('暂无记录')).toBeVisible()
   await expect(page.getByRole('dialog')).not.toBeVisible()
   await page.getByRole('combobox', { name: '当前空间' }).selectOption('beta')
+  await expect(page).toHaveURL(/[?&]tenant=beta(&|$)/)
   await page.getByRole('navigation', { name: '业务导航' }).getByRole('link', { name: '项目管理', exact: true }).click()
   await expect(page.getByRole('cell', { name: 'Beta confidential', exact: true })).toBeVisible()
   await expect(page.getByText('Bob private')).toHaveCount(0)

@@ -59,7 +59,7 @@ func (s *Service) Unlink(ctx context.Context, account, identityID string, in Unl
 				return err
 			}
 			if count > 0 {
-				return access.ErrConflict
+				return access.Because("unlink_last_login", access.ErrConflict)
 			}
 			if err := tx.Model(&a).Update("enabled", false).Error; err != nil {
 				return err

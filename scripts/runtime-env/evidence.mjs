@@ -7,7 +7,9 @@ const cookieNames=[sessionCookieName(false),sessionCookieName(true),retiredContr
 const cookiePattern=new RegExp('(?:'+cookieNames.map(value=>value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')=[^;\\s]+')
 export function secretValues(environment,{strict=false}={}){
  const values=[]
- const pattern=strict?/(?:^|_)(?:PASSWORD|SECRET|KEY|TOKEN|DSN|COOKIE|AUTHORIZATION|DATABASE_URL)(?:_|$)/i:/(?:^|_)(?:PASSWORD|SECRET|KEY|TOKEN|DSN)(?:_|$)/
+ // Strict (public summary) mode also covers credential-bearing names without the usual
+ // keywords, e.g. KEYCLOAK_ADMIN / *_ADMIN_USERNAME, *_CREDENTIALS, *_PRIVATE_*, *_PASSWD.
+ const pattern=strict?/(?:^|_)(?:PASSWORD|PASSWD|PASSPHRASE|SECRET|KEY|TOKEN|DSN|COOKIE|AUTHORIZATION|DATABASE_URL|ADMIN|CREDENTIALS?|PRIVATE)(?:_|$)/i:/(?:^|_)(?:PASSWORD|SECRET|KEY|TOKEN|DSN)(?:_|$)/
  const minimum=strict?1:16
  for(const [key,value] of Object.entries(environment))if(pattern.test(key)&&typeof value==='string'&&value.length>=minimum){
   values.push(value)
@@ -33,7 +35,10 @@ export function publicFailureText(value,secrets,{message=false}={}){
  // have been destroyed. Only value-free reporter headers are public messages.
  const matcher='to(?:Be|Equal|StrictEqual|BeVisible|BeHidden|BeEnabled|BeDisabled|BeChecked|HaveText|ContainText|HaveValue|HaveCount|HaveTitle|HaveURL|BeTruthy|BeFalsy|BeNull|BeDefined|BeUndefined|Contain|Match|MatchObject|HaveLength|Throw)'
  if(message&&!new RegExp('^(?:(?:Error: )?expect\\((?:received|locator|page)\\)(?:\\.not)?\\.'+matcher+'\\((?:expected)?\\)(?: failed)?|(?:TimeoutError: )?(?:page|locator)\\.(?:click|fill|check|uncheck|press|goto|waitFor|waitForURL): Timeout [0-9]+ms exceeded\\.)$').test(line))return '[redacted]'
- if(!message&&!/^[\p{L}\p{N} .,:;!?()_-]+$/u.test(line))return '[redacted]'
+ // Titles and suite names come from committed test source, which is trusted not to
+ // embed credentials; still refuse host names, IP addresses and ports so a title cannot
+ // publish infrastructure locations (e.g. 203.0.113.9:8443, idp.example.test).
+ if(!message&&(!/^[\p{L}\p{N} .,:;!?()_-]+$/u.test(line)||/[A-Za-z0-9-]\.[A-Za-z0-9]|:\d/.test(line)))return '[redacted]'
  return Array.from(line).slice(0,300).join('')
 }
 export async function publishServiceLogs(d,evidence,secrets){
