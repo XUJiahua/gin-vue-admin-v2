@@ -65,6 +65,7 @@ test('mapped legacy bytes stay private; owner uploads, downloads, renames, revok
   expect((await page.request.get(`/api/starter/tenants/alpha/attachments/${created.id}/content`, { headers: await headers(page) })).status()).toBe(404)
   const select = page.getByRole('combobox', { name: '当前空间' })
   await select.selectOption('beta')
+  await expect(page).toHaveURL(/tenant=beta/)
   await page.getByRole('navigation', { name: '业务导航' }).getByRole('link', { name: '业务附件', exact: true }).click()
   await expect(row(page, 'Beta attachment.txt')).toBeVisible()
   await expect(row(page, 'Imported private.txt')).toHaveCount(0)

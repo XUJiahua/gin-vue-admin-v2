@@ -2,7 +2,7 @@ import { reactive } from 'vue'
 import request, { clientEvents } from '@/api/starter/client'
 import { session } from './session'
 import { nextView } from './modules/registry'
-export const application = reactive({ context: null, tenant: '', status: 'initial', error: '', location: '', view: '', dirty: false, tabs: [] })
+export const application = reactive({ context: null, tenant: '', status: 'initial', error: '', location: '', view: '', dirty: false, tabs: [], notice: '' })
 let pending = null
 let sequence = 0
 export function tenantRange(context = application.context) {
@@ -17,7 +17,7 @@ function validate(me, capabilities) {
 }
 export function clearContext() {
   sequence++; pending = null
-  Object.assign(application, { context: null, tenant: '', status: 'initial', error: '', location: '', view: '', dirty: false, tabs: [] })
+  Object.assign(application, { context: null, tenant: '', status: 'initial', error: '', location: '', view: '', dirty: false, tabs: [], notice: '' })
 }
 export function refreshContext() {
   if (session.reconcile()) clearContext()

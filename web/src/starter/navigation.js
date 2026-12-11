@@ -1,12 +1,13 @@
 import { watch } from 'vue'
 import { t } from './locale'
 import { session } from './session'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import { application, chooseTenant, commitNavigation, refreshContext } from './context'
 import { pages } from './modules'
 import { allowedTabs, canEnter } from './modules/registry'
 import { discardOptions, pauseForModal } from './presentation'
 let navigationSeq = 0
+let pendingNotice = ''
 let confirmation = null
 let cancelConfirmation = null
 const proposals = new WeakMap()
@@ -44,7 +45,7 @@ export function installApplicationNavigation(router) {
       // Say so instead of silently switching; the redirect happens before any page request.
       if (typeof to.query.tenant === 'string' && to.query.tenant) {
         const actual = application.context?.capabilities.spaces.find(space => tenant ? space.tenantId === tenant : space.kind === 'platform')?.displayName || t('nav.home')
-        ElMessage({ type: 'warning', message: t('nav.tenantSwitched', { requested: to.query.tenant.slice(0, 100), actual }), duration: 8000, showClose: true, grouping: true })
+        pendingNotice = t('nav.tenantSwitched', { requested: to.query.tenant.slice(0, 100), actual })
       }
       return { path: to.path, query: { ...to.query, tenant: tenant || undefined }, replace: true }
     }
@@ -63,6 +64,8 @@ export function installApplicationNavigation(router) {
   })
   router.afterEach((to, from, failure) => {
     if (!failure && to.meta.starterBusiness) commitNavigation(to, proposals.get(to) ?? chooseTenant(to))
+    // The notice belongs to the one redirected navigation; any later navigation clears it.
+    if (!failure) { application.notice = pendingNotice; pendingNotice = '' }
   })
 }
 export function pageStatus(route) {
