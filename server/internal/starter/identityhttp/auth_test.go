@@ -80,6 +80,18 @@ func TestCookiePrecedenceOriginAndRestrictedBoundary(t *testing.T) {
 	if got := request("GET", "/api/protected", formal.Token, "", "", ""); got.Code != 204 {
 		t.Fatal(got.Code)
 	}
+	for _, attempt := range []struct{ body, code string }{
+		{`{"currentPassword":"wrong-password-value","newPassword":"different-password-123!"}`, "invalid_current_password"},
+		{`{"currentPassword":"formal-test-password-456!","newPassword":"formal-test-password-456!"}`, "password_unchanged"},
+	} {
+		got := request("POST", "/api/starter/auth/change-password", formal.Token, "", "", attempt.body)
+		if got.Code != 400 || !strings.Contains(got.Body.String(), `"identityCode":"`+attempt.code+`"`) {
+			t.Fatal("input error contract", got.Code, got.Body.String())
+		}
+		if live := request("GET", "/api/protected", formal.Token, "", "", ""); live.Code != 204 {
+			t.Fatal("input error lost session", live.Code)
+		}
+	}
 	for _, cookie := range []string{identitystore.SecureCookiePrefix + identitystore.OIDCCookieName + "=invalid", identitystore.SecureCookiePrefix + identitystore.OIDCCookieName + "=", identitystore.SecureCookiePrefix + identitystore.OIDCCookieName + "=one; " + identitystore.SecureCookiePrefix + identitystore.OIDCCookieName + "=two"} {
 		if got := request("GET", "/api/protected", formal.Token, cookie, "", ""); got.Code != 401 {
 			t.Fatal("external cookie fell back to header", got.Code)

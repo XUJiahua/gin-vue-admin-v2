@@ -404,6 +404,14 @@ func TestRealOPRefreshLeaseConcurrentLogoutWins(t *testing.T) {
 func TestRealOPExplicitLinkPurposeAndTombstone(t *testing.T) {
 	f := setup(t, true)
 	ctx := f.localContext()
+	if _, e := f.auth.Start(ctx, f.rows[0].ID, "link", "incorrect-password"); !errors.Is(e, passwordauth.ErrInvalidCurrentPassword) {
+		t.Fatal("wrong reauthentication classification", e)
+	}
+	var count int64
+	must(t, f.db.Model(&identitystore.Session{}).Where("token_hash=?", identity.Authentication(ctx).SessionHash).Count(&count).Error)
+	if count != 1 {
+		t.Fatal("wrong reauthentication removed local session")
+	}
 	start, e := f.auth.Start(ctx, f.rows[0].ID, "link", newPassword)
 	must(t, e)
 	code := f.code(start, 0)
@@ -576,3 +584,52 @@ func TestConcurrentProvidersCannotRemoveLastAdministratorLogin(t *testing.T) {
 		t.Fatal("provider disable rollback did not preserve login path")
 	}
 }
+
+func TestExternalEmailVerificationControlsDirectoryMatching(t *testing.T) {
+	f := setup(t, true)
+	result := f.login(0)
+	session := f.row(result.Token)
+	_, e := f.admin.CreateTenant(f.ctx, identityadmin.TenantInput{ID: "email-test", DisplayName: "Email test", InitialOwnerAccountID: f.platform.ID, Reason: "directory fixture"})
+	must(t, e)
+	for _, verified := range []*bool{nil, ptrBool(false), ptrBool(true)} {
+		must(t, identitystore.Locked(context.Background(), f.db, func(tx *gorm.DB) error {
+			if e := tx.Model(&identitystore.ExternalIdentity{}).Where("id=?", *session.ExternalIdentityID).Update("external_email_verified", verified).Error; e != nil {
+				return e
+			}
+			return identityadmin.ProjectProfile(tx, session.AccountID)
+		}))
+		expected := 0
+		if verified != nil && *verified {
+			expected = 1
+		}
+		platform, e := f.admin.Accounts(f.ctx, "same@fixture.test", 100, 0)
+		must(t, e)
+		tenant, e := f.admin.SearchAccounts(f.ctx, "email-test", "same@fixture.test", 100, 0)
+		must(t, e)
+		if len(platform) != expected || len(tenant) != expected {
+			t.Fatal("unverified email directory match", len(platform), len(tenant), expected)
+		}
+		byName, e := f.admin.Accounts(f.ctx, "外部", 100, 0)
+		must(t, e)
+		if len(byName) != 1 || byName[0].EmailUnverified != (expected == 0) {
+			t.Fatal("profile projection missing verification status", byName)
+		}
+		byNameTenant, e := f.admin.SearchAccounts(f.ctx, "email-test", "外部", 100, 0)
+		must(t, e)
+		if len(byNameTenant) != 1 || byNameTenant[0].EmailUnverified != (expected == 0) {
+			t.Fatal("directory projection missing verification status")
+		}
+		selfCtx := identity.WithPrincipal(context.Background(), identity.GVA(session.AccountID))
+		self, e := f.admin.Self(selfCtx)
+		must(t, e)
+		if self.Account.EmailUnverified != (expected == 0) {
+			t.Fatal("self projection missing verification status")
+		}
+		detail, e := f.admin.Account(f.ctx, session.AccountID)
+		must(t, e)
+		if detail.EmailUnverified != (expected == 0) {
+			t.Fatal("detail projection missing verification status")
+		}
+	}
+}
+func ptrBool(v bool) *bool { return &v }

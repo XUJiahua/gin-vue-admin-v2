@@ -727,3 +727,16 @@ safeurl兼容性已核对源码：URL检查在WrappedClient.Do、建连检查在
 }
 ```
 <!-- end-starter-retired-identifiers -->
+
+## 15. 独立评审后确认的收敛规则（2026-12-11）
+
+本节补充第5节认证、第7节页面及第12节验收，不改变权限矩阵或schema。
+
+- 首登临时密码和正式密码修改均拒绝新密码与当前密码相同：HTTP400、`identityCode=password_unchanged`，就地提示“新密码不能与当前密码（含临时密码）相同”。拒绝不写凭据、不撤会话。
+- 已认证会话的改密/添加外部登录近期复验，当前密码错误为HTTP400、`identityCode=invalid_current_password`，页面显示“当前密码不正确”，保留表单、所选provider和会话。登录/真正会话失效、外部Cookie失效仍401，不允许回退。首登会话仍受限，不能用/me访问正式数据。
+- 账号显示名和邮箱取最新成功外部登录/关联的已验证ID token快照（按profile_seen_at、身份ID排序）；“ID token已验证”不等于“邮箱已验证”。外部邮箱只有对应`email_verified=true`才参与平台账号目录和租户添加成员的邮箱搜索匹配。false、缺失或非布尔值视作未验证；仍可按显示名找到账号，邮箱展示标“未验证”，不能据此自动关联。各provider字段映射照旧；本地管理员录入邮箱没有IdP验证声明，保持可搜索，不冒称外部已验证。解绑后重新投影剩余最新绑定快照。验证标记为查询投影，不新增数据库列。
+- 平台指派停用成员为所有者会恢复其既有暂停分配；同事务`tenant.owner.platform.assign`审计的after含`restoredRoles`（恢复生效的自定义角色ID、名称，按ID排序，未恢复为空数组）。停用角色不因成员恢复而启用；审计失败整体回滚。
+- `verify.sh`无`STARTER_TEST_POSTGRES_DSN`时显式列“NOT RUN”：PG compound snapshot/barrier、并发最后所有者、runtime-role grants/readiness，不将SQLite结果算作PG通过；专用CI命令/执行保持。
+- 退役标识符词法守卫追踪capabilities别名、别名链和解构读取，带真实CLI别名变异负控。它仍不是语义安全分析器，运行时v4协议校验与源码评审不可替代。
+
+新增验收AC32–37及本轮范围/排除/验证见[需求记录](../../aiDoc/memory/business/active/starter-identity-tenancy-redesign.md)。其余评审P2仅后续草稿，不混入本轮修复。

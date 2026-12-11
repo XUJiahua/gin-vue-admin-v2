@@ -2,6 +2,7 @@ package identityadmin
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 
@@ -375,5 +376,40 @@ func TestPlatformAuditIncludesExplicitTenantGovernanceOnly(t *testing.T) {
 	must(t, err)
 	if len(rows) != 3 {
 		t.Fatalf("tenant lost governance history: %+v", rows)
+	}
+}
+
+func TestPlatformAppointmentAuditsRestoredCustomRoles(t *testing.T) {
+	f := setup(t)
+	m := f.member(f.limited)
+	paused, e := f.s.SetMember(ctx(f.owner), "alpha", m.ID, MemberStateInput{Enabled: false, Version: m.Version, AssignmentVersion: m.AssignmentVersion, Reason: "pause custom roles"}, false)
+	must(t, e)
+	// Audit failure must leave the member paused with no new owner assignment.
+	must(t, f.db.Callback().Create().Before("gorm:create").Register("test:appointment-audit", func(tx *gorm.DB) {
+		if tx.Statement.Table == "starter_identity_audit_events" {
+			tx.AddError(errors.New("audit failure"))
+		}
+	}))
+	_, e = f.s.PlatformAppoint(ctx(f.platform), "alpha", true, AppointmentInput{AccountID: f.limited.ID, TenantVersion: f.tenant.Version, Reason: "restore explicitly"})
+	if e == nil {
+		t.Fatal("audit failure committed appointment")
+	}
+	must(t, f.db.Callback().Create().Remove("test:appointment-audit"))
+	if f.member(f.limited).Enabled {
+		t.Fatal("audit rollback restored member")
+	}
+	restored, e := f.s.PlatformAppoint(ctx(f.platform), "alpha", true, AppointmentInput{AccountID: f.limited.ID, TenantVersion: f.tenant.Version, Reason: "restore explicitly"})
+	must(t, e)
+	if !restored.Enabled || restored.Version != paused.Version+1 {
+		t.Fatal("not restored")
+	}
+	var event struct{ AfterJSON string }
+	must(t, f.db.Table("starter_identity_audit_events").Where("action=? AND resource_id=?", "tenant.owner.platform.assign", m.ID).Take(&event).Error)
+	var after struct {
+		RestoredRoles []struct{ ID, Name string } `json:"restoredRoles"`
+	}
+	must(t, json.Unmarshal([]byte(event.AfterJSON), &after))
+	if len(after.RestoredRoles) != 1 || after.RestoredRoles[0].ID != f.limitedRole.ID || after.RestoredRoles[0].Name != f.limitedRole.Name {
+		t.Fatal("missing restored roles", event.AfterJSON)
 	}
 }

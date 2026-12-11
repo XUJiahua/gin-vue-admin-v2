@@ -139,7 +139,7 @@ func (s *Service) Start(ctx context.Context, providerID, purpose, password strin
 			return out, ErrUnauthenticated
 		}
 		if len(password) < 12 || len(password) > 72 || bcrypt.CompareHashAndPassword([]byte(credential.PasswordHash), []byte(password)) != nil {
-			return out, ErrUnauthenticated
+			return out, passwordauth.ErrInvalidCurrentPassword
 		}
 		flow.InitiatorAccountID = &id
 		flow.InitiatorSessionHash = &info.SessionHash

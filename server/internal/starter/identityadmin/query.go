@@ -20,19 +20,25 @@ func validPage(limit, offset int) bool {
 func searchLiteral(q string) string {
 	return "%" + strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(strings.ToLower(q)) + "%"
 }
+
+// Match ProjectProfile's deterministic latest bound snapshot. Local, administrator-
+// supplied email remains searchable; an external email needs affirmative proof.
+const emailUnverifiedSQL = `(a.profile_seen_at IS NOT NULL AND NOT COALESCE((SELECT i.external_email_verified FROM starter_external_identities i WHERE i.account_id=a.id AND i.link_state='bound' AND i.profile_seen_at IS NOT NULL ORDER BY i.profile_seen_at DESC,i.id DESC LIMIT 1),FALSE))`
+
 func searchQuery(db *gorm.DB, q string) *gorm.DB {
 	if q == "" {
 		return db
 	}
 	pattern := searchLiteral(q)
-	return db.Where("(LOWER(a.display_name) LIKE ? ESCAPE '!' OR LOWER(a.email) LIKE ? ESCAPE '!')", pattern, pattern)
+	return db.Where("(LOWER(a.display_name) LIKE ? ESCAPE '!' OR (NOT "+emailUnverifiedSQL+" AND LOWER(a.email) LIKE ? ESCAPE '!'))", pattern, pattern)
 }
 
 type SearchAccount struct {
-	AccountID   string  `json:"accountId"`
-	DisplayName *string `json:"displayName"`
-	Email       *string `json:"email"`
-	InTenant    bool    `json:"inTenant"`
+	EmailUnverified bool    `json:"emailUnverified"`
+	AccountID       string  `json:"accountId"`
+	DisplayName     *string `json:"displayName"`
+	Email           *string `json:"email"`
+	InTenant        bool    `json:"inTenant"`
 }
 
 // SearchAccounts deliberately exposes the global directory but never other tenant
@@ -45,7 +51,7 @@ func (s *Service) SearchAccounts(ctx context.Context, tenant, q string, limit, o
 	if _, err := s.require(ctx, s.db, tenant, "accounts.search", "members.read", "members.manage"); err != nil {
 		return out, err
 	}
-	db := s.db.WithContext(ctx).Table("starter_accounts a").Select("a.id AS account_id,a.display_name,a.email,EXISTS(SELECT 1 FROM starter_tenant_members m WHERE m.account_id=a.id AND m.tenant_id=?) AS in_tenant", tenant).Where("a.deleted_at IS NULL")
+	db := s.db.WithContext(ctx).Table("starter_accounts a").Select("a.id AS account_id,a.display_name,a.email,"+emailUnverifiedSQL+" AS email_unverified,EXISTS(SELECT 1 FROM starter_tenant_members m WHERE m.account_id=a.id AND m.tenant_id=?) AS in_tenant", tenant).Where("a.deleted_at IS NULL")
 	err := searchQuery(db, q).Order("a.id").Limit(limit).Offset(offset).Scan(&out).Error
 	return out, err
 }
@@ -64,7 +70,7 @@ func (s *Service) Accounts(ctx context.Context, q string, limit, offset int) ([]
 	if _, err := s.require(ctx, s.db, "", "platform.accounts.read"); err != nil {
 		return out, err
 	}
-	db := s.db.WithContext(ctx).Table("starter_accounts a").Select(`a.*,EXISTS(SELECT 1 FROM starter_password_credentials c WHERE c.account_id=a.id AND c.username IS NOT NULL) AS has_local_password,
+	db := s.db.WithContext(ctx).Table("starter_accounts a").Select(`a.*,` + emailUnverifiedSQL + ` AS email_unverified,EXISTS(SELECT 1 FROM starter_password_credentials c WHERE c.account_id=a.id AND c.username IS NOT NULL) AS has_local_password,
  NOT EXISTS(SELECT 1 FROM starter_tenant_members m WHERE m.account_id=a.id) AND NOT EXISTS(SELECT 1 FROM starter_platform_assignments x WHERE x.account_id=a.id) AS bare`)
 	err := searchQuery(db, q).Order("a.id").Limit(limit).Offset(offset).Scan(&out).Error
 	return out, err
@@ -77,7 +83,7 @@ func (s *Service) Account(ctx context.Context, id string) (AccountView, error) {
 	if _, err := s.require(ctx, s.db, "", "platform.accounts.read"); err != nil {
 		return out, err
 	}
-	if err := s.db.WithContext(ctx).Where("id=?", id).Take(&out.Account).Error; err != nil {
+	if err := s.db.WithContext(ctx).Table("starter_accounts a").Select("a.*,"+emailUnverifiedSQL+" AS email_unverified").Where("a.id=?", id).Take(&out.Account).Error; err != nil {
 		return out, access.ErrNotFound
 	}
 	var n int64
@@ -130,6 +136,7 @@ func (s *Service) Tenant(ctx context.Context, id string, platform bool) (identit
 }
 
 type MemberView struct {
+	EmailUnverified bool `json:"emailUnverified"`
 	identitystore.Member
 	DisplayName    *string  `json:"displayName"`
 	Email          *string  `json:"email"`
@@ -146,7 +153,7 @@ func (s *Service) Members(ctx context.Context, tenant string, limit, offset int)
 	if err != nil {
 		return out, err
 	}
-	err = s.db.WithContext(ctx).Table("starter_tenant_members m").Select("m.*,a.display_name,a.email").Joins("JOIN starter_accounts a ON a.id=m.account_id").Where("m.tenant_id=?", tenant).Order("m.id").Limit(limit).Offset(offset).Scan(&out).Error
+	err = s.db.WithContext(ctx).Table("starter_tenant_members m").Select("m.*,a.display_name,a.email,"+emailUnverifiedSQL+" AS email_unverified").Joins("JOIN starter_accounts a ON a.id=m.account_id").Where("m.tenant_id=?", tenant).Order("m.id").Limit(limit).Offset(offset).Scan(&out).Error
 	if err != nil {
 		return out, err
 	}

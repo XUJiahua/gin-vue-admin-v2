@@ -5,7 +5,7 @@ import { useRouter } from 'vue-router'
 import request from '@/api/starter/client'
 import { endStarterSession } from '@/api/starter/auth'
 import { session } from '@/starter/session'
-import { errorText } from '@/starter/page'
+import { identityErrorText } from '@/starter/identity'
 import { isUnknownMutation } from '@/starter/errors'
 import { clearContext } from '@/starter/context'
 import PasswordField from '@/components/starter/identity/PasswordField.vue'
@@ -17,7 +17,7 @@ async function submit() {
   if (newPassword.value !== confirmation.value) { error.value = '两次输入的新密码不一致'; return }
   busy.value = true; error.value = ''
   try { await request({ url: '/starter/auth/change-password', method: 'post', publicRequest: true, sessionOnly: true, data: { currentPassword: currentPassword.value, newPassword: newPassword.value } }); clear(); await session.authenticate(endStarterSession); clearContext(); await router.replace('/login?password=changed') }
-  catch (err) { unknown.value = isUnknownMutation(err); error.value = unknown.value ? '改密结果未知，请退出后用新密码重新登录核对；当前页面不会重试。' : errorText(err) }
+  catch (err) { unknown.value = isUnknownMutation(err); error.value = unknown.value ? '改密结果未知，请退出后用新密码重新登录核对；当前页面不会重试。' : identityErrorText(err) }
   finally { busy.value = false }
 }
 onUnmounted(clear)

@@ -55,8 +55,14 @@ func TestRestrictedPasswordSessionAndRotation(t *testing.T) {
 	if row.TokenHash == result.Token || row.Kind != "password_change" || time.Until(row.ExpiresAt) > 5*time.Minute {
 		t.Fatal("restricted storage or lifetime", row.Kind)
 	}
-	if e = s.ChangePassword(restricted, "wrong-password-123!", changed); !errors.Is(e, identity.ErrUnauthenticated) {
+	if e = s.ChangePassword(restricted, "wrong-password-123!", changed); !errors.Is(e, ErrInvalidCurrentPassword) {
 		t.Fatal("wrong reauthentication accepted", e)
+	}
+	if e = s.ChangePassword(restricted, temporary, temporary); !errors.Is(e, ErrPasswordUnchanged) {
+		t.Fatal("temporary password reused", e)
+	}
+	if _, _, e = s.Authenticate(ctx, result.Token, true); e != nil {
+		t.Fatal("input error revoked restricted session", e)
 	}
 	if e = s.ChangePassword(restricted, temporary, changed); e != nil {
 		t.Fatal(e)
@@ -80,6 +86,17 @@ func TestRestrictedPasswordSessionAndRotation(t *testing.T) {
 	}
 	if p, _ := identity.FromContext(verified); p.Subject != "gva:"+a.ID {
 		t.Fatal("principal mismatch")
+	}
+	for _, attempt := range []struct {
+		current, next string
+		want          error
+	}{{"wrong-password-123!", temporary, ErrInvalidCurrentPassword}, {changed, changed, ErrPasswordUnchanged}} {
+		if e = s.ChangePassword(verified, attempt.current, attempt.next); !errors.Is(e, attempt.want) {
+			t.Fatal("formal validation", e)
+		}
+		if _, _, e = s.Authenticate(ctx, formal.Token, false); e != nil {
+			t.Fatal("input error revoked formal session", e)
+		}
 	}
 	if e = s.Logout(ctx, formal.Token); e != nil {
 		t.Fatal(e)

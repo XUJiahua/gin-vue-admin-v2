@@ -15,6 +15,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identityadmin"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identitystore"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/oidcclient"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/passwordauth"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/providers"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -37,6 +38,10 @@ func respond(c *gin.Context, data any, e error) {
 	}
 	status, msg := 503, "服务暂不可用，请稍后重试"
 	switch {
+	case errors.Is(e, passwordauth.ErrInvalidCurrentPassword):
+		status, msg = 400, "当前密码不正确"
+	case errors.Is(e, passwordauth.ErrPasswordUnchanged):
+		status, msg = 400, "新密码不能与当前密码（含临时密码）相同"
 	case errors.Is(e, identity.ErrUnauthenticated), errors.Is(e, oidcclient.ErrUnauthenticated):
 		status, msg = 401, "登录已失效，请重新登录"
 	case errors.Is(e, access.ErrForbidden), errors.Is(e, identitystore.ErrForbidden):
@@ -49,6 +54,12 @@ func respond(c *gin.Context, data any, e error) {
 		status, msg = 409, "状态已变化或操作冲突，请刷新后核对；草稿已保留"
 	}
 	body := gin.H{"code": status, "msg": msg}
+	if errors.Is(e, passwordauth.ErrInvalidCurrentPassword) {
+		body["identityCode"] = "invalid_current_password"
+	}
+	if errors.Is(e, passwordauth.ErrPasswordUnchanged) {
+		body["identityCode"] = "password_unchanged"
+	}
 	var slug *identityadmin.SlugConflict
 	if errors.As(e, &slug) {
 		body["identityCode"] = "tenant_id_conflict"

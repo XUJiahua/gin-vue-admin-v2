@@ -13,6 +13,8 @@ type Settings struct {
 func (Settings) TableName() string { return "starter_identity_settings" }
 
 type Account struct {
+	// Read-only projection from the latest external profile; no schema column.
+	EmailUnverified           bool       `json:"emailUnverified" gorm:"->;-:migration"`
 	ID                        string     `json:"id" gorm:"primaryKey"`
 	DisplayName               *string    `json:"displayName"`
 	Email                     *string    `json:"email"`

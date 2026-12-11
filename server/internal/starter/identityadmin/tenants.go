@@ -176,6 +176,10 @@ func (s *Service) PlatformAppoint(ctx context.Context, tenant string, owner bool
 		}
 		now := identitystore.Now()
 		actor, _ := accountID(ctx)
+		restoredRoles := []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		}{}
 		err := tx.Where("tenant_id=? AND account_id=?", tenant, in.AccountID).Take(&out).Error
 		if err == nil && !owner {
 			return access.ErrConflict
@@ -189,6 +193,11 @@ func (s *Service) PlatformAppoint(ctx context.Context, tenant string, owner bool
 				return err
 			}
 		} else {
+			if !out.Enabled {
+				if err := tx.Table("starter_tenant_assignments x").Select("r.id,r.name").Joins("JOIN starter_roles r ON r.id=x.role_id AND r.tenant_id=x.tenant_id").Where("x.member_id=? AND r.builtin_key IS NULL AND r.enabled=TRUE", out.ID).Order("r.id").Scan(&restoredRoles).Error; err != nil {
+					return err
+				}
+			}
 			if err := tx.Model(&out).Updates(map[string]any{"enabled": true, "platform_appointed_by": actor, "platform_appointed_at": now, "platform_appointment_reason": in.Reason, "version": out.Version + 1, "assignment_version": out.AssignmentVersion + 1, "updated_at": now}).Error; err != nil {
 				return err
 			}
@@ -216,7 +225,7 @@ func (s *Service) PlatformAppoint(ctx context.Context, tenant string, owner bool
 		if err := s.Protect(tx); err != nil {
 			return err
 		}
-		if err := Audit(ctx, tx, tenant, action, out.ID, "platform", in.Reason, nil, map[string]any{"accountId": in.AccountID, "owner": owner}); err != nil {
+		if err := Audit(ctx, tx, tenant, action, out.ID, "platform", in.Reason, nil, map[string]any{"accountId": in.AccountID, "owner": owner, "restoredRoles": restoredRoles}); err != nil {
 			return err
 		}
 		return tx.Where("id=?", out.ID).Take(&out).Error

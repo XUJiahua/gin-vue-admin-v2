@@ -223,3 +223,18 @@
 - 仅替换两份快照测试脚本、继续使用同一 c36 原样生产制品的 Linux preview integration 已完整通过：10组控制（含刷新、崩溃恢复、备份恢复、失败证据、删除worktree恢复、重置与TTL），cleanup成功；所有表继续比较。两处已确认问题均完成旧版失败/修复通过的容器最小验证。按交付契约先固定本地干净候选供十个lane验收，全部通过前不推送；最终命令和结果统一记PR，不把最小复现替代完整lane。
 
 - b18本机Linux第一批完整通过：postgres（含快照变异）、release精确重放、fresh-prepare 28/14/12及pack、fresh-postgres全量race、preview-manager全部生命周期。delivery首次在tmpfs pnpm下载ECONNRESET，独立相同锁文件安装通过后原命令重跑，真实生产/备份恢复及源库和恢复库浏览器均通过。strict-tls因本地vfs双浏览器复制消耗宿主磁盘而主动取消，既有cleanup成功，不计用例通过；只在本任务容器内改用经验证的fuse-overlayfs并补文档，再固定候选运行完整lane。Go/npm依赖与产品源码未因该环境调整改变。
+
+### 9078 独立评审后六项修复（2026-12-11，开发中）
+
+- 范围仅六项：拒绝新旧密码相同；当前密码复验错误400且保留会话/表单；外部未验证邮箱不作目录搜索匹配并标记；平台恢复停用成员的角色审计；无DSN明确列PG未运行；退役守卫别名负控。其余P2仅私有follow-up草稿，不改产品。
+- AC32：临时/正式改密复用当前密码均400+password_unchanged，未修改凭据/会话；前端就地提示。AC33：改密/关联复验错误400+invalid_current_password，正式会话/me200、无登录跳转、保留输入；真正会话失效仍401。
+- AC34：最新外部快照邮箱未验证（含缺失验证声明）不参与平台/租户账号目录邮箱匹配，显示名仍可搜到且展示未验证；已验证和本地资料搜索保持。AC35：平台指派停用成员所有者时，审计记录恢复的自定义角色ID/名称，审计失败整笔回滚。
+- AC36：未设PG DSN时入口列出未运行PG专项，已设不输出该提示，CI执行不变。AC37：别名/解构/括号旧能力读取被守卫拒绝，真实私有fixture负控退出1。
+- 权限矩阵沿既定设计不变：本人本地凭据可改密；mixed正式本地会话双重证明关联；accounts.search+members.read/manage查租户目录；platform.accounts.read查全站；platform.tenants.assignOwner显式指派。schema无DDL/迁移/依赖变化，仅邮箱验证展示投影与审计JSON扩展。
+- 按用户短循环覆盖默认全量本地流程：开发仅受影响Go race包、guard Node回归/别名变异、shell语法/PG提示正负控、frontend state/lint和单个provisioning/OIDC浏览器spec；不搭Linux复刻。一次提交推送后以最终HEAD完整CI验收；绿后新库/新Keycloak冻结预览，清理9078旧预览。
+
+- 本轮最小验证：passwordauth/identityhttp/identityadmin/oidcauth四包race通过；新增email true/false/缺失专项及恢复角色审计/回滚专项race通过；同密码保护Go overlay变异被临时密码复用断言检出（预期失败）；guard4/4含真实CLI别名负控、PG提示无/有DSN正负控2/2、bash -n、frontend lint与52state通过。
+- 原有provisioning首例和真实Keycloak关联原例各1/1通过，覆盖首登/正式同密码拒绝、错密码留在原页/保留输入、正式/me200和继续成功关联。使用仓库锁定Playwright解析，本机显式1248；私有macOS最小适配首轮OIDC漏注册动态callback，补用现有configureOwnedProvider后原例通过，非产品缺陷。两轮独占进程/Keycloak已精确核对清理；无共享node_modules写入。
+- 独立增量源码评审指出的守卫多段/optional别名与直接解构遗漏已补负控；Self邮箱与验证标记合并单SQL，二次只读复核无新增阻断。Go/前端依赖与迁移均无改动。其余P2草稿仅存/private/tmp/starter-identity-review-9078ad89/followup-issue.md（0600），未建GitHub issue。CI/最终新预览结果随后记现有PR，不在验证中移动候选。
+
+- runtime身份/成员HTTP最小回归最初因目录字段白名单仍固定4项失败；更新为原4项+emailUnverified验证标记的完整5项，继续禁止额外披露字段，重跑通过。新增只读查询投影不写schema。最终提交前私有凭据diff比对、diff --check、受影响JS/shell语法通过。

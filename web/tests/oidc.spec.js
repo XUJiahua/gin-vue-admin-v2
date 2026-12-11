@@ -174,6 +174,13 @@ test('password and Keycloak share local role management; external roles grant no
   await page.goto('/#/starter/account?tenant=alpha')
   const provider = (await json(request, '/api/starter/platform/providers', operator))[0]
   await page.getByRole('combobox', { name: '身份提供方', exact: true }).selectOption(provider.id)
+  await page.getByLabel('用于关联的本地密码', { exact: true }).fill('incorrect-current-password')
+  await page.getByRole('button', { name: '添加外部登录', exact: true }).click()
+  await expect(page.getByRole('alert')).toHaveText('当前密码不正确')
+  await expect(page).toHaveURL(/#\/starter\/account/)
+  await expect(page.getByLabel('用于关联的本地密码', { exact: true })).toHaveValue('incorrect-current-password')
+  await expect(page.getByRole('combobox', { name: '身份提供方', exact: true })).toHaveValue(provider.id)
+  expect((await json(request, '/api/starter/me', localHeaders)).account.id).toBe(before.account.id)
   await page.getByLabel('用于关联的本地密码', { exact: true }).fill(fixturePassword())
   await page.getByRole('button', { name: '添加外部登录', exact: true }).click()
   await externalForm(page, 'oidc-bob')

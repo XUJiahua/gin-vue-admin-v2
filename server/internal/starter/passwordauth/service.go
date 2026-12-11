@@ -20,6 +20,8 @@ import (
 )
 
 var ErrUnauthenticated = identity.ErrUnauthenticated
+var ErrInvalidCurrentPassword = errors.New("invalid current password")
+var ErrPasswordUnchanged = errors.New("new password must differ from current password")
 var ErrUnavailable = errors.New("local authentication unavailable")
 var username = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{4,63}$`)
 var opaque = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
@@ -159,7 +161,10 @@ func (s *Service) ChangePassword(ctx context.Context, currentPassword, newPasswo
 		return ErrUnauthenticated
 	}
 	if len(currentPassword) < 12 || len(currentPassword) > 72 || bcrypt.CompareHashAndPassword([]byte(c.PasswordHash), []byte(currentPassword)) != nil {
-		return ErrUnauthenticated
+		return ErrInvalidCurrentPassword
+	}
+	if newPassword == currentPassword {
+		return ErrPasswordUnchanged
 	}
 	hash, err := identityadmin.PasswordHash(newPassword)
 	if err != nil {

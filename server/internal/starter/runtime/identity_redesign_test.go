@@ -89,8 +89,13 @@ func TestIdentityRuntimeOnlineGovernanceAndBusinessBoundary(t *testing.T) {
 	result := call("GET", "/tenants/readable-slug/account-search?q=owner", owner, "", 200, false)
 	var directory []map[string]any
 	mustAdmin(t, json.Unmarshal(result["data"], &directory))
-	if len(directory) != 1 || len(directory[0]) != 4 {
+	if len(directory) != 1 || len(directory[0]) != 5 || directory[0]["emailUnverified"] != false {
 		t.Fatal("directory projection drift")
+	}
+	for _, key := range []string{"accountId", "displayName", "email", "inTenant", "emailUnverified"} {
+		if _, ok := directory[0][key]; !ok {
+			t.Fatal("missing minimal directory field", key)
+		}
 	}
 	call("PATCH", "/platform/tenants/readable-slug", platform, `{"id":"changed","displayName":"新名","version":1,"reason":"尝试改ID"}`, 400, false)
 	call("GET", "/capabilities", "legacy.jwt.token", "", 401, false)

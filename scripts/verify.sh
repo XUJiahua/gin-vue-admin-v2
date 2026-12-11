@@ -2,6 +2,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 setup_script="$PWD/scripts/preview-setup.mjs"
+# Absence of a disposable PG DSN is not PostgreSQL acceptance evidence.
+if [[ -z "${STARTER_TEST_POSTGRES_DSN:-}" ]]; then
+  printf '%s\n' '{"format":"starter-check/v1","status":"NOT RUN","database":"PostgreSQL","reason":"STARTER_TEST_POSTGRES_DSN unset","checks":["compound authorization snapshot/barrier","concurrent last-owner protection","runtime-role grants/readiness"],"next":"Run the PostgreSQL job and verify-snapshot-mutant.py with a disposable DSN"}' >&2
+fi
 # EXIT observes the original status; commands remain under errexit (no if/|| wrapper).
 active_stage=''
 stage_end() {

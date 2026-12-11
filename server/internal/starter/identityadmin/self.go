@@ -31,8 +31,8 @@ func (s *Service) Self(ctx context.Context) (SelfView, error) {
 	if e != nil {
 		return out, e
 	}
-	a, e := s.enabledAccount(s.db.WithContext(ctx), id)
-	if e != nil {
+	var a identitystore.Account
+	if e := s.db.WithContext(ctx).Table("starter_accounts a").Select("a.*,"+emailUnverifiedSQL+" AS email_unverified").Where("a.id=? AND a.enabled=TRUE AND a.deleted_at IS NULL", id).Take(&a).Error; e != nil {
 		return out, identity.ErrUnauthenticated
 	}
 	out.Account = a

@@ -31,4 +31,25 @@ test('CLI fails when a retired field is deliberately reintroduced in private pro
  const mutant = run()
  assert.equal(mutant.status, 1)
  assert.match(mutant.stderr, /web\/src\/current.js:1/)
+ await writeFile(file, 'const caps = ctx.capabilities;\nexport const stale = caps.' + contract.oldCapabilityFields.at(-1) + '\n')
+ const aliasMutant = run()
+ assert.equal(aliasMutant.status, 1)
+ assert.match(aliasMutant.stderr, /web\/src\/current.js:2/)
+})
+
+test('capability aliases, alias chains and destructuring cannot bypass retirement guard', () => {
+ for (const key of contract.oldCapabilityFields) {
+  for (const source of [
+   `const caps = ctx.capabilities;\ncaps.${key}`,
+   `const caps = application.context.capabilities;\ncaps.${key}`,
+   `const caps = application?.context?.capabilities;\ncaps?.${key}`,
+   `const { ${key} } = ctx.capabilities`,
+   `const { ${key} } = application?.context?.capabilities`,
+   `const first = ctx.capabilities; const second = first;\nsecond?.["${key}"]`,
+   `const { capabilities: caps } = ctx;\nconst { ${key}: old } = caps`,
+   `const caps = ctx['capabilities'];\nconst {\n${key}\n} = caps`,
+   `const caps = ctx.capabilities.value;\ncaps['${key}']`
+  ]) assert.ok(violations(source).length, source)
+ }
+ assert.deepEqual(violations('const caps = ctx.capabilities; caps.enabledModules.includes("projects")'), [])
 })
