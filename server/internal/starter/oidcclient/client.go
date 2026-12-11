@@ -7,6 +7,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -24,6 +25,15 @@ import (
 var ErrInvalid = errors.New("invalid OIDC provider configuration")
 var ErrUnauthenticated = errors.New("external authentication rejected")
 var ErrUnavailable = errors.New("external authentication unavailable")
+
+// Discovery refinements; each still matches ErrInvalid or ErrUnavailable.
+var (
+	ErrConnection     = fmt.Errorf("%w: connection settings", ErrInvalid)
+	ErrIssuerPolicy   = fmt.Errorf("%w: issuer not permitted", ErrInvalid)
+	ErrEndpointPolicy = fmt.Errorf("%w: endpoint not permitted", ErrInvalid)
+	ErrIssuerMismatch = fmt.Errorf("%w: metadata issuer mismatch", ErrInvalid)
+	ErrUnreachable    = fmt.Errorf("%w: discovery failed", ErrUnavailable)
+)
 
 type Metadata struct {
 	Issuer                   string   `json:"issuer"`
@@ -119,29 +129,29 @@ type CheckURL func(context.Context, string) error
 func Discover(ctx context.Context, c Connection, httpClient *http.Client, check CheckURL) (Metadata, string, error) {
 	var m Metadata
 	if err := c.Validate(); err != nil {
-		return m, "", err
+		return m, "", ErrConnection
 	}
 	if err := check(ctx, c.Issuer); err != nil {
-		return m, "", ErrInvalid
+		return m, "", ErrIssuerPolicy
 	}
 	provider, err := core.NewProvider(core.ClientContext(ctx, httpClient), c.Issuer)
 	if err != nil {
-		return m, "", ErrUnavailable
+		return m, "", ErrUnreachable
 	}
 	if err := provider.Claims(&m); err != nil || m.Issuer != c.Issuer {
-		return m, "", ErrInvalid
+		return m, "", ErrIssuerMismatch
 	}
 	for _, target := range []string{m.AuthorizationEndpoint, m.TokenEndpoint, m.JWKSURI} {
 		if target == "" {
 			return m, "", ErrInvalid
 		}
 		if err := check(ctx, target); err != nil {
-			return m, "", ErrInvalid
+			return m, "", ErrEndpointPolicy
 		}
 	}
 	if m.IntrospectionEndpoint != "" {
 		if err := check(ctx, m.IntrospectionEndpoint); err != nil {
-			return m, "", ErrInvalid
+			return m, "", ErrEndpointPolicy
 		}
 	}
 	if len(m.TokenAuthMethods) > 0 && !contains(m.TokenAuthMethods, c.TokenAuthMethod) {

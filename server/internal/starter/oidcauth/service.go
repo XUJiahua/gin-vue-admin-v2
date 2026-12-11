@@ -515,7 +515,7 @@ func (s *Service) Complete(ctx context.Context, state string) error {
 			return ErrUnavailable
 		}
 		if !fresh && i.LinkState == "bound" && (i.AccountID == nil || *i.AccountID != *f.InitiatorAccountID) {
-			return access.ErrConflict
+			return access.Because("identity_already_linked", access.ErrConflict)
 		}
 		now := identitystore.Now()
 		if fresh {

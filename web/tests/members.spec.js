@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { signIn, json, createRole, freshAccount, addThroughUI, memberRow, memberState, fixturePassword, tenantBase } from './helpers/identity.js'
+import { signIn, json, createRole, freshAccount, addThroughUI, memberRow, memberState, tenantBase } from './helpers/identity.js'
 
 test('manager creates and re-enables membership; only explicit current-generation roles allow business access', async ({ page }) => {
   // Historical title retained; the new model restores paused assignments and has no generation.
@@ -9,8 +9,8 @@ test('manager creates and re-enables membership; only explicit current-generatio
   const account = await freshAccount(page, headers, 'member')
   const dialog = await addThroughUI(page, account)
   await dialog.getByRole('button', { name: '添加成员', exact: true }).click(); await expect(dialog).toBeHidden()
-  const local = await json(page.request, '/api/base/login', {}, 'post', { username: account.username, password: fixturePassword() })
-  await json(page.request, '/api/starter/auth/change-password', { 'x-token': local.token }, 'post', { currentPassword: fixturePassword(), newPassword: 'browser-member-formal-password' })
+  const local = await json(page.request, '/api/base/login', {}, 'post', { username: account.username, password: account.temporaryPassword })
+  await json(page.request, '/api/starter/auth/change-password', { 'x-token': local.token }, 'post', { currentPassword: account.temporaryPassword, newPassword: 'browser-member-formal-password' })
   const logged = await json(page.request, '/api/base/login', {}, 'post', { username: account.username, password: 'browser-member-formal-password' })
   const targetHeaders = { 'x-token': logged.token }
   await json(page.request, tenantBase + '/projects', targetHeaders, 'get', undefined, 403)

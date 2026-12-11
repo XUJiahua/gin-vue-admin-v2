@@ -33,7 +33,15 @@ async function children(path,pattern){
  try{await privateEntry(path,true)}catch(e){if(e.code==='ENOENT')return [];throw e}
  return (await fs.readdir(path)).filter(name=>pattern.test(name)).sort().map(name=>join(path,name))
 }
-export async function publishFailureSummaries(root,emit=console.log,environment=process.env){
+// GitHub parses workflow commands (`::name::`) only at the start of a log line. Every
+// published line is therefore either one single-line JSON object or a fixed notice;
+// anything else is replaced, so no field value can start a line.
+const notices=new Set(['CI failure summary unavailable for an attempt; private evidence retained.','CI failure summary unavailable; private evidence retained.'])
+export function safeLine(line){
+ return typeof line==='string'&&(notices.has(line)||line.startsWith('{"format":"starter-ci-failure/v1"')&&!/[\r\n\u2028\u2029]/.test(line))?line:'CI failure summary unavailable for an attempt; private evidence retained.'
+}
+export async function publishFailureSummaries(root,output=console.log,environment=process.env){
+ const emit=line=>output(safeLine(line))
  if(!root)return
  await privateEntry(root,true)
  const secrets=secretValues(environment,{strict:true}),excluded=new Set()

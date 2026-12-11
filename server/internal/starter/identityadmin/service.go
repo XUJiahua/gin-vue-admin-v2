@@ -124,7 +124,7 @@ func (s *Service) bounded(permissions, effective map[string]string, tenant strin
 			valid = valid || r == v
 		}
 		if !ok || !valid || (tenant == "") != strings.HasPrefix(k, "platform.") {
-			return access.ErrInvalid
+			return access.Because("range_invalid", access.ErrInvalid)
 		}
 		if access.Rank(v) > access.Rank(effective[k]) {
 			return access.ErrForbidden
@@ -222,23 +222,33 @@ var usernamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{4,63}$`)
 
 func PasswordHash(password string) (string, error) {
 	if len(password) < 12 || len(password) > 72 || !utf8.ValidString(password) {
-		return "", access.ErrInvalid
+		return "", access.Because("password_policy", access.ErrInvalid)
 	}
 	for _, r := range password {
 		if unicode.IsControl(r) {
-			return "", access.ErrInvalid
+			return "", access.Because("password_policy", access.ErrInvalid)
 		}
 	}
 	hash, e := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	return string(hash), e
 }
 
+// AccountInput is the HTTP DTO for local account creation. TemporaryPassword is
+// never decoded from clients: online creation generates it, and only the offline
+// first-administrator Init (and in-process fixtures) supply one.
 type AccountInput struct {
 	Username          string `json:"username"`
 	DisplayName       string `json:"displayName"`
 	Email             string `json:"email"`
-	TemporaryPassword string `json:"temporaryPassword"`
+	TemporaryPassword string `json:"-"`
 	Reason            string `json:"reason"`
+}
+
+// CreatedAccount carries the generated temporary password exactly once, in the
+// creation response. It is not persisted in clear, logged or audited.
+type CreatedAccount struct {
+	identitystore.Account
+	TemporaryPassword string `json:"temporaryPassword"`
 }
 
 func (s *Service) newAccount(tx *gorm.DB, in AccountInput, hash string) (identitystore.Account, error) {
@@ -263,10 +273,17 @@ func (s *Service) newAccount(tx *gorm.DB, in AccountInput, hash string) (identit
 func validateAccount(in AccountInput) bool {
 	return usernamePattern.MatchString(in.Username) && text(in.DisplayName, 0, 100) && text(in.Email, 0, 320) && reasonOK(in.Reason)
 }
-func (s *Service) CreateAccount(ctx context.Context, tenant string, in AccountInput) (identitystore.Account, error) {
-	var out identitystore.Account
+func (s *Service) CreateAccount(ctx context.Context, tenant string, in AccountInput) (CreatedAccount, error) {
+	var out CreatedAccount
 	if !s.localProvision || !validateAccount(in) {
 		return out, access.ErrInvalid
+	}
+	if in.TemporaryPassword == "" {
+		generated, err := TemporaryPassword()
+		if err != nil {
+			return out, err
+		}
+		in.TemporaryPassword = generated
 	}
 	keys := []string{"accounts.create", "members.read", "members.manage"}
 	if tenant == "" {
@@ -291,11 +308,11 @@ func (s *Service) CreateAccount(ctx context.Context, tenant string, in AccountIn
 		if e != nil {
 			return e
 		}
-		out = a
+		out = CreatedAccount{Account: a, TemporaryPassword: in.TemporaryPassword}
 		return Audit(ctx, tx, tenant, "account.create", a.ID, scopeSource(tenant), in.Reason, nil, map[string]any{"accountId": a.ID, "localCredential": true})
 	})
 	if err != nil {
-		return identitystore.Account{}, err
+		return CreatedAccount{}, err
 	}
 	return out, nil
 }

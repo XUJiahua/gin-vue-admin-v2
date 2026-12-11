@@ -54,17 +54,17 @@ func respond(c *gin.Context, data any, e error) {
 		status, msg = 409, "状态已变化或操作冲突，请刷新后核对；草稿已保留"
 	}
 	body := gin.H{"code": status, "msg": msg}
+	if status == 409 {
+		body["identityCode"] = "version_conflict"
+	}
+	if code := access.ReasonCode(e); code != "" {
+		body["identityCode"] = code
+	}
 	if errors.Is(e, passwordauth.ErrInvalidCurrentPassword) {
 		body["identityCode"] = "invalid_current_password"
 	}
 	if errors.Is(e, passwordauth.ErrPasswordUnchanged) {
 		body["identityCode"] = "password_unchanged"
-	}
-	var slug *identityadmin.SlugConflict
-	if errors.As(e, &slug) {
-		body["identityCode"] = "tenant_id_conflict"
-		body["msg"] = "租户 ID 已被使用，请修改后重试"
-		body["data"] = gin.H{"suggestedId": slug.SuggestedID}
 	}
 	var protection *identityadmin.ProtectionError
 	if errors.As(e, &protection) {
@@ -103,6 +103,23 @@ func page(c *gin.Context) (int, int, bool) {
 	}
 	return limit, offset, true
 }
+func auditFilter(c *gin.Context) (identityadmin.AuditFilter, bool) {
+	f := identityadmin.AuditFilter{Resource: c.Query("resourceId"), Actor: c.Query("actor"), Action: c.Query("action")}
+	for _, v := range []struct {
+		name   string
+		target **time.Time
+	}{{"from", &f.From}, {"to", &f.To}} {
+		if raw := c.Query(v.name); raw != "" {
+			t, err := time.Parse(time.RFC3339, raw)
+			if err != nil {
+				respond(c, nil, access.ErrInvalid)
+				return f, false
+			}
+			*v.target = &t
+		}
+	}
+	return f, true
+}
 func Register(g *gin.RouterGroup, a *identityadmin.Service, p *providers.Service, searchLimit gin.HandlerFunc, enabled []string, log *zap.Logger) {
 	g.GET("/capabilities", func(c *gin.Context) {
 		v, e := a.Capabilities(c.Request.Context())
@@ -140,7 +157,8 @@ func Register(g *gin.RouterGroup, a *identityadmin.Service, p *providers.Service
 		if !decode(c, &in) {
 			return
 		}
-		respond(c, nil, a.ResetPassword(c.Request.Context(), c.Param("id"), in))
+		v, e := a.ResetPassword(c.Request.Context(), c.Param("id"), in)
+		respond(c, v, e)
 	})
 	g.GET("/platform/accounts/:id/identities", func(c *gin.Context) {
 		v, e := a.Identities(c.Request.Context(), c.Param("id"), false)
@@ -152,6 +170,10 @@ func Register(g *gin.RouterGroup, a *identityadmin.Service, p *providers.Service
 			return
 		}
 		respond(c, nil, a.Unlink(c.Request.Context(), c.Param("id"), c.Param("identityID"), in))
+	})
+	g.GET("/platform/accounts/:id/tenants", func(c *gin.Context) {
+		v, e := a.AccountTenants(c.Request.Context(), c.Param("id"))
+		respond(c, v, e)
 	})
 	g.GET("/platform/accounts/:id/assignments", func(c *gin.Context) {
 		v, e := a.PlatformAssignments(c.Request.Context(), c.Param("id"))
@@ -172,6 +194,10 @@ func Register(g *gin.RouterGroup, a *identityadmin.Service, p *providers.Service
 			return
 		}
 		v, e := a.Tenants(c.Request.Context(), l, o)
+		respond(c, v, e)
+	})
+	g.GET("/platform/tenant-id-preview", func(c *gin.Context) {
+		v, e := a.PreviewTenantID(c.Request.Context(), c.Query("displayName"))
 		respond(c, v, e)
 	})
 	g.POST("/platform/tenants", func(c *gin.Context) {
@@ -258,7 +284,11 @@ func Register(g *gin.RouterGroup, a *identityadmin.Service, p *providers.Service
 		if !ok {
 			return
 		}
-		v, e := a.AuditEvents(c.Request.Context(), "", c.Query("resourceId"), l, o)
+		f, ok := auditFilter(c)
+		if !ok {
+			return
+		}
+		v, e := a.AuditEvents(c.Request.Context(), "", f, l, o)
 		respond(c, v, e)
 	})
 	g.GET("/tenants/:tenantID", func(c *gin.Context) {
@@ -375,7 +405,11 @@ func Register(g *gin.RouterGroup, a *identityadmin.Service, p *providers.Service
 		if !ok {
 			return
 		}
-		v, e := a.AuditEvents(c.Request.Context(), c.Param("tenantID"), c.Query("resourceId"), l, o)
+		f, ok := auditFilter(c)
+		if !ok {
+			return
+		}
+		v, e := a.AuditEvents(c.Request.Context(), c.Param("tenantID"), f, l, o)
 		respond(c, v, e)
 	})
 }

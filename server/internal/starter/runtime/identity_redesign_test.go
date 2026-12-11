@@ -27,19 +27,19 @@ func TestIdentityRuntimeOnlineGovernanceAndBusinessBoundary(t *testing.T) {
 	_, e := admin.Init(context.Background(), identityadmin.AccountInput{Username: "platform", DisplayName: "平台", TemporaryPassword: "fixture-password-123!", Reason: "disposable runtime"})
 	mustAdmin(t, e)
 	local := passwordauth.New(db, true)
-	login := func(username string) (string, string) {
+	login := func(username, temporary string) (string, string) {
 		t.Helper()
-		result, e := local.Login(context.Background(), username, "fixture-password-123!")
+		result, e := local.Login(context.Background(), username, temporary)
 		mustAdmin(t, e)
 		restricted := result.Token
 		ctx, _, e := local.Authenticate(context.Background(), restricted, true)
 		mustAdmin(t, e)
-		mustAdmin(t, local.ChangePassword(ctx, "fixture-password-123!", "changed-password-456!"))
+		mustAdmin(t, local.ChangePassword(ctx, temporary, "changed-password-456!"))
 		result, e = local.Login(context.Background(), username, "changed-password-456!")
 		mustAdmin(t, e)
 		return result.Token, restricted
 	}
-	platform, _ := login("platform")
+	platform, _ := login("platform", "fixture-password-123!")
 	cfg := config.Server{System: config.System{RouterPrefix: "/api", DbType: "sqlite", DisableAutoMigrate: true}, Starter: config.Starter{Environment: "development", Projects: true, Customers: true}}
 	engine, e := New(db, cfg, zap.NewNop())
 	mustAdmin(t, e)
@@ -60,17 +60,34 @@ func TestIdentityRuntimeOnlineGovernanceAndBusinessBoundary(t *testing.T) {
 		mustAdmin(t, json.Unmarshal(w.Body.Bytes(), &out))
 		return out
 	}
-	created := call("POST", "/platform/accounts", platform, `{"username":"owner","displayName":"所有者","email":"owner@fixture.test","temporaryPassword":"fixture-password-123!","reason":"开户"}`, 200, false)
-	var account identitystore.Account
+	// Administrators cannot choose temporary passwords or tenant IDs.
+	call("POST", "/platform/accounts", platform, `{"username":"owner","displayName":"所有者","email":"owner@fixture.test","temporaryPassword":"fixture-password-123!","reason":"开户"}`, 400, false)
+	created := call("POST", "/platform/accounts", platform, `{"username":"owner","displayName":"所有者","email":"owner@fixture.test","reason":"开户"}`, 200, false)
+	var account identityadmin.CreatedAccount
 	mustAdmin(t, json.Unmarshal(created["data"], &account))
-	body, _ := json.Marshal(identityadmin.TenantInput{ID: "readable-slug", DisplayName: "星河工作室", InitialOwnerAccountID: account.ID, Reason: "开租户"})
-	call("POST", "/platform/tenants", platform, string(body), 200, false)
-	call("GET", "/tenants/readable-slug/projects", platform, "", 403, false)
-	owner, restricted := login("owner")
+	if len(account.TemporaryPassword) < 20 || strings.Contains(string(created["data"]), "fixture-password") {
+		t.Fatal("temporary password not generated once")
+	}
+	call("POST", "/platform/tenants", platform, `{"id":"readable-slug","displayName":"星河工作室","initialOwnerAccountId":"`+account.ID+`","reason":"开租户"}`, 400, false)
+	body, _ := json.Marshal(identityadmin.TenantInput{DisplayName: "星河工作室", InitialOwnerAccountID: account.ID, Reason: "开租户"})
+	tenantData := call("POST", "/platform/tenants", platform, string(body), 200, false)
+	var tenant identitystore.Tenant
+	mustAdmin(t, json.Unmarshal(tenantData["data"], &tenant))
+	if tenant.ID != "xing-he-gong-zuo-shi" {
+		t.Fatalf("tenant slug %q", tenant.ID)
+	}
+	again := call("POST", "/platform/tenants", platform, string(body), 200, false)
+	var second identitystore.Tenant
+	mustAdmin(t, json.Unmarshal(again["data"], &second))
+	if !strings.HasPrefix(second.ID, "xing-he-gong-zuo-shi-") || len(second.ID) != len(tenant.ID)+7 {
+		t.Fatalf("conflict suffix %q", second.ID)
+	}
+	call("GET", "/tenants/xing-he-gong-zuo-shi/projects", platform, "", 403, false)
+	owner, restricted := login("owner", account.TemporaryPassword)
 	call("GET", "/capabilities", restricted, "", 401, false)
 	call("GET", "/capabilities", owner, "", 401, true)
 	call("GET", "/platform/accounts", owner, "", 403, false)
-	project := call("POST", "/tenants/readable-slug/projects", owner, `{"title":"在线项目"}`, 200, false)
+	project := call("POST", "/tenants/xing-he-gong-zuo-shi/projects", owner, `{"title":"在线项目"}`, 200, false)
 	var row struct {
 		ID    string `json:"id"`
 		Owner struct {
@@ -81,12 +98,12 @@ func TestIdentityRuntimeOnlineGovernanceAndBusinessBoundary(t *testing.T) {
 	if row.Owner.Name != "所有者" {
 		t.Fatal("owner write response lost display")
 	}
-	read := call("GET", "/tenants/readable-slug/projects/"+row.ID, owner, "", 200, false)
+	read := call("GET", "/tenants/xing-he-gong-zuo-shi/projects/"+row.ID, owner, "", 200, false)
 	if string(project["data"]) != string(read["data"]) {
 		t.Fatalf("persisted write representation differs from read")
 	}
-	call("POST", "/tenants/readable-slug/projects", owner, `{"title":"forged","ownerId":"foreign"}`, 400, false)
-	result := call("GET", "/tenants/readable-slug/account-search?q=owner", owner, "", 200, false)
+	call("POST", "/tenants/xing-he-gong-zuo-shi/projects", owner, `{"title":"forged","ownerId":"foreign"}`, 400, false)
+	result := call("GET", "/tenants/xing-he-gong-zuo-shi/account-search?q=owner", owner, "", 200, false)
 	var directory []map[string]any
 	mustAdmin(t, json.Unmarshal(result["data"], &directory))
 	if len(directory) != 1 || len(directory[0]) != 5 || directory[0]["emailUnverified"] != false {
@@ -97,6 +114,13 @@ func TestIdentityRuntimeOnlineGovernanceAndBusinessBoundary(t *testing.T) {
 			t.Fatal("missing minimal directory field", key)
 		}
 	}
-	call("PATCH", "/platform/tenants/readable-slug", platform, `{"id":"changed","displayName":"新名","version":1,"reason":"尝试改ID"}`, 400, false)
+	call("PATCH", "/platform/tenants/xing-he-gong-zuo-shi", platform, `{"id":"changed","displayName":"新名","version":1,"reason":"尝试改ID"}`, 400, false)
 	call("GET", "/capabilities", "legacy.jwt.token", "", 401, false)
+	// Operations is off in this configuration; HTTP audit events still correlate.
+	var missing, total int64
+	mustAdmin(t, db.Table("starter_identity_audit_events").Where("action IN ?", []string{"account.create", "tenant.create"}).Count(&total).Error)
+	mustAdmin(t, db.Table("starter_identity_audit_events").Where("action IN ? AND (request_id='' OR trace_id='' OR span_id='')", []string{"account.create", "tenant.create"}).Count(&missing).Error)
+	if total != 3 || missing != 0 {
+		t.Fatalf("audit correlation without Operations: %d of %d missing", missing, total)
+	}
 }

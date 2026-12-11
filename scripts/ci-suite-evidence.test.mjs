@@ -109,7 +109,7 @@ test('verifier-family exception refuses incomplete forged unsafe or run-index di
 
 // Public diagnostics use the same evidence leak guard, with a fail-closed
 // message allowlist. These regressions join the existing CI wiring entry point.
-const {failureSummaries,publishFailureSummaries}=await import('./ci-failure-summary.mjs')
+const {failureSummaries,publishFailureSummaries,safeLine}=await import('./ci-failure-summary.mjs')
 const {publicFailureText,containsEvidenceSecret,secretValues}=await import('./runtime-env/evidence.mjs')
 const failureCookies=[sessionCookieName(false),sessionCookieName(true),retiredContract().retiredCookieName,secureCookiePrefix+retiredContract().retiredCookieName]
 const failureReport=(message='Error: expect(locator).toBeVisible() failed')=>({suites:[{suites:[{specs:[
@@ -232,3 +232,21 @@ test('real summary CLI is silent without allocated state and never exports parse
  await fs.writeFile(join(f.dir,'result.json'),'PRIVATE_INVALID_JSON',{mode:0o600})
  assert.equal(run(f.home),'CI failure summary unavailable for an attempt; private evidence retained.\n')
 }))
+
+test('titles and suites refuse host names IP addresses and ports; messages keep fixed headers',()=>{
+ for(const title of ['connects to 203.0.113.9:8443','opens idp.example.test','listens on :18910','uses localhost:8080'])assert.equal(publicFailureText(title,[]),'[redacted]',title)
+ for(const title of ['项目列表显示新建记录','PX03 PX14 desktop actions leave room','module:stocktasks'])assert.equal(publicFailureText(title,[]),title)
+ assert.equal(publicFailureText('TimeoutError: locator.click: Timeout 30000ms exceeded.',[],{message:true}),'TimeoutError: locator.click: Timeout 30000ms exceeded.')
+})
+test('strict secret inventory covers credential names without the usual keywords',()=>{
+ const values=secretValues({KEYCLOAK_ADMIN:'kcadmin',STARTER_E2E_KEYCLOAK_ADMIN_USERNAME:'starter-test-admin',APP_CREDENTIALS:'cred',DEPLOY_PRIVATE_PEM:'pem',DB_PASSWD:'pw',STARTER_AUTH_MODE:'mixed'},{strict:true})
+ for(const value of ['kcadmin','starter-test-admin','cred','pem','pw'])assert.ok(values.includes(value),value)
+ assert.equal(values.includes('mixed'),false,'non-credential configuration stays public')
+ assert.equal(publicFailureText('login as kcadmin fails',values),'[redacted]')
+})
+test('published lines can never start a GitHub workflow command',async()=>{
+ const raw=failureReport('Error: expect(locator).toBeVisible() failed');raw.suites[0].suites[0].specs[0].title='::error::forged'
+ const lines=failureSummaries(raw,'app').map(row=>safeLine(JSON.stringify(row)))
+ assert.ok(lines.every(line=>line.startsWith('{')&&!line.includes('\n')))
+ for(const forged of ['::error::x','::add-mask::v','{"format":"starter-ci-failure/v1"}\n::error::x','plain text',undefined])assert.equal(safeLine(forged),'CI failure summary unavailable for an attempt; private evidence retained.')
+})

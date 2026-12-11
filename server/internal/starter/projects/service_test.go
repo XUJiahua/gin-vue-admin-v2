@@ -89,6 +89,12 @@ func TestTenantAndOwnerIsolation(t *testing.T) {
 	_, err = s.Update(alice, "alpha", own.ID, "readonly", 1)
 	wantError(t, err, ErrForbidden)
 	wantError(t, s.Delete(alice, "alpha", own.ID, 1), ErrForbidden)
+	// Missing the action permission is decided before any record lookup: a missing
+	// or out-of-range ID gets the same 403, so the status never reveals existence.
+	for _, id := range []string{uuid.NewString(), foreign.ID} {
+		_, err = s.Update(alice, "alpha", id, "probe", 1)
+		wantError(t, err, ErrForbidden)
+	}
 	// Revocation is read from the database on the next operation, not token roles.
 	if err := db.Where("tenant_id = ? AND account_id = ?", "alpha", strings.TrimPrefix(p.Subject, "gva:")).Model(&identitystore.Member{}).Update("enabled", false).Error; err != nil {
 		t.Fatal(err)

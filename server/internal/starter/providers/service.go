@@ -181,7 +181,7 @@ func (s *Service) Test(ctx context.Context, in TestInput) (CheckResult, error) {
 			return out, access.ErrConflict
 		}
 		if c.Issuer != p.Issuer {
-			return out, access.ErrInvalid
+			return out, access.Because("issuer_immutable", access.ErrInvalid)
 		}
 		if c.ClientSecret == "" {
 			old, err := s.connection(p)
@@ -209,7 +209,7 @@ func (s *Service) Test(ctx context.Context, in TestInput) (CheckResult, error) {
 		if auditErr != nil {
 			return out, auditErr
 		}
-		return out, checkErr
+		return out, discoveryReason(checkErr)
 	}
 	// Only an omitted scope list requests capability-based defaults. Explicit
 	// administrator choices are preserved, including omission of offline_access.
@@ -275,6 +275,19 @@ type SaveInput struct {
 	// All submitted connection fields are compared against current storage when
 	// no receipt is used. Empty secret on edit means keep; it never reads back.
 	Connection *oidcclient.Connection `json:"connection,omitempty"`
+}
+
+// discoveryReason exposes only a fixed reason code, never remote bodies or SDK text.
+func discoveryReason(err error) error {
+	for _, r := range []struct {
+		target error
+		code   string
+	}{{oidcclient.ErrConnection, "connection_invalid"}, {oidcclient.ErrIssuerPolicy, "issuer_policy"}, {oidcclient.ErrEndpointPolicy, "endpoint_policy"}, {oidcclient.ErrIssuerMismatch, "issuer_mismatch"}, {oidcclient.ErrUnreachable, "issuer_unreachable"}} {
+		if errors.Is(err, r.target) {
+			return access.Because(r.code, err)
+		}
+	}
+	return err
 }
 
 func jsonString(v any) string { raw, _ := json.Marshal(v); return string(raw) }

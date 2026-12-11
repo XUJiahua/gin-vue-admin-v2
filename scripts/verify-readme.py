@@ -21,8 +21,9 @@ def main():
         call('/starter/auth/change-password','POST',{'currentPassword':password,'newPassword':password+'-changed'},result['data']['token'])
         token=call('/base/login','POST',{'username':'firstuser','password':password+'-changed'})['data']['token']
         me=call('/starter/me',token=token)['data']
-        call('/starter/platform/tenants','POST',{'id':'example','displayName':'README example','initialOwnerAccountId':me['account']['id'],'reason':'documented online first tenant'},token)
-        path='/starter/tenants/example/projects'
+        tenant=call('/starter/platform/tenants','POST',{'displayName':'README example','initialOwnerAccountId':me['account']['id'],'reason':'documented online first tenant'},token)['data']
+        assert tenant['id']=='readme-example',tenant
+        path='/starter/tenants/'+tenant['id']+'/projects'
         created=call(path,'POST',{'title':'README project'},token)['data']
         updated=call(path+'/'+created['id'],'PATCH',{'title':'README updated','version':1},token)['data'];assert updated['version']==2
         assert len(call(path,token=token)['data'])==1

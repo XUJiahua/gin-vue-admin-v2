@@ -1,7 +1,7 @@
 import { watch } from 'vue'
 import { t } from './locale'
 import { session } from './session'
-import { ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { application, chooseTenant, commitNavigation, refreshContext } from './context'
 import { pages } from './modules'
 import { allowedTabs, canEnter } from './modules/registry'
@@ -41,6 +41,11 @@ export function installApplicationNavigation(router) {
     }
     const tenant = to.meta.starterBusiness ? chooseTenant(to) : ''
     if (to.meta.starterBusiness && to.query.tenant !== undefined && to.query.tenant !== tenant) {
+      // Say so instead of silently switching; the redirect happens before any page request.
+      if (typeof to.query.tenant === 'string' && to.query.tenant) {
+        const actual = application.context?.capabilities.spaces.find(space => tenant ? space.tenantId === tenant : space.kind === 'platform')?.displayName || t('nav.home')
+        ElMessage({ type: 'warning', message: t('nav.tenantSwitched', { requested: to.query.tenant.slice(0, 100), actual }), duration: 8000, showClose: true, grouping: true })
+      }
       return { path: to.path, query: { ...to.query, tenant: tenant || undefined }, replace: true }
     }
     const page = pages.find((p) => p.name === to.name)

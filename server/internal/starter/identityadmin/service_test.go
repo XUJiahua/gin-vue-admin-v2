@@ -50,7 +50,7 @@ func setup(t *testing.T) *fixture {
 		in.Email = name + "@fixture.test"
 		a, e := s.CreateAccount(ctx(f.platform), "", in)
 		must(t, e)
-		return a
+		return a.Account
 	}
 	f.owner = create("owner")
 	f.limited = create("limited")
@@ -362,17 +362,17 @@ func TestPlatformAuditIncludesExplicitTenantGovernanceOnly(t *testing.T) {
 	must(t, Audit(ctx(f.platform), f.db, "alpha", "platform.fixture", "target", "platform", "explicit platform governance", nil, nil))
 	must(t, Audit(ctx(f.owner), f.db, "alpha", "tenant.fixture", "target", "tenant", "tenant private governance", nil, nil))
 	must(t, Audit(ctx(f.owner), f.db, "alpha", "business.fixture", "target", "business", "business private event", nil, nil))
-	rows, err := f.s.AuditEvents(ctx(f.platform), "", "target", 100, 0)
+	rows, err := f.s.AuditEvents(ctx(f.platform), "", AuditFilter{Resource: "target"}, 100, 0)
 	must(t, err)
 	if len(rows) != 1 || rows[0].Action != "platform.fixture" {
 		t.Fatalf("platform audit omitted governance or leaked tenant events: %+v", rows)
 	}
-	rows, err = f.s.AuditEvents(ctx(f.platform), "", "unrelated-resource", 100, 0)
+	rows, err = f.s.AuditEvents(ctx(f.platform), "", AuditFilter{Resource: "unrelated-resource"}, 100, 0)
 	must(t, err)
 	if len(rows) != 0 {
 		t.Fatalf("platform OR predicate bypassed resource filter: %+v", rows)
 	}
-	rows, err = f.s.AuditEvents(ctx(f.owner), "alpha", "target", 100, 0)
+	rows, err = f.s.AuditEvents(ctx(f.owner), "alpha", AuditFilter{Resource: "target"}, 100, 0)
 	must(t, err)
 	if len(rows) != 3 {
 		t.Fatalf("tenant lost governance history: %+v", rows)

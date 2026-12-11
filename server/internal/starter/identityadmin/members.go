@@ -68,7 +68,7 @@ func (s *Service) checkRoles(tx *gorm.DB, tenant string, ids []string, effective
 			return err
 		}
 		if adding && !r.Enabled {
-			return access.ErrConflict
+			return access.Because("role_disabled", access.ErrConflict)
 		}
 		if err := s.bounded(r.Permissions, effective, tenant); err != nil {
 			return err
@@ -97,14 +97,14 @@ func (s *Service) AddMember(ctx context.Context, tenant string, in AddMemberInpu
 			return access.ErrForbidden
 		}
 		if _, err := s.enabledAccount(tx, in.AccountID); err != nil {
-			return access.ErrConflict
+			return err
 		}
 		var n int64
 		if err := tx.Model(&identitystore.Member{}).Where("tenant_id=? AND account_id=?", tenant, in.AccountID).Count(&n).Error; err != nil {
 			return err
 		}
 		if n > 0 {
-			return access.ErrConflict
+			return access.Because("already_member", access.ErrConflict)
 		}
 		if len(in.RoleIDs) > 0 {
 			if _, err := s.require(ctx, tx, tenant, assignmentKeys()...); err != nil {
