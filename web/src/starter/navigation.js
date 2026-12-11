@@ -34,6 +34,8 @@ export function pruneApplicationTabs(router, context = application.context) {
 export function installApplicationNavigation(router) {
   watch(() => application.context?.capabilities.fingerprint, (now, before) => { if (before && now !== before) pruneApplicationTabs(router) })
   router.beforeEach(async (to) => {
+    // A notice belongs only to the redirect it announced; every other navigation starts clean.
+    if (!to.redirectedFrom) pendingNotice = ''
     if (!to.meta.starterBusiness && !application.location) return true
     const seq = ++navigationSeq
     if (to.meta.starterBusiness && (!application.context || session.state.status !== 'ready')) {
@@ -44,8 +46,10 @@ export function installApplicationNavigation(router) {
     if (to.meta.starterBusiness && to.query.tenant !== undefined && to.query.tenant !== tenant) {
       // Say so instead of silently switching; the redirect happens before any page request.
       if (typeof to.query.tenant === 'string' && to.query.tenant) {
-        const actual = application.context?.capabilities.spaces.find(space => tenant ? space.tenantId === tenant : space.kind === 'platform')?.displayName || t('nav.home')
-        pendingNotice = t('nav.tenantSwitched', { requested: to.query.tenant.slice(0, 100), actual })
+        const requested = to.query.tenant.slice(0, 100)
+        const actual = application.context?.capabilities.spaces.find(space => tenant ? space.tenantId === tenant : space.kind === 'platform')?.displayName
+        // With no fallback space the page stays without a tenant; say so rather than naming a page.
+        pendingNotice = actual ? t('nav.tenantSwitched', { requested, actual }) : t('nav.tenantUnavailable', { requested })
       }
       return { path: to.path, query: { ...to.query, tenant: tenant || undefined }, replace: true }
     }
@@ -64,8 +68,9 @@ export function installApplicationNavigation(router) {
   })
   router.afterEach((to, from, failure) => {
     if (!failure && to.meta.starterBusiness) commitNavigation(to, proposals.get(to) ?? chooseTenant(to))
-    // The notice belongs to the one redirected navigation; any later navigation clears it.
-    if (!failure) { application.notice = pendingNotice; pendingNotice = '' }
+    // Set only on success; a cancelled or superseded navigation never leaves a pending notice behind.
+    if (!failure) application.notice = pendingNotice
+    pendingNotice = ''
   })
 }
 export function pageStatus(route) {

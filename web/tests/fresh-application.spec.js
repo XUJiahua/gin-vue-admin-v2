@@ -32,7 +32,7 @@ test('fresh embedded application discovers generated module and performs domain 
   await expect(row.getByRole('cell', { name: '是', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '关闭详情', exact: true }).click()
   await page.getByRole('combobox', { name: '当前空间' }).selectOption('beta')
-  await expect(page).toHaveURL(/tenant=beta/)
+  await expect(page).toHaveURL(/[?&]tenant=beta(&|$)/)
   await page.getByRole('navigation', { name: '业务导航' }).getByRole('link', { name: '库存任务管理', exact: true }).click()
   await expect(row).toHaveCount(0); expect(admin).toEqual([])
   await page.reload(); await expect(page.getByRole('heading', { name: '库存任务管理' })).toBeVisible()
