@@ -19,6 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       lane: ${{ steps.classify.outputs.lane }}
+      jobs: ${{ steps.classify.outputs.jobs }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,7 +49,7 @@ jobs:
 
   release:
     needs: changes
-    if: needs.changes.outputs.lane == 'full'
+    if: needs.changes.outputs.lane == 'full' || contains(needs.changes.outputs.jobs, ',release,')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -86,7 +87,7 @@ jobs:
 
   preview-manager:
     needs: [changes, release]
-    if: needs.changes.outputs.lane == 'full'
+    if: needs.changes.outputs.lane == 'full' || contains(needs.changes.outputs.jobs, ',preview-manager,')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -152,7 +153,7 @@ jobs:
 
   strict-tls:
     needs: [changes, release]
-    if: needs.changes.outputs.lane == 'full'
+    if: needs.changes.outputs.lane == 'full' || contains(needs.changes.outputs.jobs, ',strict-tls,')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -197,7 +198,7 @@ jobs:
 
   backend:
     needs: changes
-    if: needs.changes.outputs.lane == 'full'
+    if: needs.changes.outputs.lane == 'full' || contains(needs.changes.outputs.jobs, ',backend,')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -216,7 +217,7 @@ jobs:
 
   postgres:
     needs: changes
-    if: needs.changes.outputs.lane == 'full'
+    if: needs.changes.outputs.lane == 'full' || contains(needs.changes.outputs.jobs, ',postgres,')
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -251,7 +252,7 @@ jobs:
 
   frontend:
     needs: changes
-    if: needs.changes.outputs.lane == 'full'
+    if: needs.changes.outputs.lane == 'full' || contains(needs.changes.outputs.jobs, ',frontend,')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -327,7 +328,7 @@ jobs:
 
   keycloak:
     needs: changes
-    if: needs.changes.outputs.lane == 'full'
+    if: needs.changes.outputs.lane == 'full' || contains(needs.changes.outputs.jobs, ',keycloak,')
     runs-on: ubuntu-latest
     env:
       STARTER_E2E_SUITE: oidc
@@ -377,7 +378,7 @@ jobs:
 
   generated:
     needs: changes
-    if: needs.changes.outputs.lane == 'full'
+    if: needs.changes.outputs.lane == 'full' || contains(needs.changes.outputs.jobs, ',generated,')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -429,7 +430,7 @@ jobs:
 
   admin-boundary:
     needs: changes
-    if: needs.changes.outputs.lane == 'full'
+    if: needs.changes.outputs.lane == 'full' || contains(needs.changes.outputs.jobs, ',admin-boundary,')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -477,7 +478,7 @@ jobs:
 
   members:
     needs: changes
-    if: needs.changes.outputs.lane == 'full'
+    if: needs.changes.outputs.lane == 'full' || contains(needs.changes.outputs.jobs, ',members,')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -525,7 +526,7 @@ jobs:
 
   attachments:
     needs: changes
-    if: needs.changes.outputs.lane == 'full'
+    if: needs.changes.outputs.lane == 'full' || contains(needs.changes.outputs.jobs, ',attachments,')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -573,7 +574,7 @@ jobs:
 
   provisioning:
     needs: changes
-    if: needs.changes.outputs.lane == 'full'
+    if: needs.changes.outputs.lane == 'full' || contains(needs.changes.outputs.jobs, ',provisioning,')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -621,7 +622,7 @@ jobs:
 
   customers:
     needs: changes
-    if: needs.changes.outputs.lane == 'full'
+    if: needs.changes.outputs.lane == 'full' || contains(needs.changes.outputs.jobs, ',customers,')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -669,7 +670,7 @@ jobs:
 
   delivery:
     needs: [changes, release]
-    if: needs.changes.outputs.lane == 'full'
+    if: needs.changes.outputs.lane == 'full' || contains(needs.changes.outputs.jobs, ',delivery,')
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -753,7 +754,7 @@ jobs:
 
   evolution:
     needs: changes
-    if: needs.changes.outputs.lane == 'full'
+    if: needs.changes.outputs.lane == 'full' || contains(needs.changes.outputs.jobs, ',evolution,')
     runs-on: ubuntu-latest
     env:
       PYTHONDONTWRITEBYTECODE: '1'
@@ -806,7 +807,7 @@ jobs:
 
   dependencies:
     needs: changes
-    if: needs.changes.outputs.lane == 'full'
+    if: needs.changes.outputs.lane == 'full' || contains(needs.changes.outputs.jobs, ',dependencies,')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -830,7 +831,7 @@ jobs:
 
   module-quality:
     needs: [changes, release]
-    if: needs.changes.outputs.lane == 'full'
+    if: needs.changes.outputs.lane == 'full' || contains(needs.changes.outputs.jobs, ',module-quality,')
     runs-on: ubuntu-latest
     env:
       STARTER_DELIVERY_CI: '1'
@@ -903,7 +904,7 @@ jobs:
 
   default-shape:
     needs: changes
-    if: needs.changes.outputs.lane == 'full'
+    if: needs.changes.outputs.lane == 'full' || contains(needs.changes.outputs.jobs, ',default-shape,')
     runs-on: ubuntu-latest
     env:
       STARTER_DELIVERY_CI: '1'
@@ -992,7 +993,7 @@ jobs:
 
   fresh-prepare:
     needs: changes
-    if: needs.changes.outputs.lane == 'full'
+    if: needs.changes.outputs.lane == 'full' || contains(needs.changes.outputs.jobs, ',fresh-prepare,')
     runs-on: ubuntu-latest
     env:
       STARTER_DELIVERY_CI: '1'
@@ -1033,7 +1034,7 @@ jobs:
         if: always()
   fresh-runtime:
     needs: [changes, fresh-prepare]
-    if: needs.changes.outputs.lane == 'full'
+    if: needs.changes.outputs.lane == 'full' || contains(needs.changes.outputs.jobs, ',fresh-runtime,')
     runs-on: ubuntu-latest
     env:
       STARTER_DELIVERY_CI: '1'
@@ -1113,7 +1114,7 @@ jobs:
 
   fresh-verify:
     needs: [changes, fresh-prepare]
-    if: needs.changes.outputs.lane == 'full'
+    if: needs.changes.outputs.lane == 'full' || contains(needs.changes.outputs.jobs, ',fresh-verify,')
     runs-on: ubuntu-latest
     env:
       STARTER_DELIVERY_CI: '1'
@@ -1194,7 +1195,7 @@ jobs:
 
   fresh-postgres:
     needs: [changes, fresh-prepare]
-    if: needs.changes.outputs.lane == 'full'
+    if: needs.changes.outputs.lane == 'full' || contains(needs.changes.outputs.jobs, ',fresh-postgres,')
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -1282,7 +1283,7 @@ jobs:
 
   fresh-dependencies:
     needs: [changes, fresh-prepare]
-    if: needs.changes.outputs.lane == 'full'
+    if: needs.changes.outputs.lane == 'full' || contains(needs.changes.outputs.jobs, ',fresh-dependencies,')
     runs-on: ubuntu-latest
     env:
       STARTER_DELIVERY_CI: '1'
@@ -1359,7 +1360,7 @@ jobs:
 
   fresh-oidc:
     needs: [changes, fresh-prepare]
-    if: needs.changes.outputs.lane == 'full'
+    if: needs.changes.outputs.lane == 'full' || contains(needs.changes.outputs.jobs, ',fresh-oidc,')
     runs-on: ubuntu-latest
     env:
       STARTER_DELIVERY_CI: '1'
@@ -1441,7 +1442,7 @@ jobs:
 
   fresh-retention:
     needs: [changes, fresh-prepare]
-    if: needs.changes.outputs.lane == 'full'
+    if: needs.changes.outputs.lane == 'full' || contains(needs.changes.outputs.jobs, ',fresh-retention,')
     runs-on: ubuntu-latest
     env:
       STARTER_DELIVERY_CI: '1'

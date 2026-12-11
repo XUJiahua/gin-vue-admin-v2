@@ -37,6 +37,8 @@ job and requires classification success/report plus every active job success.
 Missing/failure/cancelled/skipped active jobs fail. Inactive jobs must be skipped
 because their verified lane does not apply and appear as not executed. Adding a
 job requires updating inventory, workflow needs and graph regression tests.
+Its `requires` mirrors workflow needs for diagnostic `ci-lanes:` partial runs, which
+always fail starter-gate; see [testing](testing.md#诊断用部分-cici-lanes).
 
 Final local acceptance follows the conservative impact matrix in [operations](operations.md)
 and root `AGENTS.md`; limited event/wiring and policy changes use affected checks only

@@ -29,5 +29,37 @@
   ],
   "docs": [
     "docs"
-  ]
+  ],
+  "requires": {
+    "preview-manager": [
+      "release"
+    ],
+    "strict-tls": [
+      "release"
+    ],
+    "delivery": [
+      "release"
+    ],
+    "module-quality": [
+      "release"
+    ],
+    "fresh-runtime": [
+      "fresh-prepare"
+    ],
+    "fresh-verify": [
+      "fresh-prepare"
+    ],
+    "fresh-postgres": [
+      "fresh-prepare"
+    ],
+    "fresh-dependencies": [
+      "fresh-prepare"
+    ],
+    "fresh-oidc": [
+      "fresh-prepare"
+    ],
+    "fresh-retention": [
+      "fresh-prepare"
+    ]
+  }
 }
