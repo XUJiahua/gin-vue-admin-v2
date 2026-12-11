@@ -5,9 +5,9 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
-	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/access"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/testfixture"
 	"log"
@@ -16,19 +16,20 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/config"
 
-	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/accountprovision"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identityadmin"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identitystore"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/oidcclient"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/oidchttp"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/providers"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/attachmentimport"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/attachments"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/customerimport"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/customers"
-	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/externalauth"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identity"
-	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/members"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/migrate"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules/workorders"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/projects"
@@ -119,52 +120,65 @@ func main() {
 	}
 	service := projects.New(db)
 	orders := workorders.New(db)
-	users := map[string]fixtureAccount{}
+	users := map[string]identitystore.Account{}
 	names := []string{"alice", "bob", "reader", "operator", "newmember", "manager"}
 	if os.Getenv("STARTER_E2E_KEYCLOAK_ISSUER") != "" {
 		names = append(names, "oidc-unbound")
 	}
 	for _, name := range names {
-		user := fixtureAccount{UUID: uuid.New(), Username: name, Password: passwordHash(fixtureEnv("STARTER_E2E_PASSWORD", "starter-e2e-password")), NickName: name, Enable: 1}
-		if name == "bob" {
-			user.Username = "local.bob"
-		}
+		id := uuid.NewString()
 		if name == "newmember" {
-			user.UUID = uuid.MustParse("00000000-0000-0000-0000-000000000010")
+			id = "00000000-0000-0000-0000-000000000010"
 		}
-		if name == "alice" && os.Getenv("STARTER_E2E_KEYCLOAK_ISSUER") != "" {
-			plan := accountprovision.Plan{Format: accountprovision.Format, UUID: user.UUID.String(), Username: name, Nickname: "External Alice", Mode: accountprovision.ExternalOnly}
-			raw, e := json.Marshal(plan)
-			must(e)
-			path := filepath.Join(root, "external-account.json")
-			must(os.WriteFile(path, raw, 0600))
-			checked, e := accountprovision.Run(context.Background(), db, path, "", nil, false)
-			must(e)
-			_, e = accountprovision.Run(context.Background(), db, path, checked.PlanSHA256, nil, true)
-			must(e)
-			must(db.Where("uuid=?", plan.UUID).First(&user).Error)
-		} else {
-			must(db.Create(&user).Error)
+		must(testfixture.Account(context.Background(), db, "gva:"+id))
+		var user identitystore.Account
+		must(db.Where("id=?", id).Take(&user).Error)
+		user.DisplayName = &name
+		email := name + "@example.com"
+		if name == "oidc-unbound" {
+			email = "alice@example.com"
 		}
+		must(db.Model(&user).Updates(map[string]any{"display_name": name, "email": email}).Error)
+		username := name
+		if name == "bob" {
+			username = "local.bob"
+		}
+		now := identitystore.Now()
+		must(db.Create(&identitystore.PasswordCredential{AccountID: id, Username: &username, PasswordHash: passwordHash(fixtureEnv("STARTER_E2E_PASSWORD", "starter-e2e-password")), Version: 1, ChangedAt: now}).Error)
 		users[name] = user
 	}
-	aliceUUID := users["alice"].UUID.String()
-	subject := func(name string) string { return "gva:" + users[name].UUID.String() }
+	aliceUUID := users["alice"].ID
+	subject := func(name string) string { return "gva:" + users[name].ID }
 	catalog := modules.Catalog()
-	alpha, e := testfixture.Bootstrap(context.Background(), db, catalog, "alpha", []access.MemberInput{{Subject: subject("alice"), Enabled: true, ReadScope: "own", WriteScope: "own"}, {Subject: subject("bob"), Enabled: true, ReadScope: "own", WriteScope: "own"}, {Subject: subject("reader"), Enabled: true, ReadScope: "tenant", WriteScope: "none"}, {Subject: subject("manager"), Enabled: true, ReadScope: "none", WriteScope: "none"}}, []string{subject("alice"), subject("bob"), subject("reader")})
+	alpha, e := testfixture.Bootstrap(context.Background(), db, catalog, "alpha", []testfixture.MemberInput{{Subject: subject("alice"), Enabled: true, RoleRead: "own", RoleWrite: "own"}, {Subject: subject("bob"), Enabled: true, RoleRead: "own", RoleWrite: "own"}, {Subject: subject("reader"), Enabled: true, RoleRead: "tenant", RoleWrite: "none"}, {Subject: subject("manager"), Enabled: true, RoleRead: "none", RoleWrite: "none"}}, []string{subject("alice"), subject("bob"), subject("reader")})
 	must(e)
-	_, e = testfixture.Bootstrap(context.Background(), db, catalog, "beta", []access.MemberInput{{Subject: subject("alice"), Enabled: true, ReadScope: "own", WriteScope: "own"}}, []string{subject("alice")})
+	_, e = testfixture.Bootstrap(context.Background(), db, catalog, "beta", []testfixture.MemberInput{{Subject: subject("alice"), Enabled: true, RoleRead: "own", RoleWrite: "own"}}, []string{subject("alice")})
 	must(e)
-	must(testfixture.BindRole(context.Background(), db, catalog, "alpha", subject("alice"), alpha.AdminRole, true))
-	must(members.SetManager(context.Background(), db, "alpha", subject("alice"), true))
-	must(testfixture.BindRole(context.Background(), db, catalog, "alpha", subject("manager"), alpha.AdminRole, true))
-	must(members.SetManager(context.Background(), db, "alpha", subject("manager"), true))
+	// Governance is explicit; Alice retains own-only data rather than receiving
+	// the all-data built-in owner role merely to manage members and roles.
+	adminPermissions := testfixture.CRUD(catalog, "own", "own")
+	managerPermissions := map[string]string{}
+	for _, module := range catalog.Modules {
+		if module.ID == "platform" {
+			continue
+		}
+		for _, key := range module.Permissions {
+			if key.Mode == "manage" {
+				adminPermissions[key.Key] = "tenant"
+				managerPermissions[key.Key] = "tenant"
+			}
+		}
+	}
+	_, e = testfixture.SetPermissions(context.Background(), db, catalog, "alpha", subject("alice"), adminPermissions)
+	must(e)
+	_, e = testfixture.SetPermissions(context.Background(), db, catalog, "alpha", subject("manager"), managerPermissions)
+	must(e)
+	_ = alpha
 	platform, e := testfixture.Bootstrap(context.Background(), db, catalog, "", nil, nil)
 	must(e)
 	must(testfixture.BindRole(context.Background(), db, catalog, "", subject("operator"), platform.AdminRole, true))
-	must(testfixture.BindRole(context.Background(), db, catalog, "", subject("alice"), platform.AdminRole, true))
 	for _, name := range []string{"alice", "bob"} {
-		ctx := identity.WithPrincipal(context.Background(), identity.GVA(users[name].UUID.String()))
+		ctx := identity.WithPrincipal(context.Background(), identity.GVA(users[name].ID))
 		tenant := "alpha"
 		if name == "alice" {
 			tenant = "beta"
@@ -210,15 +224,26 @@ func main() {
 	_, err = customerimport.Run(context.Background(), db, customerPath, checkedCustomers.PlanSHA256, true)
 	must(err)
 	if issuer := os.Getenv("STARTER_E2E_KEYCLOAK_ISSUER"); issuer != "" {
-		if os.Getenv("STARTER_E2E_OIDC_KEY") == "" {
-			must(os.Setenv("STARTER_E2E_OIDC_KEY", base64.StdEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef"))))
+		cfg.Starter.Auth.Mode = "mixed"
+		cfg.Starter.OIDC.PublicBaseURL = "http://127.0.0.1:" + webPort() + "/api"
+		for _, key := range []string{"STARTER_PROVIDER_SECRET_KEY", "STARTER_SESSION_KEY"} {
+			if os.Getenv(key) == "" {
+				value := make([]byte, identitystore.EncryptionKeyBytes)
+				_, err := rand.Read(value)
+				must(err)
+				must(os.Setenv(key, base64.StdEncoding.EncodeToString(value)))
+			}
 		}
-		if os.Getenv("STARTER_E2E_OIDC_SECRET") == "" {
-			must(os.Setenv("STARTER_E2E_OIDC_SECRET", "starter-e2e-client-secret"))
-		}
-		cfg.Starter.OIDC = config.StarterOIDC{PublicBaseURL: "http://127.0.0.1:" + webPort() + "/api", SessionKeyEnv: "STARTER_E2E_OIDC_KEY", Providers: []config.StarterOIDCProvider{{ID: "keycloak", Label: "Keycloak", Issuer: issuer, ClientID: "starter-web", ClientSecretEnv: "STARTER_E2E_OIDC_SECRET"}}}
-		must(externalauth.Bind(context.Background(), db, issuer, "00000000-0000-0000-0000-000000000001", "gva:"+aliceUUID, false))
-		must(externalauth.Bind(context.Background(), db, issuer, "00000000-0000-0000-0000-000000000003", subject("bob"), false))
+		decoded, err := base64.StdEncoding.DecodeString(os.Getenv("STARTER_PROVIDER_SECRET_KEY"))
+		must(err)
+		vault, err := identitystore.NewVault(decoded)
+		must(err)
+		ps, err := providers.New(identityadmin.New(db, catalog, "mixed", true), vault, oidchttp.Policy{Development: true})
+		must(err)
+		check, err := ps.Test(testfixture.Actor(subject("operator")), providers.TestInput{Connection: oidcclient.Connection{Issuer: issuer, ClientID: "starter-web", ClientSecret: fixtureEnv("STARTER_E2E_OIDC_SECRET", "starter-e2e-client-secret")}})
+		must(err)
+		_, err = ps.Save(testfixture.Actor(subject("operator")), check.ProviderID, providers.SaveInput{Name: "Keycloak", CheckID: check.CheckID, AllowJIT: true, DisplayNameClaim: "name", EmailClaim: "email", EmailVerifiedClaim: "email_verified", Reason: "disposable online governance fixture"}, false)
+		must(err)
 	}
 	must(cfg.ValidateStarter())
 	gin.SetMode(gin.TestMode)
@@ -235,19 +260,6 @@ func webPort() string {
 	return "18080"
 }
 
-type fixtureAccount struct {
-	ID          uint `gorm:"primaryKey"`
-	UUID        uuid.UUID
-	Username    string
-	Password    string
-	Enable      int
-	AuthorityId uint
-	NickName    string
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-}
-
-func (fixtureAccount) TableName() string { return "sys_users" }
 func passwordHash(raw string) string {
 	v, err := bcrypt.GenerateFromPassword([]byte(raw), bcrypt.DefaultCost)
 	must(err)

@@ -47,18 +47,16 @@ func TestCustomerImportCommandsUseReviewedHashes(t *testing.T) {
 	}
 	defer conn.Close()
 	id := uuid.NewString()
-	if err = db.Exec("INSERT INTO sys_users(uuid,username,enable,password,nick_name,created_at,updated_at) VALUES(?,'fixture',1,'fixture','Fixture',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", id).Error; err != nil {
+	if err = testfixture.Account(context.Background(), db, "gva:"+id); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = testfixture.Bootstrap(context.Background(), db, access.CoreCatalog(), "alpha", nil, nil); err != nil {
+	if _, err = testfixture.Bootstrap(context.Background(), db, access.CoreCatalog(), "alpha", []testfixture.MemberInput{{Subject: "gva:" + id, Enabled: true, RoleRead: "own", RoleWrite: "own"}}, []string{"gva:" + id}); err != nil {
 		t.Fatal(err)
 	}
 	if err = db.Exec("CREATE TABLE exa_customers(id BIGINT PRIMARY KEY,customer_name TEXT,customer_phone_data TEXT,sys_user_id BIGINT,sys_user_authority_id BIGINT,created_at TIMESTAMP,updated_at TIMESTAMP,deleted_at TIMESTAMP)").Error; err != nil {
 		t.Fatal(err)
 	}
-	if err = invoke("grant", "-tenant", "alpha", "-subject", "gva:"+id, "-read", "own", "-write", "own"); err != nil {
-		t.Fatal(err)
-	}
+
 	if err = db.Exec("INSERT INTO exa_customers(id,customer_name,customer_phone_data) VALUES(1,'CLI customer','CLI contact')").Error; err != nil {
 		t.Fatal(err)
 	}

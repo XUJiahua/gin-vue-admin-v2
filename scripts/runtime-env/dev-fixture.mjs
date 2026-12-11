@@ -1,6 +1,7 @@
+import {encryptionKeyBytes} from './identity-contract.mjs'
 import { timed } from './timing.mjs'
 import { randomBytes } from 'node:crypto'
-import { createDevIdP } from './idp.mjs'
+import { createDevIdP,configureOwnedProvider } from './idp.mjs'
 import * as fs from 'node:fs/promises'
 import { join } from 'node:path'
 import { budget } from './build.mjs'
@@ -50,7 +51,7 @@ export async function startDev(manager,d,request){
  try{
   if(request.suite==='oidc'){
    const idp=await createDevIdP(d,join(dir,'source/server/internal/starter/e2e/keycloak'))
-   Object.assign(env,{STARTER_E2E_KEYCLOAK_ISSUER:idp.issuer,STARTER_E2E_OIDC_SECRET:idp.clientSecret,STARTER_E2E_OIDC_KEY:randomBytes(32).toString('base64')})
+   Object.assign(env,{STARTER_E2E_KEYCLOAK_ISSUER:idp.issuer,STARTER_E2E_OIDC_SECRET:idp.clientSecret,STARTER_PROVIDER_SECRET_KEY:randomBytes(encryptionKeyBytes).toString('base64'),STARTER_SESSION_KEY:randomBytes(encryptionKeyBytes).toString('base64')})
    d.testEnvironmentFile=join(d.dataset.path,'test-env.json')
    await write(d.testEnvironmentFile,{STARTER_E2E_KEYCLOAK_ADMIN_USERNAME:idp.adminUsername,STARTER_E2E_KEYCLOAK_ADMIN_PASSWORD:idp.adminPassword,STARTER_E2E_OIDC_PASSWORD:idp.password})
    await write(d.privateEnvironmentFile,env);await manager.save(d)
@@ -58,6 +59,6 @@ export async function startDev(manager,d,request){
   d.processes.push(await startProcess(join(dir,'fixture'),[],{env,log:join(d.root,'runtime','backend-'+uuid()+'.log')}));await manager.save(d)
   await waitReady(d.processes[0],async()=>{const r=await fetch(`http://127.0.0.1:${d.backendPort}/health`);if(r.status!==200)fail('fixture health')})
   d.processes.push(await startProcess('corepack',['pnpm','exec','vite','--host','127.0.0.1','--port',String(d.slot),'--strictPort','--mode','test'],{env,cwd:join(dir,'source/web'),log:join(d.root,'runtime','vite-'+uuid()+'.log')}));await manager.save(d)
-  await waitReady(d.processes[1],()=>probeDev(d));d.state='ready';d.readiness.local='ready';await manager.save(d);return d
+  await waitReady(d.processes[1],()=>probeDev(d));if(d.idp)await configureOwnedProvider(d,{username:'operator',password:env.STARTER_E2E_PASSWORD});d.state='ready';d.readiness.local='ready';await manager.save(d);return d
  }catch(e){for(const p of d.processes.toReversed())if(await alive(p))await stopProcess(p);throw e}
 }

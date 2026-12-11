@@ -2,7 +2,6 @@ package config
 
 import (
 	"fmt"
-	"strings"
 )
 
 // Starter controls the downstream application boundary. The zero value is production.
@@ -16,6 +15,7 @@ type Starter struct {
 	Attachments      bool        `mapstructure:"attachments" json:"attachments" yaml:"attachments"`
 	MemberManagement bool        `mapstructure:"member-management" json:"member-management" yaml:"member-management"`
 	Modules          []string    `mapstructure:"modules" json:"modules" yaml:"modules"`
+	Auth             StarterAuth `mapstructure:"auth" json:"auth" yaml:"auth"`
 	OIDC             StarterOIDC `mapstructure:"oidc" json:"oidc" yaml:"oidc"`
 	Environment      string      `mapstructure:"environment" json:"environment" yaml:"environment"`
 	Projects         bool        `mapstructure:"projects" json:"projects" yaml:"projects"`
@@ -28,12 +28,6 @@ func (s Server) ValidateStarter() error {
 		return fmt.Errorf("starter.environment must be development or production")
 	}
 	if s.Starter.IsProduction() {
-		if len(strings.TrimSpace(s.JWT.SigningKey)) < 32 || s.JWT.SigningKey == "qmPlus" {
-			return fmt.Errorf("production requires a private JWT signing key of at least 32 bytes")
-		}
-		if strings.TrimSpace(s.JWT.Issuer) == "" {
-			return fmt.Errorf("production requires a JWT issuer")
-		}
 		if !s.System.DisableAutoMigrate {
 			return fmt.Errorf("production requires system.disable-auto-migrate: true")
 		}

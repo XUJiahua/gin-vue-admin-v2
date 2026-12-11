@@ -45,7 +45,7 @@ export function useSplitViewport(query = '(min-width: 64rem)') {
  * @param {{ message: (name: string) => string, title: () => string, confirm: () => string }} [options.deleteText] wording (and result notice kind) for modules whose delete is named differently (for example revoke)
  */
 export function useCrudPage(options) {
-  const { memberships, tenant, available, contextError, capabilities } = usePageContext()
+  const { hasTenant, tenant, available, contextError, capabilities } = usePageContext()
   const route = useRoute(), router = useRouter()
   const split = useSplitViewport()
   const defaultSort = options.defaultSort || { sort: 'updatedAt', direction: 'desc' }
@@ -267,7 +267,7 @@ export function useCrudPage(options) {
 
   return {
     // context
-    memberships, tenant, available, contextError, capabilities, split,
+    hasTenant, tenant, available, contextError, capabilities, split,
     // list and detail
     rows, offset, hasMore, count, detail, isDetail, showList, routeId, loading, listLoading, detailLoading, busy, listLoaded,
     listLocation, detailLocation, hasFilters, canRead, canCreate, canWrite, canDelete, validRecordId,

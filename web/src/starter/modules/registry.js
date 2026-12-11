@@ -1,4 +1,4 @@
-const entries = new Set(['dataReadable', 'dataCreatable', 'dataAccessible', 'manager', 'accessAdministration'])
+const entries = new Set(['dataReadable', 'dataCreatable', 'dataAccessible', 'manager', 'accessAdministration', 'account', 'platformAccounts', 'platformTenants', 'platformProviders', 'platformAudit', 'tenantSettings', 'tenantAudit'])
 const validPath = (path) => typeof path === 'string' && /^[a-z][a-z0-9-]*$/.test(path.split('/')[0]) && path.split('/').every((part) => /^[a-z][a-z0-9-]*$/.test(part) || /^:[a-z][A-Za-z0-9]*$/.test(part))
 const icons = new Set(['Folder', 'Tickets', 'User', 'Paperclip', 'UserFilled', 'Box'])
 export function defineModule(module) {
@@ -44,9 +44,13 @@ export function collectPages(modules) {
 }
 export function canEnter(page, context, tenant) {
   if (!context?.capabilities.enabledModules.includes(page.module)) return false
-  const scope = context.capabilities.namespaces.find((n) => n.namespace.id === `tenant:${tenant}`)
+  if (page.entry === 'account') return true
+  const scope = context.capabilities.spaces.find(space => tenant ? space.kind === 'tenant' && space.tenantId === tenant : space.kind === 'platform')
+  if (page.entry.startsWith('platform')) return !tenant && !!scope?.actions.platform?.[page.entry.slice(8).toLowerCase() + '.read']
   const actions = scope?.actions[page.module] || {}
-  if (page.entry === 'accessAdministration') return context.capabilities.namespaces.some((n) => Object.keys(n.actions[`access${n.namespace.kind}`] || {}).length > 0)
+  if (page.entry === 'accessAdministration') return !!scope?.actions.roles?.read
+  if (page.entry === 'tenantSettings') return !!scope?.actions.tenant?.read
+  if (page.entry === 'tenantAudit') return !!scope?.actions.audit?.read
   return ({ dataReadable: !!actions.read, dataCreatable: !!actions.create, dataAccessible: !!(actions.read || actions.create), manager: !!actions.read })[page.entry] === true
 }
 

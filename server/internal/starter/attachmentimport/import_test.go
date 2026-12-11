@@ -41,7 +41,7 @@ func newFixture(t *testing.T) *fixture {
 		subject := "gva:" + u
 		key := fmt.Sprintf("file%d.txt", id)
 		data := []byte("legacy-content-" + key)
-		if err := f.db.Exec("INSERT INTO sys_users (id,uuid,enable,username,password,nick_name,created_at,updated_at) VALUES (?,?,1,'fixture-' || CAST(? AS TEXT),'fixture-password','Fixture',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", id, u, fmt.Sprint(id)).Error; err != nil {
+		if err := testfixture.Account(ctx, f.db, subject); err != nil {
 			t.Fatal(err)
 		}
 		if err := f.db.Create(&sourceRow{ID: id, Name: "untrusted legacy name", Key: key, URL: "https://unreachable.invalid/never-fetch"}).Error; err != nil {
@@ -53,7 +53,7 @@ func newFixture(t *testing.T) *fixture {
 		f.plan.Entries = append(f.plan.Entries, Entry{LegacyID: id, Key: key, TenantID: tenant, OwnerID: subject, Name: fmt.Sprintf("Reviewed %d.txt", id), SizeBytes: int64(len(data)), SHA256: attachments.Digest(data)})
 	}
 	for _, v := range f.plan.Entries {
-		if _, err := testfixture.Bootstrap(ctx, f.db, access.CoreCatalog(), v.TenantID, []access.MemberInput{{Subject: v.OwnerID, Enabled: true, ReadScope: "own", WriteScope: "own"}}, []string{v.OwnerID}); err != nil {
+		if _, err := testfixture.Bootstrap(ctx, f.db, access.CoreCatalog(), v.TenantID, []testfixture.MemberInput{{Subject: v.OwnerID, Enabled: true, RoleRead: "own", RoleWrite: "own"}}, []string{v.OwnerID}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -201,7 +201,7 @@ func TestReviewedMappingCannotBeReassigned(t *testing.T) {
 	}
 }
 func TestImportRejectsUntrustedSourcesAndOwners(t *testing.T) {
-	for _, mode := range []string{"hash", "size", "symlink", "directory", "missing-file", "changed-key", "deleted-source", "disabled-owner", "ambiguous-owner", "no-membership", "revoked-read", "outside-root", "unknown-json", "duplicate-json", "symlink-plan"} {
+	for _, mode := range []string{"hash", "size", "symlink", "directory", "missing-file", "changed-key", "deleted-source", "disabled-owner", "deleted-owner", "no-membership", "revoked-read", "outside-root", "unknown-json", "duplicate-json", "symlink-plan"} {
 		t.Run(mode, func(t *testing.T) {
 			f := newFixture(t)
 			entry := &f.plan.Entries[0]
@@ -235,16 +235,13 @@ func TestImportRejectsUntrustedSourcesAndOwners(t *testing.T) {
 			case "deleted-source":
 				exec("UPDATE exa_file_upload_and_downloads SET deleted_at=CURRENT_TIMESTAMP WHERE id=1")
 			case "disabled-owner":
-				exec("UPDATE sys_users SET enable=2 WHERE id=1")
-			case "ambiguous-owner":
-				if err := testfixture.AllowDuplicateAccounts(f.db); err != nil {
-					t.Fatal(err)
-				}
-				exec("INSERT INTO sys_users SELECT 3,uuid,username,password,nick_name,enable,authority_id,header_img,created_at,updated_at,deleted_at FROM sys_users WHERE id=1")
+				exec("UPDATE starter_accounts SET enabled=FALSE WHERE id=?", strings.TrimPrefix(f.plan.Entries[0].OwnerID, "gva:"))
+			case "deleted-owner":
+				exec("UPDATE starter_accounts SET deleted_at=CURRENT_TIMESTAMP WHERE id=?", strings.TrimPrefix(f.plan.Entries[0].OwnerID, "gva:"))
 			case "no-membership":
-				exec("DELETE FROM starter_memberships WHERE tenant_id='alpha'")
+				exec("UPDATE starter_tenant_members SET enabled=FALSE WHERE tenant_id='alpha'")
 			case "revoked-read":
-				exec("UPDATE starter_memberships SET read_scope='none' WHERE tenant_id='alpha'")
+				exec("DELETE FROM starter_role_permissions WHERE permission_key='attachments.read'")
 			case "outside-root":
 				entry.Key = "../outside.txt"
 			}

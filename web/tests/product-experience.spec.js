@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { openPageTabs } from './helpers/shell.js'
 import { chooseLanguage } from './helpers/account.js'
+import { signIn } from './helpers/identity.js'
 
 for (const module of ['customers', 'projects', 'attachments', 'workorders']) test(`R1 SP2 fault-injected-live ${module} failed next page never relabels old records`, async ({ page }, info) => {
   await login(page)
@@ -45,13 +46,9 @@ async function rowAction(page, name, action) {
   await page.getByRole('menuitem', { name: action, exact: true }).filter({ visible: true }).click()
 }
 async function login(page, username = 'alice') {
-  await page.goto('/#/starter/customers')
-  await page.getByPlaceholder('请输入用户名').fill(username)
-  await page.getByPlaceholder('请输入密码', { exact: true }).fill(process.env.STARTER_E2E_PASSWORD)
-  await page.getByRole('button', { name: /登\s*录/ }).click()
-  await expect(page.getByRole('heading', { name: '客户管理', exact: true })).toBeVisible()
+  await signIn(page, username, '/starter/customers?tenant=alpha')
   await page.goto('/#/starter/customers?tenant=alpha')
-  await expect(page.getByRole('heading', { name: '客户管理' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '客户管理', exact: true })).toBeVisible()
 }
 test('PX04 read-only customer deep link refresh and new tab use real GET', async ({ page, context }) => {
   await login(page, 'reader')

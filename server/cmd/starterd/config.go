@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/config"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identitystore"
 )
 
 type runtimeConfig struct {
@@ -76,11 +78,11 @@ func readConfig(env func(string) string) (runtimeConfig, error) {
 	q.Set("application_name", "starterd")
 	db.RawQuery = q.Encode()
 	r.DSN = db.String()
-	key, ops := env("STARTER_JWT_KEY"), env("STARTER_OBSERVE_TOKEN")
-	if len(key) < 32 || len(key) > 256 || len(ops) < 32 || len(ops) > 256 || key == ops {
-		return r, fmt.Errorf("independent JWT and observe secrets of 32..256 bytes are required")
+	ops := env("STARTER_OBSERVE_TOKEN")
+	if len(ops) < 32 || len(ops) > 256 {
+		return r, fmt.Errorf("observe secret of 32..256 bytes is required")
 	}
-	r.Server = config.Server{System: config.System{DbType: "pgsql", RouterPrefix: "/api", DisableAutoMigrate: true}, JWT: config.JWT{SigningKey: key, Issuer: r.PublicURL, ExpiresTime: "1h", BufferTime: "0s"}, Captcha: config.Captcha{KeyLong: 6, ImgWidth: 240, ImgHeight: 80, OpenCaptcha: 5, OpenCaptchaTimeOut: 900}, Starter: config.Starter{Environment: "production", Projects: true, Operations: true, ObserveTokenEnv: "STARTER_OBSERVE_TOKEN", HeaderOnly: true, WebUI: true, Customers: true, Attachments: true, MemberManagement: true, Modules: []string{"workorders"}}}
+	r.Server = config.Server{System: config.System{DbType: "pgsql", RouterPrefix: "/api", DisableAutoMigrate: true}, Captcha: config.Captcha{KeyLong: 6, ImgWidth: 240, ImgHeight: 80, OpenCaptcha: 5, OpenCaptchaTimeOut: 900}, Starter: config.Starter{Environment: "production", Projects: true, Operations: true, ObserveTokenEnv: "STARTER_OBSERVE_TOKEN", HeaderOnly: true, WebUI: true, Customers: true, Attachments: true, MemberManagement: true, Modules: []string{"workorders"}}}
 	if proxies := env("STARTER_TRUSTED_PROXIES"); proxies != "" {
 		for _, cidr := range strings.Split(proxies, ",") {
 			if _, _, err := net.ParseCIDR(cidr); err != nil {
@@ -88,6 +90,14 @@ func readConfig(env func(string) string) (runtimeConfig, error) {
 			}
 			r.Server.Starter.TrustedProxies = append(r.Server.Starter.TrustedProxies, cidr)
 		}
+	}
+	r.Server.Starter.Auth.Mode = env("STARTER_AUTH_MODE")
+	if value := env("STARTER_ALLOW_LOCAL_PASSWORD_LOGIN"); value != "" {
+		if value != "true" && value != "false" {
+			return r, fmt.Errorf("invalid local password login switch")
+		}
+		enabled := value == "true"
+		r.Server.Starter.Auth.AllowLocalPasswordLogin = &enabled
 	}
 	if file := env("STARTER_OIDC_CONFIG"); file != "" {
 		f, err := os.Open(file)
@@ -109,8 +119,29 @@ func readConfig(env func(string) string) (runtimeConfig, error) {
 		}
 		r.Server.Starter.OIDC.PublicBaseURL = r.PublicURL + "/api"
 	}
+	if test != "1" || r.Server.Starter.Auth.EffectiveMode() != "local" {
+		r.Server.Starter.OIDC.PublicBaseURL = r.PublicURL + "/api"
+	}
 	if err = r.Server.ValidateStarter(); err != nil {
 		return r, err
+	}
+	if r.Server.Starter.Auth.EffectiveMode() != "local" {
+		keys := []string{r.Server.Starter.OIDC.ProviderSecretKeyEnv, r.Server.Starter.OIDC.SessionKeyEnv}
+		defaults := []string{"STARTER_PROVIDER_SECRET_KEY", "STARTER_SESSION_KEY"}
+		var previous []byte
+		for i, name := range keys {
+			if name == "" {
+				name = defaults[i]
+			}
+			key, decodeErr := base64.StdEncoding.DecodeString(env(name))
+			if decodeErr != nil || len(key) != identitystore.EncryptionKeyBytes {
+				return r, fmt.Errorf("identity encryption key environment variable %s must contain base64 of %d bytes", name, identitystore.EncryptionKeyBytes)
+			}
+			if i == 1 && string(previous) == string(key) {
+				return r, fmt.Errorf("provider and session encryption keys must differ")
+			}
+			previous = key
+		}
 	}
 	return r, nil
 }

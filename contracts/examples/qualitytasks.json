@@ -3,7 +3,7 @@
   "name": "qualitytasks",
   "version": 1,
   "label": "产品质量任务",
-  "policy": "tenant-permissions-v1",
+  "policy": "tenant-permissions-v2",
   "migration": "0011_qualitytasks",
   "fields": [
     {

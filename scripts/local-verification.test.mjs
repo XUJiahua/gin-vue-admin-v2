@@ -296,3 +296,19 @@ test('pnpm cancellation, timeout, permission and guard errors propagate without 
  const during=new AbortController(),cancelled=new Error('cancelled during pnpm')
  await assert.rejects(probeToolchains({signal:during.signal,execute:async name=>{if(name==='go')return Buffer.from('go version go1.26.10 linux/amd64');if(name==='pnpm'){during.abort(cancelled);throw Object.assign(new Error('missing executable during cancellation'),{code:'ENOENT',syscall:'spawn pnpm'})}assert.fail('fallback after cancellation')}}),e=>e===cancelled)
 })
+
+test('verify explicitly reports unavailable PostgreSQL checks without changing execution', async () => {
+ const source = await fs.readFile(new URL('./verify.sh', import.meta.url), 'utf8')
+ const notice = source.slice(source.indexOf('if [[ -z "${STARTER_TEST_POSTGRES_DSN'), source.indexOf('# EXIT'))
+ assert.ok(notice.includes('NOT RUN'))
+ for (const value of ['', 'disposable-dsn-only-no-connection']) {
+  const result = spawnSync('/bin/bash', ['-c', notice], { env: { ...process.env, STARTER_TEST_POSTGRES_DSN: value }, encoding: 'utf8' })
+  assert.equal(result.status, 0)
+  if (value) assert.equal(result.stderr, '')
+  else {
+   const report = JSON.parse(result.stderr)
+   assert.equal(report.status, 'NOT RUN')
+   assert.deepEqual(report.checks, ['compound authorization snapshot/barrier', 'concurrent last-owner protection', 'runtime-role grants/readiness'])
+  }
+ }
+})

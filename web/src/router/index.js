@@ -2,6 +2,7 @@ import { pages } from '@/starter/modules'
 import { createRouter, createWebHashHistory } from 'vue-router'
 
 const routes = [
+  { path: '/change-password', name: 'ChangePassword', component: () => import('@/view/starter/identity/first-password.vue') },
   {
     path: '/starter', component: () => import('@/view/layout/application.vue'), meta: { starterBusiness: true },
     children: [

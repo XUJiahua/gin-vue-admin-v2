@@ -10,11 +10,12 @@ import (
 	"io"
 	"os"
 	"regexp"
-	"strings"
 	"time"
 
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/access"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/attachments"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/httpinput"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identity"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/projects"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -141,20 +142,11 @@ func validateSource(ctx context.Context, db *gorm.DB, e Entry, lock bool) error 
 		return fmt.Errorf("legacy key changed for %d", e.LegacyID)
 	}
 	// URL and legacy filename are deliberately not authority for path or ownership.
-	var count int64
-	if err := db.WithContext(ctx).Table("sys_users").Where("uuid = ? AND enable = ? AND deleted_at IS NULL", strings.TrimPrefix(e.OwnerID, "gva:"), 1).Count(&count).Error; err != nil {
-		return err
+	principal := identity.WithPrincipal(ctx, identity.Principal{Subject: e.OwnerID})
+	if _, err := access.NewGuard(db, access.CRUDSpec("attachments")).AuthorizeAll(principal, e.TenantID, []string{"attachments.read"}); err != nil {
+		return fmt.Errorf("owner for %d needs an enabled account, membership and attachments.read", e.LegacyID)
 	}
-	if count != 1 {
-		return fmt.Errorf("owner for %d is not one enabled local account", e.LegacyID)
-	}
-	var membership projects.Membership
-	if err := db.WithContext(ctx).Where("tenant_id = ? AND subject = ?", e.TenantID, e.OwnerID).Take(&membership).Error; err != nil {
-		return fmt.Errorf("owner membership missing for %d", e.LegacyID)
-	}
-	if membership.ReadScope != "own" && membership.ReadScope != "tenant" {
-		return fmt.Errorf("owner needs existing read membership for %d", e.LegacyID)
-	}
+
 	return nil
 }
 func prepare(ctx context.Context, db *gorm.DB, p Plan, rootPath string) ([]prepared, error) {

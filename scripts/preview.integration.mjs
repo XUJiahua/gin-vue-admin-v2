@@ -38,21 +38,28 @@ try{
  const token=await login(a,'alice'),reader=await login(a,'reader'),operator=await login(a,'operator')
  await http(b,'/api/starter/me',{token,expected:401})
  const record=(await http(a,'/api/starter/tenants/alpha/projects',{token,method:'POST',data:{title:'Persistent preview continuity'}})).data
- const p=await json(datasetPrivate(a.dataset,'personas.json')),path='/api/starter/tenants/alpha/access/bindings'
- const bindings=(await http(a,path+'?subject='+encodeURIComponent(p.subjects.reader),{token:operator})).data
- const change={kind:'bindings',expectedRevision:bindings.namespace.revision,bindings:{subject:p.subjects.reader,setHash:bindings.setHash,items:[]}}
- const preview=(await http(a,path+'/preview',{token:operator,method:'POST',data:change})).data
- await http(a,path,{token:operator,method:'PUT',data:{...change,previewHash:preview.previewHash}})
- await http(a,'/api/starter/tenants/alpha/projects',{token:reader,expected:403})
+ const p=await json(datasetPrivate(a.dataset,'personas.json')),path='/api/starter/tenants/alpha'
+ // The platform token starts without tenant access; entering as owner is an
+ // explicit, audited governance action before it can revoke tenant grants.
+ await http(a,path+'/members',{token:operator,expected:403})
+ const me=(await http(a,'/api/starter/me',{token:operator})).data,tenant=(await http(a,'/api/starter/platform/tenants/alpha',{token:operator})).data
+ await http(a,'/api/starter/platform/tenants/alpha/owners',{token:operator,method:'POST',data:{accountId:me.account.id,tenantVersion:tenant.version,reason:'explicit lifecycle revocation operator entry'}})
+ const member=(await http(a,path+'/members',{token:operator})).data.find(row=>row.accountId===p.subjects.reader.slice(4));assert.ok(member)
+ await http(a,path+'/members/'+member.id+'/assignments',{token:operator,method:'PUT',data:{roleIds:[],memberVersion:member.version,assignmentVersion:member.assignmentVersion,reason:'explicit reader revocation continuity control'}})
+ await http(a,path+'/projects',{token:reader,expected:403})
  const bytes=Buffer.from('owned-recovery-blob-'+runId),form=new FormData();form.set('file',new Blob([bytes]),'recovery.txt')
  const upload=await fetch(a.origins.local+'/api/starter/tenants/alpha/attachments',{method:'POST',headers:{'x-token':token},body:form});assert.equal(upload.status,200);const attachment=(await upload.json()).data
  assert.deepEqual(await http(a,'/api/starter/tenants/alpha/attachments/'+attachment.id+'/content',{token}),bytes)
- const before=await rowSnapshot(a.dataset),origin=a.origins.local,oldBuild=a.build.buildId
+ const origin=a.origins.local,oldBuild=a.build.buildId
  browserSource=await prepareBrowserSource(manager,worktrees[0],build.source,runId)
  const ui=join(root,'preview-ui');await fs.mkdir(ui,{mode:0o700});const browserConfig=join(ui,'config.json'),uiReady=join(ui,'ready.json'),uiContinue=join(ui,'continue.json')
  await write(browserConfig,{package:join(browserSource.directory,'source/web/package.json'),origin,username:p.usernames.alice,password:p.password,source:build.source,oldBuildId:oldBuild,instanceId:a.instanceId,datasetId:a.dataset.datasetId,ready:uiReady,continue:uiContinue,result:join(ui,'result.json'),trace:join(ui,'trace.zip'),screenshot:join(ui,'draft.png')})
  let browserError;browserCompletion=run(process.execPath,[fileURLToPath(new URL('./runtime-env/preview-browser.mjs',import.meta.url)),browserConfig]).catch(error=>{browserError=error})
  for(let n=0;n<1200;n++){if(browserError)throw browserError;if(await fs.stat(uiReady).then(()=>true,()=>false))break;if(n===1199)throw new Error('preview browser never reached real draft');await new Promise(r=>setTimeout(r,50))}
+ // Password login persists its session and audit. The quiescent comparison
+ // starts only after the real browser has logged in and reached its draft.
+ const draft=await json(uiReady);assert.equal(draft.status,'draft-ready');assert.equal(draft.loginWrites,1);assert.equal(draft.writes,0)
+ const before=await rowSnapshot(a.dataset)
  a=await manager.refresh(a.instanceId)
  await write(uiContinue,{newBuildId:a.build.buildId});await browserCompletion;if(browserError)throw browserError
  assert.equal((await json(join(ui,'result.json'))).status,'passed');await releaseBrowserSource(manager,browserSource);browserSource=null

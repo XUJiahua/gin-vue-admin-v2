@@ -26,16 +26,10 @@ with tempfile.TemporaryDirectory(prefix='starter-snapshot-mutant-') as directory
     baseline = subprocess.run(command, cwd=root / 'server', capture_output=True, text=True)
     (out / 'baseline.log').write_text(baseline.stdout + baseline.stderr)
     assert baseline.returncode == 0, baseline.stderr
-    path = root / 'server/internal/starter/access/guard.go'
+    path = root / 'server/internal/starter/identitystore/snapshot.go'
     text = path.read_text()
-    old = '''if err = g.db.WithContext(ctx).Raw(query, uid, Namespace(tenant), p.Subject, p.Subject, required).Scan(&rows).Error; err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrUnavailable, err)
-	}'''
-    new = '''for _,key:=range required {
- var part []permissionRow
- if err=g.db.WithContext(ctx).Raw(query,uid,Namespace(tenant),p.Subject,p.Subject,[]string{key}).Scan(&part).Error;err!=nil{return nil,fmt.Errorf("%w: %v",ErrUnavailable,err)}
- rows=append(rows,part...)
-}'''
+    old = 'if err := db.WithContext(ctx).Raw(query, args...).Scan(&rows).Error; err != nil {\n\t\treturn nil, ErrUnavailable\n\t}'
+    new = 'for _, key := range keys {\n var part []PermissionRow\n one := append([]any(nil), args...)\n one[len(one)-1] = []string{key}\n if err := db.WithContext(ctx).Raw(query, one...).Scan(&part).Error; err != nil { return nil, ErrUnavailable }\n rows = append(rows, part...)\n}'
     assert text.count(old) == 1
     path.write_text(text.replace(old, new))
     mutant = subprocess.run(command, cwd=root / 'server', capture_output=True, text=True)

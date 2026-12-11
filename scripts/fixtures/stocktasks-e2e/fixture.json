@@ -1,1 +1,1 @@
-{"format":"starter-module-fixture/v1","module":"stocktasks","recipe":"crud-role-matrix/v1","delegation":{"stocktasks.activate":"tenant"}}
+{"format":"starter-module-fixture/v1","module":"stocktasks","recipe":"crud-role-matrix/v1","delegation":{"stocktasks.activate":"own"}}

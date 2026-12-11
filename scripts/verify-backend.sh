@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../server"
+node --test ../scripts/check-retired-identifiers.test.mjs
 files=$(gofmt -l internal/starter config cmd)
 if [[ -n "$files" ]]; then
   echo "Run gofmt on:"

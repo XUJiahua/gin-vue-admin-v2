@@ -13,7 +13,7 @@ export async function changeLiveAccount(path,subject,enabled){
   if(d.mode!=='test'||d.managerId!==state.managerId||d.allocationId!==state.allocationId||d.dataset.datasetId!==state.datasetId)fail('account fixture allocation mismatch')
   const personas=await json(datasetPrivate(d.dataset,'personas.json'));if(personas.subjects.bob!=='gva:'+subject)fail('account fixture may change only its exact Bob persona')
   await inspectDataset(d.dataset)
-  const changed=(await run('docker',['exec','-i',d.dataset.containerId,'psql','-X','-U','operator','-d','business','-At','-v','ON_ERROR_STOP=1'],{input:`WITH changed AS (UPDATE sys_users SET enable=${enabled} WHERE uuid='${subject}' RETURNING uuid) SELECT count(*) FROM changed;`})).toString().trim()
+  const changed=(await run('docker',['exec','-i',d.dataset.containerId,'psql','-X','-U','operator','-d','business','-At','-v','ON_ERROR_STOP=1'],{input:`WITH changed AS (UPDATE starter_accounts SET enabled=${enabled === 1 ? 'TRUE' : 'FALSE'}, version=version+1 WHERE id='${subject}' RETURNING id) SELECT count(*) FROM changed;`})).toString().trim()
   if(changed!=='1')fail('account fixture changed unexpected row count')
  }else {
   execFileSync('python3',['-c',`import pathlib,sqlite3,sys
@@ -21,7 +21,7 @@ root=pathlib.Path(sys.argv[1]);path=pathlib.Path(sys.argv[2])
 assert root.name.startswith('starter-browser-') and path==root/'fixture.sqlite'
 with sqlite3.connect(path) as db:
  db.execute('PRAGMA foreign_keys=ON')
- changed=db.execute('UPDATE sys_users SET enable=? WHERE uuid=?',(int(sys.argv[4]),sys.argv[3]))
+ changed=db.execute('UPDATE starter_accounts SET enabled=?, version=version+1 WHERE id=?',(int(sys.argv[4])==1,sys.argv[3]))
  assert changed.rowcount==1
 `,state.root,state.dsn,subject,String(enabled)])
  }

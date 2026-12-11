@@ -1,3 +1,5 @@
+import {sessionCookieName,secureCookiePrefix} from './runtime-env/identity-contract.mjs'
+import {retiredContract} from './retired-identity-contract.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as fs from 'node:fs/promises'
@@ -109,6 +111,7 @@ test('verifier-family exception refuses incomplete forged unsafe or run-index di
 // message allowlist. These regressions join the existing CI wiring entry point.
 const {failureSummaries,publishFailureSummaries}=await import('./ci-failure-summary.mjs')
 const {publicFailureText,containsEvidenceSecret,secretValues}=await import('./runtime-env/evidence.mjs')
+const failureCookies=[sessionCookieName(false),sessionCookieName(true),retiredContract().retiredCookieName,secureCookiePrefix+retiredContract().retiredCookieName]
 const failureReport=(message='Error: expect(locator).toBeVisible() failed')=>({suites:[{suites:[{specs:[
  {title:'项目列表显示新建记录',tests:[{status:'unexpected',results:[{status:'failed',errors:[{message},{message:'SECOND ERROR MUST NOT APPEAR'}]}]}]},
  {title:'passing case',tests:[{status:'expected',results:[{status:'passed'}]}]}
@@ -131,7 +134,7 @@ test('public failure messages fail closed for credentials cookies DSNs private p
   'host=localhost user=app password=short dbname=private','DSN: user:pass@tcp(localhost)/db',
   '/Users/private-customer/private-run/result.json','C:\\Users\\private-customer\\result.json',
   'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJwcml2YXRlIn0.signature',
-  '__Host-starter_session=short','api_key: short','arbitrary opaque assertion value',
+  ...failureCookies.map(name=>name+'=short'),'api_key: short','arbitrary opaque assertion value',
   'Error: expect(received).toEqual(superPrivateValue)',
   ...Object.values(environment),
   'Error: expect(locator).toBeVisible() failed\nCookie: custom=private',
@@ -143,7 +146,7 @@ test('public failure messages fail closed for credentials cookies DSNs private p
   assert.equal(rows[0].message,'[redacted]',message)
  }
  assert.equal(containsEvidenceSecret(environment.STARTER_PASSWORD,secrets),true)
- assert.equal(containsEvidenceSecret('__Host-starter_session=short',[]),true)
+ for(const name of failureCookies)assert.equal(containsEvidenceSecret(name+'=short',[]),true)
  for(const value of ['Cookie: custom=private','/private/tmp/customer','token-private',environment.STARTER_TOKEN]){
   const raw=failureReport();raw.suites[0].suites[0].specs[0].title=value
   const row=failureSummaries(raw,value,secrets)[0]

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { dangerStates } from './helpers/contrast.js'
 const personas = JSON.parse(readFileSync(process.env.STARTER_E2E_PERSONAS, 'utf8'))
 async function login(page) {
-  await page.goto('/#/starter/workorders')
+  await page.goto('/#/starter/workorders?tenant=alpha')
   await page.getByPlaceholder('请输入用户名').fill(personas.usernames.alice)
   await page.getByPlaceholder('请输入密码', { exact: true }).fill(personas.password)
   await page.getByRole('button', { name: /登\s*录/ }).click()
@@ -16,6 +16,9 @@ for (const module of ['customers', 'workorders']) test(`R1 VIS1 ${module} dark s
   const values = module === 'customers' ? { name: 'R1 contrast customer', phone: '' } : { title: 'R1 contrast workorder', status: 'open', priority: 1, urgent: false }
   expect((await page.request.post(`/api/starter/tenants/alpha/${module}`, { headers: { 'x-token': token }, data: values })).status()).toBe(200)
   await page.goto(`/#/starter/${module}?tenant=alpha`)
+  // Workorders is already the current route: external API creation needs an
+  // explicit list refresh rather than relying on a same-URL navigation.
+  await page.getByRole('button', { name: '刷新数据', exact: true }).click()
   await page.getByRole('button', { name: '切换主题：使用深色', exact: true }).click()
   await expect(page.locator('html')).toHaveClass(/dark/)
   await page.setViewportSize({ width: 320, height: 900 })

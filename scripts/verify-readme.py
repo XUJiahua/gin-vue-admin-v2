@@ -17,14 +17,19 @@ def main():
             request=urllib.request.Request(base+path,data=None if body is None else json.dumps(body).encode(),headers={'Content-Type':'application/json','x-token':token},method=method)
             with urllib.request.urlopen(request,timeout=10) as response:return json.load(response)
         result=call('/base/login','POST',{'username':'firstuser','password':password});assert result['code']==0,result
-        token=result['data']['token'];path='/starter/tenants/example/projects'
+        assert result['data']['nextAction'] == 'changePassword'
+        call('/starter/auth/change-password','POST',{'currentPassword':password,'newPassword':password+'-changed'},result['data']['token'])
+        token=call('/base/login','POST',{'username':'firstuser','password':password+'-changed'})['data']['token']
+        me=call('/starter/me',token=token)['data']
+        call('/starter/platform/tenants','POST',{'id':'example','displayName':'README example','initialOwnerAccountId':me['account']['id'],'reason':'documented online first tenant'},token)
+        path='/starter/tenants/example/projects'
         created=call(path,'POST',{'title':'README project'},token)['data']
         updated=call(path+'/'+created['id'],'PATCH',{'title':'README updated','version':1},token)['data'];assert updated['version']==2
         assert len(call(path,token=token)['data'])==1
         call(path+'/'+created['id'],'DELETE',{'version':2},token);assert call(path,token=token)['data']==[]
         with urllib.request.urlopen(d['origins']['local'],timeout=10) as response:
             html=response.read();assert response.status==200 and b'/@vite/client' in html
-        report={'format':'starter-readme-verification/v2','status':'passed','layer':'documentation-dev-fixture','commit':sha,'sourceHash':d['source']['sourceHash'],'instanceId':d['instanceId'],'datasetId':d['dataset']['datasetId'],'fixture':{'version':d['dataset']['fixtureVersion'],'codeSHA256':d['dataset']['fixtureCodeSHA256'],'planHashes':d['dataset']['planHashes']},'backendBinarySHA256':d['backendBinarySHA256'],'readiness':{'backendCommand':'(cd server && go run ./cmd/starterdev)','backendOrigin':base,'frontendCommand':'documented Vite block with explicit test port override','frontendOrigin':d['origins']['local'],'listenerProofs':d['listenerProofs']},'checks':['exact committed source snapshot; source checkout unmodified','original README setup and exact-SHA account/access plans executed','privileged fourth block checked but never run by manager','documented starterdev and Vite commands with owned group/socket identity, real JSON API and JS probes','password login and versioned project create/read/update/delete'],'limits':['synthetic local SQLite development fixture; embedded production is a separate suite','no host privilege/trust/DNS changes','human browser review separate']}
+        report={'format':'starter-readme-verification/v2','status':'passed','layer':'documentation-dev-fixture','commit':sha,'sourceHash':d['source']['sourceHash'],'instanceId':d['instanceId'],'datasetId':d['dataset']['datasetId'],'fixture':{'version':d['dataset']['fixtureVersion'],'codeSHA256':d['dataset']['fixtureCodeSHA256'],'planHashes':d['dataset']['planHashes']},'backendBinarySHA256':d['backendBinarySHA256'],'readiness':{'backendCommand':'(cd server && go run ./cmd/starterdev)','backendOrigin':base,'frontendCommand':'documented Vite block with explicit test port override','frontendOrigin':d['origins']['local'],'listenerProofs':d['listenerProofs']},'checks':['exact committed source snapshot; source checkout unmodified','original README install/init setup; required first password rotation and online tenant creation executed','privileged third block checked but never run by manager','documented starterdev and Vite commands with owned group/socket identity, real JSON API and JS probes','password login and versioned project create/read/update/delete'],'limits':['synthetic local SQLite development fixture; embedded production is a separate suite','no host privilege/trust/DNS changes','human browser review separate']}
         file=out/'report.json';file.write_text(json.dumps(report,indent=2)+'\n');file.chmod(0o600);print(file)
     finally:manager.close()
 if __name__=='__main__':main()

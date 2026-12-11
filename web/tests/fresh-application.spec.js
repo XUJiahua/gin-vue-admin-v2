@@ -12,6 +12,7 @@ async function login(page, username = 'alice') {
   await page.getByPlaceholder('请输入密码', { exact: true }).fill(fixturePassword)
   await page.getByRole('button', { name: /登\s*录/ }).click()
   await expect(page.getByRole('heading', { name: '工作台' })).toBeVisible()
+  await page.getByRole('combobox', { name: '当前空间', exact: true }).selectOption('alpha')
 }
 test('fresh embedded application discovers generated module and performs domain command', async ({ page }) => {
   const admin = []; page.on('request', (r) => { if (/getMenu|getUserInfo/.test(r.url())) admin.push(r.url()) })
@@ -30,7 +31,8 @@ test('fresh embedded application discovers generated module and performs domain 
   expect((await response.json()).data.enabled).toBe(true)
   await expect(row.getByRole('cell', { name: '是', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '关闭详情', exact: true }).click()
-  await page.getByRole('combobox', { name: '当前租户' }).selectOption('beta')
+  await page.getByRole('combobox', { name: '当前空间' }).selectOption('beta')
+  await page.getByRole('navigation', { name: '业务导航' }).getByRole('link', { name: '库存任务管理', exact: true }).click()
   await expect(row).toHaveCount(0); expect(admin).toEqual([])
   await page.reload(); await expect(page.getByRole('heading', { name: '库存任务管理' })).toBeVisible()
 })

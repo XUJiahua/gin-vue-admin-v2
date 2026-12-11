@@ -1,6 +1,10 @@
+import {sessionCookieName,secureCookiePrefix} from './identity-contract.mjs'
+import {retiredContract} from '../retired-identity-contract.mjs'
 import * as fs from 'node:fs/promises'
 import { join,basename } from 'node:path'
 import { hash,uuid,fail } from './core.mjs'
+const cookieNames=[sessionCookieName(false),sessionCookieName(true),retiredContract().retiredCookieName,secureCookiePrefix+retiredContract().retiredCookieName]
+const cookiePattern=new RegExp('(?:'+cookieNames.map(value=>value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')=[^;\\s]+')
 export function secretValues(environment,{strict=false}={}){
  const values=[]
  const pattern=strict?/(?:^|_)(?:PASSWORD|SECRET|KEY|TOKEN|DSN|COOKIE|AUTHORIZATION|DATABASE_URL)(?:_|$)/i:/(?:^|_)(?:PASSWORD|SECRET|KEY|TOKEN|DSN)(?:_|$)/
@@ -15,7 +19,7 @@ export function secretValues(environment,{strict=false}={}){
 // Shared publication guard. Failure summaries add a stricter, fail-closed policy
 // below; service-log publication keeps its existing checks and behavior.
 export function containsEvidenceSecret(text,secrets){
- return secrets.some(value=>text.includes(value))||/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/.test(text)||/(?:__Host-)?starter_session=[^;\s]+/.test(text)
+ return secrets.some(value=>text.includes(value))||/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/.test(text)||cookiePattern.test(text)
 }
 export function publicFailureText(value,secrets,{message=false}={}){
  if(typeof value!=='string'||!value.trim()||containsEvidenceSecret(value,secrets))return '[redacted]'

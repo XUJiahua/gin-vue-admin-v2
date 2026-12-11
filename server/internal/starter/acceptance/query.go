@@ -191,7 +191,7 @@ func RunQuery(t *testing.T, spec modulecontract.Manifest, register Register, ser
 				f.query(0, "?sort=id&limit=1", 403)
 			case 10:
 				must(t, f.db.Callback().Row().Before("gorm:row").Register("query-auth-store-failure", func(tx *gorm.DB) {
-					if strings.Contains(tx.Statement.SQL.String(), "starter_access_role_permissions") {
+					if strings.Contains(tx.Statement.SQL.String(), "starter_role_permissions") {
 						tx.AddError(fmt.Errorf("authorization storage unavailable"))
 					}
 				}))

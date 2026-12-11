@@ -3,7 +3,7 @@
   "name": "fieldmatrix",
   "version": 1,
   "label": "字段压力样例",
-  "policy": "tenant-permissions-v1",
+  "policy": "tenant-permissions-v2",
   "migration": "0012_fieldmatrix",
   "fields": [
     {

@@ -2,6 +2,10 @@
 
 ## Active
 
+- [身份体系替换复盘](active/starter-identity-tenancy-retro.md)：退役守卫已实施；Linux本地入口、脚本类型检查、CI脱敏摘要待单独任务。
+
+- [Starter 账号、租户与授权重设计](active/starter-identity-tenancy-redesign.md)：实施与CI收敛；PR #41。
+
 - [Starter 独立化](active/starter-only-cleanup.md)
 
 - [Starter frontend application v2（用户追加一次：实例描述ID隔离）](active/starter-frontend-application.md)

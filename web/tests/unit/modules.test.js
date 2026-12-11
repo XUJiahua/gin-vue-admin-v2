@@ -1,3 +1,4 @@
+import { retiredContract } from '../../../scripts/retired-identity-contract.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { defineModule, collectPages, canEnter, navigationPages } from '../../src/starter/modules/registry.js'
@@ -7,10 +8,11 @@ test('reject duplicate registrations and unsafe declarations', () => {
   assert.throws(() => collectPages([module, module]))
   for (const value of [{ path: '../x' }, { entry: 'admin' }, { icon: 'Unknown' }, { component: '/remote.vue' }]) assert.throws(() => defineModule({ ...module, pages: [{ ...page, ...value }] }))
 })
+// Deliberately forged legacy hints are negative controls, never wire fixtures.
 test('navigation uses final effective actions, never membership or manager hints', () => {
   for (const readScope of ['none', 'own', 'tenant']) for (const createScope of ['none', 'own']) {
     const actions = { ...(readScope === 'none' ? {} : { read: readScope }), ...(createScope === 'none' ? {} : { create: createScope }) }
-    const context = { memberships: [{ tenantId: 'a', readScope: 'tenant', writeScope: 'tenant' }], capabilities: { enabledModules: ['widgets'], managedTenants: ['a'], namespaces: [{ namespace: { id: 'tenant:a', kind: 'tenant', tenantId: 'a' }, actions: { widgets: actions } }] } }
+    const context = { [retiredContract().oldMeField]: [{ tenantId: 'a', readScope: 'tenant', writeScope: 'tenant' }], capabilities: { enabledModules: ['widgets'], managedTenants: ['a'], spaces: [{ kind: 'tenant', tenantId: 'a', actions: { widgets: actions } }] } }
     assert.equal(canEnter({ ...page, module: 'widgets' }, context, 'a'), readScope !== 'none' || createScope !== 'none')
     assert.equal(canEnter({ ...page, module: 'widgets', entry: 'dataReadable' }, context, 'a'), readScope !== 'none')
     assert.equal(canEnter({ ...page, module: 'widgets', entry: 'dataCreatable' }, context, 'a'), createScope !== 'none')
@@ -18,19 +20,18 @@ test('navigation uses final effective actions, never membership or manager hints
     context.capabilities.enabledModules = []; assert.equal(canEnter({ ...page, module: 'widgets' }, context, 'a'), false)
   }
 })
-test('zero-data manager and platform without tenant retain independent management navigation', () => {
-  const context = { memberships: [{ tenantId: 'a', readScope: 'none', writeScope: 'none' }], capabilities: { enabledModules: ['members', 'widgets', 'access'], namespaces: [{ namespace: { id: 'tenant:a', kind: 'tenant' }, actions: { members: { read: 'tenant' } } }, { namespace: { id: 'platform', kind: 'platform' }, actions: { accessplatform: { 'roles.read': 'platform' } } }] } }
+test('tenant member manager and platform administrator have separate management navigation', () => {
+  const context = { capabilities: { enabledModules: ['members', 'widgets', 'platform'], spaces: [{ kind: 'tenant', tenantId: 'a', actions: { members: { read: 'tenant' } } }, { kind: 'platform', actions: { platform: { 'accounts.read': 'platform' } } }] } }
   assert.equal(canEnter({ ...page, module: 'members', entry: 'manager' }, context, 'a'), true)
   assert.equal(canEnter({ ...page, module: 'widgets' }, context, 'a'), false)
-  context.memberships = []
-  assert.equal(canEnter({ ...page, module: 'access', entry: 'accessAdministration' }, context, ''), true)
+  assert.equal(canEnter({ ...page, module: 'platform', entry: 'platformAccounts' }, context, ''), true)
   assert.equal(canEnter({ ...page, module: 'members', entry: 'manager' }, context, ''), false)
 })
 
 test('hidden detail routes retain explicit entry checks without becoming navigation links', () => {
  const details={...page,name:'StarterWidgetDetails',path:'widgets/:id',hidden:true,entry:'dataReadable'}
  const registered=collectPages([{...module,pages:[page,details]}])
- const context={memberships:[{tenantId:'a',readScope:'own',writeScope:'none'}],capabilities:{enabledModules:['widgets'],namespaces:[{namespace:{id:'tenant:a'},actions:{widgets:{read:'own'}}}]}}
+ const context={capabilities:{enabledModules:['widgets'],spaces:[{kind:'tenant',tenantId:'a',actions:{widgets:{read:'own'}}}]}}
  assert.equal(registered.length,2);assert.equal(navigationPages(registered,context,'a').length,1)
  assert.equal(canEnter(registered[1],context,'a'),true);assert.equal(canEnter(registered[1],context,'foreign'),false)
  assert.throws(()=>collectPages([{...module,pages:[details,{...details,name:'StarterOtherDetails',path:'widgets/:otherId'}]}]))
@@ -47,9 +48,9 @@ test('navigation ownership rejects unsafe graphs and preserves independent entry
    [{ ...page, path: 'widgets/:id' }, { ...detail, path: 'other/:id' }]
  ]) assert.throws(() => collectPages([{ ...module, pages }]))
  const registered = collectPages([{ ...module, pages: [page, detail] }])
- const context = { capabilities: { enabledModules: ['widgets'], namespaces: [{ namespace: { id: 'tenant:a' }, actions: { widgets: { create: 'own' } } }] } }
+ const context = { capabilities: { enabledModules: ['widgets'], spaces: [{ kind: 'tenant', tenantId: 'a', actions: { widgets: { create: 'own' } } }] } }
  assert.equal(navigationLocation(registered, detail.name, context, 'a').activeName, '')
- context.capabilities.namespaces[0].actions.widgets.read = 'own'
+ context.capabilities.spaces[0].actions.widgets.read = 'own'
  assert.equal(navigationLocation(registered, detail.name, context, 'a').activeName, page.name)
  assert.equal(navigationPages(registered, context, 'a').length, 1)
  assert.throws(() => collectPages([{ ...module, pages: [detail] }, { id: 'other', pages: [page] }]))
@@ -95,7 +96,7 @@ test('navigation groups are declared per module and default to business', async 
 test('open-page tabs are pruned to pages the confirmed context still allows', async () => {
   const { allowedTabs } = await import('../../src/starter/modules/registry.js')
   const pages = collectPages([module])
-  const context = (read) => ({ memberships: [{ tenantId: 'a', readScope: 'tenant', writeScope: 'tenant' }], capabilities: { enabledModules: ['widgets'], namespaces: [{ namespace: { id: 'tenant:a', kind: 'tenant', tenantId: 'a' }, actions: { widgets: read ? { read: 'own' } : {} } }] } })
+  const context = (read) => ({ capabilities: { enabledModules: ['widgets'], spaces: [{ kind: 'tenant', tenantId: 'a', actions: { widgets: read ? { read: 'own' } : {} } }] } })
   const tabs = [{ key: '/starter/widgets:a', fullPath: '/starter/widgets?tenant=a' }, { key: '/starter/widgets:b', fullPath: '/starter/widgets?tenant=b' }, { key: '/starter/gone:a', fullPath: '/starter/gone?tenant=a' }]
   const resolve = (path) => path.startsWith('/starter/widgets') ? 'StarterWidgets' : undefined
   assert.deepEqual(allowedTabs(tabs, pages, context(true), resolve).map((tab) => tab.key), ['/starter/widgets:a'])

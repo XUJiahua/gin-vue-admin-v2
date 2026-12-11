@@ -52,10 +52,10 @@ func resolve(ctx context.Context, db *gorm.DB, tenant string, subjects []string,
 		Subject  string
 		NickName string
 	}
-	query := db.WithContext(ctx).Table("starter_memberships m").
-		Select("m.subject AS subject, u.nick_name AS nick_name").
-		Joins("JOIN sys_users u ON 'gva:' || u.uuid = m.subject AND u.enable = 1 AND u.deleted_at IS NULL").
-		Where("m.tenant_id = ? AND m.subject IN ?", tenant, unique)
+	query := db.WithContext(ctx).Table("starter_tenant_members m").
+		Select("'gva:' || m.account_id AS subject, a.display_name AS nick_name").
+		Joins("JOIN starter_accounts a ON a.id=m.account_id AND a.enabled=TRUE AND a.deleted_at IS NULL").
+		Where("m.tenant_id = ? AND 'gva:' || m.account_id IN ?", tenant, unique)
 	if enabledOnly {
 		query = query.Where("m.enabled = ?", true)
 	}

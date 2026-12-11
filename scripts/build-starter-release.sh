@@ -56,6 +56,7 @@ meta_package=github.com/flipped-aurora/gin-vue-admin/server/internal/starter/bui
 (cd server && go build -trimpath -buildvcs=false -ldflags="-s -w -buildid= -X main.revision=$revision -X $meta_package.Revision=$revision -X $meta_package.BuildID=$STARTER_BUILD_ID -X $meta_package.SourceHash=$STARTER_SOURCE_HASH -X $meta_package.AssetManifestHash=$asset_hash" -o "$out/starterd" ./cmd/starterd)
 (cd server && go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o "$out/starterctl" ./cmd/starterctl)
 cp LICENSE "$out/LICENSE"
+python3 scripts/go-release-licenses.py
 cp scripts/e2e-fixture.py "$out/e2e-fixture.py"
 cp scripts/starter_fixture.py "$out/starter_fixture.py"
 python3 - <<'PYMODULES'

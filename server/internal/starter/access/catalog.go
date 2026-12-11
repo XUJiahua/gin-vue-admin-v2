@@ -62,28 +62,50 @@ func CRUDSpec(id string) ModuleSpec {
 }
 func CoreCatalog() Catalog {
 	c := Catalog{}
-	for _, m := range []string{"projects", "customers", "attachments"} {
-		c.Modules = append(c.Modules, CRUDSpec(m))
+	for _, id := range []string{"projects", "customers", "attachments"} {
+		c.Modules = append(c.Modules, CRUDSpec(id))
 	}
-	c.Modules = append(c.Modules, ModuleSpec{ID: "members", Permissions: []Permission{{"members.read", "manage", []string{"tenant"}}, {"members.manage", "manage", []string{"tenant"}}}, Actions: []Action{{"read", []string{"members.read"}}, {"manage", []string{"members.read", "members.manage"}}}})
-	for _, scope := range []string{"platform", "tenant"} {
-		m := ModuleSpec{ID: "access" + scope}
-		for _, entity := range []string{"roles", "bindings"} {
-			for _, verb := range []string{"read", "write"} {
-				key := "access." + scope + "." + entity + "." + verb
-				m.Permissions = append(m.Permissions, Permission{key, "manage", []string{scope}})
-				keys := []string{key}
-				if verb == "write" {
-					keys = append(keys, "access."+scope+"."+entity+".read")
-					if entity == "bindings" {
-						keys = append(keys, "access."+scope+".roles.read")
-					}
-				}
-				m.Actions = append(m.Actions, Action{entity + "." + verb, keys})
-			}
+	add := func(id string, verbs []string, deps map[string][]string, scope string) {
+		m := ModuleSpec{ID: id}
+		for _, verb := range verbs {
+			key := id + "." + verb
+			m.Permissions = append(m.Permissions, Permission{Key: key, Mode: "manage", Ranges: []string{scope}})
+			required := append([]string{key}, deps[verb]...)
+			m.Actions = append(m.Actions, Action{Name: verb, Required: required})
 		}
 		c.Modules = append(c.Modules, m)
 	}
+	add("tenant", []string{"read", "update"}, map[string][]string{"update": {"tenant.read"}}, "tenant")
+	add("members", []string{"read", "manage"}, map[string][]string{"manage": {"members.read"}}, "tenant")
+	add("accounts", []string{"search", "create"}, map[string][]string{"search": {"members.read", "members.manage"}, "create": {"members.read", "members.manage"}}, "tenant")
+	add("roles", []string{"read", "manage"}, map[string][]string{"manage": {"roles.read"}}, "tenant")
+	add("assignments", []string{"read", "manage"}, map[string][]string{"read": {"members.read", "roles.read"}, "manage": {"assignments.read", "members.read", "roles.read"}}, "tenant")
+	add("audit", []string{"read"}, nil, "tenant")
+	m := ModuleSpec{ID: "platform"}
+	for _, group := range []struct {
+		name  string
+		verbs []string
+	}{
+		{"accounts", []string{"read", "create", "update", "resetPassword", "manageIdentities"}},
+		{"tenants", []string{"read", "create", "update", "addMember", "assignOwner"}},
+		{"assignments", []string{"read", "manage"}},
+		{"providers", []string{"read", "manage"}},
+		{"audit", []string{"read"}},
+	} {
+		for _, v := range group.verbs {
+			key := "platform." + group.name + "." + v
+			m.Permissions = append(m.Permissions, Permission{Key: key, Mode: "manage", Ranges: []string{"platform"}})
+			deps := []string{key}
+			if v != "read" {
+				deps = append(deps, "platform."+group.name+".read")
+			}
+			if group.name == "tenants" && (v == "create" || v == "addMember" || v == "assignOwner") || group.name == "assignments" && v == "manage" {
+				deps = append(deps, "platform.accounts.read")
+			}
+			m.Actions = append(m.Actions, Action{Name: group.name + "." + v, Required: deps})
+		}
+	}
+	c.Modules = append(c.Modules, m)
 	return c
 }
 func (c Catalog) Validate() error {
@@ -93,7 +115,7 @@ func (c Catalog) Validate() error {
 			return ErrInvalid
 		}
 		for _, p := range m.Permissions {
-			if seen[p.Key] || !strings.HasPrefix(p.Key, strings.TrimPrefix(m.ID, "access")+".") && !strings.HasPrefix(p.Key, m.ID+".") && !strings.HasPrefix(p.Key, "access.") {
+			if seen[p.Key] || !strings.HasPrefix(p.Key, m.ID+".") {
 				return fmt.Errorf("invalid or duplicate permission: %s", p.Key)
 			}
 			seen[p.Key] = true

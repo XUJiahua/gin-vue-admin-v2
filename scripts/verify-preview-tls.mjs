@@ -62,17 +62,17 @@ async function browserTLSControls(d,evidence,execution){
 }
 async function idpOutage(d,evidence,execution){
  const witness=await json(join(d.root,'private/seed-session.json')),url=d.origins.local+'/api/starter/me'
- const request=async headers=>JSON.parse(await run(process.execPath,[fileURLToPath(new URL('./runtime-env/fetch-trusted.mjs',import.meta.url))],{env:execution.environment,input:JSON.stringify({url,options:{headers}})}))
- const local=await request({'x-token':witness.localJWT});assert.equal(local.status,200)
+ const request=async(headers,expectedStatus=200)=>JSON.parse(await run(process.execPath,[fileURLToPath(new URL('./runtime-env/fetch-trusted.mjs',import.meta.url))],{env:execution.environment,input:JSON.stringify({url,expectedStatus,options:{headers}})}))
+ const local=await request({'x-token':witness.localToken});assert.equal(local.status,200)
  const cookie={Cookie:witness.cookie.name+'='+witness.cookie.value},external=await request(cookie);assert.equal(external.status,200)
- assert.notEqual(local.body.data.principal.subject,external.body.data.principal.subject)
- assert.equal((await request({...cookie,'x-token':witness.localJWT})).body.data.principal.subject,external.body.data.principal.subject)
+ assert.notEqual(local.body.data.account.id,external.body.data.account.id)
+ assert.equal((await request({...cookie,'x-token':witness.localToken})).body.data.account.id,external.body.data.account.id)
  await stopIdP(d.idp);await manager.save(d)
  let outage,noFallback
- try{assert.equal((await request({'x-token':witness.localJWT})).status,200,'local JWT remains valid during real IdP outage');outage=await request(cookie);noFallback=await request({...cookie,'x-token':witness.localJWT});assert.equal(outage.status,503);assert.equal(noFallback.status,503)}
+ try{assert.equal((await request({'x-token':witness.localToken})).status,200,'local opaque session remains valid during real IdP outage');outage=await request(cookie,503);noFallback=await request({...cookie,'x-token':witness.localToken},503);assert.equal(outage.status,503);assert.equal(noFallback.status,503)}
  finally{await withCleanup(()=>resumeIdP(d.idp));await manager.save(d)}
  assert.equal((await request(cookie)).status,200)
- await write(join(evidence,'idp-outage-control.json'),{status:'passed',layer:'embedded-strict-tls-security-control',sourceHash:artifact.source.sourceHash,buildId:artifact.buildId,artifactSHA256:artifact.artifactSHA256,datasetId:d.dataset.datasetId,realmId:d.idp.realmId,clientUUID:d.idp.clientUUID,checks:['genuine browser session accepted before outage','password JWT independent positive principal','real owned HTTPS IdP stopped','session request503 while IdP down','valid password JWT cannot bypass failed external session','same verified realm/client resumed; original session200'],outageStatus:outage.status,noFallbackStatus:noFallback.status})
+ await write(join(evidence,'idp-outage-control.json'),{status:'passed',layer:'embedded-strict-tls-security-control',sourceHash:artifact.source.sourceHash,buildId:artifact.buildId,artifactSHA256:artifact.artifactSHA256,datasetId:d.dataset.datasetId,realmId:d.idp.realmId,clientUUID:d.idp.clientUUID,checks:['genuine browser session accepted before outage','local opaque session independent positive principal','real owned HTTPS IdP stopped','session request503 while IdP down','valid local opaque session cannot bypass failed external session','same verified realm/client resumed; original session200'],outageStatus:outage.status,noFallbackStatus:noFallback.status})
 }
 async function command(d,evidence,extra=[]){
  const target=join(evidence,'target.json');await write(target,describe(d))
@@ -80,7 +80,7 @@ async function command(d,evidence,extra=[]){
  await write(state,{format:'starter-account-test-state/v1',managerId:d.managerId,instanceId:d.instanceId,allocationId:d.allocationId,datasetId:d.dataset.datasetId})
  const browser=await startTrustedBrowser(manager,d,evidence)
  const environment={...process.env,NODE_EXTRA_CA_CERTS:join(d.tls.directory,'ca.crt'),STARTER_E2E_SUITE:'oidc-embedded',STARTER_E2E_STRICT_TLS:'1',STARTER_E2E_TARGET:target,STARTER_E2E_CDP:browser.endpoint,STARTER_E2E_CDP_ARTIFACTS:browser.artifacts,STARTER_E2E_PASSWORD:personas.password,STARTER_E2E_OIDC_PASSWORD:d.idp.password,STARTER_E2E_KEYCLOAK_ISSUER:d.idp.issuer,STARTER_E2E_KEYCLOAK_ADMIN_USERNAME:d.idp.adminUsername,STARTER_E2E_KEYCLOAK_ADMIN_PASSWORD:d.idp.adminPassword,STARTER_E2E_ACCESS_STATE:state}
- const seed=join(d.root,'private/strict-seed.json');await write(seed,{package:join(sourceRef.directory,'source/web/package.json'),endpoint:browser.endpoint,artifacts:browser.artifacts,origin:d.origins.local,password:personas.password,oidcPassword:d.idp.password,result:join(evidence,'sample-result.json'),sessionEvidence:join(d.root,'private/seed-session.json')})
+ const seed=join(d.root,'private/strict-seed.json');await write(seed,{package:join(sourceRef.directory,'source/web/package.json'),endpoint:browser.endpoint,artifacts:browser.artifacts,origin:d.origins.local,password:personas.password,oidcPassword:d.idp.password,providerId:d.idp.providerId,result:join(evidence,'sample-result.json'),sessionEvidence:join(d.root,'private/seed-session.json')})
  return {environment,seed,browser,args:['pnpm','exec','playwright','test','--config=playwright.strict.config.js','--project=oidc-embedded',...extra],web:join(sourceRef.directory,'source/web')}
 }
 try{

@@ -46,7 +46,7 @@ export function createSessionController({ readToken, writeToken, changed = () =>
       if (result?.token) { saveToken(result.token); state.mode = 'local' }
       else { saveToken(''); state.mode = 'cookie' }
       state.sessionEpoch++
-      state.status = result?.external ? 'redirecting' : 'unconfirmed'
+      state.status = result?.external ? 'redirecting' : result?.nextAction === 'changePassword' ? 'password-change' : 'unconfirmed'
       return result
     } catch (err) { if (sameSession(stamp)) state.status = !recoveringLogout && err.response ? 'unconfirmed' : 'auth-unknown'; throw err }
     finally { authentication = null; changed(state) }

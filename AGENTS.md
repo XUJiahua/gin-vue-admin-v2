@@ -71,6 +71,8 @@ This matrix changes only local acceptance: every PR still requires all applicabl
 and `starter-gate` on the exact final HEAD, plus independent source review before merge.
 The complete verify entry point and CI execution remain unchanged; local selection does not select a CI lane.
 
+macOS 本地限制与已批准的适配见 [testing.md](docs/starter/testing.md#macos-本地说明)。
+
 ## Business invariants
 
 - A business service accepts context and obtains identity with `identity.FromContext`.
@@ -78,7 +80,7 @@ The complete verify entry point and CI execution remain unchanged; local selecti
   Never derive identity, tenant membership or scopes from query/body/header hints.
 - Tenant identifiers select a resource; membership is verified independently from the database.
   No implicit admin bypass. Apply tenant + owner scope to list/get/update/delete, before pagination.
-  Runtime roles supply per-key allows; membership is the hard tenant/owner ceiling.
+  Runtime roles supply per-key ranges; enabled membership is the tenant boundary.
   AuthorizeAll reads every dependency in one SQL snapshot and one Decision scopes pre-read and mutation.
 - DTOs explicitly list allowed fields. Tenant and owner are assigned by the service.
 - Mutations and audit writes share a transaction. Require version checks for update/delete.
@@ -94,9 +96,18 @@ Check success, unauthenticated access, foreign tenant IDs, same-tenant foreign o
 read-only writes, revocation, forged owner/tenant inputs, stale versions and audit rollback.
 Keep verification fixtures disposable and local. No external credentials are needed by CI.
 Retired legacy platform, plugin and online tool routes must remain unregistered for every identity.
-Current role administration uses the dedicated access group: fixed offline administrative profiles,
-dynamic business roles, bounded delegation, no self escalation, namespace locks and transactional audits.
+Identity has accounts, tenants, members, roles (permission to range), and assignments.
+Online governance uses fixed platform administrators/tenant owners and custom tenant roles.
+Complete changed-role permissions must fit the actor's own ranges; no own assignment changes.
+The governance singleton lock, versions and transactional audits protect the last enabled
+owner in every tenant and the last enabled platform administrator with a usable login path.
+Only empty-store first administrator initialization is offline; no Manager/profile/generation.
 Password and OIDC identities use the same local DB roles; platform roles never bypass membership.
 For identity changes, also read docs/starter/oidc.md and run the disposable Keycloak job.
 Never automatically bind on email/username, trust external roles, accept direct external tokens
-on business APIs, skip introspection, or fall back to GVA when an external cookie is invalid.
+on business APIs, or fall back to local credentials when an external cookie is invalid.
+Providers with introspection require it on every protected request. Providers without it use
+verified ID tokens, short sessions and refresh; renewal failure ends the session.
+Exact issuer/sub JIT creates only bare accounts; mixed self-link needs both credential proofs.
+Providers are online DB records, secrets encrypted/write-only, issuer immutable, disable-only;
+all SDK traffic uses the SSRF-protected HTTP client. See identity-design.md for confirmed rules.

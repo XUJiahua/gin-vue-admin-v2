@@ -106,7 +106,7 @@ def main():
     assert set(paths)==allowed|generated|contributions, paths
     run(['git','-c','user.name=Starter fixture','-c','user.email=starter-fixture@example.invalid','commit','-m','Install explicit stocktasks command module'],cwd=repo)
     install_sha=run(['git','rev-parse','HEAD'],cwd=repo)
-    run(['go','test','./internal/starter/runtime','./internal/starter/localauth','./internal/starter/modules/...','./cmd/starterd','./config'],cwd=repo/'server')
+    run(['go','test','./internal/starter/runtime','./internal/starter/identityhttp','./internal/starter/oidcauth','./internal/starter/modules/...','./cmd/starterd','./config'],cwd=repo/'server')
     manager=Environment(out/'lifecycle')
     built=manager.call('build',worktree=str(repo))
     changed=run(['git','diff','--name-only'],cwd=repo).splitlines()

@@ -15,27 +15,7 @@ import (
 
 // Register expects an authenticated group. The service still requires a Principal,
 // so forgetting the authentication adapter denies requests instead of widening access.
-func Register(group *gin.RouterGroup, service *Service) {
-	RegisterMe(group, service)
-	RegisterBusiness(group, service)
-}
-func RegisterMe(group *gin.RouterGroup, service *Service) {
-	group.GET("/me", func(c *gin.Context) {
-		c.Header("Cache-Control", "no-store")
-		rows, err := service.Memberships(c.Request.Context())
-		if err != nil {
-			send(c, nil, err)
-			return
-		}
-		p, err := identity.FromContext(c.Request.Context())
-		if err != nil {
-			send(c, nil, err)
-			return
-		}
-		user, err := service.SelfDisplay(c.Request.Context())
-		send(c, gin.H{"principal": p, "memberships": rows, "user": user}, err)
-	})
-}
+func Register(group *gin.RouterGroup, service *Service) { RegisterBusiness(group, service) }
 func RegisterBusiness(group *gin.RouterGroup, service *Service) {
 	projects := group.Group("/tenants/:tenantID/projects")
 	projects.GET("", func(c *gin.Context) {

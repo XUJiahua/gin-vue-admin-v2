@@ -78,39 +78,16 @@ func validateData(name, phone string) error {
 	}
 	return nil
 }
-func membership(ctx context.Context, db *gorm.DB, tenant, subject string) (projects.Membership, error) {
-	var m projects.Membership
-	if !projects.ValidTenant(tenant) {
-		return m, ErrInvalid
+
+// ValidateOwner is used only by the offline import; it never grants access.
+func ValidateOwner(ctx context.Context, db *gorm.DB, tenant, subject string) error {
+	if !projects.ValidTenant(tenant) || !ValidSubject(subject) {
+		return ErrInvalid
 	}
-	if !ValidSubject(subject) {
-		return m, identity.ErrUnauthenticated
-	}
-	var count int64
-	if e := db.WithContext(ctx).Table("sys_users").Where("uuid=? AND enable=1 AND deleted_at IS NULL", strings.TrimPrefix(subject, "gva:")).Count(&count).Error; e != nil {
-		return m, e
-	}
-	if count != 1 {
-		return m, identity.ErrUnauthenticated
-	}
-	e := db.WithContext(ctx).Where("tenant_id=? AND subject=?", tenant, subject).Take(&m).Error
-	if errors.Is(e, gorm.ErrRecordNotFound) {
-		return m, ErrForbidden
-	}
-	return m, e
+	_, err := authz.NewGuard(db, authz.CRUDSpec("customers")).AuthorizeAll(identity.WithPrincipal(ctx, identity.Principal{Subject: subject}), tenant, []string{"customers.read"})
+	return err
 }
 
-// ValidateOwner is used only by the offline import; it never grants membership.
-func ValidateOwner(ctx context.Context, db *gorm.DB, tenant, subject string) error {
-	m, e := membership(ctx, db, tenant, subject)
-	if e != nil {
-		return e
-	}
-	if m.ReadScope != "own" && m.ReadScope != "tenant" {
-		return ErrForbidden
-	}
-	return nil
-}
 func access(ctx context.Context, db *gorm.DB, tenant, action string) (identity.Principal, authz.Decision, error) {
 	keys := []string{"customers." + action}
 	if action == "update" || action == "delete" {

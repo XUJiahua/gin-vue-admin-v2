@@ -13,7 +13,7 @@ import urllib.request
 import uuid
 import secrets
 from starter_environment import Environment
-from starter_fixture import CORE_MODULES, bootstrap_plan, role_id
+from starter_fixture import CORE_MODULES, IdentityFixture, business_permissions, role_id
 
 def run(args, *, env=None, data=None, cwd=None, check=True):
     r=subprocess.run(args,input=data,env=env,cwd=cwd,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
@@ -36,21 +36,17 @@ def main():
             return run(['docker','exec','-i',dataset['containerId'],'psql','-U',role,'-d',database,'-v','ON_ERROR_STOP=1','-A','-t','-c',query])
         operator={**os.environ,'STARTER_DATABASE_DSN':dataset['ownerDSN'],'SHELL_FIXTURE_PASSWORD':password}
         def ctl(*flags):return run([str(release/'starterctl'),*flags],env=operator)
-        subjects={}
-        accounts=[('alice','own','own'),('reader','tenant','none'),('writer','none','own'),('operator','none','none')]
-        for username,read,write in accounts:
-            uid=str(uuid.uuid4());subjects[username]='gva:'+uid
-            plan=out/f'{username}-account.json';plan.write_text(json.dumps({'format':'starter-account-provision/v1','uuid':uid,'username':'shell.'+username,'nickname':username,'mode':'local-password'}))
-            ctl('account-apply','-plan',str(plan),'-plan-sha256',hashlib.sha256(plan.read_bytes()).hexdigest(),'-password-env','SHELL_FIXTURE_PASSWORD')
-        access_plans={}
-        def apply_plan(name,plan):
-            path=out/(name+'-access.json');path.write_text(json.dumps(plan))
-            ctl('access-check','-plan',str(path))
-            return json.loads(ctl('access-apply','-plan',str(path),'-plan-sha256',hashlib.sha256(path.read_bytes()).hexdigest()))
+        initialized=json.loads(ctl('init','-username','shell.operator','-display-name','operator','-password-env','SHELL_FIXTURE_PASSWORD'))
+        fixture=IdentityFixture(sql,initialized['accountId'])
+        subjects={'operator':'gva:'+initialized['accountId']}
+        accounts=[('alice','own','own'),('reader','tenant','none'),('writer','none','own')]
+        for username,read,write in accounts:subjects[username]=fixture.account('shell.'+username,username)
         for tenant in ['alpha','beta']:
-            members=[{'subject':subjects[name],'readScope':read,'writeScope':write} for name,read,write in accounts if name!='operator']
-            plan=bootstrap_plan(tenant,subjects['operator'],members,CORE_MODULES+['stocktasks'])
-            access_plans[tenant]=(plan,apply_plan(tenant,plan))
+            owner_subject=fixture.account('shell.'+tenant+'.owner',tenant+' owner')
+            fixture.tenant(tenant,owner_subject,CORE_MODULES+['stocktasks'])
+            for name,read,write in accounts:
+                role=fixture.role(tenant,subjects[name],business_permissions(CORE_MODULES+['stocktasks'],read,write))
+                fixture.member(tenant,subjects[name],[role])
         base=target['origins']['local']
         def http(path,method='GET',body=None,token='',expected=200):
             headers={'Content-Type':'application/json','x-token':token}
@@ -67,10 +63,7 @@ def main():
         # A newly compiled permission key grants nothing until an explicit reviewed role edit.
         http(path+'/'+row['id']+'/activate','POST',{'version':row['version']},token,403)
         assert http(path+'/'+row['id'],token=token)['data']['version']==row['version']
-        plan,review=access_plans['alpha']
-        role=next(r for r in plan['roles'] if r['id']==role_id('alpha',subjects['alice']))
-        role={**role,'version':1,'permissions':{**role['permissions'],'stocktasks.activate':'own'}}
-        apply_plan('activate-alpha',{'format':'starter-access-plan/v1','tenant':'alpha','expectedRevision':review['namespace']['revision'],'roles':[role]})
+        fixture.permissions(role_id('alpha',subjects['alice']),{**business_permissions(CORE_MODULES+['stocktasks'],'own','own'),'stocktasks.activate':'own'})
         # Reader sees the command but its write ceiling still denies it; writer has no read dependency.
         active=http(path+'/'+row['id']+'/activate','POST',{'version':row['version']},token)['data'];assert active['enabled'] is True
         http(path+'/'+row['id']+'/activate','POST',{'version':row['version']},token,409)
@@ -105,7 +98,7 @@ def main():
         rejected=manager.call('reject-startup',target,artifact=missing['manifestPath'])
         assert rejected['status']=='passed' and rejected['failure']['exitCode']!=0
         report.pop('runtimeChecks',None)
-        report.update(status='runtime-passed',runtime={'readiness':{'command':'shared Environment artifact container','host':'127.0.0.1','origin':base,'probeURL':base+'/readyz','status':200},'embeddedUI':True,'sourceHash':artifact['sourceHash'],'buildId':artifact['buildId'],'artifactSHA256':artifact['files']['starterd'],'datasetId':dataset['datasetId'],'variants':{'disabled':disabled,'missingRegistry':missing,'startupRejection':rejected},'databaseRole':app,'ownsSchema':False,'commands':['offline install/account-apply/access-check/apply/runtime-grants','starterd embedded release','new key default-deny then reviewed local role grant; read+activate one Decision, stale409, transactional audit and rollback','foreign tenant404; undeclared404; HEAD404','missing runtime grant500; missing config404/not advertised; missing registry startup rejection','embedded browser navigation/CRUD/tenant/read-only/write-only']})
+        report.update(status='runtime-passed',runtime={'readiness':{'command':'shared Environment artifact container','host':'127.0.0.1','origin':base,'probeURL':base+'/readyz','status':200},'embeddedUI':True,'sourceHash':artifact['sourceHash'],'buildId':artifact['buildId'],'artifactSHA256':artifact['files']['starterd'],'datasetId':dataset['datasetId'],'variants':{'disabled':disabled,'missingRegistry':missing,'startupRejection':rejected},'databaseRole':app,'ownsSchema':False,'commands':['offline install/init; explicit disposable owner SQL fixtures; runtime-grants','starterd embedded release','new key default-deny then reviewed local role grant; read+activate one Decision, stale409, transactional audit and rollback','foreign tenant404; undeclared404; HEAD404','missing runtime grant500; missing config404/not advertised; missing registry startup rejection','embedded browser navigation/CRUD/tenant/read-only/write-only']})
         (out/'report.json').write_text(json.dumps(report,indent=2)+'\n');print(out/'report.json')
     finally:
         try:

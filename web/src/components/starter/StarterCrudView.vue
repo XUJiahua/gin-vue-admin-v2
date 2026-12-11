@@ -12,7 +12,7 @@
     <Feedback v-if="crud.error.value && !crud.editorOpen.value" kind="error" :message="crud.error.value"><template #actions><el-button :disabled="crud.busy.value" @click="crud.load">{{ t('common.retry') }}</el-button><el-button v-if="crud.hasFilters.value || crud.failure.value?.err?.queryInvalid" :disabled="crud.loading.value" @click="crud.resetQuery">{{ t('common.reset') }}</el-button></template></Feedback>
     <Feedback v-if="crud.outcomeUnknown.value && !crud.editorOpen.value" kind="error" :message="t('crud.unknown')"><template #actions><el-button @click="crud.finishUnknown">{{ t('crud.finishUnknown') }}</el-button></template></Feedback>
     <EmptyState v-if="disabledMessage" kind="disabled" :message="disabledMessage" />
-    <EmptyState v-else-if="!crud.memberships.value.length" kind="forbidden" :message="forbiddenMessage" />
+    <EmptyState v-else-if="!crud.hasTenant.value" kind="forbidden" :message="forbiddenMessage" />
     <Feedback v-else-if="!crud.canRead.value" kind="info" :message="t('crud.noRead', { module: moduleLabel })" />
     <div v-else :class="['starter-crud-layout', { 'has-detail': crud.isDetail.value && crud.split.value }]">
       <section v-if="crud.showList.value" class="starter-crud-list" :aria-label="moduleLabel">

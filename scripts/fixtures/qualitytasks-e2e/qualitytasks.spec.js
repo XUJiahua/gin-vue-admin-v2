@@ -16,7 +16,7 @@ async function chooseLanguage(page, language) {
   await page.keyboard.press('Escape')
 }
 async function login(page, user = 'alice') {
-  await page.goto('/#/starter/qualitytasks')
+  await page.goto('/#/starter/qualitytasks?tenant=alpha')
   await page.getByPlaceholder('请输入用户名').fill(personas.usernames[user])
   await page.getByPlaceholder('请输入密码', { exact: true }).fill(personas.password)
   await page.getByRole('button', { name: /登\s*录/ }).click()
@@ -132,9 +132,13 @@ test('hidden detail deep link, refresh, Back, invalid IDs and dirty tenant cance
     await expect(page.getByRole('alert')).toContainText(id === 'invalid' ? '请求内容无效' : '记录不存在')
   }
   await page.goto('/#/starter/qualitytasks?tenant=alpha')
-  await page.getByRole('combobox', { name: '当前租户' }).selectOption('beta')
+  await page.getByRole('combobox', { name: '当前空间', exact: true }).selectOption('beta')
   await expect(page).toHaveURL(/tenant=beta/)
-  await expect(page.getByRole('combobox', { name: '当前租户' })).toHaveValue('beta')
+  await expect(page.getByRole('combobox', { name: '当前空间', exact: true })).toHaveValue('beta')
+  const betaList = page.waitForResponse(response => response.request().method() === 'GET' && new URL(response.url()).pathname === '/api/starter/tenants/beta/qualitytasks')
+  await page.getByRole('navigation', { name: '业务导航' }).getByRole('link', { name: '产品质量任务管理', exact: true }).click()
+  const betaResponse = await betaList; expect(betaResponse.status()).toBe(200); expect((await betaResponse.json()).data).toEqual([])
+  await expect(page.getByRole('heading', { name: '产品质量任务管理', exact: true })).toBeVisible()
   await expect(page.getByRole('cell', { name: '质量任务编号 Q-006', exact: true })).toHaveCount(0)
 
 })
@@ -171,19 +175,19 @@ test('fault-injected-live unknown enum stays identifiable and is never silently 
 test('fault-injected-live late detail response cannot restore revoked data or navigation ownership', async ({ page }) => {
   await login(page)
   const record = await create(page)
-  const signedIn = await page.request.post('/api/base/login', { data: { username: personas.usernames.operator, password: personas.password } })
+  const signedIn = await page.request.post('/api/base/login', { data: { username: personas.usernames.manager, password: personas.password } })
   const headers = { 'x-token': (await signedIn.json()).data.token }
-  const access = '/api/starter/tenants/alpha/access'
+  const access = '/api/starter/tenants/alpha'
   const rolesResponse = await page.request.get(access + '/roles', { headers })
   const roles = (await rolesResponse.json()).data
-  const role = roles.roles.find((r) => r.name === 'Business ' + personas.subjects.alice)
+  const role = roles.find((r) => r.name === 'Module reader ' + personas.subjects.alice)
   expect(role).toBeTruthy()
   const permissions = { ...role.permissions }
   delete permissions['qualitytasks.read']
-  const change = { kind: 'role', expectedRevision: roles.namespace.revision, role: { id: role.id, name: role.name, description: role.description, administrative: role.administrative, enabled: role.enabled, version: role.version, permissions } }
-  const preview = await page.request.post(access + '/roles/preview', { headers, data: change })
+  const change = { name: role.name, description: role.description, enabled: role.enabled, version: role.version, permissions, reason: 'explicit narrow read revocation' }
+  const preview = await page.request.post(access + '/role-preview', { headers, data: { id: role.id, ...change } })
   expect(preview.status()).toBe(200)
-  change.previewHash = (await preview.json()).data.previewHash
+  expect((await preview.json()).data.after.permissions['qualitytasks.read']).toBeUndefined()
   let release, fetched
   const barrier = new Promise((resolve) => { fetched = resolve })
   const delayed = new Promise((resolve) => { release = resolve })
@@ -212,17 +216,17 @@ test('fault-injected-live late detail response cannot restore revoked data or na
 test('absent generated read key denies until a distinct zero-data manager explicitly authorizes through role UI', async ({ page, browser }, info) => {
   await login(page)
   const record = await create(page)
-  const operatorLogin = await page.request.post('/api/base/login', { data: { username: personas.usernames.operator, password: personas.password } })
+  const operatorLogin = await page.request.post('/api/base/login', { data: { username: personas.usernames.manager, password: personas.password } })
   const operatorHeaders = { 'x-token': (await operatorLogin.json()).data.token }
-  const access = '/api/starter/tenants/alpha/access'
+  const access = '/api/starter/tenants/alpha'
   const roles = (await (await page.request.get(access + '/roles', { headers: operatorHeaders })).json()).data
-  const role = roles.roles.find((r) => r.name === 'Business ' + personas.subjects.alice)
+  const role = roles.find((r) => r.name === 'Module reader ' + personas.subjects.alice)
   const permissions = { ...role.permissions }
   delete permissions['qualitytasks.read']
-  const change = { kind: 'role', expectedRevision: roles.namespace.revision, role: { id: role.id, name: role.name, description: role.description, administrative: role.administrative, enabled: role.enabled, version: role.version, permissions } }
-  const preview = await page.request.post(access + '/roles/preview', { headers: operatorHeaders, data: change })
+  const change = { name: role.name, description: role.description, enabled: role.enabled, version: role.version, permissions, reason: 'explicit narrow read revocation' }
+  const preview = await page.request.post(access + '/role-preview', { headers: operatorHeaders, data: { id: role.id, ...change } })
   expect(preview.status()).toBe(200)
-  change.previewHash = (await preview.json()).data.previewHash
+  expect((await preview.json()).data.after.permissions['qualitytasks.read']).toBeUndefined()
   expect((await page.request.patch(access + '/roles/' + role.id, { headers: operatorHeaders, data: change })).status()).toBe(200)
   await page.goto(`/#/starter/qualitytasks/${record.id}?tenant=alpha`)
   await expect(page.getByText('403：没有此租户的页面访问权限')).toBeVisible()
@@ -232,22 +236,24 @@ test('absent generated read key denies until a distinct zero-data manager explic
     await login(admin, 'manager')
     const signedIn = await admin.request.post('/api/base/login', { data: { username: personas.usernames.manager, password: personas.password } })
     const headers = { 'x-token': (await signedIn.json()).data.token }
-    expect((await admin.request.get('/api/starter/tenants/alpha/qualitytasks', { headers })).status()).toBe(403)
+    const ownList = await admin.request.get('/api/starter/tenants/alpha/qualitytasks', { headers }); expect(ownList.status()).toBe(200); expect((await ownList.json()).data).toEqual([])
+    expect((await admin.request.get('/api/starter/tenants/alpha/qualitytasks/' + record.id, { headers })).status()).toBe(404)
+    expect((await admin.request.post('/api/starter/tenants/alpha/qualitytasks', { headers, data: { title: 'denied', status: 'open', priority: 1, urgent: false } })).status()).toBe(403)
     await admin.getByRole('navigation', { name: '业务导航' }).getByRole('link', { name: '角色与授权', exact: true }).click()
-    const roleRow = admin.getByRole('row').filter({ has: admin.getByRole('rowheader', { name: 'Business ' + personas.subjects.alice, exact: true }) })
-    await roleRow.getByRole('button', { name: '编辑矩阵', exact: true }).click()
-    const read = admin.getByRole('combobox', { name: 'qualitytasks.read', exact: true })
+    const roleRow = admin.getByRole('row').filter({ has: admin.getByRole('cell', { name: 'Module reader ' + personas.subjects.alice, exact: true }) })
+    await roleRow.getByRole('button', { name: '查看 / 编辑', exact: true }).click()
+    const read = admin.getByRole('combobox', { name: 'qualitytasks · 读取', exact: true })
     await expect(read).toHaveValue('none')
     await read.selectOption('own')
-    await admin.getByRole('button', { name: '预览角色变更', exact: true }).click()
-    const confirmation = admin.getByRole('region', { name: '授权变更预览', exact: true })
+    await admin.getByLabel('变更原因', { exact: true }).fill('explicit own read restore')
+    await admin.getByRole('button', { name: '预览影响', exact: true }).click()
+    const confirmation = admin.getByRole('dialog', { name: '角色变更影响预览', exact: true })
     await expect(confirmation).toContainText('qualitytasks.read')
-    await confirmation.getByRole('checkbox', { name: '我已核对完整角色与持有人影响' }).check()
-    const applied = admin.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().includes('/access/roles/'))
-    await confirmation.getByRole('button', { name: '确认应用授权', exact: true }).click()
+    const applied = admin.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().includes('/roles/'))
+    await confirmation.getByRole('button', { name: '确认保存', exact: true }).click()
     const result = await applied
     expect(result.status()).toBe(200)
-    expect(result.request().postDataJSON().role.permissions['qualitytasks.read']).toBe('own')
+    expect(result.request().postDataJSON().permissions['qualitytasks.read']).toBe('own')
     await info.attach('explicit-generated-key-role-ui', { body: JSON.stringify({ actor: personas.subjects.manager, beneficiary: personas.subjects.alice, key: 'qualitytasks.read', scope: 'own', status: result.status() }), contentType: 'application/json' })
   } finally { await context.close() }
   await page.getByRole('button', { name: '刷新权限', exact: true }).click()

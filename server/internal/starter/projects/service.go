@@ -29,18 +29,6 @@ var (
 	tenantPattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$`)
 )
 
-type Membership struct {
-	Enabled    bool   `json:"enabled"`
-	Generation int64  `json:"generation"`
-	Version    int64  `json:"version" gorm:"default:1"`
-	TenantID   string `json:"tenantId" gorm:"primaryKey"`
-	Subject    string `json:"-" gorm:"primaryKey"`
-	ReadScope  string `json:"readScope"`
-	WriteScope string `json:"writeScope"`
-}
-
-func (Membership) TableName() string { return "starter_memberships" }
-
 type Project struct {
 	ID        string        `json:"id" gorm:"primaryKey"`
 	TenantID  string        `json:"tenantId"`
@@ -75,16 +63,6 @@ func access(ctx context.Context, db *gorm.DB, tenant, action string) (identity.P
 
 func scoped(db *gorm.DB, tenant string, p identity.Principal, decision authz.Decision) *gorm.DB {
 	return decision.Constrain(db)
-}
-
-func (s *Service) Memberships(ctx context.Context) ([]Membership, error) {
-	p, err := identity.FromContext(ctx)
-	if err != nil {
-		return nil, err
-	}
-	rows := []Membership{}
-	err = s.db.WithContext(ctx).Where("subject = ?", p.Subject).Order("tenant_id").Find(&rows).Error
-	return rows, err
 }
 
 type Query = listquery.Query
@@ -240,40 +218,6 @@ func (s *Service) mutate(ctx context.Context, tenant, id string, version int64, 
 		}
 		return run(tx, row, scope)
 	})
-}
-
-// Grant is an operator-only seed operation, deliberately absent from the HTTP API.
-// Use a separate migration/operator credential, never the application database role.
-func Grant(ctx context.Context, db *gorm.DB, m Membership) error {
-	return authz.New(db, authz.CoreCatalog()).OperatorMember(ctx, m.TenantID, m.Subject, m.ReadScope, m.WriteScope)
-}
-
-// SelfDisplay projects only the current live account, never an arbitrary subject directory.
-// Display values do not participate in Principal construction or authorization.
-func (s *Service) SelfDisplay(ctx context.Context) (map[string]string, error) {
-	p, err := identity.FromContext(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if !strings.HasPrefix(p.Subject, "gva:") {
-		return map[string]string{}, nil
-	}
-	var rows []struct {
-		Username string
-		NickName string
-	}
-	err = s.db.WithContext(ctx).Table("sys_users").Select("username,nick_name").Where("uuid = ? AND enable = 1 AND deleted_at IS NULL", strings.TrimPrefix(p.Subject, "gva:")).Limit(2).Find(&rows).Error
-	if err != nil {
-		return nil, err
-	}
-	if len(rows) != 1 {
-		return map[string]string{}, nil
-	}
-	display := strings.TrimSpace(rows[0].NickName)
-	if display == "" {
-		display = strings.TrimSpace(rows[0].Username)
-	}
-	return map[string]string{"displayName": display, "username": rows[0].Username}, nil
 }
 
 // withOwners attaches tenant-scoped owner display names to rows already read under authorization.

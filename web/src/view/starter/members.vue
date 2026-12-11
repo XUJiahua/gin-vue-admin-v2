@@ -1,175 +1,36 @@
-<template>
-  <PageContainer :title="t('members.members')">
-    <Feedback v-if="notice" kind="success" dismissible :message="notice" @dismiss="noticeKey = ''"><template v-if="added" #actions><RouterLink :to="{ name: 'StarterAccess', query: { tenant, assign: added } }">{{ t('members.assignRoles') }}</RouterLink></template></Feedback>
-    <template #actions>
-        <IconAction :icon="Refresh" :label="t('members.recheckPermissions')" :disabled="!available || (loading)" @click="refresh" />
-        <el-button type="primary" :disabled="!available || (loading || !tenant || !canManage)" @click="open()">{{ t('members.addMember') }}</el-button>
-    </template>
-    <div v-if="unknown && !dialog" role="alert" class="starter-panel"><p>{{ t('crud.unknown') }}</p><el-button :disabled="loading" @click="resolveUnknown">{{ t('crud.finishUnknown') }}</el-button></div>
-    <el-alert v-if="error && !dialog" :title="error" type="error" :closable="false" show-icon />
-    <el-alert :title="t('members.membershipSetsTheTenantAnd')" type="warning" :closable="false" />
-    <el-empty v-if="!loading && !enabled" :description="t('members.membershipManagementIsNotEnabled')" />
-    <el-empty v-else-if="!loading && !tenants.length" :description="t('members.youDoNotHaveMembership')" />
-    <section v-else>
-
-      <p v-if="loading && !rows.length">{{ t('members.loadingMembers') }}</p>
-      <el-empty v-else-if="!rows.length && !error" :description="t('members.thisTenantHasNoMembers')" />
-      <ul v-if="rows.length" class="member-cards"><li v-for="row in rows" :key="row.subject" class="starter-panel"><h2 class="member-name">{{ memberName(row) }}</h2><EntityId :value="row.subject" :label="t('members.accountIdentifier')" /><dl><dt>{{ t('members.readScope') }}</dt><dd>{{ scopeLabels[row.readScope] }}</dd><dt>{{ t('members.writeScope') }}</dt><dd>{{ scopeLabels[row.writeScope] }}</dd><dt>{{ t('members.status') }}</dt><dd><StatusBadge :label="revoked(row) ? t('members.revoked') : t('members.active')" :tone="revoked(row) ? 'neutral' : 'success'" /></dd></dl><RowActions><el-button :disabled="!available || loading || unknown || !canManage" @click="open(row)">{{ t('members.edit') }}</el-button><el-button v-if="!row.self" type="danger" :disabled="!available || loading || unknown || revoked(row) || !canManage" @click="open(row, true)">{{ t('members.revoke') }}</el-button></RowActions></li></ul>
-      <div v-if="rows.length" class="starter-table-region member-desktop" role="region" :aria-label="t('members.membersHorizontallyScrollable')" tabindex="0">
-      <el-table style="min-inline-size: 830px" v-loading="loading" :data="rows" :empty-text="t('members.thisTenantHasNoMembers')" :cell-style="{ padding: '.5rem 0' }">
-        <el-table-column :label="t('members.name')" min-width="160"><template #default="{ row }"><span class="member-name">{{ memberName(row) }}</span></template></el-table-column>
-        <el-table-column :label="t('members.accountIdentifier')" min-width="220"><template #default="{ row }"><EntityId :value="row.subject" /></template></el-table-column>
-        <el-table-column :label="t('members.readScope')" min-width="120"><template #default="{ row }">{{ scopeLabels[row.readScope] }}</template></el-table-column>
-        <el-table-column :label="t('members.writeScope')" min-width="120"><template #default="{ row }">{{ scopeLabels[row.writeScope] }}</template></el-table-column>
-        <el-table-column :label="t('members.status')" min-width="100"><template #default="{ row }"><StatusBadge :label="revoked(row) ? t('members.revoked') : t('members.active')" :tone="revoked(row) ? 'neutral' : 'success'" /></template></el-table-column>
-        <el-table-column :label="t('members.actions')" width="160">
-          <template #default="{ row }"><RowActions>
-            <el-button link :disabled="!available || (loading || !canManage)" @click="open(row)">{{ t('members.edit') }}</el-button>
-            <el-button v-if="!row.self" link type="danger" :disabled="!available || (loading || revoked(row) || !canManage)" @click="open(row, true)">{{ t('members.revoke') }}</el-button>
-          </RowActions></template>
-        </el-table-column>
-      </el-table>
-      </div>
-      <div class="toolbar">
-        <el-button :disabled="!available || (loading || offset === 0)" @click="page(-20)">{{ t('members.previous') }}</el-button>
-        <el-button :disabled="!available || (loading || rows.length < 20 || offset >= 100000)" @click="page(20)">{{ t('members.next') }}</el-button>
-      </div>
-    </section>
-    <el-dialog append-to-body align-center class="starter-application starter-form-dialog" width="min(40rem, calc(100vw - 2rem))" v-model="dialog" :title="revoking ? t('members.revokeMembership') : editing ? t('members.editMember') : t('members.addMember')" :close-on-click-modal="false" :show-close="!loading && !unknown" :close-on-press-escape="!unknown">
-      <template #header="{ titleId, titleClass }"><div class="member-dialog-heading"><h2 :id="titleId" :class="titleClass">{{ revoking ? t('members.revokeMembership') : editing ? t('members.editMember') : t('members.addMember') }}</h2></div></template>
-      <div v-if="unknown" role="alert" class="starter-panel"><p>{{ t('crud.unknown') }}</p><el-button :disabled="loading" @click="resolveUnknown">{{ t('crud.finishUnknown') }}</el-button></div>
-      <el-alert v-if="error && dialog" :title="error" type="error" :closable="false" />
-      <el-alert v-if="alreadyMember && dialog" :title="t('members.alreadyMember')" type="warning" :closable="false" />
-      <el-form :inert="!available" label-position="top" @submit.prevent="save">
-        <el-form-item :label="t('members.accountIdentifier')" :for="`${formPrefix}-subject`">
-          <p v-if="!editing" :id="`${formPrefix}-subject-help`" class="starter-field-help">{{ t('members.enterAnExistingAccountIdentifier') }}</p>
-          <el-input class="starter-control" :id="`${formPrefix}-subject`" v-model="subject" :aria-describedby="editing ? undefined : `${formPrefix}-subject-help`" :placeholder="t('members.idPlaceholder')" :maxlength="40" :disabled="!available || (loading || !!editing)" />
-        </el-form-item>
-        <template v-if="!revoking">
-          <p class="starter-field-help">{{ t('members.scopeIsCeiling') }} <RouterLink :to="{ name: 'StarterAccess', query: { tenant } }">{{ t('members.rolesLink') }}</RouterLink></p>
-          <label class="starter-control-label member-field">{{ t('members.readScope') }}<select class="starter-native-field" v-model="readScope" :disabled="!available || loading"><option v-for="(label, value) in scopeLabels" :key="value" :value="value">{{ label }}</option></select></label>
-          <label class="starter-control-label member-field">{{ t('members.writeScope') }}<select class="starter-native-field" v-model="writeScope" :disabled="!available || loading"><option v-for="(label, value) in scopeLabels" :key="value" :value="value">{{ label }}</option></select></label>
-          <!-- New members are always enabled; deactivating is an edit of an existing membership. -->
-          <label v-if="editing" class="starter-check member-field"><input v-model="memberEnabled" type="checkbox" role="switch" :aria-describedby="editing.self ? `${formPrefix}-self` : undefined" :disabled="editing.self || !available || loading">{{ t('members.enableMembership') }}</label>
-          <p v-if="editing?.self" :id="`${formPrefix}-self`" class="starter-field-help">{{ t('members.selfNoRevoke') }}</p>
-        </template>
-        <p v-else>{{ t('members.disablingMembershipRemovesAccessTo') }}</p>
-        <label class="starter-check member-field" :for="`${formPrefix}-ack`"><input :id="`${formPrefix}-ack`" v-model="ack" type="checkbox" :disabled="!available || loading">{{ t('members.iConfirmThisChangeAffects') }}</label>
-        <FormActions class="member-actions">
-          <el-button :disabled="!available || (loading)" @click="unknown ? resolveUnknown() : dialog = false">{{ t('members.cancel') }}</el-button>
-          <el-button :type="revoking ? 'danger' : 'primary'" native-type="submit" :disabled="!available || (loading || unknown || !ack || !subject.trim())">{{ revoking ? t('members.confirmRevocation') : t('members.save') }}</el-button>
-        </FormActions>
-      </el-form>
-    </el-dialog>
-  </PageContainer>
-</template>
-
+<template><PageContainer title="成员" :notice="notice"><template #actions><el-button @click="refresh">刷新</el-button><el-button v-if="canManage" type="primary" @click="openAdd">添加成员</el-button></template><p v-if="error" role="alert">{{ error }}</p><el-table :data="rows" v-loading="busy" empty-text="当前没有成员"><el-table-column label="成员" min-width="160"><template #default="{ row }">{{ row.displayName || '未提供显示名' }}{{ row.accountId === ownAccountId() ? '（你）' : '' }}</template></el-table-column><el-table-column label="邮箱" min-width="180"><template #default="{ row }">{{ row.email }}<span v-if="row.email && row.emailUnverified">（未验证）</span></template></el-table-column><el-table-column label="角色" min-width="150"><template #default="{ row }">{{ canReadAssignments ? roleNames(row.roleIds) : '无权查看分配' }}</template></el-table-column><el-table-column label="状态与来源" min-width="160"><template #default="{ row }">{{ row.enabled ? '启用' : '停用' }}<p v-if="row.platformAppointedBy">由平台指派</p></template></el-table-column><el-table-column label="操作" width="130"><template #default="{ row }"><el-button @click="openMember(row)">成员详情</el-button></template></el-table-column></el-table><el-button :disabled="busy || !offset" @click="page(-25)">上一页</el-button><el-button :disabled="busy || rows.length < 25" @click="page(25)">下一页</el-button><el-dialog v-model="adding" title="添加成员" width="min(42rem, calc(100vw - 1rem))" class="starter-application" :close-on-click-modal="false"><form @submit.prevent="add"><AccountPicker v-model="account" /><p>目录仅展示显示名、邮箱与是否在本租户。加入会再次检查账号状态与权限。</p><el-button v-if="canCreateAccount && localProvision()" @click="creating = true">新建本地账号并选择</el-button><p v-if="createdBare">账号已创建为全局裸账号；取消加入或加入失败，账号仍会保留。</p><fieldset v-if="canAssign"><legend>加入时分配角色（可不选）</legend><label v-for="role in roles" :key="role.id" class="identity-role-choice"><input v-model="addRoleIds" type="checkbox" :value="role.id" :disabled="!grantable(role) || !role.enabled">{{ role.name }}<small v-if="!grantable(role)">超出你的可授范围</small><small v-if="!role.enabled">角色已停用</small></label></fieldset><label class="starter-control-label">加入原因<input v-model="addReason" class="starter-native-field" required maxlength="500"></label><p v-if="error" role="alert">{{ error }}</p><el-button @click="adding = false">取消加入{{ createdBare ? '（保留裸账号）' : '' }}</el-button><el-button native-type="submit" type="primary" :disabled="busy || !account" :loading="busy">添加成员</el-button></form></el-dialog><el-drawer v-model="opened" title="成员详情" size="min(700px, 100vw)" class="starter-application" :close-on-click-modal="false"><template v-if="selected"><h2>{{ selected.displayName || '未提供显示名' }}{{ own ? '（你）' : '' }}</h2><p>{{ selected.email || '未提供邮箱' }}<span v-if="selected.email && selected.emailUnverified">（未验证）</span></p><p>成员状态：{{ selected.enabled ? '启用' : '停用，角色分配已暂停' }}</p><section v-if="selected.platformAppointedBy"><h3>由平台指派</h3><p class="identity-break">指派者：{{ selected.platformAppointedBy }}</p><p>时间：{{ selected.platformAppointedAt }}</p><p>原因：{{ selected.platformAppointmentReason }}</p><p>之后的普通编辑不会擦掉此来源。</p></section><p v-if="own">不能修改自己的分配，也不能停用或移除自己。</p><h3>角色分配</h3><p v-if="!canReadAssignments">你没有查看角色分配的权限。</p><fieldset v-else><legend>当前角色</legend><label v-for="role in roles" :key="role.id" class="identity-role-choice"><input v-model="roleIds" type="checkbox" :value="role.id" :disabled="own || !canAssign || !grantable(role) || !role.enabled && !roleIds.includes(role.id)">{{ role.name }}<small v-if="!grantable(role)">完整角色超出你的可授范围，此项不能变更。</small><small v-if="!role.enabled">已停用</small></label></fieldset><label v-if="canManage || canAssign" class="starter-control-label">变更原因<input v-model="reason" class="starter-native-field" maxlength="500"></label><el-button :disabled="own || !canAssign || busy" type="primary" @click="preview">预览分配影响</el-button><el-button v-if="canManage" :disabled="own || busy || !canChangeMember" @click="setState(false)">{{ selected.enabled ? '停用成员' : '启用成员' }}</el-button><el-button v-if="canManage" type="danger" :disabled="own || busy || !canChangeMember" @click="setState(true)">移除成员</el-button><p v-if="!canChangeMember && !own">此成员保留的角色超出你的可授范围，不能改变成员状态或移除分配。</p><p v-if="error" role="alert">{{ error }}</p><p v-if="notice" role="status">{{ notice }}</p></template></el-drawer><el-dialog v-model="previewing" title="分配变更影响预览" width="min(40rem, calc(100vw - 1rem))" class="starter-application" :close-on-click-modal="false"><template v-if="selected"><p>受影响成员：{{ selected.displayName || '未提供显示名' }} · {{ selected.email || '未提供邮箱' }}<span v-if="selected.email && selected.emailUnverified">（未验证）</span></p><p>当前角色：{{ roleNames(selected.roleIds) }}</p><p>目标角色：{{ roleNames(roleIds) }}</p><p v-if="!selected.enabled">成员当前停用，保存的角色仍暂停，启用时重新检查后恢复。</p><p>保存会重新检查操作者权限、成员版本与分配版本。不能撤尽最后一位所有者。</p><p v-if="error" role="alert">{{ error }}</p><el-button @click="previewing = false">返回修改</el-button><el-button type="primary" :loading="busy" @click="saveAssignments">确认保存分配</el-button></template></el-dialog><CreateLocalAccount v-model="creating" :endpoint="tenantURL('/accounts')" @created="accountCreated" /></PageContainer></template>
 <script setup>
-import { isUnknownMutation } from '@/starter/errors'
-import FormActions from '@/components/starter/FormActions.vue'
-import EntityId from '@/components/starter/EntityId.vue'
-import { t } from '@/starter/locale'
-import RowActions from '@/components/starter/RowActions.vue'
-import { actionScope } from '@/starter/permissions'
+import { ref, computed, onMounted } from 'vue'
 import PageContainer from '@/components/starter/PageContainer.vue'
-import Feedback from '@/components/starter/Feedback.vue'
-import StatusBadge from '@/components/starter/StatusBadge.vue'
-import IconAction from '@/components/starter/IconAction.vue'
-import { Refresh } from '@element-plus/icons-vue'
+import AccountPicker from '@/components/starter/identity/AccountPicker.vue'
+import CreateLocalAccount from '@/components/starter/identity/CreateLocalAccount.vue'
+import { identityAPI, tenantURL, useIdentityTask, ownAccountId, localProvision, refreshIdentity } from '@/starter/identity'
+import { canAct, namespaceCapability } from '@/starter/permissions'
+import { confirmAction, useDirty } from '@/starter/page'
 import { useModalPause } from '@/starter/presentation'
-import { usePageContext, useDirty, usePageLoader, errorText, confirmAction } from '@/starter/page'
-const { tenant, capabilities, available } = usePageContext()
-const tenants = computed(() => capabilities.value.managedTenants || [])
-
-import { computed, onMounted, ref, useId } from 'vue'
-const formPrefix = useId()
-import { listMembers, createMember, updateMember, revokeMember } from '@/api/starter/members'
-
-const scopeLabels = computed(() => ({ none: t('scope.none'), own: t('scope.own'), tenant: t('scope.tenant') }))
-const noticeKey = ref(''), failure = ref(null), unknown = ref(false)
-const notice = computed(() => noticeKey.value ? t(noticeKey.value) : '')
-const error = computed(() => failure.value ? errorText(failure.value) : '')
-const rows = ref([]), offset = ref(0)
-const enabled = computed(() => capabilities.value.memberManagement), loading = ref(false), dialog = ref(false)
-const memberEnabled = ref(true)
-const canManage = computed(() => actionScope('members', 'manage') !== 'none')
-const subject = ref(''), readScope = ref('own'), writeScope = ref('none'), ack = ref(false)
-const editing = ref(null), revoking = ref(false), added = ref(''), alreadyMember = ref(false)
-// Accept a bare account ID or the full "gva:" subject; the service validates either way.
-const accountSubject = (value) => { const v = value.trim(); return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v) ? 'gva:' + v.toLowerCase() : v }
-useModalPause(dialog)
-useDirty(() => dialog.value && (subject.value !== (editing.value?.subject || '') || readScope.value !== (editing.value?.readScope || 'own') || writeScope.value !== (editing.value?.writeScope || 'none') || memberEnabled.value !== (editing.value?.enabled ?? true) || ack.value))
-let targetTenant = '', requestId = 0
-const revoked = (row) => !row.enabled
-// Display names come from the tenant membership lookup; the identifier stays available beside it.
-const memberName = (row) => (row.displayName || t('owner.unnamed')) + (row.self ? ' ' + t('members.you') : '')
-function handleError(err) {
-  failure.value = err
+const rows = ref([]), roles = ref([]), offset = ref(0), adding = ref(false), creating = ref(false), account = ref(null), createdBare = ref(false), addRoleIds = ref([]), addReason = ref(''), opened = ref(false), selected = ref(null), roleIds = ref([]), reason = ref(''), previewing = ref(false)
+const { error, busy, notice, run } = useIdentityTask()
+const canManage = computed(() => canAct('members', 'manage')), canAssign = computed(() => canAct('assignments', 'manage')), canReadAssignments = computed(() => canAct('assignments', 'read')), canCreateAccount = computed(() => canAct('accounts', 'create')), own = computed(() => selected.value?.accountId === ownAccountId())
+const rank = scope => ({ own: 1, tenant: 2 })[scope] || 0
+const grantable = role => Object.entries(role.permissions).every(([key, scope]) => rank(scope) <= rank(namespaceCapability()?.permissions[key]))
+const canChangeMember = computed(() => selected.value?.canChangeState === true)
+function roleNames(ids = []) { return ids.length ? ids.map(id => roles.value.find(role => role.id === id)?.name || '无权查看的角色').join('、') : '无角色' }
+useDirty(() => adding.value || creating.value || opened.value && (!!reason.value || JSON.stringify(roleIds.value.slice().sort()) !== JSON.stringify(selected.value?.roleIds.slice().sort() || [])))
+useModalPause(adding); useModalPause(opened); useModalPause(previewing)
+async function load() { rows.value = (await identityAPI(tenantURL(`/members?limit=25&offset=${offset.value}`))).data; if (canAct('roles', 'read')) roles.value = (await identityAPI(tenantURL('/roles'))).data }
+const refresh = () => run(load)
+function page(value) { offset.value += value; refresh() }
+function openAdd() { account.value = null; addRoleIds.value = []; addReason.value = ''; error.value = ''; createdBare.value = false; adding.value = true }
+function accountCreated(row) { account.value = { id: row.id, displayName: row.displayName, email: row.email, emailUnverified: row.emailUnverified }; createdBare.value = true }
+const add = () => run(async () => { if (!account.value) return; await identityAPI(tenantURL('/members'), 'post', { accountId: account.value.id, roleIds: addRoleIds.value, reason: addReason.value }); adding.value = false; notice.value = '成员及初始分配已一并保存'; await load() })
+function openMember(row) { selected.value = row; roleIds.value = [...row.roleIds]; reason.value = ''; error.value = ''; opened.value = true }
+function preview() { if (!reason.value.trim()) { error.value = '请填写变更原因'; return } previewing.value = true }
+const saveAssignments = () => run(async () => { const result = await identityAPI(tenantURL(`/members/${selected.value.id}/assignments`), 'put', { roleIds: roleIds.value, memberVersion: selected.value.version, assignmentVersion: selected.value.assignmentVersion, reason: reason.value }); selected.value = { ...selected.value, ...result.data.member, roleIds: result.data.roleIds }; reason.value = ''; previewing.value = false; notice.value = '分配已保存'; await load(); await refreshIdentity() })
+async function setState(remove) {
+  if (!reason.value.trim()) { error.value = '请填写变更原因'; return }
+  try { await confirmAction(remove ? '移除将删除此成员的全部分配，重新加入不会恢复；账号与业务记录保留。' : selected.value.enabled ? '停用将暂停该成员的分配；启用时重新检查后恢复。' : '启用会重新检查保留的全部角色，再恢复分配。', remove ? '移除成员' : selected.value.enabled ? '停用成员' : '启用成员', { confirmButtonText: '确认', cancelButtonText: '返回' }) } catch { return }
+  return run(async () => { const result = await identityAPI(tenantURL(`/members/${selected.value.id}`), remove ? 'delete' : 'patch', { enabled: !selected.value.enabled, version: selected.value.version, assignmentVersion: selected.value.assignmentVersion, reason: reason.value }); if (remove) opened.value = false; else selected.value = { ...selected.value, ...result.data }; reason.value = ''; notice.value = remove ? '成员已移除，分配已删除' : '成员状态已更新'; await load(); await refreshIdentity() })
 }
-async function load() {
-  const current = ++requestId
-  if (!available.value || !tenant.value) return
-  loading.value = true
-  failure.value = null
-  try {
-    const result = await listMembers(tenant.value, offset.value)
-    if (current === requestId) rows.value = result.data || []
-  } catch (err) { if (current === requestId) handleError(err) }
-  finally { if (current === requestId) loading.value = false }
-}
-async function refresh() { await load() }
-function page(delta) { offset.value += delta; return load() }
-function open(row = null, revoke = false) {
-  if (unknown.value || loading.value || !available.value) return
-  editing.value = row ? { ...row } : null
-  revoking.value = revoke
-  targetTenant = tenant.value
-  subject.value = row?.subject || ''
-  readScope.value = row?.readScope || 'own'
-  writeScope.value = row?.writeScope || 'none'
-  memberEnabled.value = row?.enabled ?? true
-  ack.value = false
-  failure.value = null
-  alreadyMember.value = false
-  added.value = ''
-  dialog.value = true
-}
-async function resolveUnknown() { try { await confirmAction(t('crud.closeUnknown'), t('crud.finishUnknown')); unknown.value = false; dialog.value = false; await load() } catch { /* Explicit confirmation is required. */ } }
-async function save() {
-  noticeKey.value = ''
-  if (!ack.value || loading.value || !available.value || unknown.value) return
-  const target = targetTenant, row = editing.value
-  const values = { enabled: memberEnabled.value, readScope: readScope.value, writeScope: writeScope.value, ackSharedPolicy: ack.value }
-  loading.value = true
-  failure.value = null
-  try {
-    if (revoking.value) await revokeMember(target, row, ack.value)
-    else if (row) await updateMember(target, row, values)
-    else await createMember(target, accountSubject(subject.value), values)
-    noticeKey.value = 'members.membershipChangesSaved'
-    added.value = !row && !revoking.value ? accountSubject(subject.value) : ''
-    dialog.value = false
-    if (tenant.value === target) await load()
-  } catch (err) {
-    if (isUnknownMutation(err)) unknown.value = true
-    // Creating a membership has no prior version, so a conflict means the account is already a member.
-    if (!row && !revoking.value && err.response?.status === 409) { failure.value = null; alreadyMember.value = true }
-    else handleError(err)
-  } finally { loading.value = false }
-}
-usePageLoader(load)
 onMounted(refresh)
 </script>
-
-<style scoped>
-
-.member-field { margin-block-end: 1rem; }
-.member-field select { inline-size: min(100%, 16rem); }
-.starter-check { display: flex; align-items: center; gap: .5rem; min-block-size: 44px; color: var(--starter-text); }
-.starter-check input { inline-size: 1.125rem; block-size: 1.125rem; }
-.member-dialog-heading { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; padding-inline-end: 2rem; }
-.member-dialog-heading h2 { margin: 0; font-size: 1.125rem; }
-.member-cards { display: none; list-style: none; padding: 0; }
-@media (max-width: 50rem) { .member-desktop { display: none; } .member-cards { display: grid; gap: .75rem; } .member-cards dl { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; } .member-cards dd { margin: 0; } }
-.member-actions { justify-content: flex-end; }
-</style>
+<style scoped>form { display: grid; gap: 1rem; }.identity-role-choice { display: flex; flex-wrap: wrap; gap: .5rem; padding-block: .6rem; }small { color: var(--starter-muted); }.identity-break { overflow-wrap: anywhere; }h3 { margin-block-start: 1.5rem; }fieldset { border: 1px solid var(--starter-border); }</style>

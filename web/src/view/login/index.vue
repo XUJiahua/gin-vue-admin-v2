@@ -12,7 +12,7 @@
             </div>
             <p v-if="recoveryMessage" role="status" class="mb-6">{{ recoveryMessage }}</p>
             <el-form
-              ref="loginForm"
+              v-if="allowLocal" ref="loginForm"
               label-position="top"
               :model="loginFormData"
               :rules="rules"
@@ -78,7 +78,7 @@
             <div v-if="starterProviders.length" class="flex flex-col gap-3 mb-4">
               <el-divider>{{ t('login.sso') }}</el-divider>
               <el-button v-for="provider in starterProviders" :key="provider.id" :disabled="loginLocked" @click="startSSO(provider)">
-                {{ t('login.provider', { provider: provider.label }) }}
+                {{ t('login.provider', { provider: provider.name }) }}
               </el-button>
             </div>
     </section></main>
@@ -111,6 +111,7 @@ import StarterViewport from '@/components/starter/StarterViewport.vue'
 
   const router = useRouter()
   const starterProviders = ref([])
+  const allowLocal = ref(false)
   const recoveryBusy = ref(false)
   const recoveryMessage = ref('')
   const loginLocked = computed(() => recoveryBusy.value || ['auth-unknown', 'redirecting'].includes(epochs.status))
@@ -126,7 +127,7 @@ import StarterViewport from '@/components/starter/StarterViewport.vue'
     finally { recoveryBusy.value = false }
   }
   onMounted(async () => {
-    try { const result = await getStarterProviders(); starterProviders.value = result.data || [] }
+    try { const result = await getStarterProviders(); starterProviders.value = result.data.providers || []; allowLocal.value = result.data.allowLocalPasswordLogin === true }
     catch { starterProviders.value = [] }
   })
   const startSSO = async (provider) => {
@@ -217,10 +218,12 @@ import StarterViewport from '@/components/starter/StarterViewport.vue'
   })
   const login = async () => {
     try {
-      await passwordLogin(loginFormData)
+      const result = await passwordLogin(loginFormData)
+      loginFormData.password = ''
+      if (result.nextAction === 'changePassword') { clearContext(); await router.replace('/change-password'); return true }
       clearContext()
       const redirect = router.currentRoute.value.query.redirect
-      await router.replace(typeof redirect === 'string' && (redirect === '/starter' || redirect.startsWith('/starter/')) && router.resolve(redirect).name !== 'StarterNotFound' ? redirect : '/starter')
+      await router.replace(typeof redirect === 'string' && (redirect === '/starter' || redirect.startsWith('/starter/') || redirect.startsWith('/starter?')) && router.resolve(redirect).name !== 'StarterNotFound' ? redirect : '/starter')
       return true
     } catch (err) { loginError.value = err.response?.status === 401 || (err.response?.status === 200 && err.response.data?.code === 7) ? credentialsMessage() : errorText(err); return false }
   }
