@@ -28,6 +28,34 @@ type RoleImpact struct {
 	Members              []RoleHolder       `json:"members"`
 	MemberCount          int                `json:"memberCount"`
 	MemberDetailsVisible bool               `json:"memberDetailsVisible"`
+	// UnusableKeys are granted keys that enable no action on their own, because each
+	// action using them also needs a key the role lacks (e.g. update without read).
+	// Saving is still allowed; nothing is granted implicitly.
+	UnusableKeys []string `json:"unusableKeys"`
+}
+
+func (s *Service) unusableKeys(permissions map[string]string) []string {
+	out := []string{}
+	for _, m := range s.catalog.Modules {
+		for _, p := range m.Permissions {
+			if permissions[p.Key] == "" {
+				continue
+			}
+			usable := false
+			for _, a := range m.Actions {
+				all, uses := true, false
+				for _, k := range a.Required {
+					uses = uses || k == p.Key
+					all = all && permissions[k] != ""
+				}
+				usable = usable || uses && all
+			}
+			if !usable {
+				out = append(out, p.Key)
+			}
+		}
+	}
+	return out
 }
 
 func (s *Service) roleChange(ctx context.Context, tx *gorm.DB, tenant, id string, in RoleInput, remove bool) (RoleImpact, error) {
@@ -71,7 +99,7 @@ func (s *Service) roleChange(ctx context.Context, tx *gorm.DB, tenant, id string
 			}
 		}
 		if remove && len(out.Members) > 0 {
-			return out, access.ErrConflict
+			return out, access.Because("role_in_use", access.ErrConflict)
 		}
 	}
 	if err := s.bounded(in.Permissions, e, tenant); err != nil {
@@ -79,6 +107,7 @@ func (s *Service) roleChange(ctx context.Context, tx *gorm.DB, tenant, id string
 	}
 	// Holder queries above are required for self-change and deletion protection,
 	// independently of whether the actor may read member/allocation details.
+	out.UnusableKeys = s.unusableKeys(in.Permissions)
 	out.MemberCount = len(out.Members)
 	out.MemberDetailsVisible = e["members.read"] != "" && e["assignments.read"] != ""
 	if !out.MemberDetailsVisible {
@@ -111,11 +140,11 @@ func (s *Service) SaveRole(ctx context.Context, tenant, id string, in RoleInput,
 		} else {
 			if id == "" {
 				if err := tx.Create(&out.After).Error; err != nil {
-					return access.ErrConflict
+					return access.Because("role_name_taken", access.ErrConflict)
 				}
 			} else {
 				if err := tx.Model(&identitystore.Role{}).Where("id=? AND tenant_id=? AND version=?", id, tenant, in.Version).Updates(map[string]any{"name": in.Name, "canonical_name": canonicalName(in.Name), "description": in.Description, "enabled": in.Enabled, "version": out.After.Version, "updated_at": out.After.UpdatedAt}).Error; err != nil {
-					return access.ErrConflict
+					return access.Because("role_name_taken", access.ErrConflict)
 				}
 				action = "role.update"
 			}

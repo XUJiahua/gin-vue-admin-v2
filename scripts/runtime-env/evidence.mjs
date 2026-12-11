@@ -5,7 +5,7 @@ import { join,basename } from 'node:path'
 import { hash,uuid,fail } from './core.mjs'
 const cookieNames=[sessionCookieName(false),sessionCookieName(true),retiredContract().retiredCookieName,secureCookiePrefix+retiredContract().retiredCookieName]
 const cookiePattern=new RegExp('(?:'+cookieNames.map(value=>value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')=[^;\\s]+')
-const strictNames=/(?:^|_)(?:PASSWORD|PASSWD|PASS|PWD|PASSPHRASE|SECRET|KEY|TOKEN|PAT|DSN|COOKIE|SESSION|AUTHORIZATION|BEARER|CREDENTIALS?|DATABASE_URL|CONNECTION_STRING|SIGNATURE)(?:_|$)/i
+const strictNames=/(?:^|_)(?:PASSWORD|PASSWD|PASS|PWD|PASSPHRASE|SECRET|KEY|TOKEN|PAT|DSN|COOKIE|SESSION|AUTHORIZATION|BEARER|CREDENTIALS?|DATABASE_URL|CONNECTION_STRING|SIGNATURE|ADMIN|PRIVATE)(?:_|$)/i
 const jwtPattern=/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g
 // Credential shapes recognized in any strict environment value, whatever its name.
 function patternSecrets(value){
@@ -19,6 +19,8 @@ function patternSecrets(value){
 }
 export function secretValues(environment,{strict=false}={}){
  const values=[]
+ // Strict (public summary) mode also covers credential-bearing names without the usual
+ // keywords, e.g. KEYCLOAK_ADMIN / *_ADMIN_USERNAME, *_CREDENTIALS, *_PRIVATE_*, *_PASSWD.
  const pattern=strict?strictNames:/(?:^|_)(?:PASSWORD|SECRET|KEY|TOKEN|DSN)(?:_|$)/
  const minimum=strict?1:16
  for(const [key,value] of Object.entries(environment)){
@@ -46,7 +48,7 @@ const hostPattern=/\b\d{1,3}(?:\.\d{1,3}){3}\b|\[[0-9a-f.]*:[0-9a-f:.]*\]|\bloca
 function unsafeValue(value,secrets){
  return unsafeChars.test(value)||containsEvidenceSecret(value,secrets)||keywords.test(value)||hostPattern.test(value)||
   /:\/\/|[\\@]|(?:^|[\s"'`(=,\[{])(?:\/|~\/)[\w.-]|[A-Za-z]:\\|[A-Za-z0-9_-]{24,}/u.test(value)||
-  /\b[\w.-]+=[^\s]/.test(value)
+  /\b[\w.-]+=[^\s]/.test(value)||/[A-Za-z0-9-]\.[A-Za-z]|:\d/.test(value)
 }
 // Known secret values are replaced first (strict inventory), longest first, so a
 // later structural check never sees them. ANSI SGR colour codes are dropped first
@@ -99,7 +101,9 @@ export function publicFailureText(value,secrets,{message=false}={}){
  if(message)return publicMessage(value,secrets)
  if(typeof value!=='string'||!value.trim()||unsafeValue(value,secrets))return redacted
  const line=value.trim().split(/\n/)[0]
- if(!/^[\p{L}\p{N} .,:;!?()_-]+$/u.test(line))return redacted
+ // Titles and suite names come from committed test source; additionally refuse any
+ // dotted name or :digit so a title cannot publish infrastructure locations.
+ if(!/^[\p{L}\p{N} .,:;!?()_-]+$/u.test(line)||/[A-Za-z0-9-]\.[A-Za-z0-9]|:\d/.test(line))return redacted
  return Array.from(line).slice(0,300).join('')
 }
 // GitHub only parses workflow commands ("::cmd::" or "##[cmd]") at the start of a

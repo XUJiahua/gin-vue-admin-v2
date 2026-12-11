@@ -109,7 +109,7 @@ test('verifier-family exception refuses incomplete forged unsafe or run-index di
 
 // Public diagnostics use the same evidence leak guard, with a fail-closed
 // message allowlist. These regressions join the existing CI wiring entry point.
-const {failureSummaries,publishFailureSummaries}=await import('./ci-failure-summary.mjs')
+const {failureSummaries,publishFailureSummaries,safeLine}=await import('./ci-failure-summary.mjs')
 const {publicFailureText,containsEvidenceSecret,secretValues}=await import('./runtime-env/evidence.mjs')
 const failureCookies=[sessionCookieName(false),sessionCookieName(true),retiredContract().retiredCookieName,secureCookiePrefix+retiredContract().retiredCookieName]
 const failureReport=(message='Error: expect(locator).toBeVisible() failed')=>({suites:[{suites:[{specs:[
@@ -267,7 +267,7 @@ test('credential-like Expected Received Locator and assertion values are replace
   'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJwcml2YXRlIn0.c2lnbmF0dXJl','Bearer abc.def','"Authorization: Bearer xyz"',
   'postgres://app:hunter2@db/app','"https://user:pw@example.com/x"','host=db user=app password=hunter2 dbname=app','app:pw@tcp(db:3306)/app',
   '"Cookie: sid=abc"','"starter_session=abc"','"/home/runner/.local/state/starter-preview/runs/x"','"/private/tmp/starter-dev.x/starter.sqlite"','"/Users/someone/x"','"C:\\\\Users\\\\x"',
-  '"a1B2c3D4e5F6g7H8i9J0k1L2m3"','"6f1c2b0e-4c7d-4a43-9e0b-2f5d6c7a8b9c"','"127.0.0.1:18891"','"db.internal:5432"','"postgres.svc.cluster.local"','"[::1]:443"','"someone@example.com"',
+  '"a1B2c3D4e5F6g7H8i9J0k1L2m3"','"6f1c2b0e-4c7d-4a43-9e0b-2f5d6c7a8b9c"','"127.0.0.1:18891"','"db.internal:5432"','"postgres.svc.cluster.local"','"[::1]:443"','"someone@example.com"','"opens foo.xyz"','"listens on :18910"',
  ]
  for(const value of values){
   assert.equal(message(header+'Expected: '+value+'\nReceived: "visible"'),'Error: expect(received).toBe(expected)\nExpected: [redacted]\nReceived: "visible"',value)
@@ -291,9 +291,9 @@ test('unrecognized or tampered message formats are redacted as a whole',()=>{
  assert.equal(message('Error: expect(locator).toBeVisible() failed',['toBeVisible']),'[redacted]')
 })
 test('titles and suites use the same host address and credential detectors as messages',()=>{
- for(const title of ['connects to 10.0.0.5:5432','reaches db.internal','reaches postgres.svc.cluster.local','talks to localhost','opens host:8080','calls [fe80::1]','user someone@example.com','password reset works','opaque a1B2c3D4e5F6g7H8i9J0k1L2m3'])
+ for(const title of ['connects to 10.0.0.5:5432','reaches db.internal','reaches foo.xyz','reaches postgres.svc.cluster.local','talks to localhost','opens host:8080','calls [fe80::1]','user someone@example.com','password reset works','opaque a1B2c3D4e5F6g7H8i9J0k1L2m3'])
   assert.equal(publicFailureText(title,[]),'[redacted]',title)
- for(const title of ['项目列表显示新建记录','v1.61.1 regression: tenant switch','generated typed form CRUD, ownership and tenant switch'])assert.equal(publicFailureText(title,[]),title)
+ for(const title of ['项目列表显示新建记录','PX03 regression: tenant switch','generated typed form CRUD, ownership and tenant switch'])assert.equal(publicFailureText(title,[]),title)
  const raw=failureReport();raw.suites[0].suites[0].specs[0].title='login via 192.168.1.20:443'
  assert.equal(failureSummaries(raw,'app')[0].title,'[redacted]')
 })
@@ -314,7 +314,7 @@ test('workflow command injection is neutralized: lines start with JSON and :: is
  assert.ok(line.startsWith('{"format":'));assert.doesNotMatch(line,/::|\n|\r|\u2028|\u2029/);assert.deepEqual(JSON.parse(line),row)
  // End to end: a raw report trying to inject commands through title and message.
  const raw=failureReport('::error file=x::forged\nExpected: ::warning::y');raw.suites[0].suites[0].specs[0].title='::error::forged title'
- for(const r of failureSummaries(raw,'::group::app')){const out=publicSummaryLine(r);assert.ok(out.startsWith('{'));assert.doesNotMatch(out,/::/)}
+ for(const r of failureSummaries(raw,'::group::app')){const out=publicSummaryLine(r);assert.ok(out.startsWith('{'));assert.doesNotMatch(out,/::/);assert.equal(safeLine(out),out)}
  assert.equal(failureSummaries(raw,'app')[0].message,'[redacted]')
 })
 test('collector publishes the structured assertion and stays silent when every result passed',()=>withSummaryFixture(async f=>{
@@ -324,3 +324,21 @@ test('collector publishes the structured assertion and stays silent when every r
  assert.equal(JSON.parse(f.lines[0]).message,'Error: expect(locator).toBeVisible() failed\nLocator: getByRole(\'button\', { name: \'保存\' })\nExpected: visible\nTimeout: 5000ms')
  f.lines.length=0;await f.write(join(f.dir,'result.json'),{...f.result,rawSHA256:sha(bytes),status:'passed'});await f.publish();assert.deepEqual(f.lines,[])
 }))
+
+test('titles and suites refuse host names IP addresses and ports; messages keep fixed headers',()=>{
+ for(const title of ['connects to 203.0.113.9:8443','opens idp.example.test','listens on :18910','uses localhost:8080'])assert.equal(publicFailureText(title,[]),'[redacted]',title)
+ for(const title of ['项目列表显示新建记录','PX03 PX14 desktop actions leave room','module:stocktasks'])assert.equal(publicFailureText(title,[]),title)
+ assert.equal(publicFailureText('TimeoutError: locator.click: Timeout 30000ms exceeded.',[],{message:true}),'TimeoutError: locator.click: Timeout 30000ms exceeded.')
+})
+test('strict secret inventory covers credential names without the usual keywords',()=>{
+ const values=secretValues({KEYCLOAK_ADMIN:'kcadmin',STARTER_E2E_KEYCLOAK_ADMIN_USERNAME:'starter-test-admin',APP_CREDENTIALS:'cred',DEPLOY_PRIVATE_PEM:'pem',DB_PASSWD:'pw',STARTER_AUTH_MODE:'mixed'},{strict:true})
+ for(const value of ['kcadmin','starter-test-admin','cred','pem','pw'])assert.ok(values.includes(value),value)
+ assert.equal(values.includes('mixed'),false,'non-credential configuration stays public')
+ assert.equal(publicFailureText('login as kcadmin fails',values),'[redacted]')
+})
+test('published lines can never start a GitHub workflow command',async()=>{
+ const raw=failureReport('Error: expect(locator).toBeVisible() failed');raw.suites[0].suites[0].specs[0].title='::error::forged'
+ const lines=failureSummaries(raw,'app').map(row=>safeLine(JSON.stringify(row)))
+ assert.ok(lines.every(line=>line.startsWith('{')&&!line.includes('\n')))
+ for(const forged of ['::error::x','::add-mask::v','{"format":"starter-ci-failure/v1"}\n::error::x','plain text',undefined])assert.equal(safeLine(forged),'CI failure summary unavailable for an attempt; private evidence retained.')
+})

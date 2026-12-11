@@ -127,8 +127,10 @@ are replaced first. The message then keeps only a recognized header (Playwright
 Each value that looks like a token, JWT, long random string, URL, DSN, Cookie,
 host or IP:port, e-mail or absolute path is replaced by `[redacted]`;
 unrecognized messages are `[redacted]` as a whole. Titles and suites use the same
-detectors and are capped at 300 Unicode characters. Lines are JSON and start with
-`{`; `::` inside values is `\u`-escaped, so they cannot form workflow commands.
+detectors, additionally refuse any dotted name or `:digit`, and are capped at 300
+Unicode characters. Lines are single-line JSON starting with `{"format":`; `::`
+inside values is `\u`-escaped and any other line is replaced by a fixed notice,
+so no published line can form a workflow command.
 Passed cases and successful deliberate retention controls are excluded. Missing
 or unsafe results cannot supply case details; setup, Go and TAP failures still
 use the existing bounded stage classifications. Summary failures never block

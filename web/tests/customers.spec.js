@@ -40,6 +40,7 @@ test('mapped legacy customer stays private; owner CRUD and tenant switch', async
   await expect(page.getByRole('status').filter({ hasText: '已删除客户“Revised customer”。' })).toBeVisible()
   await expect(row(page, 'Revised customer')).toHaveCount(0)
   await page.getByRole('combobox', { name: '当前空间' }).selectOption('beta')
+  await expect(page).toHaveURL(/[?&]tenant=beta(&|$)/)
   await page.getByRole('navigation', { name: '业务导航' }).getByRole('link', { name: '客户管理', exact: true }).click()
   await expect(row(page, 'Beta customer')).toBeVisible()
   await expect(row(page, 'Imported customer')).toHaveCount(0)

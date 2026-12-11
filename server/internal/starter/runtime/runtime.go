@@ -34,6 +34,7 @@ func New(db *gorm.DB, cfg config.Server, log *zap.Logger) (*gin.Engine, error) {
 		return nil, err
 	}
 	engine.Use(gin.CustomRecoveryWithWriter(io.Discard, func(c *gin.Context, _ any) { c.AbortWithStatusJSON(500, gin.H{"code": 500, "msg": "request failed"}) }))
+	engine.Use(runtimehttp.Correlation())
 	var observer *runtimehttp.Observer
 	if cfg.Starter.Operations {
 		var err error

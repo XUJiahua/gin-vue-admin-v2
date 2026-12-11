@@ -143,7 +143,7 @@ func (s *Service) enabledAccount(tx *gorm.DB, id string) (identitystore.Account,
 	}
 	err := tx.Where("id=? AND enabled=TRUE AND deleted_at IS NULL", id).Take(&a).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		err = access.ErrConflict
+		err = access.Because("account_disabled", access.ErrConflict)
 	}
 	return a, err
 }
@@ -231,23 +231,36 @@ func RevokeAccount(tx *gorm.DB, id string) error {
 }
 
 type ResetPasswordInput struct {
-	Version           int64  `json:"version"`
-	TemporaryPassword string `json:"temporaryPassword"`
-	Reason            string `json:"reason"`
+	Version int64  `json:"version"`
+	Reason  string `json:"reason"`
 }
 
-func (s *Service) ResetPassword(ctx context.Context, id string, in ResetPasswordInput) error {
+// TemporaryPasswordResult is returned once by ResetPassword; never stored in clear.
+type TemporaryPasswordResult struct {
+	TemporaryPassword string `json:"temporaryPassword"`
+}
+
+func (s *Service) ResetPassword(ctx context.Context, id string, in ResetPasswordInput) (TemporaryPasswordResult, error) {
 	if !s.localProvision || !isUUID(id) || in.Version < 1 || !reasonOK(in.Reason) {
-		return access.ErrInvalid
+		return TemporaryPasswordResult{}, access.ErrInvalid
 	}
 	if _, err := s.require(ctx, s.db, "", "platform.accounts.read", "platform.accounts.resetPassword"); err != nil {
-		return err
+		return TemporaryPasswordResult{}, err
 	}
-	hash, err := PasswordHash(in.TemporaryPassword)
+	// Resetting revokes every session of the account, so a self reset would end the
+	// caller's session before the one-time result can be saved. Use change-password.
+	if actor, _ := accountID(ctx); actor == id {
+		return TemporaryPasswordResult{}, access.Because("self_reset", access.ErrForbidden)
+	}
+	password, err := TemporaryPassword()
 	if err != nil {
-		return err
+		return TemporaryPasswordResult{}, err
 	}
-	return identitystore.Locked(ctx, s.db, func(tx *gorm.DB) error {
+	hash, err := PasswordHash(password)
+	if err != nil {
+		return TemporaryPasswordResult{}, err
+	}
+	err = identitystore.Locked(ctx, s.db, func(tx *gorm.DB) error {
 		if _, err := s.require(ctx, tx, "", "platform.accounts.read", "platform.accounts.resetPassword"); err != nil {
 			return err
 		}
@@ -277,4 +290,8 @@ func (s *Service) ResetPassword(ctx context.Context, id string, in ResetPassword
 		}
 		return Audit(ctx, tx, "", "account.password.reset", id, "platform", in.Reason, nil, map[string]any{"mustChange": true})
 	})
+	if err != nil {
+		return TemporaryPasswordResult{}, err
+	}
+	return TemporaryPasswordResult{TemporaryPassword: password}, nil
 }

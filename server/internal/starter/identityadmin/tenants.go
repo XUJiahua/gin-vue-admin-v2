@@ -2,8 +2,6 @@ package identityadmin
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"strings"
 
@@ -14,32 +12,62 @@ import (
 	"gorm.io/gorm"
 )
 
+// TenantInput is the HTTP DTO. ID is never decoded from clients (strict decoding
+// rejects an "id" key); only in-process disposable fixtures may preset it.
 type TenantInput struct {
-	ID                    string `json:"id"`
+	ID                    string `json:"-"`
 	DisplayName           string `json:"displayName"`
 	InitialOwnerAccountID string `json:"initialOwnerAccountId"`
 	Reason                string `json:"reason"`
 }
-type SlugConflict struct {
-	SuggestedID string `json:"suggestedId"`
+
+func tenantExists(tx *gorm.DB, id string) (bool, error) {
+	var n int64
+	err := tx.Model(&identitystore.Tenant{}).Where("id=?", id).Count(&n).Error
+	return n > 0, err
 }
 
-func (*SlugConflict) Error() string { return "tenant ID already exists" }
-func (*SlugConflict) Unwrap() error { return access.ErrConflict }
-func suggestSlug(id string) string {
-	b := make([]byte, 3)
-	if _, err := rand.Read(b); err != nil {
-		panic(err)
+// uniqueTenantID runs under the governance lock, so the chosen ID cannot be taken
+// before the insert in the same transaction.
+func uniqueTenantID(tx *gorm.DB, base string) (string, error) {
+	if taken, err := tenantExists(tx, base); err != nil || !taken {
+		return base, err
 	}
-	if len(id) > 93 {
-		id = id[:93]
+	for range 8 {
+		suffix, err := randomSuffix()
+		if err != nil {
+			return "", err
+		}
+		id := base + "-" + suffix
+		if taken, err := tenantExists(tx, id); err != nil || !taken {
+			return id, err
+		}
 	}
-	return id + "-" + hex.EncodeToString(b)
+	return "", access.ErrUnavailable
+}
+
+// TenantIDPreview shows the base ID CreateTenant would try. It reserves nothing; a
+// taken base gets a random suffix at creation.
+type TenantIDPreview struct {
+	ID       string `json:"id"`
+	Suffixed bool   `json:"suffixed"`
+}
+
+func (s *Service) PreviewTenantID(ctx context.Context, name string) (TenantIDPreview, error) {
+	if !text(name, 1, 100) {
+		return TenantIDPreview{}, access.ErrInvalid
+	}
+	if _, err := s.require(ctx, s.db, "", "platform.tenants.read", "platform.tenants.create"); err != nil {
+		return TenantIDPreview{}, err
+	}
+	id := TenantSlug(name)
+	taken, err := tenantExists(s.db.WithContext(ctx), id)
+	return TenantIDPreview{ID: id, Suffixed: taken}, err
 }
 
 func (s *Service) CreateTenant(ctx context.Context, in TenantInput) (identitystore.Tenant, error) {
 	var out identitystore.Tenant
-	if !access.ValidTenant(in.ID) || !text(in.DisplayName, 1, 100) || !isUUID(in.InitialOwnerAccountID) || !reasonOK(in.Reason) {
+	if in.ID != "" && !access.ValidTenant(in.ID) || !text(in.DisplayName, 1, 100) || !isUUID(in.InitialOwnerAccountID) || !reasonOK(in.Reason) {
 		return out, access.ErrInvalid
 	}
 	err := identitystore.Locked(ctx, s.db, func(tx *gorm.DB) error {
@@ -49,12 +77,17 @@ func (s *Service) CreateTenant(ctx context.Context, in TenantInput) (identitysto
 		if _, err := s.enabledAccount(tx, in.InitialOwnerAccountID); err != nil {
 			return err
 		}
-		var n int64
-		if err := tx.Model(&identitystore.Tenant{}).Where("id=?", in.ID).Count(&n).Error; err != nil {
+		if in.ID == "" {
+			id, err := uniqueTenantID(tx, TenantSlug(in.DisplayName))
+			if err != nil {
+				return err
+			}
+			in.ID = id
+		} else if taken, err := tenantExists(tx, in.ID); err != nil || taken {
+			if err == nil {
+				err = access.Because("tenant_id_taken", access.ErrConflict)
+			}
 			return err
-		}
-		if n > 0 {
-			return &SlugConflict{suggestSlug(in.ID)}
 		}
 		now := identitystore.Now()
 		out = identitystore.Tenant{ID: in.ID, DisplayName: in.DisplayName, Enabled: true, Version: 1, CreatedAt: now, UpdatedAt: now}
@@ -182,7 +215,7 @@ func (s *Service) PlatformAppoint(ctx context.Context, tenant string, owner bool
 		}{}
 		err := tx.Where("tenant_id=? AND account_id=?", tenant, in.AccountID).Take(&out).Error
 		if err == nil && !owner {
-			return access.ErrConflict
+			return access.Because("already_member", access.ErrConflict)
 		}
 		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
