@@ -199,9 +199,13 @@ test('successful deliberate retention controls suppress only their own variant f
  await f.publish();assert.deepEqual(f.lines,[])
  await f.write(join(f.dir,'result.json'),{...f.result,sourceCommit:'b'.repeat(40)});await f.publish();assert.equal(f.lines.length,1)
 }))
-test('existing cleanup action publishes only on failure before cleanup and tolerates diagnostic failure',async()=>{
+test('existing cleanup action always runs the summary (it prints only failed results) before cleanup and tolerates diagnostic failure',async()=>{
  const action=await fs.readFile('.github/actions/preview-cleanup/action.yml','utf8')
- assert.match(action,/name: Publish sanitized browser failure summaries\n      if: failure\(\)\n      continue-on-error: true\n      shell: bash\n      run: node scripts\/ci-failure-summary.mjs/)
+ const step=action.slice(action.indexOf('- name: Publish sanitized browser failure summaries'),action.indexOf('node scripts/ci-failure-summary.mjs'))
+ // Composite steps cannot observe the caller job's failure(); the step must not depend on it.
+ assert.match(step,/^\s*if: always\(\)$/m)
+ assert.doesNotMatch(step,/failure\(\)/)
+ assert.match(step,/^\s*continue-on-error: true$/m)
  assert.ok(action.indexOf('node scripts/ci-failure-summary.mjs')<action.indexOf('node scripts/preview-cleanup.mjs'))
 })
 
