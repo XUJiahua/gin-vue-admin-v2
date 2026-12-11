@@ -4,7 +4,9 @@ runs:
   using: composite
   steps:
     - name: Publish sanitized browser failure summaries
-      if: failure()
+      # Composite steps cannot see the caller job status; the script itself
+      # prints only failed results, so run it unconditionally.
+      if: always()
       continue-on-error: true
       shell: bash
       run: node scripts/ci-failure-summary.mjs
