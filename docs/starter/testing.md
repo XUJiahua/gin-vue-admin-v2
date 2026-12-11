@@ -69,6 +69,12 @@ checked service logs; they exclude secrets, dumps and raw traces. A repaired rer
 creates a new attempt and never overwrites the failed one. `--case` is an explicit
 local diagnostic narrowing with an uncovered-case list; CI runs full denominators.
 
+Failed CI jobs additionally print sanitized browser case summaries before owned
+cleanup; see the [public diagnostic policy](preview.md). Unknown error text and
+sensitive fields are `[redacted]`, rather than exported as assertion values.
+The existing CI regression command covers this publication boundary without
+starting browsers or services: `node --test scripts/ci-suite-evidence.test.mjs`.
+
 A module can contribute `web/tests/modules/NAME/suite.json`, `fixture.json` and
 ordinary spec files. The suite declaration is `{ "format":"starter-module-suite/v1",
 "module":"NAME", "files":["NAME.spec.js"] }`; files must be committed ordinary
