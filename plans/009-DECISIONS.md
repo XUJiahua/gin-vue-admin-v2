@@ -1978,3 +1978,11 @@ the canonical context cached while the account was bare; never inject capabiliti
 or change production routing/authorization to satisfy the fixture. Wait for the
 real alpha option before selection, then retain exact Workspace and navigation
 assertions. Bare/platform-only personas still select no tenant.
+
+Restore the prior tunnel-only content inert boundary lost during main39 replay.
+A tunnel capability refresh keeps the existing visible editor/focus mounted and
+editable, while its available/snapshotReady/submit guards reject every write until
+the fresh context and list snapshot are ready. Unavailable/initial/loading states,
+session epochs, authentication changes and every other module retain main's inert
+behavior. Original held-refresh pointer/Enter/dispatched-submit zero-write and
+focus assertions are the regression oracle; do not change them.

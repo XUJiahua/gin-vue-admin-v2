@@ -30,7 +30,7 @@
         <el-button @click="refresh">{{ t('common.retry') }}</el-button><router-link to="/login">{{ t('common.signIn') }}</router-link>
       </template>
       <template v-else-if="blocked"><h1>{{ routeTitle(route) }}</h1><el-result :title="blocked"><template #extra><router-link to="/starter">{{ t('shell.return') }}</router-link></template></el-result></template>
-      <div v-else :inert="application.status !== 'ready' || epochs.status !== 'ready' || authBusy"><router-view v-slot="{ Component }"><component :is="Component" :key="epochs.viewEpoch" /></router-view></div>
+      <div v-else :inert="contentInert"><router-view v-slot="{ Component }"><component :is="Component" :key="epochs.viewEpoch" /></router-view></div>
 
     </main>
   </LayoutFrame>
@@ -72,6 +72,8 @@ const accountName = computed(() => application.context?.account?.displayName || 
 const visiblePages = computed(() => navigationPages(pages, application.context, application.tenant))
 const location = computed(() => navigationLocation(pages, route.name, application.context, application.tenant))
 const blocked = computed(() => pageStatus(route))
+// Tunnel editors preserve focus during background refresh; their own guards lock writes.
+const contentInert = computed(() => epochs.status !== 'ready' || authBusy.value || (application.status !== 'ready' && !(application.status === 'refreshing' && location.value.current?.module === 'tunnel')))
 async function restoreNavigationFocus(event) {
   event?.preventDefault()
   drawer.value = false

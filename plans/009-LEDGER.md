@@ -2735,3 +2735,10 @@ before any management operation. Post-JIT explicit grants were present, but the
 helper's hash-only navigation reused the bare account's cached context. Align
 fixture synchronization with main joinBare: public refresh and real alpha option
 selection; no product, grants, deadline or original navigation oracle changed.
+
+3b original UI advanced through real control/edge JIT, both registered WSS agents,
+and canonical list/detail/back. Failed exact input-focus assertion during held
+capability refresh; cleanup succeeded. Main's generic content inert expression had
+replaced the prior tunnel-only refreshing exception during rebase. Restore that
+limited expression; retain original UI zero-write and save-recovery assertions,
+module submit/snapshot guards, and main behavior for all other states/modules.
