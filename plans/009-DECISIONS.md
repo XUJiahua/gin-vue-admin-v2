@@ -2050,3 +2050,9 @@ CI48945066992 diagnosability follow-up after bounded local reproduction:
   or case-identity change. After review use one normal stable feature push/current
   workflow; never call the diagnostic addition a fix for either historical failure.
   No repeated local preparation or full13/native/PG/preview/capacity required.
+
+MI12 source-review correction: the fixed reviewed ERR_HTTP2_PROTOCOL_ERROR code
+contains a digit. Permit canonical digits in the bounded token parser, while the
+unchanged finite whitelist still decides which values are reportable. Unknown
+HTTP3/future strings remain unknown. Add a memory-only HTTP2-positive/future-code
+negative regression; no HTTP2 behavior/configuration or network test is changed.

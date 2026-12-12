@@ -9,7 +9,7 @@ export function finiteBrowserError(error){
  const first=typeof error?.message==='string'?error.message.slice(0,512).split(/\r?\n/,1)[0]:''
  const operation=browserOperations.find(value=>first.startsWith(value+':'))||'unknown'
  const detail=operation==='unknown'?'':first.slice(operation.length+1).trimStart()
- const code=/^net::(ERR_[A-Z_]+)(?=\s|$)/.exec(detail)?.[1]
+ const code=/^net::(ERR_[A-Z0-9_]+)(?=\s|$)/.exec(detail)?.[1]
  const browserErrorCode=browserErrorCodes.has(code)?code:detail.startsWith('Target page, context or browser has been closed')?'TARGET_CLOSED':'unknown'
  return {name,locations,operation,browserErrorCode}
 }

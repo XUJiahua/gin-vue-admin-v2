@@ -2817,3 +2817,10 @@ Only in-memory stubs/synthetic errors; no browser/socket/DB/network process.
 This validates privacy and reporting behavior, not a reproduction or repair of
 the two CI preparation failures. Existing15 reviewed Chromium codes plus closed
 target/unknown are observations only, never used for acceptance/control flow.
+
+f901 Spec review P2: parser omitted digit2 in the already-reviewed HTTP2 error
+code; not a transport defect and no historical cause inference. Memory regression
+first15tests14pass/1fail, then regex-only correction15/15pass/exit0. Unknown
+HTTP3/future code still withheld. Red/green actual rawSHA respectively
+8254c157226e5f225c1b4eecbb2892f4e1ae93a5a0a0a2b43f911bf9ca77f6b2 /
+e4b70b943db5400b1ecb375a63e3232fe4f585b76969267ec93e6cb99346f8a4 . No browser/network/protocol or product change.

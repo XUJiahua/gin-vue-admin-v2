@@ -151,3 +151,10 @@ test('actual persona catch preserves already-collected HTTP events before owned 
  assert.equal(closed(),true);assert.deepEqual(h.events,[event])
  assert.equal(JSON.stringify(h.attribution).includes(sentinel.message),false)
 })
+
+test('reviewed HTTP2 browser code retains its digit while future codes remain unknown',()=>{
+ const known=finiteBrowserError(Error('page.waitForURL: net::ERR_HTTP2_PROTOCOL_ERROR at https://private.invalid/'))
+ assert.equal(known.operation,'page.waitForURL');assert.equal(known.browserErrorCode,'ERR_HTTP2_PROTOCOL_ERROR')
+ assert.equal(finiteBrowserError(Error('page.waitForURL: net::ERR_HTTP3_PRIVATE_CODE')).browserErrorCode,'unknown')
+ assert.doesNotMatch(JSON.stringify(known),/private|https:/)
+})
