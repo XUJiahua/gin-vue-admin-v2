@@ -33,6 +33,7 @@ stage ci-wiring-tests test node --test scripts/ci-lanes.test.mjs scripts/ci-suit
 stage verification-tests test node --test scripts/local-verification.test.mjs
 stage preview-tests test node --test scripts/preview.test.mjs
 stage module-install test python3 scripts/module-install.test.py
+stage release-licenses test python3 -m unittest discover -s scripts/tests -p test_release_licenses.py
 (
   trap 'stage_end "$?"' EXIT
   cd web

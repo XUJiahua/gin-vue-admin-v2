@@ -2713,3 +2713,10 @@ Targeted canonical auth/profile/reset/default-off/runtime checks passed. A broad
 service run exposed an erroneous test overlay deletion; corrected to the original
 resource-disable oracle and reran focused service checks successfully. No result is
 final Source evidence; no push/CI/full13/restore/visual acceptance is claimed yet.
+
+2ab11eff frozen build exit1/25.20s: license collector inherited from main refused
+the already reviewed local remotedialer replacement; source clean/unchanged, failed
+checkout retained. No product runtime started. Spec source review found the original
+delivery oracle's main-only24 inventory omitted six optional tunnel stores. Both
+integration gaps are corrected narrowly with refusal/whole-tree provenance and
+original default-off DML checks retained. New candidate/evidence still pending.

@@ -1955,3 +1955,12 @@ vault secrets remain owned by main identity configuration and optional for local
 mode. The compiled exact declaration validator changes together with the JSON;
 unknown dependencies/secrets/hooks/budgets still fail closed. No published module
 version is claimed from the historical unmerged candidate.
+
+MI06/MI09 review correction: the original delivery oracle also retains all six
+optional tunnel tables in its exact inventory/digests and verifies 24 independent
+SELECT/INSERT/UPDATE/DELETE default-off denials. Its generic unknown-table refusal
+stays. Main's new Go license collector retains its all-replacement refusal except
+the single existing pinned remotedialer local patch, with the exact existing
+whole-tree provenance verifier before reading its license/notice texts. The
+release inventory covers all four shipped Go executables. This is build metadata
+integration, no transport/product behavior change and no arbitrary replacement.
