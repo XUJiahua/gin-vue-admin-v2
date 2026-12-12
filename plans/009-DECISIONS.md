@@ -1971,3 +1971,10 @@ Do not request offline_access when the isolated realm has not granted offline to
 capability. This does not change product provider scope configuration or refresh-only
 support; the existing generic OP/canonical-reference tests exercise that separate
 capability. No IdP role/permission is granted merely to make this fixture pass.
+
+Post-JIT browser synchronization uses main's public shell refresh and actual space
+selection after explicit fixture governance. Hash navigation alone does not reload
+the canonical context cached while the account was bare; never inject capabilities
+or change production routing/authorization to satisfy the fixture. Wait for the
+real alpha option before selection, then retain exact Workspace and navigation
+assertions. Bare/platform-only personas still select no tenant.

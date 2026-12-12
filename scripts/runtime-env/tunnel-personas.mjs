@@ -17,6 +17,14 @@ export async function acceptJITPersona(h,key,name,page){
  assert.equal(configured.subject,subject);h.c.subjects[key][name]=subject
  await write(join(h.d.root,'private/tunnel/config.json'),h.c)
  h.steps.push({step:'bare JIT then explicit canonical fixture governance '+key+' '+name,passed:true,implicitTenantGrants:false})
+ // A hash-only navigation retains the bare account's cached capabilities.
+ // Use the same public refresh/space transition as main's joinBare acceptance.
+ await page.getByRole('button',{name:'刷新权限',exact:true}).click()
+ if(!['nomember','unbound','operator'].includes(name)){
+  const space=page.getByRole('combobox',{name:'当前空间',exact:true})
+  await space.locator('option[value="alpha"]').waitFor({state:'attached'})
+  await space.selectOption('alpha')
+ }
  await page.goto(h.c.origins[key]+'/#/starter'+(['nomember','unbound','operator'].includes(name)?'':'?tenant=alpha'))
  await page.getByRole('main').getByRole('heading',{name:'工作台',exact:true}).waitFor()
  const current=await page.evaluate(async()=>{const r=await fetch('/api/starter/me');return {status:r.status,body:await r.json()}})

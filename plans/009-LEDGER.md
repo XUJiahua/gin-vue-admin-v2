@@ -2728,3 +2728,10 @@ not allowed for user/client. The fixture had unnecessarily requested offline_acc
 although it requires introspection. Correct only its requested scopes to main's
 standard three, retain callback/identity/10s assertions. Original failure and full
 cleanup retained; no transport/product fix or blanket rerun inferred.
+
+a5 UI executed once and cleaned up successfully after failure. Real Keycloak
+login and exact local identity succeeded; original navigation wait then timed out
+before any management operation. Post-JIT explicit grants were present, but the
+helper's hash-only navigation reused the bare account's cached context. Align
+fixture synchronization with main joinBare: public refresh and real alpha option
+selection; no product, grants, deadline or original navigation oracle changed.
