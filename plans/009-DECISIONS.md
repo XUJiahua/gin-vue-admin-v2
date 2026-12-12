@@ -2016,3 +2016,18 @@ two current transport application sessions for the exact owner and alpha tenant,
 not the additional non-stream sessions created during explicit persona preparation.
 Keep exact two-row assertion and original both-stream/new-request10s oracle.
 No product cancellation/auth/deadline/budget/schema changes.
+
+CI48941509982 finite follow-up (main39 integration, test-only):
+- MI10: restore main's exact accessible mobile inventory back-link name
+  `Back to Inventory`; decorative aria-hidden arrow is not part of its name.
+  Keep original 320px detail-close/filter-restoration and all CRUD assertions.
+- MI11: verify the existing generated inventory/no-enum three-case group on the
+  fixed new source, generated business files unchanged, actual1/retry0/cleanup.
+- Permissions/schema/runtime impact: none. No identity, authorization, SQL, UI
+  implementation, deadline, budget, runner, CI event or case inventory change.
+- Commands: node --check scripts/fixtures/inventory-e2e/inventory.spec.js;
+  web lint; python3 scripts/verify-default-experience.py --module inventory
+  --out <owned evidence path>; original two-axis source delta review.
+- Provisioning's missing empty state at line89 remains UNKNOWN. The exact current
+  case passes in local full verify; no product/router/test timing correction is
+  justified solely from that remote assertion. Preserve the failed CI unchanged.

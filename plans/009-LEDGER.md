@@ -2780,3 +2780,13 @@ old implementation7pass2fail/exit1, new implementation9pass/exit0. Same test byt
 no browser/socket/network/Go started; private sentinel stays private, exact exception
 identity and original successful caller phase remain. Unknown CI login/UI causes
 remain unknown; diagnostic fields are not a product fix.
+
+cf68 local full verify naturally passed exit0/1520.70s, explicit PG, clean/head
+unchanged/source removed; rawSHA76053883e847d74c1541106feb92f80bcabbfc86a976b8125ffb9f5de70fd9d5.
+RemoteCI48941509982 module-quality passed. New default-shape failure is generated
+inventory's original320px no-enum case at line57, exact decorative-arrow back-link
+locator. Current main's fixture uses Back to Inventory, byte delta is the one old
+arrow restored by rebase; restore main's selector, preserving behavior assertions.
+Public owned ZIP16602449322 SHA bcbb204cc42bfe84e48c111978856c08b2a9ef1ef268759f70101b851a5cdc4a
+verified. Provisioning CI line89 missing empty-state remains unexplained; current
+local same-source case passed. No readiness wait or product patch added on a guess.
