@@ -2749,3 +2749,8 @@ role revocation. Its last expiry fixture updated two control sessions for Alice:
 separate edge-persona preparation legitimately created another owned login. Select
 the current browser opaque-cookie hash instead, keeping exact one-row expiry and
 the original401/login/editor-removal assertions. No session service behavior changes.
+
+974 source review caught the production secure-cookie prefix before runtime:
+this immutable starterd fixture uses exactly __Host-starter_control_oidc, not its
+development-only unprefixed name. Correct that fixed name; do not accept aliases.
+No 974 UI run was started and its build is not runtime acceptance.
