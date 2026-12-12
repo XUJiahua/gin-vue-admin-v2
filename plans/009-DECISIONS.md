@@ -1986,3 +1986,9 @@ the fresh context and list snapshot are ready. Unavailable/initial/loading state
 session epochs, authentication changes and every other module retain main's inert
 behavior. Original held-refresh pointer/Enter/dispatched-submit zero-write and
 focus assertions are the regression oracle; do not change them.
+
+The UI expiry fixture expires exactly its current control-profile browser session,
+selected by the SHA256 of its own validated opaque cookie. Other owned preparation
+contexts can legitimately create additional sessions for the same account; do not
+expire all account sessions or relax the exact one-row assertion. Cookie value and
+hash remain private and are never included in the browser report.

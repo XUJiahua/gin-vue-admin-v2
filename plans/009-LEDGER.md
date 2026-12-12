@@ -2742,3 +2742,10 @@ capability refresh; cleanup succeeded. Main's generic content inert expression h
 replaced the prior tunnel-only refreshing exception during rebase. Restore that
 limited expression; retain original UI zero-write and save-recovery assertions,
 module submit/snapshot guards, and main behavior for all other states/modules.
+
+a317 original UI passed held-refresh focus/zero-writes, all eight ordinary focus
+captures, unknown rotation response, real503/502 recovery, tenant switch and audited
+role revocation. Its last expiry fixture updated two control sessions for Alice:
+separate edge-persona preparation legitimately created another owned login. Select
+the current browser opaque-cookie hash instead, keeping exact one-row expiry and
+the original401/login/editor-removal assertions. No session service behavior changes.
