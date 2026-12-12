@@ -1,12 +1,42 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,writeFileSync,mkdirSync,symlinkSync,readFileSync,rmSync} from 'node:fs'
+import {mkdtempSync,writeFileSync,mkdirSync,symlinkSync,readFileSync,rmSync,chmodSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {execFileSync} from 'node:child_process'
 import {spawnSync} from 'node:child_process'
 import {classify,eventRefs,parseLaneDirective,resolveJobs,applyDirective} from './ci-lanes.mjs'
 import {inventory,requireAllNeeds,partialReport,PARTIAL_NOTICE} from './require-starter-gates.mjs'
+test('ordinary Starter guides use docs while mixed code and governance changes stay full',()=>{
+ const original=process.cwd(),dir=mkdtempSync(join(tmpdir(),'ci-guide-paths-'))
+ const git=(...a)=>execFileSync('git',a,{encoding:'utf8'}).trim()
+ try{
+  process.chdir(dir);git('init','-q');git('config','user.email','ci@example.invalid');git('config','user.name','CI')
+  writeFileSync('README.md','base\n');git('add','.');git('commit','-qm','base');const base=git('rev-parse','HEAD')
+  const commit=()=>{git('add','-A');git('commit','-qm','case');return git('rev-parse','HEAD')}
+  const guides=['README','architecture','operations','production-delivery','advanced-modules','tunnel'].map(name=>'docs/starter/'+name+'.md')
+  for(const path of guides){
+   git('reset','--hard',base);mkdirSync('docs/starter',{recursive:true});writeFileSync(path,'# Usage\n')
+   const added=commit();assert.equal(classify(base,added).lane,'docs',path+' added')
+   writeFileSync(path,'# Updated usage\n');assert.equal(classify(added,commit()).lane,'docs',path+' modified')
+  }
+  for(const path of ['AGENT.MD','AGENTS.md','CONTRIBUTING.md','aiDoc/security/policy.md','plans/009-DECISIONS.md','plans/009-LEDGER.md','contracts/test.md','contracts/advanced/tunnel.json','scripts/ci-lanes.mjs','scripts/require-starter-gates.mjs','scripts/ci-inventory.json','.github/workflows/ci.yaml','server/app.go','web/src/app.vue','web/package.json','pnpm-lock.yaml','docs/starter/unreviewed.md']){
+   git('reset','--hard',base);mkdirSync('docs/starter',{recursive:true});writeFileSync('docs/starter/tunnel.md','# Usage\n');mkdirSync(join(path,'..'),{recursive:true});writeFileSync(path,'changed\n')
+   assert.equal(classify(base,commit()).lane,'full','mixed guide and '+path)
+  }
+ }finally{process.chdir(original);rmSync(dir,{recursive:true,force:true})}
+})
+test('newly approved guides retain mode, symlink, deletion, rename and text rejection',()=>{
+ const original=process.cwd(),dir=mkdtempSync(join(tmpdir(),'ci-guide-types-'))
+ const git=(...a)=>execFileSync('git',a,{encoding:'utf8'}).trim()
+ try{
+  process.chdir(dir);git('init','-q');git('config','user.email','ci@example.invalid');git('config','user.name','CI');git('config','core.filemode','true')
+  const path='docs/starter/tunnel.md';mkdirSync('docs/starter',{recursive:true});writeFileSync(path,'# Usage\n');git('add','.');git('commit','-qm','base');const base=git('rev-parse','HEAD')
+  const commit=()=>{git('add','-A');git('commit','-qm','case');return git('rev-parse','HEAD')}
+  const changes=[()=>chmodSync(path,0o755),()=>{rmSync(path);symlinkSync('target',path)},()=>rmSync(path),()=>git('mv',path,'docs/starter/moved.md'),()=>writeFileSync(path,Buffer.from([255])),()=>writeFileSync(path,'text\0binary')]
+  for(const change of changes){git('reset','--hard',base);change();assert.equal(classify(base,commit()).lane,'full')}
+ }finally{process.chdir(original);rmSync(dir,{recursive:true,force:true})}
+})
 test('real git changes and unsafe boundaries fail closed',()=>{
  const original=process.cwd(),dir=mkdtempSync(join(tmpdir(),'ci-lanes-'))
  const git=(...a)=>execFileSync('git',a,{encoding:'utf8'}).trim()
