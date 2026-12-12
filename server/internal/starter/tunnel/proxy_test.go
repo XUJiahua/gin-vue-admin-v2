@@ -58,7 +58,7 @@ func TestProxyPreservesPublicAuthorityWhileVerifyingPrivateSNI(t *testing.T) {
 				return
 			}
 		}
-		session, e := r.Cookie("__Host-starter_session")
+		session, e := r.Cookie("__Host-starter_oidc")
 		if e != nil || session.Value != "edge-session" {
 			http.Error(w, "edge session lost", 400)
 			return
@@ -68,8 +68,8 @@ func TestProxyPreservesPublicAuthorityWhileVerifyingPrivateSNI(t *testing.T) {
 			http.Error(w, "edge flow lost", 400)
 			return
 		}
-		http.SetCookie(w, &http.Cookie{Name: "__Host-starter_session", Value: "new-edge", Domain: "example", Path: "/", HttpOnly: true})
-		for _, name := range []string{"__Host-starter_control_session", "__Host-starter_control_oidc_flow", "__Host-starter_gateway"} {
+		http.SetCookie(w, &http.Cookie{Name: "__Host-starter_oidc", Value: "new-edge", Domain: "example", Path: "/", HttpOnly: true})
+		for _, name := range []string{"__Host-starter_control_oidc", "__Host-starter_control_oidc_flow", "__Host-starter_gateway"} {
 			http.SetCookie(w, &http.Cookie{Name: name, Value: "overwrite", Path: "/"})
 		}
 		w.Header().Set("X-App", "preserved")
@@ -100,10 +100,10 @@ func TestProxyPreservesPublicAuthorityWhileVerifyingPrivateSNI(t *testing.T) {
 	request.Header.Set("X-Token", "control-token")
 	request.Header.Set("Authorization", "Bearer control-token")
 	request.Header.Set("X-Identity-Subject", "forged")
-	for _, name := range []string{"__Host-starter_control_session", "__Host-starter_control_oidc_flow", "__Host-starter_gateway"} {
+	for _, name := range []string{"__Host-starter_control_oidc", "__Host-starter_control_oidc_flow", "__Host-starter_gateway"} {
 		request.AddCookie(&http.Cookie{Name: name, Value: "must-not-leak"})
 	}
-	request.AddCookie(&http.Cookie{Name: "__Host-starter_session", Value: "edge-session"})
+	request.AddCookie(&http.Cookie{Name: "__Host-starter_oidc", Value: "edge-session"})
 	request.AddCookie(&http.Cookie{Name: "__Host-starter_oidc_flow", Value: "edge-flow"})
 	recorder := httptest.NewRecorder()
 	proxy.ServeHTTP(recorder, request)
@@ -114,7 +114,7 @@ func TestProxyPreservesPublicAuthorityWhileVerifyingPrivateSNI(t *testing.T) {
 		t.Fatal("upstream forged reserved gateway evidence")
 	}
 	cookies := recorder.Result().Cookies()
-	if len(cookies) != 1 || cookies[0].Name != "__Host-starter_session" || cookies[0].Domain != "" || !cookies[0].Secure {
+	if len(cookies) != 1 || cookies[0].Name != "__Host-starter_oidc" || cookies[0].Domain != "" || !cookies[0].Secure {
 		t.Fatal("response cookie boundary failed")
 	}
 }

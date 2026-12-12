@@ -18,7 +18,7 @@
 | TN09 | rotate/revoke关闭旧通道/实际WS-SSE stop时间，旧重连401，新generation不被旧取消杀死 |
 | TN10 | 当前有效设备凭据不能进入人类API；机器提示头不构造Principal/tenant |
 | TN11 | 三资源CRUD、scope-before-page、parent+child、version、审计回滚、单Decision响应 |
-| TN12 | connect独立于read/manage，本地角色/membership上限；platform/外部role不绕过 |
+| TN12 | connect独立于read/manage，主线逐key角色与实时启用成员门槛，无旧membership范围兼容；platform/外部role不绕过 |
 | TN13 | launch单次/短期/session/tenant/app/host绑定，过期/重放/host交换拒绝 |
 | TN14 | control/gateway/edge cookie及flow名隔离、保留边缘SSO、上游保留名拒绝、无secret普通报告 |
 | TN15 | 真WSS方法/body/query/status/header/32MiB上传；接收过一次的写断线不重放 |
@@ -36,7 +36,7 @@
 | TN27 | 真UI列表/只读详情/注册轮换撤销/launch/probe/未知响应恢复及独立动作权限 |
 | TN28 | 1440/1280/390/320、长标签、keyboard/forced-colors/focus/44px/版权；中文范围，不冒称008双语 |
 | TN29 | release含独立starteredge/version/commit/hash、正常CA配置示例/许可，完整本地演示不需CI私钥 |
-| TN30 | 独立2PG dump/restore全29+ stores摘要，实际CLI quarantine与新JWT key，独立批准撤权、min-app新注册/WSSHTTP、升级/关闭/清理 |
+| TN30 | 独立2PG dump/restore当前完整表清单/逐表摘要（本基线30项），实际CLI quarantine与新opaque session，独立批准撤权、min-app新注册/WSSHTTP、升级/关闭/清理 |
 | TN31 | 同Source完整verify、显式PG/race/snapshot mutant、nested race/vet、KC/strictTLS、原28+14、delivery/fresh/evolution/dependencies、新tunnel/restore硬门禁 |
 | TN32 | advanced安装/启用/授权/停用可照做、普通源码Draft PR、所有required CI双事件、独立Standards/Spec与实际视觉；Ready由父复核 |
 
@@ -74,3 +74,11 @@ PG命令显式读取私有race DSN，不能把未设DSN的SQLite结果记为PG�
 
 最终报告与PR列出实际命令、exit、CI链接、Source/Build和每个未覆盖项；不得从
 单个run绿推完整rollup。失败/清理、历史/当前Source、baseline/真实内网各自区分。
+
+### 2026-12-12 主线身份适配裁定
+
+MI01–MI09见DECISIONS。TN21/TN22的本地账号/租户/成员/角色/提供方停用、退出与租约截止
+继续要求原及时撤权；远端 IdP 变更按实际 sessionCheckMode 分别验证。introspection
+前提明确时验证实时远端撤权；refresh-only 验证短 TTL 到期续期、未知/失败拒绝，不伪造
+所有提供方远端10秒保证。TN30不再使用旧JWT换钥或固定29表，保留实际全表 keyset/digest、
+所有新身份信任表清理与 provider secret 可解密性。旧 Source 证据保持原属，当前集成尚未验收。

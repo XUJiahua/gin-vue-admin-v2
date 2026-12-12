@@ -37,15 +37,16 @@ import (
 )
 
 type configuration struct {
-	Mode      string   `json:"mode"`
-	Listen    string   `json:"listen"`
-	Directory string   `json:"directory"`
-	Names     []string `json:"names"`
-	Hosts     []string `json:"hosts"`
-	Backend   string   `json:"backend"`
-	Targets   []string `json:"targets"`
-	Cookie    string   `json:"cookie"`
-	ProbeID   string   `json:"probeId"`
+	Identity  *identityConfiguration `json:"identity"`
+	Mode      string                 `json:"mode"`
+	Listen    string                 `json:"listen"`
+	Directory string                 `json:"directory"`
+	Names     []string               `json:"names"`
+	Hosts     []string               `json:"hosts"`
+	Backend   string                 `json:"backend"`
+	Targets   []string               `json:"targets"`
+	Cookie    string                 `json:"cookie"`
+	ProbeID   string                 `json:"probeId"`
 }
 
 func certificates(c configuration) error {
@@ -412,7 +413,7 @@ func run() error {
 		return errors.New("explicit fixture configuration required")
 	}
 	var input io.Reader
-	if os.Args[1] == "-probe-stdin" || os.Args[1] == "-request-stdin" {
+	if os.Args[1] == "-probe-stdin" || os.Args[1] == "-request-stdin" || os.Args[1] == "-identity-stdin" {
 		input = os.Stdin
 	} else {
 		f, e := os.Open(os.Args[1])
@@ -430,6 +431,12 @@ func run() error {
 	}
 	if os.Args[1] == "-probe-stdin" && c.Mode != "probe" {
 		return errors.New("stdin only permits bounded probe")
+	}
+	if os.Args[1] == "-identity-stdin" && c.Mode != "identity" {
+		return errors.New("stdin only permits finite identity fixture")
+	}
+	if c.Mode == "identity" {
+		return identityFixture(c)
 	}
 	if os.Args[1] == "-request-stdin" && c.Mode != "measure" && c.Mode != "slow-client" {
 		return errors.New("stdin only permits finite measurement")

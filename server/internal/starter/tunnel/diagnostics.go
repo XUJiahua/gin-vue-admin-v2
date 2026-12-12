@@ -56,7 +56,7 @@ func authorizationClass(err error, fallback string) string {
 	var classified interface{ GatewayFailureClass() string }
 	if errors.As(err, &classified) {
 		switch code := classified.GatewayFailureClass(); code {
-		case "control_identity_provider", "control_identity_invalid", "control_identity_storage":
+		case "control_identity_provider", "control_identity_invalid", "control_identity_storage", "control_identity_unavailable":
 			if code == "control_identity_provider" {
 				detail, _, _ := providerDetails(err)
 				return code + "_" + detail

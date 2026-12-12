@@ -6,11 +6,13 @@ import (
 	"go.uber.org/zap"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func TestTunnelDisabledDoesNotRequireTablesSecretsOrEntrypoints(t *testing.T) {
 	f := newAdminFixture(t, false)
-	t.Setenv("STARTER_TUNNEL_SESSION_KEY", "invalid-and-unused")
+	t.Setenv("STARTER_SESSION_KEY", "")
+	t.Setenv("STARTER_PROVIDER_SECRET_KEY", "")
 	// The disabled base needs no optional table access at all.
 	for _, table := range []string{"starter_tunnel_sessions", "starter_tunnel_tickets", "starter_tunnel_enrollments", "starter_tunnel_applications", "starter_tunnel_agents", "starter_tunnel_sites"} {
 		if e := f.db.Exec("DROP TABLE " + table).Error; e != nil {
@@ -45,11 +47,34 @@ func TestEnabledTunnelRejectsIncompleteAssemblyBeforeIdentityDiscovery(t *testin
 	if _, e := New(nil, cfg, zap.NewNop()); e == nil {
 		t.Fatal("engine-only API silently dropped lifecycle")
 	}
-	cfg.Starter.OIDC = config.StarterOIDC{PublicBaseURL: "https://console.example/api", Providers: []config.StarterOIDCProvider{{ID: "must-not-contact", Issuer: "https://must-not-contact.invalid"}}}
+	cfg.Starter.OIDC = config.StarterOIDC{PublicBaseURL: "https://console.example/api"}
 	for _, hosts := range [][]string{{"console.example:443"}, {"edge.example", "edge.example:8443"}, {"*.example"}, {}} {
 		cfg.Starter.Tunnel.ApplicationHosts = hosts
 		if _, e := NewApplication(nil, cfg, zap.NewNop()); e == nil {
 			t.Fatal("conflicting/unbounded topology accepted")
 		}
+	}
+}
+
+func TestEnabledLocalTunnelUsesCanonicalOpaqueIdentityWithoutOIDCSecrets(t *testing.T) {
+	f := newAdminFixture(t, false)
+	t.Setenv("STARTER_SESSION_KEY", "")
+	t.Setenv("STARTER_PROVIDER_SECRET_KEY", "")
+	cfg := f.config
+	cfg.System.RouterPrefix = "/api"
+	cfg.Starter.Projects = true
+	cfg.Starter.Auth.Mode = "local"
+	cfg.Starter.Tunnel = config.StarterTunnel{Enabled: true, ConsoleURL: "https://control.example", ApplicationHosts: []string{"edge.example"}}
+	app, e := NewApplication(f.db, cfg, zap.NewNop())
+	if e != nil {
+		t.Fatal("local tunnel required retired/OIDC secret", e)
+	}
+	if app.module == nil {
+		t.Fatal("local tunnel silently disabled")
+	}
+	stop, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if e = app.Close(stop); e != nil {
+		t.Fatal("local tunnel workers did not join", e)
 	}
 }

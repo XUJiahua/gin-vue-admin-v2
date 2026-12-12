@@ -122,11 +122,24 @@ func (s *Service) Login(ctx context.Context, user, password string) (LoginResult
 }
 
 func (s *Service) Authenticate(ctx context.Context, raw string, restricted bool) (context.Context, identitystore.Session, error) {
+	if !opaque.MatchString(raw) {
+		return ctx, identitystore.Session{}, ErrUnauthenticated
+	}
+	return s.authenticateReference(ctx, Hash(raw), restricted)
+}
+
+// AuthenticateReference revalidates a previously captured internal reference.
+// No HTTP route accepts this hash. Restricted password-change sessions are denied.
+func (s *Service) AuthenticateReference(ctx context.Context, hash string) (context.Context, identitystore.Session, error) {
+	return s.authenticateReference(ctx, hash, false)
+}
+func (s *Service) authenticateReference(ctx context.Context, hash string, restricted bool) (context.Context, identitystore.Session, error) {
 	var row identitystore.Session
-	if !s.enabled || !opaque.MatchString(raw) {
+	if !s.enabled || !identitystore.ValidSessionHash(hash) {
 		return ctx, row, ErrUnauthenticated
 	}
-	err := s.db.WithContext(ctx).Table("starter_sessions s").Select("s.*").Joins("JOIN starter_accounts a ON a.id=s.account_id AND a.enabled=TRUE AND a.deleted_at IS NULL").Where("s.token_hash=? AND s.kind IN ('local','password_change') AND s.expires_at>?", Hash(raw), identitystore.Now()).Take(&row).Error
+
+	err := s.db.WithContext(ctx).Table("starter_sessions s").Select("s.*").Joins("JOIN starter_accounts a ON a.id=s.account_id AND a.enabled=TRUE AND a.deleted_at IS NULL").Where("s.token_hash=? AND s.kind IN ('local','password_change') AND s.expires_at>?", hash, identitystore.Now()).Take(&row).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return ctx, row, ErrUnauthenticated

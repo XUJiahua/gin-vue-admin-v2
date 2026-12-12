@@ -32,43 +32,10 @@ async function readiness(resources,ref,check,attempts=120){
 export async function tunnelPrivate(d){return json(join(d.root,'private/tunnel/config.json'))}
 export const tunnelIdPRequest=operatorIdPRequest
 
-function accessPlan(tenant,subjects,control){
- const empty=hash('[]'),admin=uuid(),all={}
- for(const module of ['projects','workorders','customers','attachments'])for(const verb of ['read','create','update','delete'])all[module+'.'+verb]=verb==='create'?'own':'tenant'
- if(control){for(const resource of ['sites','agents','applications'])for(const action of ['read','create','update','delete'])all['tunnel.'+resource+'.'+action]=action==='create'?'own':'tenant';for(const key of ['agents.credential','applications.connect','applications.probe'])all['tunnel.'+key]='tenant'}
- const administrative={};for(const entity of ['roles','bindings'])for(const verb of ['read','write'])administrative['access.tenant.'+entity+'.'+verb]='tenant'
- Object.assign(administrative,{'members.read':'tenant','members.manage':'tenant'})
- const plan={format:'starter-access-plan/v1',tenant,expectedRevision:0,bootstrap:true,members:[{subject:subjects.operator,enabled:true,readScope:'none',writeScope:'none',version:0}],roles:[{id:admin,name:'Explicit tunnel fixture operator',description:'Offline task-owned administrative profile',administrative:true,enabled:true,version:0,permissions:administrative}],profiles:[{roleId:admin,version:0,grants:all,administrativeRoles:[admin],canEditRoles:true,canBindRoles:true,membershipRead:'tenant',membershipWrite:'tenant'}],bindings:[{subject:subjects.operator,setHash:empty,items:[{roleId:admin,enabled:true}]}],managers:[{subject:subjects.operator,enabled:true}]}
- for(const name of ['alice','reader','manager','connector','foreignowner']){
-  if(tenant==='beta'&&name!=='alice')continue
-  const subject=subjects[name],range=name==='reader'||name==='manager'||control&&name==='connector'?'tenant':'own',grants={}
-  const writable=!['reader','connector'].includes(name)
-  plan.members.push({subject,enabled:true,readScope:range,writeScope:writable?range:'none',version:0})
-  if(control){
-   for(const resource of ['sites','agents','applications']){grants['tunnel.'+resource+'.read']=range;if(writable)for(const action of ['create','update','delete'])grants['tunnel.'+resource+'.'+action]=action==='create'?'own':range}
-   if(writable)Object.assign(grants,{'tunnel.agents.credential':range,'tunnel.applications.probe':range})
-   if(name!=='reader'&&name!=='manager')grants['tunnel.applications.connect']=range
-  }else if(name!=='connector'){Object.assign(grants,{'projects.read':range});if(writable)for(const verb of ['create','update','delete'])grants['projects.'+verb]=verb==='create'?'own':range}
-  if(Object.keys(grants).length){const id=uuid();plan.roles.push({id,name:'Business '+name,description:'Explicit independent local permissions',administrative:false,enabled:true,version:0,permissions:grants});plan.bindings.push({subject,setHash:empty,items:[{roleId:id,enabled:true}]})}
- }
- return plan
-}
-async function seedDatabase(resources,ref,materials,key,people,issuer,ownerDSN){
- const subjects={}
- const ctl=(args)=>resources.exec(ref,['/release/starterctl',...args],{environment:{STARTER_DATABASE_DSN:ownerDSN}})
- for(const [name,person]of Object.entries(people)){
-  if(name==='unbound')continue
-  const id=uuid();subjects[name]='gva:'+id
-  const value={format:'starter-account-provision/v1',uuid:id,username:'tunnel-'+name,nickname:name,mode:'external-only'}
-  const file=key+'-account-'+name+'.json',sha=await materials.seed('pg-'+key,file,value)
-  await ctl(['account-check','-plan','/fixture/'+file]);await ctl(['account-apply','-plan','/fixture/'+file,'-plan-sha256',sha])
-  await ctl(['bind','-issuer',issuer,'-external-subject',person.sub,'-subject',subjects[name]])
- }
- for(const tenant of key==='control'?['alpha','beta']:['alpha']){
-  const plan=accessPlan(tenant,subjects,key==='control'),file=key+'-access-'+tenant+'.json',sha=await materials.seed('pg-'+key,file,plan)
-  await ctl(['access-check','-plan','/fixture/'+file]);await ctl(['access-apply','-plan','/fixture/'+file,'-plan-sha256',sha])
- }
- return subjects
+async function seedDatabase(resources,ref,key,ownerDSN,credentials){
+ const result=JSON.parse(await resources.exec(ref,['/release/tunnel-fixture','-identity-stdin'],{environment:{STARTER_DATABASE_DSN:ownerDSN,FIXTURE_TEMPORARY_PASSWORD:credentials.temporary,FIXTURE_OPERATOR_PASSWORD:credentials.password},input:JSON.stringify({mode:'identity',identity:{action:'bootstrap',component:key}})}))
+ if(!/^gva:[a-f0-9-]{36}$/.test(result.subject))fail('canonical fixture bootstrap missing')
+ return result.subject
 }
 export async function startTunnel(manager,d,request){
  if(d.tunnel||!['preview','test'].includes(d.mode)||request.suite!=='tunnel'||request.fixture!=='tunnel/v1')fail('fresh finite tunnel allocation required')
@@ -85,14 +52,14 @@ export async function startTunnel(manager,d,request){
  const networks={};for(const key of ['public','control','edge-a','edge-b','egress-a','egress-b','browser-setup'])networks[key]=await resources.network(key,{internal:key!=='public'})
  const materials=new TunnelMaterials(d);resources.materials=materials
  await materials.initialize({front:hostNames,idp:['idp.tunnel.test'],'edge-a':['app-a.internal'],'edge-b':['app-b.internal'],'pg-control':['pg-control','localhost','127.0.0.1'],'pg-a':['pg-a','localhost','127.0.0.1'],'pg-b':['pg-b','localhost','127.0.0.1']})
- const people={};for(const name of ['alice','reader','manager','connector','foreignowner','operator','nomember','unbound'])people[name]={sub:uuid(),username:'tunnel-'+name,password:random()}
+ const people={};for(const name of ['alice','reader','manager','connector','foreignowner','operator','nomember','unbound','governor'])people[name]={sub:uuid(),username:'tunnel-'+name,password:random()}
  const realm='tunnel-'+d.dataset.datasetId,realmId=uuid(),issuer=origins.idp+'/realms/'+realm
- const clients={};for(const key of ['control','a','b'])clients[key]={id:uuid(),clientId:'starter-tunnel-'+key,secret:random(),origin:origins[key]}
+ const clients={};for(const key of ['control','a','b'])clients[key]={id:uuid(),clientId:'starter-tunnel-'+key,secret:random(),origin:origins[key],providerId:uuid()}
  for(const [key,client]of Object.entries(clients))materials.secret('oidc-client:'+key,'starter-'+key,client.secret)
  const templates=join(d.worktree,'server/internal/starter/e2e/keycloak'),realmConfig=await json(join(templates,'realm.json')),clientTemplate=(await json(join(templates,'clients.json')))[0]
- Object.assign(realmConfig,{realm,id:realmId,sslRequired:'all',clients:Object.values(clients).map(client=>({...clientTemplate,id:client.id,clientId:client.clientId,secret:client.secret,redirectUris:[client.origin+'/api/starter/auth/oidc/keycloak/callback'],webOrigins:[client.origin],protocolMappers:clientTemplate.protocolMappers.map(mapper=>({...mapper,config:{...mapper.config,'included.client.audience':client.clientId}}))})),users:Object.entries(people).map(([name,p])=>({id:p.sub,username:p.username,firstName:'Tunnel',lastName:name,email:name+'@tunnel.invalid',emailVerified:true,enabled:true,realmRoles:name==='unbound'?['starter-admin']:[],credentials:[{type:'password',value:p.password,temporary:false}]}))})
+ Object.assign(realmConfig,{realm,id:realmId,sslRequired:'all',clients:Object.values(clients).map(client=>({...clientTemplate,id:client.id,clientId:client.clientId,secret:client.secret,redirectUris:[client.origin+'/api/starter/auth/oidc/'+client.providerId+'/callback'],webOrigins:[client.origin],protocolMappers:clientTemplate.protocolMappers.map(mapper=>({...mapper,config:{...mapper.config,'included.client.audience':client.clientId}}))})),users:Object.entries(people).map(([name,p])=>({id:p.sub,username:p.username,firstName:'Tunnel',lastName:name,email:name+'@tunnel.invalid',emailVerified:true,enabled:true,realmRoles:name==='unbound'?['starter-admin']:[],credentials:[{type:'password',value:p.password,temporary:false}]}))})
  await materials.config('idp','realm.json','realm:idp',realmConfig,'realm')
- const config={runtimeEnvironments:{},format:'starter-tunnel-private/v1',instanceId:d.instanceId,allocationId:d.allocationId,source:d.source,buildId:b.buildId,origins,issuer,realm,realmId,people,clients,databases:{},subjects:{},idpAdmin:{username:'task-admin',password:random()}}
+ const config={runtimeEnvironments:{},format:'starter-tunnel-private/v1',instanceId:d.instanceId,allocationId:d.allocationId,source:d.source,buildId:b.buildId,origins,issuer,realm,realmId,people,clients,databases:{},subjects:{control:{},a:{},b:{}},fixtureOperators:{},idpAdmin:{username:'task-admin',password:random()}}
  materials.secret('idp-admin-password','idp',config.idpAdmin.password)
  for(const [name,person]of Object.entries(people))materials.secret('idp-user:'+name,'idp',person.password)
  const databaseInputs={},postgresEnvironments={}
@@ -119,7 +86,7 @@ export async function startTunnel(manager,d,request){
   await resources.exec(ref,['/release/starterctl','install'],{environment:{STARTER_DATABASE_DSN:ownerDSN}})
   for(const name of ['runtime-grants.sql',...(key==='control'?['tunnel-grants.sql']:[])])await resources.exec(ref,['psql','-X','-U','operator','-d','business','-v','ON_ERROR_STOP=1','-v','app_role=app'],{input:await fs.readFile(releasePath(b,name))})
   config.databases[key]={containerId:ref.id,dataDirectory,ownerDSN,appDSN,systemIdentifier:(await sql('SELECT system_identifier FROM pg_control_system();')).toString().trim(),objectIdentity:(await sql("SELECT datname||':'||oid FROM pg_database WHERE datname='business' UNION ALL SELECT rolname||':'||oid FROM pg_roles WHERE rolname IN ('owner','app') ORDER BY 1;")).toString()}
-  config.subjects[key]=await seedDatabase(resources,ref,materials,key,people,issuer,ownerDSN)
+  config.fixtureOperators[key]={temporary:random(),password:random()};config.fixtureOperators[key].subject=await seedDatabase(resources,ref,key,ownerDSN,config.fixtureOperators[key]);delete config.fixtureOperators[key].temporary
   await write(join(privateRoot,'config.json'),config)
  }
  d.tunnel.phase='idp';await manager.save(d)
@@ -177,24 +144,34 @@ exec setpriv --reuid=${owner.uid} --regid=${owner.gid} --clear-groups --bounding
  if(actualRealm.status!==200||actualRealm.body.id!==realmId)fail('fresh owned realm identity mismatch')
  for(const client of Object.values(clients)){
   const r=await tunnelIdPRequest(resources,issuer,'/admin/realms/'+realm+'/clients?clientId='+encodeURIComponent(client.clientId),{headers:authHeaders}),actual=r.body?.[0]
-  if(r.status!==200||r.body.length!==1||actual.id!==client.id||actual.publicClient||actual.directAccessGrantsEnabled||JSON.stringify(actual.redirectUris)!==JSON.stringify([client.origin+'/api/starter/auth/oidc/keycloak/callback'])||JSON.stringify(actual.webOrigins)!==JSON.stringify([client.origin]))fail('independent client identity/callback/Origin mismatch')
+  if(r.status!==200||r.body.length!==1||actual.id!==client.id||actual.publicClient||actual.directAccessGrantsEnabled||JSON.stringify(actual.redirectUris)!==JSON.stringify([client.origin+'/api/starter/auth/oidc/'+client.providerId+'/callback'])||JSON.stringify(actual.webOrigins)!==JSON.stringify([client.origin]))fail('independent client identity/callback/Origin mismatch')
  }
  d.tunnel.identityProof={realmId,clients:Object.fromEntries(Object.entries(clients).map(([k,v])=>[k,{id:v.id,clientId:v.clientId,origin:v.origin}])),issuer}
  d.tunnel.phase='production-processes';await manager.save(d)
  for(const key of ['control','a','b']){
-  const network=networks[key==='control'?'control':'edge-'+key],env={STARTER_LISTEN:resources.ip(network,3)+':8080',STARTER_PUBLIC_URL:origins[key],STARTER_DATABASE_DSN:config.databases[key].appDSN,STARTER_JWT_KEY:random(),STARTER_OBSERVE_TOKEN:random(),STARTER_OIDC_CONFIG:'/fixture/oidc.json',STARTER_OIDC_SESSION_KEY:randomBytes(32).toString('base64'),STARTER_OIDC_SECRET:clients[key].secret,SSL_CERT_FILE:'/fixture/idp-ca.crt',STARTER_PREVIEW_INSTANCE:d.instanceId}
-  await materials.config('starter-'+key,'oidc.json','config:oidc-'+key,{'session-key-env':'STARTER_OIDC_SESSION_KEY',providers:[{id:'keycloak',label:'本任务 Keycloak',issuer,'client-id':clients[key].clientId,'client-secret-env':'STARTER_OIDC_SECRET'}]})
+  const network=networks[key==='control'?'control':'edge-'+key],env={STARTER_LISTEN:resources.ip(network,3)+':8080',STARTER_PUBLIC_URL:origins[key],STARTER_DATABASE_DSN:config.databases[key].appDSN,STARTER_OBSERVE_TOKEN:random(),STARTER_AUTH_MODE:'mixed',STARTER_OIDC_CONFIG:'/fixture/oidc.json',STARTER_PROVIDER_SECRET_KEY:randomBytes(32).toString('base64'),STARTER_SESSION_KEY:randomBytes(32).toString('base64'),SSL_CERT_FILE:'/fixture/idp-ca.crt',STARTER_PREVIEW_INSTANCE:d.instanceId}
+  const policy={allowedHttpsPorts:[8443],allowedPrivateTargets:[{host:'idp.tunnel.test',port:8443,cidrs:[networks.public.subnet,...(key==='control'?[]:[networks['egress-'+key].subnet])]}]}
+  await materials.config('starter-'+key,'oidc.json','config:oidc-'+key,{'provider-secret-key-env':'STARTER_PROVIDER_SECRET_KEY','session-key-env':'STARTER_SESSION_KEY',ssrf:policy})
   if(key==='control'){
-   Object.assign(env,{STARTER_TUNNEL_CONFIG:'/fixture/tunnel.json',STARTER_TUNNEL_SESSION_KEY:randomBytes(32).toString('base64')})
+   Object.assign(env,{STARTER_TUNNEL_CONFIG:'/fixture/tunnel.json'})
    await materials.config('starter-control','tunnel.json','config:control',{enabled:true,consoleURL:origins.control,applicationHosts:hosts.filter(host=>host!==new URL(origins.control).host),upstreamCAFile:'/fixture/upstream-ca.crt'})
   }
-  const environmentResources={STARTER_DATABASE_DSN:'db-app:'+key,STARTER_OIDC_SECRET:'oidc-client:'+key}
-  for(const name of ['STARTER_JWT_KEY','STARTER_OBSERVE_TOKEN','STARTER_OIDC_SESSION_KEY',...(key==='control'?['STARTER_TUNNEL_SESSION_KEY']:[])]){const id='runtime:'+key+':'+name;materials.secret(id,'starter-'+key,env[name]);environmentResources[name]=id}
+  const environmentResources={STARTER_DATABASE_DSN:'db-app:'+key}
+  for(const name of ['STARTER_OBSERVE_TOKEN','STARTER_PROVIDER_SECRET_KEY','STARTER_SESSION_KEY']){const id='runtime:'+key+':'+name;materials.secret(id,'starter-'+key,env[name]);environmentResources[name]=id}
   config.runtimeEnvironments[key]=env;await write(join(privateRoot,'config.json'),config)
   const ref=await resources.container('starter-'+key,{image:images.postgres.reference,network,offset:3,aliases:['starter-'+key],environment:env,environmentResources,args:[...common('starter-'+key),...noAnonymousPGVolume,'--memory=256m','--entrypoint','sh'],command:['-c','trap "exit 0" TERM INT; while [ ! -e /tmp/start-app ]; do sleep .1; done; exec /release/starterd']})
   await resources.connect(ref,networks[key==='control'?'public':'egress-'+key],3)
   await resources.exec(ref,['touch','/tmp/start-app'])
   await readiness(resources,ref,async()=>{const r=JSON.parse(await resources.exec(ref,['/release/tunnel-fixture','-probe-stdin'],{input:JSON.stringify({mode:'probe',targets:[env.STARTER_LISTEN]})}));return r.probes[0].connected})
+  const provider=JSON.parse(await resources.exec(ref,['/release/tunnel-fixture','-identity-stdin'],{environment:{FIXTURE_OPERATOR_PASSWORD:config.fixtureOperators[key].password,FIXTURE_CLIENT_SECRET:clients[key].secret},input:JSON.stringify({mode:'identity',identity:{action:'provider',component:key,issuer,clientId:clients[key].clientId,policy}})}))
+  if(!/^[a-f0-9-]{36}$/.test(provider.providerId)||provider.checkMode!=='introspection')fail('real Keycloak online provider configuration incomplete')
+  clients[key].providerId=provider.providerId;clients[key].checkMode=provider.checkMode
+  const clientPath='/admin/realms/'+realm+'/clients/'+clients[key].id,current=await tunnelIdPRequest(resources,issuer,clientPath,{headers:authHeaders})
+  if(current.status!==200||current.body.id!==clients[key].id)fail('owned client identity changed before callback update')
+  const changed=await tunnelIdPRequest(resources,issuer,clientPath,{method:'PUT',headers:{...authHeaders,'Content-Type':'application/json'},body:JSON.stringify({...current.body,redirectUris:[origins[key]+'/api/starter/auth/oidc/'+provider.providerId+'/callback'],webOrigins:[origins[key]]})})
+  if(changed.status!==204)fail('owned exact provider callback registration failed')
+  await write(join(privateRoot,'config.json'),config)
+
  }
  await materials.config('front','front.json','config:front',{mode:'frontend',listen:'0.0.0.0:8443',directory:'/fixture/tls',hosts,backend:'http://'+resources.ip(networks.control,3)+':8080'})
  await portFree(d.slot)

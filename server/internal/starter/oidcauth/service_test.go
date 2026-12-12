@@ -58,6 +58,9 @@ func setupScopes(t *testing.T, scopes []string, modes ...bool) *fixture {
 	t.Helper()
 	db := testutil.Open(t)
 	must(t, migrate.Install(context.Background(), db))
+	return setupDatabase(t, db, scopes, modes...)
+}
+func setupDatabase(t *testing.T, db *gorm.DB, scopes []string, modes ...bool) *fixture {
 	a := identityadmin.New(db, access.CoreCatalog(), "mixed", true)
 	platform, e := a.Init(context.Background(), identityadmin.AccountInput{Username: "platform", DisplayName: "平台管理员", TemporaryPassword: oldPassword, Reason: "disposable fixture"})
 	must(t, e)

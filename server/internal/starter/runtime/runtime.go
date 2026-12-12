@@ -4,13 +4,13 @@ package runtime
 import (
 	"context"
 	"crypto/x509"
-	"encoding/base64"
 	"fmt"
 	"github.com/flipped-aurora/gin-vue-admin/server/config"
-	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/externalauth"
-	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/localauth"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identityadmin"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identityhttp"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/migrate"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/providers"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/routecontract"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/runtimehttp"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/tunnel"
@@ -29,9 +29,13 @@ type Runtime struct {
 	DB       *gorm.DB
 	Config   config.Server
 	Log      *zap.Logger
-	Local    *localauth.Service
 	Tunnel   *tunnel.Module
-	External *externalauth.Service
+	identity *applicationIdentity
+}
+type applicationIdentity struct {
+	auth      *identityhttp.Auth
+	admin     *identityadmin.Service
+	providers *providers.Service
 }
 
 // New preserves the original engine-only API for the base product. Enabled
@@ -79,7 +83,7 @@ func (a *Application) Close(ctx context.Context) error {
 
 func NewApplication(db *gorm.DB, cfg config.Server, log *zap.Logger) (*Application, error) {
 	if cfg.Starter.Tunnel.Enabled {
-		if !cfg.Starter.Projects || cfg.System.RouterPrefix != "/api" || len(cfg.Starter.OIDC.Providers) == 0 || cfg.Starter.OIDC.PublicBaseURL != cfg.Starter.Tunnel.ConsoleURL+"/api" {
+		if !cfg.Starter.Projects || cfg.System.RouterPrefix != "/api" || (cfg.Starter.Auth.EffectiveMode() != "local" && cfg.Starter.OIDC.PublicBaseURL != cfg.Starter.Tunnel.ConsoleURL+"/api") {
 			return nil, fmt.Errorf("tunnel requires projects, /api and matching control OIDC public base")
 		}
 		if e := tunnel.ValidateTopology(cfg.Starter.Tunnel.ConsoleURL, cfg.Starter.Tunnel.ApplicationHosts); e != nil {
@@ -93,16 +97,9 @@ func NewApplication(db *gorm.DB, cfg config.Server, log *zap.Logger) (*Applicati
 	if err := migrate.Check(context.Background(), db); err != nil {
 		return nil, err
 	}
-	r := &Runtime{DB: db, Config: cfg, Log: log, Local: localauth.New(db, cfg.JWT.SigningKey, cfg.JWT.Issuer)}
-	r.Local.ReadCookies = !cfg.Starter.HeaderOnly
-	var gatewayKey []byte
+	r := &Runtime{DB: db, Config: cfg, Log: log}
 	var roots *x509.CertPool
 	if cfg.Starter.Tunnel.Enabled {
-		var e error
-		gatewayKey, e = base64.StdEncoding.DecodeString(os.Getenv("STARTER_TUNNEL_SESSION_KEY"))
-		if e != nil || len(gatewayKey) != 32 {
-			return nil, fmt.Errorf("tunnel session key must contain base64 of32 bytes")
-		}
 		if cfg.Starter.Tunnel.UpstreamCAFile != "" {
 			f, e := os.Open(cfg.Starter.Tunnel.UpstreamCAFile)
 			if e != nil {
@@ -116,16 +113,13 @@ func NewApplication(db *gorm.DB, cfg config.Server, log *zap.Logger) (*Applicati
 			}
 		}
 	}
-	auth, e := r.starterOIDC()
+	auth, admin, providerService, e := r.identityServices()
 	if e != nil {
 		return nil, fmt.Errorf("starter OIDC initialization failed")
 	}
-	r.External = auth
+	r.identity = &applicationIdentity{auth: auth, admin: admin, providers: providerService}
 	if cfg.Starter.Tunnel.Enabled {
-		boundary, e := newGatewayAuthentication(auth, r.Local, gatewayKey)
-		if e != nil {
-			return nil, e
-		}
+		boundary := newGatewayAuthentication(auth)
 		r.Tunnel, e = tunnel.NewModule(context.Background(), db, tunnel.ModuleOptions{Observe: func(event tunnel.ModuleEvent) {
 			if log != nil {
 				log.Info("tunnel_event", zap.Time("at", event.At), zap.String("kind", event.Kind), zap.String("reason", event.Reason), zap.String("agent_id", event.AgentID), zap.Int64("generation", event.Generation), zap.Uint64("connection", event.Connection), zap.String("request_id", event.RequestID), zap.String("proxy_error_class", event.ProxyErrorClass), zap.String("request_context", event.RequestContextState), zap.String("root_context", event.RootContextState), zap.String("lease_state", event.LeaseState), zap.String("lease_reason", event.LeaseReason), zap.String("transport_operation", event.TransportOperation), zap.String("session_context", event.SessionContextState), zap.String("stream_context", event.StreamContextState), zap.String("connection_error_class", event.ConnectionErrorClass), zap.String("authorization_context", event.ContextState), zap.Float64("reference_ms", event.Authorization.ReferenceMS), zap.Float64("verification_ms", event.Authorization.VerificationMS), zap.Float64("decision_ms", event.Authorization.DecisionMS), zap.Int("provider_status", event.ProviderStatus), zap.Uint32("provider_protocol_code", event.ProviderProtocolCode), zap.String("provider_protocol", event.ProviderProtocol), zap.Bool("provider_reused", event.ProviderReused), zap.Bool("provider_idle", event.ProviderIdle), zap.Int32("provider_connections", event.ProviderConnections))
@@ -148,6 +142,7 @@ func NewApplication(db *gorm.DB, cfg config.Server, log *zap.Logger) (*Applicati
 	if err := engine.SetTrustedProxies(cfg.Starter.TrustedProxies); err != nil {
 		return nil, err
 	}
+	engine.Use(runtimehttp.Correlation())
 	engine.Use(gin.CustomRecoveryWithWriter(io.Discard, func(c *gin.Context, _ any) { c.AbortWithStatusJSON(500, gin.H{"code": 500, "msg": "request failed"}) }))
 	var observer *runtimehttp.Observer
 	if cfg.Starter.Operations {
@@ -170,9 +165,9 @@ func NewApplication(db *gorm.DB, cfg config.Server, log *zap.Logger) (*Applicati
 	}
 	public := engine.Group(cfg.System.RouterPrefix)
 	public.GET("/health", func(c *gin.Context) { c.JSON(http.StatusOK, "ok") })
-	cp := cfg.Captcha
-	r.Local.Register(public.Group("/base"), localauth.CaptchaConfig{Threshold: cp.OpenCaptcha, TTLSeconds: cp.OpenCaptchaTimeOut, Length: cp.KeyLong, Width: cp.ImgWidth, Height: cp.ImgHeight})
-	r.registerStarter(engine, routes)
+	if err := r.registerStarter(engine, routes); err != nil {
+		return nil, err
+	}
 	if err := routecontract.CheckRegistered(engine, cfg.System.RouterPrefix+"/starter", routes); err != nil {
 		return nil, err
 	}

@@ -6,19 +6,20 @@ import (
 
 // Starter controls the downstream application boundary. The zero value is production.
 type Starter struct {
-	Operations       bool        `mapstructure:"operations" json:"operations" yaml:"operations"`
-	ObserveTokenEnv  string      `mapstructure:"observe-token-env" json:"observe-token-env" yaml:"observe-token-env"`
-	WebUI            bool        `mapstructure:"web-ui" json:"web-ui" yaml:"web-ui"`
-	HeaderOnly       bool        `mapstructure:"header-only" json:"header-only" yaml:"header-only"`
-	TrustedProxies   []string    `mapstructure:"trusted-proxies" json:"trusted-proxies" yaml:"trusted-proxies"`
-	Customers        bool        `mapstructure:"customers" json:"customers" yaml:"customers"`
-	Attachments      bool        `mapstructure:"attachments" json:"attachments" yaml:"attachments"`
-	MemberManagement bool        `mapstructure:"member-management" json:"member-management" yaml:"member-management"`
-	Modules          []string    `mapstructure:"modules" json:"modules" yaml:"modules"`
-	Auth             StarterAuth `mapstructure:"auth" json:"auth" yaml:"auth"`
-	OIDC             StarterOIDC `mapstructure:"oidc" json:"oidc" yaml:"oidc"`
-	Environment      string      `mapstructure:"environment" json:"environment" yaml:"environment"`
-	Projects         bool        `mapstructure:"projects" json:"projects" yaml:"projects"`
+	Tunnel           StarterTunnel `mapstructure:"tunnel" json:"tunnel" yaml:"tunnel"`
+	Operations       bool          `mapstructure:"operations" json:"operations" yaml:"operations"`
+	ObserveTokenEnv  string        `mapstructure:"observe-token-env" json:"observe-token-env" yaml:"observe-token-env"`
+	WebUI            bool          `mapstructure:"web-ui" json:"web-ui" yaml:"web-ui"`
+	HeaderOnly       bool          `mapstructure:"header-only" json:"header-only" yaml:"header-only"`
+	TrustedProxies   []string      `mapstructure:"trusted-proxies" json:"trusted-proxies" yaml:"trusted-proxies"`
+	Customers        bool          `mapstructure:"customers" json:"customers" yaml:"customers"`
+	Attachments      bool          `mapstructure:"attachments" json:"attachments" yaml:"attachments"`
+	MemberManagement bool          `mapstructure:"member-management" json:"member-management" yaml:"member-management"`
+	Modules          []string      `mapstructure:"modules" json:"modules" yaml:"modules"`
+	Auth             StarterAuth   `mapstructure:"auth" json:"auth" yaml:"auth"`
+	OIDC             StarterOIDC   `mapstructure:"oidc" json:"oidc" yaml:"oidc"`
+	Environment      string        `mapstructure:"environment" json:"environment" yaml:"environment"`
+	Projects         bool          `mapstructure:"projects" json:"projects" yaml:"projects"`
 }
 
 func (s Starter) IsProduction() bool { return s.Environment == "" || s.Environment == "production" }

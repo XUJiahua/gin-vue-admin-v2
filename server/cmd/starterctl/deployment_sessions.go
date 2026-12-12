@@ -3,20 +3,20 @@ package main
 import (
 	"context"
 
-	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/externalauth"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identitystore"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/tunnel"
 	"gorm.io/gorm"
 )
 
 type deploymentSessionResetReport struct {
-	externalauth.ResetReport
+	identitystore.ResetReport
 	Gateway tunnel.GatewayResetReport `json:"gateway"`
 }
 
 func resetDeploymentSessions(ctx context.Context, db *gorm.DB, ack bool) (deploymentSessionResetReport, error) {
 	var result deploymentSessionResetReport
 	e := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		report, e := externalauth.ResetSessions(ctx, tx, ack)
+		report, e := identitystore.ResetSessions(ctx, tx, ack)
 		if e != nil {
 			return e
 		}

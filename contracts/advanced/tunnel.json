@@ -3,15 +3,37 @@
   "id": "tunnel",
   "version": "1.0.0",
   "baseVersion": "1.0.0",
-  "dependencies": ["access", "externalauth", "audit"],
-  "entries": [
-    {"kind": "authenticated", "name": "management"},
-    {"kind": "machine", "name": "enroll"},
-    {"kind": "machine", "name": "connect"},
-    {"kind": "virtualhost", "name": "gateway"}
+  "dependencies": [
+    "access",
+    "identitystore",
+    "passwordauth",
+    "oidcauth",
+    "audit"
   ],
-  "secrets": ["STARTER_TUNNEL_SESSION_KEY"],
-  "workers": ["leases", "sessions", "status"],
+  "entries": [
+    {
+      "kind": "authenticated",
+      "name": "management"
+    },
+    {
+      "kind": "machine",
+      "name": "enroll"
+    },
+    {
+      "kind": "machine",
+      "name": "connect"
+    },
+    {
+      "kind": "virtualhost",
+      "name": "gateway"
+    }
+  ],
+  "secrets": [],
+  "workers": [
+    "leases",
+    "sessions",
+    "status"
+  ],
   "budget": {
     "edges": 2,
     "streams": 16,

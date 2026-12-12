@@ -13,6 +13,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/access"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/audit"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identity"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identitystore"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/migrate"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/testfixture"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/testutil"
@@ -46,7 +47,7 @@ func setupService(t *testing.T) *serviceFixture {
 	catalog := access.CoreCatalog()
 	catalog.Modules = append(catalog.Modules, Spec)
 	for _, tenant := range []string{"alpha", "beta"} {
-		plan, e := testfixture.Bootstrap(context.Background(), f.db, catalog, tenant, []access.MemberInput{{Subject: a.Subject, Enabled: true, ReadScope: "own", WriteScope: "own"}, {Subject: b.Subject, Enabled: true, ReadScope: "own", WriteScope: "own"}}, []string{a.Subject, b.Subject})
+		plan, e := testfixture.Bootstrap(context.Background(), f.db, catalog, tenant, []testfixture.MemberInput{{Subject: a.Subject, Enabled: true, RoleRead: "own", RoleWrite: "own"}, {Subject: b.Subject, Enabled: true, RoleRead: "own", RoleWrite: "own"}}, []string{a.Subject, b.Subject})
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -90,7 +91,7 @@ func createApp(t *testing.T, f *serviceFixture, ctx context.Context, site Site, 
 }
 func (f *serviceFixture) removePermission(t *testing.T, key string) {
 	t.Helper()
-	if e := f.db.Table("starter_access_role_permissions").Where("role_id = ? AND permission_key = ?", f.roles["alpha"], key).Update("enabled", false).Error; e != nil {
+	if e := f.db.Table("starter_role_permissions").Where("role_id = ? AND permission_key = ?", f.roles["alpha"], key).Delete(&identitystore.Permission{}).Error; e != nil {
 		t.Fatal(e)
 	}
 }
@@ -153,7 +154,7 @@ func TestServiceIndependentPermissionsAndLiveRevocation(t *testing.T) {
 	_, e = f.s.GetAgent(f.alice, "alpha", agent.ID)
 	requireError(t, e, ErrForbidden)
 	p, _ := identity.FromContext(f.alice)
-	if e = f.db.Table("starter_memberships").Where("tenant_id = ? AND subject = ?", "beta", p.Subject).Update("enabled", false).Error; e != nil {
+	if e = f.db.Table("starter_tenant_members").Where("tenant_id = ? AND account_id = ?", "beta", strings.TrimPrefix(p.Subject, "gva:")).Update("enabled", false).Error; e != nil {
 		t.Fatal(e)
 	}
 	_, e = f.s.ListSites(f.alice, "beta", 10, 0)
@@ -163,9 +164,10 @@ func TestServiceReadOnlyAndLiveAccount(t *testing.T) {
 	f := setupService(t)
 	site := createSite(t, f, f.alice, "alpha")
 	p, _ := identity.FromContext(f.alice)
-	if e := f.db.Table("starter_memberships").Where("tenant_id = ? AND subject = ?", "alpha", p.Subject).Update("write_scope", "none").Error; e != nil {
+	if e := f.db.Table("starter_role_permissions").Where("role_id=? AND permission_key NOT LIKE ?", f.roles["alpha"], "%.read").Delete(&identitystore.Permission{}).Error; e != nil {
 		t.Fatal(e)
 	}
+
 	_, e := f.s.UpdateSite(f.alice, "alpha", site.ID, SiteInput{Title: "forbidden", Enabled: true}, 1)
 	requireError(t, e, ErrForbidden)
 	_, e = f.s.CreateSite(f.alice, "alpha", SiteInput{Title: "forbidden", Enabled: true})
@@ -173,7 +175,7 @@ func TestServiceReadOnlyAndLiveAccount(t *testing.T) {
 	if _, e = f.s.GetSite(f.alice, "alpha", site.ID); e != nil {
 		t.Fatal(e)
 	}
-	if e = f.db.Table("sys_users").Where("uuid = ?", strings.TrimPrefix(p.Subject, "gva:")).Update("enable", 2).Error; e != nil {
+	if e = f.db.Table("starter_accounts").Where("id = ?", strings.TrimPrefix(p.Subject, "gva:")).Update("enabled", false).Error; e != nil {
 		t.Fatal(e)
 	}
 	_, e = f.s.GetSite(f.alice, "alpha", site.ID)
@@ -393,7 +395,7 @@ func TestServiceMutationResponseUsesSingleDecisionDespitePostcommitChanges(t *te
 				<-committed
 				e := f.db.Table(resourceTable(resource)).Where("id = ?", id).Updates(map[string]any{"title": "competing writer", "version": 3}).Error
 				if e == nil {
-					e = f.db.Table("starter_access_role_permissions").Where("role_id = ? AND permission_key = ?", f.roles["alpha"], "tunnel."+resource+".read").Update("enabled", false).Error
+					e = f.db.Table("starter_role_permissions").Where("role_id = ? AND permission_key = ?", f.roles["alpha"], "tunnel."+resource+".read").Delete(&identitystore.Permission{}).Error
 				}
 				competitorDone <- e
 			}()

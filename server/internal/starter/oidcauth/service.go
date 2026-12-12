@@ -32,6 +32,7 @@ var ErrUnavailable = oidcclient.ErrUnavailable
 var opaque = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
 
 type Options struct {
+	ControlPlane  bool
 	Admin         *identityadmin.Service
 	Providers     *providers.Service
 	Vault         *identitystore.Vault
@@ -46,10 +47,15 @@ type Service struct {
 	providers    *providers.Service
 	vault        *identitystore.Vault
 	mode, base   string
+	profile      string
 	ttl, maximum time.Duration
 }
 
 func New(in Options) (*Service, error) {
+	profile := "standard"
+	if in.ControlPlane {
+		profile = "control"
+	}
 	if in.TTL == 0 {
 		in.TTL = 15 * time.Minute
 	}
@@ -60,7 +66,7 @@ func New(in Options) (*Service, error) {
 		return nil, access.ErrInvalid
 	}
 	if in.Mode == "local" && in.PublicBaseURL == "" {
-		return &Service{db: identitystore.Quiet(in.Admin.DB()), admin: in.Admin, providers: in.Providers, vault: in.Vault, mode: in.Mode, ttl: in.TTL, maximum: in.Maximum}, nil
+		return &Service{db: identitystore.Quiet(in.Admin.DB()), admin: in.Admin, providers: in.Providers, vault: in.Vault, mode: in.Mode, ttl: in.TTL, maximum: in.Maximum, profile: profile}, nil
 	}
 	u, e := url.Parse(in.PublicBaseURL)
 	if e != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || strings.HasSuffix(in.PublicBaseURL, "/") {
@@ -72,7 +78,7 @@ func New(in Options) (*Service, error) {
 	if in.Mode != "local" && in.Mode != "mixed" && in.Mode != "oidc" {
 		return nil, access.ErrInvalid
 	}
-	return &Service{identitystore.Quiet(in.Admin.DB()), in.Admin, in.Providers, in.Vault, in.Mode, in.PublicBaseURL, in.TTL, in.Maximum}, nil
+	return &Service{db: identitystore.Quiet(in.Admin.DB()), admin: in.Admin, providers: in.Providers, vault: in.Vault, mode: in.Mode, base: in.PublicBaseURL, ttl: in.TTL, maximum: in.Maximum, profile: profile}, nil
 }
 func (s *Service) callback(id string) string {
 	return s.base + "/starter/auth/oidc/" + id + "/callback"
@@ -123,7 +129,7 @@ func (s *Service) Start(ctx context.Context, providerID, purpose, password strin
 		return out, ErrUnavailable
 	}
 	now := identitystore.Now()
-	flow := identitystore.Flow{StateHash: passwordauth.Hash(state), ProviderID: p.ID, ProviderVersion: p.Version, Nonce: nonce, Verifier: oauth2.GenerateVerifier(), Purpose: purpose, ExpiresAt: now.Add(5 * time.Minute)}
+	flow := identitystore.Flow{AuthProfile: s.profile, StateHash: passwordauth.Hash(state), ProviderID: p.ID, ProviderVersion: p.Version, Nonce: nonce, Verifier: oauth2.GenerateVerifier(), Purpose: purpose, ExpiresAt: now.Add(5 * time.Minute)}
 	var credential identitystore.PasswordCredential
 	if purpose == "link" {
 		info := identity.Authentication(ctx)
@@ -259,7 +265,7 @@ func snapshot(p identitystore.Provider, proof oidcclient.Proof) linkProof {
 	return linkProof{proof.Subject, get(p.DisplayNameClaim, 100), get(p.EmailClaim, 320), verified, p.AuthRevision, identitystore.Now()}
 }
 func (s *Service) abandon(ctx context.Context, hash string) {
-	_ = s.db.WithContext(ctx).Where("state_hash=?", hash).Delete(&identitystore.Flow{}).Error
+	_ = s.db.WithContext(ctx).Where("auth_profile=?", s.profile).Where("state_hash=?", hash).Delete(&identitystore.Flow{}).Error
 }
 func (s *Service) Callback(ctx context.Context, providerID, state, cookie, code string) (CallbackResult, error) {
 	var out CallbackResult
@@ -271,7 +277,7 @@ func (s *Service) Callback(ctx context.Context, providerID, state, cookie, code 
 	// Consume the code exchange once, while retaining the row as a revocation
 	// sentinel. Deleting first then recreating would resurrect a disabled flow.
 	e := identitystore.Locked(ctx, s.db, func(tx *gorm.DB) error {
-		if e := tx.Where("state_hash=? AND provider_id=? AND expires_at>? AND verifier<>'' AND callback_verified_at IS NULL", hash, providerID, identitystore.Now()).Take(&flow).Error; e != nil {
+		if e := tx.Where("auth_profile=?", s.profile).Where("state_hash=? AND provider_id=? AND expires_at>? AND verifier<>'' AND callback_verified_at IS NULL", hash, providerID, identitystore.Now()).Take(&flow).Error; e != nil {
 			return ErrUnauthenticated
 		}
 		return tx.Model(&identitystore.Flow{}).Where("state_hash=? AND verifier=?", hash, flow.Verifier).Update("verifier", "").Error
@@ -349,7 +355,7 @@ func (s *Service) Callback(ctx context.Context, providerID, state, cookie, code 
 			return e
 		}
 		var current identitystore.Flow
-		if e := tx.Where("state_hash=? AND purpose='login' AND verifier='' AND callback_verified_at IS NULL AND expires_at>?", hash, identitystore.Now()).Take(&current).Error; e != nil {
+		if e := tx.Where("auth_profile=?", s.profile).Where("state_hash=? AND purpose='login' AND verifier='' AND callback_verified_at IS NULL AND expires_at>?", hash, identitystore.Now()).Take(&current).Error; e != nil {
 			return ErrUnauthenticated
 		}
 		if e := tx.Where("state_hash=?", hash).Delete(&identitystore.Flow{}).Error; e != nil {
@@ -458,7 +464,7 @@ func minTime(values ...time.Time) time.Time {
 }
 func (s *Service) newSession(raw string, p identitystore.Provider, i identitystore.ExternalIdentity, token *oauth2.Token, proof oidcclient.Proof, nonce string) (identitystore.Session, error) {
 	now := identitystore.Now()
-	row := identitystore.Session{TokenHash: passwordauth.Hash(raw), AccountID: *i.AccountID, Kind: "oidc", ProviderID: &p.ID, ExternalIdentityID: &i.ID, ProviderAuthRevision: &p.AuthRevision, OIDCCheckMode: &p.SessionCheckMode, OIDCNonce: &nonce, OriginalAuthTime: proof.AuthTime, Version: 1, CreatedAt: now, AbsoluteExpiresAt: now.Add(s.maximum)}
+	row := identitystore.Session{AuthProfile: s.profile, TokenHash: passwordauth.Hash(raw), AccountID: *i.AccountID, Kind: "oidc", ProviderID: &p.ID, ExternalIdentityID: &i.ID, ProviderAuthRevision: &p.AuthRevision, OIDCCheckMode: &p.SessionCheckMode, OIDCNonce: &nonce, OriginalAuthTime: proof.AuthTime, Version: 1, CreatedAt: now, AbsoluteExpiresAt: now.Add(s.maximum)}
 	row.ExpiresAt = minTime(now.Add(s.ttl), token.Expiry, proof.Expiry, row.AbsoluteExpiresAt)
 	if !row.ExpiresAt.After(now) {
 		return row, ErrUnauthenticated
@@ -490,7 +496,7 @@ func (s *Service) Complete(ctx context.Context, state string) error {
 	hash := passwordauth.Hash(state)
 	return identitystore.Locked(ctx, s.db, func(tx *gorm.DB) error {
 		var f identitystore.Flow
-		if e := tx.Where("state_hash=? AND purpose='link' AND callback_verified_at IS NOT NULL AND link_proof_cipher IS NOT NULL AND expires_at>?", hash, identitystore.Now()).Take(&f).Error; e != nil {
+		if e := tx.Where("auth_profile=?", s.profile).Where("state_hash=? AND purpose='link' AND callback_verified_at IS NOT NULL AND link_proof_cipher IS NOT NULL AND expires_at>?", hash, identitystore.Now()).Take(&f).Error; e != nil {
 			return ErrUnauthenticated
 		}
 		if e := s.checkInitiator(ctx, tx, f); e != nil {

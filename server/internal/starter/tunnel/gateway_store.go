@@ -30,7 +30,7 @@ type GatewayGrant struct {
 }
 
 func validReference(ref SessionReference) bool {
-	if ref.Kind != "oidc" && ref.Kind != "jwt" || len(ref.Reference) != 64 || !ref.ExpiresAt.After(time.Now().UTC()) || ref.ExpiresAt.After(time.Now().UTC().Add(24*time.Hour)) {
+	if ref.Kind != "oidc" && ref.Kind != "local" || len(ref.Reference) != 64 || !ref.ExpiresAt.After(time.Now().UTC()) || ref.ExpiresAt.After(time.Now().UTC().Add(24*time.Hour)) {
 		return false
 	}
 	for _, c := range ref.Reference {
@@ -38,7 +38,7 @@ func validReference(ref SessionReference) bool {
 			return false
 		}
 	}
-	return ref.Kind == "oidc" && ref.Cipher == "" || ref.Kind == "jwt" && len(ref.Cipher) > 0 && len(ref.Cipher) <= 16384
+	return ref.Cipher == ""
 }
 func minTime(a, b time.Time) time.Time {
 	if a.Before(b) {

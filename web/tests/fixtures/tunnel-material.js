@@ -8,7 +8,7 @@ import { epochs } from '../../src/starter/session'
 import { modalOpen } from '../../src/starter/presentation'
 
 application.tenant = 'component-fixture'
-application.context = { principal: { subject: 'synthetic-component-only' }, memberships: [], capabilities: {} }
+application.context = { principal: { subject: 'synthetic-component-only' }, capabilities: { format: 'starter-capabilities/v4', spaces: [] } }
 application.status = 'ready'; epochs.status = 'ready'
 const mounted = ref(true), component = ref(null)
 let cleared = 0, copies = 0, retainedInput, cancelCleared = false, resolveCopy

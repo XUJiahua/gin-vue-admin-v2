@@ -24,8 +24,8 @@ test('account switch isolates old protected responses from actual Login provider
   const records = [], protectedReady = signal(), providerReady = signal(), ioErrors = []
   let vite, server, browser, context, browserPID, page, gate = false, provider, origin
   const data = {
-    me: { code: 0, data: { principal: { subject: 'synthetic-component-only' }, memberships: [] } },
-    capabilities: { code: 0, data: { format: 'starter-capabilities/v3', fingerprint: 'synthetic-only', namespaces: [], enabledModules: [], managedTenants: [], memberManagement: false, attachments: false, customers: false } }
+    me: { code: 0, data: { account: { id: '00000000-0000-4000-8000-000000000003' }, tenantRoles: [], authentication: 'oidc', platformRoles: [] } },
+    capabilities: { code: 0, data: { format: 'starter-capabilities/v4', fingerprint: 'synthetic-only', spaces: [], enabledModules: [] } }
   }
   function response(req, res, endpoint, status, body, hold) {
     const done = signal(), record = { endpoint, status, terminal: null, res, body: JSON.stringify(body), done: done.promise }
@@ -69,7 +69,7 @@ test('account switch isolates old protected responses from actual Login provider
         if (path === '/fixture-idp') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end('<!doctype html><meta charset="utf-8"><h1>合成 IdP 到达</h1>'); return }
         if (path === '/api/base/captcha') { response(req, res, 'captcha', 200, { code: 0, data: { captchaLength: 0, openCaptcha: false, picPath: '', captchaId: 'synthetic-only' } }, false); return }
         if (path === '/api/starter/auth/logout') { response(req, res, 'logout', 200, { code: 0, data: {} }, false); return }
-        if (path === '/api/starter/auth/providers') { response(req, res, 'providers', 200, { code: 0, data: [{ id: 'fixture', label: '本任务 Keycloak', loginUrl: origin + '/fixture-idp' }] }, gate); return }
+        if (path === '/api/starter/auth/providers') { response(req, res, 'providers', 200, { code: 0, data: {providers: [{ id: 'fixture', name: '本任务 Keycloak', loginUrl: origin + '/fixture-idp' }],mode:'oidc',allowLocalPasswordLogin:false} }, gate); return }
         const endpoint = path === '/api/starter/me' ? 'me' : path === '/api/starter/capabilities' ? 'capabilities' : null
         if (!endpoint) { next(); return }
         const hasSyntheticCookie = (req.headers.cookie || '').split(';').some(s => s.trim() === 'fixture_session=synthetic-not-a-credential')

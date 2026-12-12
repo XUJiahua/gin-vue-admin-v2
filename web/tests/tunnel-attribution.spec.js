@@ -4,10 +4,11 @@ import { test, expect } from '@playwright/test'
 import { TunnelBrowser } from '../../scripts/runtime-env/tunnel-browser.mjs'
 import { createTunnelHandlerJobs } from './fixtures/tunnel-handler-jobs.js'
 
-const site = { id: '00000000-0000-4000-8000-000000000001', title: '有限站点归因', tenantId: 'alpha', ownerId: 'gva:boundary', enabled: true, version: 1 }
-const app = { id: '00000000-0000-4000-8000-000000000002', siteId: site.id, title: '有限应用归因', tenantId: 'alpha', ownerId: 'gva:boundary', enabled: true, version: 1, publicHost: 'edge-a.boundary.test', targetURL: 'https://fixed.internal:8444' }
-const me = { principal: { subject: 'gva:boundary' }, memberships: [{ tenantId: 'alpha', readScope: 'own', writeScope: 'own' }] }
-const caps = { format: 'starter-capabilities/v3', fingerprint: 'finite-tunnel-attribution', namespaces: [{ namespace: { id: 'tenant:alpha', kind: 'tenant', tenantId: 'alpha' }, membership: { enabled: true, readScope: 'own', writeScope: 'own' }, permissions: {}, profiles: [], actions: { projects: { read: 'own', create: 'own' }, tunnel: { read: 'own', 'sites.read': 'own', 'agents.read': 'own', 'applications.read': 'own', 'applications.connect': 'own' } } }], enabledModules: ['projects', 'tunnel'], managedTenants: [], memberManagement: false, attachments: false, customers: false }
+const site = { id: '00000000-0000-4000-8000-000000000001', title: '有限站点归因', tenantId: 'alpha', ownerId: 'gva:00000000-0000-4000-8000-000000000003', enabled: true, version: 1 }
+const app = { id: '00000000-0000-4000-8000-000000000002', siteId: site.id, title: '有限应用归因', tenantId: 'alpha', ownerId: 'gva:00000000-0000-4000-8000-000000000003', enabled: true, version: 1, publicHost: 'edge-a.boundary.test', targetURL: 'https://fixed.internal:8444' }
+const me = { account: { id: '00000000-0000-4000-8000-000000000003' }, tenantRoles: [{tenantId:'alpha',memberEnabled:true,tenantEnabled:true}], authentication:'oidc', platformRoles:[] }
+const caps = { format: 'starter-capabilities/v4', fingerprint: 'finite-tunnel-attribution', spaces: [{ kind: 'tenant', tenantId:'alpha', displayName:'alpha', permissions: {}, actions: { projects: { read: 'own', create: 'own' }, tunnel: { read: 'own', 'sites.read': 'own', 'agents.read': 'own', 'applications.read': 'own', 'applications.connect': 'own' } } }], enabledModules: ['projects', 'tunnel'] }
+
 const envelope = data => ({ code: 0, data })
 const signal = () => Promise.withResolvers()
 async function finite(promise) {
@@ -63,7 +64,7 @@ async function owned(browser, baseURL, testInfo, operation) {
   }
 }
 
-test('TN focused held capabilities across callback projects and original site launch', async ({ browser, baseURL }, testInfo) => {
+test('TN focused held capabilities across callback home and original site launch', async ({ browser, baseURL }, testInfo) => {
   await owned(browser, baseURL, testInfo, async ({ page, harness, report, route, contextRoute, releases }) => {
     const held = signal(), release = signal(), callbackArmed = signal()
     releases.push(release.resolve)
@@ -78,7 +79,7 @@ test('TN focused held capabilities across callback projects and original site la
       destinationRequests.push(entry ? 'entry' : 'destination')
       return r.fulfill({ contentType: 'text/html; charset=utf-8', body: entry ? '<!doctype html><script>location.replace("/")</script>' : '<!doctype html><h1>合成边缘到达</h1>' })
     })
-    await page.goto(baseURL + '/#/starter/projects')
+    await page.goto(baseURL + '/#/starter?tenant=alpha')
     await finite(held.promise)
     const liveMe = await page.evaluate(async () => (await fetch('/api/starter/me')).status)
     expect(liveMe).toBe(200)

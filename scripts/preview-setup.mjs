@@ -14,6 +14,8 @@ import {browserBase,browserImage,prepareBrowserImage} from './runtime-env/browse
 export function requiredImages(raw){
  const selected=selectSuites(raw),images=new Set()
  for(const name of selected){
+  if(name==='tunnel'){for(const key of ['postgres','keycloak','browser'])images.add(fixtureImageReference(key));continue}
+  if(name==='tunnel-restore'){images.add(fixtureImageReference('postgres'));continue}
   if(name!=='smoke'&&(suites[name]?.kind==='artifact'||name.startsWith('module:')))images.add('postgres@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a')
   if(['oidc','oidc-embedded'].includes(name))images.add('quay.io/keycloak/keycloak@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43')
   if(name==='oidc-embedded')images.add(process.env.STARTER_PREVIEW_BROWSER_IMAGE||browserBase)

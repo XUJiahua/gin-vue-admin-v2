@@ -1,6 +1,6 @@
 //go:build unix
 
-package externalauth
+package oidcauth
 
 import (
 	"context"

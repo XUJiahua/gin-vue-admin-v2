@@ -80,6 +80,7 @@ type AuthOptions struct {
 	External           *oidcauth.Service
 	Mode               string
 	AllowLocal, Secure bool
+	ControlPlane       bool
 	PublicBase         string
 	Log                *zap.Logger
 }
@@ -97,6 +98,9 @@ func NewAuth(in AuthOptions) *Auth {
 		origin = u.Scheme + "://" + u.Host
 	}
 	cookie, flow := identitystore.OIDCCookieName, identitystore.OIDCFlowCookieName
+	if in.ControlPlane {
+		cookie, flow = identitystore.ControlOIDCCookieName, identitystore.ControlOIDCFlowCookieName
+	}
 	if in.Secure {
 		cookie = identitystore.SecureCookiePrefix + cookie
 		flow = identitystore.SecureCookiePrefix + flow
@@ -132,10 +136,44 @@ func (a *Auth) cookieValue(c *gin.Context, name string) (string, bool) {
 	}
 	return value, found
 }
+
+// A cookie for the other fixed profile cannot fall back to a local header.
+func (a *Auth) foreignProfileCookie(r *http.Request) bool {
+	name := identitystore.ControlOIDCCookieName
+	if a.ControlPlane {
+		name = identitystore.OIDCCookieName
+	}
+	for _, cookie := range r.Cookies() {
+		if cookie.Name == name || cookie.Name == identitystore.SecureCookiePrefix+name {
+			return true
+		}
+	}
+	return false
+}
+
+// Explicit new SSO login retires ambient cookies for the other fixed profile;
+// it never authenticates them or falls back to a local credential.
+func (a *Auth) clearForeignProfile(c *gin.Context) {
+	names := []string{identitystore.ControlOIDCCookieName, identitystore.ControlOIDCFlowCookieName}
+	if a.ControlPlane {
+		names = []string{identitystore.OIDCCookieName, identitystore.OIDCFlowCookieName}
+	}
+	for _, name := range names {
+		for _, prefix := range []string{"", identitystore.SecureCookiePrefix} {
+			if _, present := a.cookieValue(c, prefix+name); present {
+				a.clear(c, prefix+name)
+			}
+		}
+	}
+}
 func (a *Auth) Authentication(restricted bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
 		ctx := c.Request.Context()
+		if a.foreignProfileCookie(c.Request) {
+			respond(c, nil, identity.ErrUnauthenticated)
+			return
+		}
 		if cookie, present := a.cookieValue(c, a.cookie); present {
 			if c.Request.Method != "GET" && c.Request.Method != "HEAD" && !a.originOK(c) {
 				respond(c, nil, access.ErrForbidden)
@@ -216,7 +254,7 @@ func (a *Auth) Register(root *gin.RouterGroup) {
 			respond(c, nil, identity.ErrUnauthenticated)
 			return
 		}
-		if _, present := a.cookieValue(c, a.cookie); present {
+		if _, present := a.cookieValue(c, a.cookie); present || a.foreignProfileCookie(c.Request) {
 			respond(c, nil, identity.ErrUnauthenticated)
 			return
 		}
@@ -239,6 +277,7 @@ func (a *Auth) Register(root *gin.RouterGroup) {
 			respond(c, nil, e)
 			return
 		}
+		a.clearForeignProfile(c)
 		a.setCookie(c, a.flowCookie, flow.State, flow.ExpiresAt)
 		c.Header("Cache-Control", "no-store")
 		c.Redirect(http.StatusFound, flow.AuthorizationURL)
@@ -266,10 +305,16 @@ func (a *Auth) Register(root *gin.RouterGroup) {
 			return
 		}
 		a.clear(c, a.flowCookie)
+		a.clearForeignProfile(c)
 		a.setCookie(c, a.cookie, result.Token, result.AbsoluteExpiresAt)
 		c.Redirect(http.StatusFound, a.origin+"/#/starter")
 	})
 	root.POST("/starter/auth/logout", func(c *gin.Context) {
+		if a.foreignProfileCookie(c.Request) {
+			a.clearForeignProfile(c)
+			respond(c, nil, identity.ErrUnauthenticated)
+			return
+		}
 		if raw, present := a.cookieValue(c, a.cookie); present {
 			if !a.originOK(c) {
 				respond(c, nil, access.ErrForbidden)

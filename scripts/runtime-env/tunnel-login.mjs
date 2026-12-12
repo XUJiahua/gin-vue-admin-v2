@@ -15,7 +15,7 @@ export async function waitForTunnelControlCallback(page, origin) {
   const remaining = () => Math.max(1, deadline - Date.now())
   const results = await Promise.allSettled([
     page.waitForURL(u => u.origin === origin && !u.pathname.includes('/callback') && !u.hash.startsWith('#/login'), { timeout: remaining() }),
-    page.getByRole('main').getByRole('heading', { name: '项目管理', exact: true }).waitFor({ state: 'visible', timeout: remaining() })
+    page.getByRole('main').getByRole('heading', { name: '工作台', exact: true }).waitFor({ state: 'visible', timeout: remaining() })
   ])
   const failure = results.find(result => result.status === 'rejected')
   if (failure) throw failure.reason

@@ -6,7 +6,7 @@
     </template>
     <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
     <RecordEditor v-if="editor" kind="sites" :row="editor.row" :available="available && snapshotReady && !loading && allowed(editor.row ? 'update' : 'create', editor.row)" :busy="busy" :error="editError" @save="save" @cancel="cancelEdit" />
-    <p v-if="!memberships.length">你还没有租户访问权限，请联系管理员。</p>
+    <p v-if="!hasTenant">你还没有租户访问权限，请联系管理员。</p>
     <p v-else-if="!allowed('read')">当前授权不允许读取站点。</p>
     <p v-else-if="loading && !rows.length" role="status">正在加载站点…</p>
     <p v-else-if="!rows.length && !error">暂无可访问的站点。</p>
@@ -38,7 +38,7 @@ import { confirmAction, errorText, usePageContext, usePageLoader } from '@/start
 import { createRecord, deleteRecord, listSites, updateRecord } from '@/api/starter/tunnel'
 import RecordEditor from './RecordEditor.vue'
 import './tunnel.css'
-const { available, memberships, tenant } = usePageContext()
+const { available, hasTenant, tenant } = usePageContext()
 const route = useRoute(), router = useRouter(), refreshButton = ref(null)
 let editorInvoker
 const snapshotReady = ref(false)

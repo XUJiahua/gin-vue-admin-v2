@@ -1,4 +1,4 @@
-package externalauth
+package oidcauth
 
 // Dedicated recovery oracle. This is real whole PostgreSQL dump/restore with a
 // controlled signed OIDC provider; the real Keycloak/bridge cases are separate.
@@ -34,13 +34,16 @@ import (
 	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/access"
-	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/audit"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identity"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identityadmin"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identitystore"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/migrate"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/oidchttp"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/passwordauth"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/providers"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/testfixture"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/tunnel"
 	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/tunnel/edge"
-	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -132,7 +135,7 @@ func restoreRows(t *testing.T, db *gorm.DB) map[string]string {
 	t.Helper()
 	var names []string
 	restoreRequire(t, db.Raw("SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename").Scan(&names).Error, "whole table inventory")
-	required := []string{"sys_users", "jwt_blacklists", "starter_v2_schema_migrations", "starter_projects", "starter_workorders", "starter_customers", "starter_customer_imports", "starter_attachments", "starter_attachment_blobs", "starter_attachment_imports", "starter_audit_events", "starter_account_provisions", "starter_memberships", "starter_membership_managers", "starter_access_namespaces", "starter_access_roles", "starter_access_role_permissions", "starter_access_profiles", "starter_access_bindings", "starter_access_change_details", "starter_identity_bindings", "starter_oidc_sessions", "starter_oidc_flows", "starter_tunnel_sites", "starter_tunnel_agents", "starter_tunnel_applications", "starter_tunnel_enrollments", "starter_tunnel_tickets", "starter_tunnel_sessions"}
+	required := []string{"starter_v2_schema_migrations", "starter_projects", "starter_workorders", "starter_customers", "starter_customer_imports", "starter_attachments", "starter_attachment_blobs", "starter_attachment_imports", "starter_audit_events", "starter_accounts", "starter_password_credentials", "starter_tenants", "starter_tenant_members", "starter_roles", "starter_role_permissions", "starter_platform_assignments", "starter_tenant_assignments", "starter_oidc_providers", "starter_oidc_provider_checks", "starter_external_identities", "starter_sessions", "starter_oidc_flows", "starter_identity_audit_events", "starter_identity_settings", "starter_tunnel_sites", "starter_tunnel_agents", "starter_tunnel_applications", "starter_tunnel_enrollments", "starter_tunnel_tickets", "starter_tunnel_sessions"}
 	for _, expected := range required {
 		found := false
 		for _, name := range names {
@@ -171,10 +174,10 @@ func restoreCertificate(t *testing.T) (tls.Certificate, []byte, *x509.CertPool) 
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), roots
 }
 
-// Use the actual release binary for local JWT/default-off checks, avoiding a
+// Use the actual release binary for opaque-local/default-off checks, avoiding a
 // test-only copy of production authentication. Every owned child is stopped and
 // joined before dump/reset; its database is never a production target.
-func restoreDefaultOff(t *testing.T, c restoreContext, d restoreDataset, origin, key string, tokens map[string]int) {
+func restoreDefaultOff(t *testing.T, c restoreContext, d restoreDataset, origin string, tokens map[string]int) {
 	t.Helper()
 	address := strings.TrimPrefix(origin, "http://")
 	log, e := os.OpenFile(filepath.Join(c.Directory, "default-off-"+uuid.NewString()+".log"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
@@ -193,7 +196,7 @@ func restoreDefaultOff(t *testing.T, c restoreContext, d restoreDataset, origin,
 			env = append(env, value)
 		}
 	}
-	cmd.Env = append(env, "STARTER_LISTEN="+address, "STARTER_PUBLIC_URL="+origin, "STARTER_DATABASE_DSN="+d.AppDSN, "STARTER_JWT_KEY="+key, "STARTER_OBSERVE_TOKEN="+random(), "STARTER_LOOPBACK_TEST=1", "STARTER_PREVIEW_INSTANCE="+d.InstanceID)
+	cmd.Env = append(env, "STARTER_LISTEN="+address, "STARTER_PUBLIC_URL="+origin, "STARTER_DATABASE_DSN="+d.AppDSN, "STARTER_OBSERVE_TOKEN="+uuid.NewString(), "STARTER_LOOPBACK_TEST=1", "STARTER_PREVIEW_INSTANCE="+d.InstanceID)
 	cmd.Stdout = log
 	cmd.Stderr = log
 	restoreRequire(t, cmd.Start(), "default-off starterd start")
@@ -229,10 +232,10 @@ func restoreDefaultOff(t *testing.T, c restoreContext, d restoreDataset, origin,
 		restoreRequire(t, e, "default-off request")
 		request.Header.Set("x-token", token)
 		response, e := client.Do(request)
-		restoreRequire(t, e, "default-off real JWT request")
+		restoreRequire(t, e, "default-off real opaque local request")
 		response.Body.Close()
 		if response.StatusCode != want {
-			t.Fatal("default-off JWT status differs from expected")
+			t.Fatal("default-off opaque local status differs from expected")
 		}
 		if want == 200 {
 			metadataRequest, e := http.NewRequest("GET", origin+"/__starter/preview", nil)
@@ -278,28 +281,37 @@ func TestDedicatedPostgresWholeRestoreQuarantinesTrust(t *testing.T) {
 	grants, e := os.ReadFile(filepath.Join(filepath.Dir(c.Starterctl), "tunnel-grants.sql"))
 	restoreRequire(t, e, "release finite tunnel grants")
 	restoreCommand(t, c, c.Source, "psql", grants, "-X", "-v", "ON_ERROR_STOP=1", "-v", "app_role=app")
-	f, withdrawnIDP := newIDP(t), newIDP(t)
-	uid := uuid.NewString()
+	f := setupDatabase(t, source, []string{"openid", "profile", "email", "offline_access"}, false, false)
+	first := f.login(0)
+	principalRow := f.row(first.Token)
+	uid := principalRow.AccountID
 	p := identity.GVA(uid)
 	human := identity.WithPrincipal(ctx, p)
-	restoreRequire(t, testfixture.Account(ctx, source, p.Subject), "approved account")
-	restoreRequire(t, Bind(ctx, source, f.host.URL, "external-alice", p.Subject, false), "approved exact binding")
 	catalog := access.CoreCatalog()
 	catalog.Modules = append(catalog.Modules, tunnel.Spec)
-	_, e = testfixture.Bootstrap(ctx, source, catalog, "alpha", []access.MemberInput{{Subject: p.Subject, Enabled: true, ReadScope: "own", WriteScope: "own"}}, []string{p.Subject})
-	restoreRequire(t, e, "approved namespace")
+	_, e = testfixture.Bootstrap(ctx, source, catalog, "alpha", []testfixture.MemberInput{{Subject: p.Subject, Enabled: true, RoleRead: "own", RoleWrite: "own"}}, []string{p.Subject})
+	restoreRequire(t, e, "approved namespace after bare JIT")
 	type withdrawal struct{ Kind, Subject, Tenant, Role string }
 	policy := []withdrawal{}
 	for _, kind := range []string{"role", "membership", "account", "binding"} {
 		subject := "gva:" + uuid.NewString()
+		if kind == "binding" {
+			signed := f.login(1)
+			subject = "gva:" + f.row(signed.Token).AccountID
+			// Explicit independent local login path permits an approved unlink
+			// without stranding this governed fixture account.
+			var initialized identitystore.PasswordCredential
+			restoreRequire(t, source.Where("account_id=?", f.platform.ID).Take(&initialized).Error, "fixture local hash")
+			username := "withdrawal.local"
+			restoreRequire(t, source.Create(&identitystore.PasswordCredential{AccountID: strings.TrimPrefix(subject, "gva:"), Username: &username, PasswordHash: initialized.PasswordHash, Version: 1, ChangedAt: identitystore.Now()}).Error, "explicit independent local fixture credential")
+
+		} else {
+			restoreRequire(t, testfixture.Account(ctx, source, subject), "withdrawn fixture account")
+		}
 		tenant := "withdrawn-" + kind
-		restoreRequire(t, testfixture.Account(ctx, source, subject), "withdrawn fixture account")
-		plan, e := testfixture.Bootstrap(ctx, source, catalog, tenant, []access.MemberInput{{Subject: subject, Enabled: true, ReadScope: "own", WriteScope: "own"}}, []string{subject})
+		plan, e := testfixture.Bootstrap(ctx, source, catalog, tenant, []testfixture.MemberInput{{Subject: subject, Enabled: true, RoleRead: "own", RoleWrite: "own"}}, []string{subject})
 		restoreRequire(t, e, "withdrawn fixture authorization")
 		policy = append(policy, withdrawal{kind, subject, tenant, plan.DataRole})
-		if kind == "binding" {
-			restoreRequire(t, Bind(ctx, source, withdrawnIDP.host.URL, "external-alice", subject, false), "withdrawn fixture binding")
-		}
 	}
 	policyRaw, e := json.Marshal(policy)
 	restoreRequire(t, e, "approved policy serialization")
@@ -311,46 +323,61 @@ func TestDedicatedPostgresWholeRestoreQuarantinesTrust(t *testing.T) {
 			case "role":
 				restoreRequire(t, testfixture.BindRole(ctx, db, catalog, w.Tenant, w.Subject, w.Role, false), "approved role withdrawal")
 			case "membership":
-				restoreRequire(t, access.New(db, catalog).OperatorMember(ctx, w.Tenant, w.Subject, "none", "none"), "approved membership withdrawal")
+				var member identitystore.Member
+				restoreRequire(t, db.Where("tenant_id=? AND account_id=?", w.Tenant, strings.TrimPrefix(w.Subject, "gva:")).Take(&member).Error, "approved member version")
+				var owner string
+				restoreRequire(t, db.Raw(`SELECT m.account_id FROM starter_tenant_members m JOIN starter_tenant_assignments x ON x.member_id=m.id AND x.tenant_id=m.tenant_id JOIN starter_roles r ON r.id=x.role_id AND r.builtin_key='tenant_owner' WHERE m.tenant_id=? ORDER BY m.id LIMIT 1`, w.Tenant).Scan(&owner).Error, "approved tenant owner")
+				_, e := identityadmin.New(db, catalog, "mixed", true).SetMember(testfixture.Actor("gva:"+owner), w.Tenant, member.ID, identityadmin.MemberStateInput{Enabled: false, Version: member.Version, AssignmentVersion: member.AssignmentVersion, Reason: "independently approved recovery withdrawal"}, false)
+				restoreRequire(t, e, "approved membership withdrawal")
 			case "account":
-				restoreRequire(t, db.Transaction(func(tx *gorm.DB) error {
-					if e := tx.Table("sys_users").Where("uuid=?", strings.TrimPrefix(w.Subject, "gva:")).Update("enable", 2).Error; e != nil {
-						return e
-					}
-					return tx.Create(&audit.Event{ID: uuid.NewString(), Actor: "operator:approved-recovery-fixture", Action: "account.disable", ResourceID: w.Subject, CreatedAt: time.Now().UTC()}).Error
-				}), "approved account withdrawal")
+				var account identitystore.Account
+				restoreRequire(t, db.Where("id=?", strings.TrimPrefix(w.Subject, "gva:")).Take(&account).Error, "approved account version")
+				_, e := identityadmin.New(db, catalog, "mixed", true).SetAccountEnabled(f.ctx, account.ID, identityadmin.AccountStateInput{Enabled: false, Version: account.Version, Reason: "independently approved recovery withdrawal"})
+				restoreRequire(t, e, "approved account withdrawal")
 			case "binding":
-				restoreRequire(t, Unbind(ctx, db, withdrawnIDP.host.URL, "external-alice"), "approved exact binding withdrawal")
+				var external identitystore.ExternalIdentity
+				var account identitystore.Account
+				restoreRequire(t, db.Where("provider_id=?", f.rows[1].ID).Take(&external).Error, "approved exact identity version")
+				restoreRequire(t, db.Where("id=?", strings.TrimPrefix(w.Subject, "gva:")).Take(&account).Error, "approved identity account version")
+				restoreRequire(t, identityadmin.New(db, catalog, "mixed", true).Unlink(f.ctx, account.ID, external.ID, identityadmin.UnlinkInput{Version: external.Version, AccountVersion: account.Version, Reason: "independently approved recovery withdrawal"}), "approved exact identity withdrawal")
+
 			}
 		}
 	}
-	auth := func(db *gorm.DB, control bool, idp *fakeIDP) *Service {
-		s, e := New(ctx, Options{DB: db, Providers: []ProviderConfig{idp.config("keycloak")}, PublicBaseURL: "http://127.0.0.1:18080/api", ControlCookies: control, EncryptionKey: []byte(strings.Repeat("x", 32))})
-		restoreRequire(t, e, "OIDC assembly")
-		return s
+	auth := func(db *gorm.DB, control bool) *Service {
+		admin := identityadmin.New(db, catalog, "mixed", true)
+		vault, e := identitystore.NewVault([]byte(strings.Repeat("o", identitystore.EncryptionKeyBytes)))
+		restoreRequire(t, e, "preserved provider vault")
+		ps, e := providers.New(admin, vault, oidchttp.Policy{Development: true})
+		restoreRequire(t, e, "provider assembly")
+		result, e := New(Options{Admin: admin, Providers: ps, Vault: vault, Mode: "mixed", PublicBaseURL: appBase, ControlPlane: control})
+		restoreRequire(t, e, "canonical OIDC assembly")
+		return result
 	}
-	standard, control := auth(source, false, f), auth(source, true, f)
-	oldCookies := []*http.Cookie{login(t, standard, f), login(t, control, f)}
-	pending := []struct {
-		s           *Service
-		state, code string
-		cookie      *http.Cookie
-	}{}
+	login := func(s *Service, index int) CallbackResult {
+		start, e := s.Start(ctx, f.rows[index].ID, "login", "")
+		restoreRequire(t, e, "start canonical flow")
+		code := f.code(start, index)
+		result, e := s.Callback(ctx, f.rows[index].ID, start.State, start.State, code)
+		restoreRequire(t, e, "real signed canonical login")
+		return result
+	}
+	standard, control := auth(source, false), auth(source, true)
+	oldSessions := []CallbackResult{login(standard, 0), login(control, 0)}
+	type pendingFlow struct{ state, code string }
+	pending := []pendingFlow{}
 	for _, s := range []*Service{standard, control} {
-		state, code, cookie := startCode(t, s, f, "keycloak")
-		pending = append(pending, struct {
-			s           *Service
-			state, code string
-			cookie      *http.Cookie
-		}{s, state, code, cookie})
+		start, e := s.Start(ctx, f.rows[0].ID, "login", "")
+		restoreRequire(t, e, "pending canonical flow")
+		pending = append(pending, pendingFlow{start.State, f.code(start, 0)})
 	}
 	for i, s := range []*Service{standard, control} {
-		_, e := s.Authenticate(ctx, requestWithCookie(oldCookies[i]))
-		restoreRequire(t, e, "old session is genuinely valid before backup")
+		_, _, e := s.Authenticate(ctx, oldSessions[i].Token)
+		restoreRequire(t, e, "old session valid before backup")
 	}
-	handle, e := control.CaptureControlSession(ctx, requestWithCookie(oldCookies[1]))
-	restoreRequire(t, e, "trusted control handle")
-	reference := tunnel.SessionReference{Kind: "oidc", Reference: handle.Hash, ExpiresAt: handle.ExpiresAt}
+	_, handle, e := control.Authenticate(ctx, oldSessions[1].Token)
+	restoreRequire(t, e, "trusted control reference")
+	reference := tunnel.SessionReference{Kind: "oidc", Reference: handle.TokenHash, ExpiresAt: handle.AbsoluteExpiresAt}
 	server := httptest.NewUnstartedServer(http.NotFoundHandler())
 	defer server.Close()
 	_, port, _ := net.SplitHostPort(server.Listener.Addr().String())
@@ -391,20 +418,15 @@ func TestDedicatedPostgresWholeRestoreQuarantinesTrust(t *testing.T) {
 	restoreRequire(t, e, "unconsumed ticket")
 	unusedToken, e := tunnel.EntryToken(unused.EntryURL)
 	restoreRequire(t, e, "pending entry")
-	var account struct{ ID uint }
-	restoreRequire(t, source.Table("sys_users").Select("id").Where("uuid=?", uid).Take(&account).Error, "account ID")
-	oldKey, newKey := random(), random()
-	jwtListener, e := net.Listen("tcp", "127.0.0.1:0")
-	restoreRequire(t, e, "owned JWT loopback port")
-	jwtOrigin := "http://" + jwtListener.Addr().String()
-	restoreRequire(t, jwtListener.Close(), "JWT port reservation close")
-	issue := func(key string) string {
-		token, e := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"UUID": uid, "ID": account.ID, "iss": jwtOrigin, "aud": []string{"GVA"}, "exp": time.Now().Add(time.Hour).Unix(), "jti": uuid.NewString()}).SignedString([]byte(key))
-		restoreRequire(t, e, "JWT issuance")
-		return token
-	}
-	oldJWT := issue(oldKey)
-	restoreDefaultOff(t, c, c.Source, jwtOrigin, oldKey, map[string]int{oldJWT: 200})
+	f.localContext()
+	oldLogin, e := f.local.Login(ctx, "platform", newPassword)
+	restoreRequire(t, e, "original real opaque local login")
+	oldLocal := oldLogin.Token
+	localListener, e := net.Listen("tcp", "127.0.0.1:0")
+	restoreRequire(t, e, "owned local loopback port")
+	localOrigin := "http://" + localListener.Addr().String()
+	restoreRequire(t, localListener.Close(), "local port reservation close")
+	restoreDefaultOff(t, c, c.Source, localOrigin, map[string]int{oldLocal: 200})
 	before := restoreRows(t, source)
 	dump := restoreCommand(t, c, c.Source, "pg_dump", nil, "-Fc")
 	restoreRequire(t, os.WriteFile(filepath.Join(c.Directory, "whole-backup.dump"), dump, 0600), "private backup")
@@ -413,7 +435,7 @@ func TestDedicatedPostgresWholeRestoreQuarantinesTrust(t *testing.T) {
 	}
 	// The source's post-backup truth deliberately diverges from its old backup.
 	reconcile(source)
-	restoreRequire(t, source.Exec("INSERT INTO jwt_blacklists(jwt,created_at,updated_at) VALUES(?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", oldJWT).Error, "post-backup JWT logout")
+	restoreRequire(t, passwordauth.New(source, true).Logout(ctx, oldLocal), "post-backup local logout")
 	restoreCommand(t, c, c.Target, "psql", []byte("DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION owner;"), "-X", "-v", "ON_ERROR_STOP=1")
 	restoreCommand(t, c, c.Target, "pg_restore", dump, "--single-transaction", "--exit-on-error", "--no-owner")
 	after := restoreRows(t, target)
@@ -421,10 +443,10 @@ func TestDedicatedPostgresWholeRestoreQuarantinesTrust(t *testing.T) {
 		t.Fatal("whole restored table row digests differ")
 	}
 	restoreRequire(t, migrate.Check(ctx, target), "restored migration checksums")
-	restoredStandard, restoredControl := auth(target, false, f), auth(target, true, f)
+	restoredStandard, restoredControl := auth(target, false), auth(target, true)
 	restored := service(target)
 	for i, s := range []*Service{restoredStandard, restoredControl} {
-		_, e := s.Authenticate(ctx, requestWithCookie(oldCookies[i]))
+		_, _, e := s.Authenticate(ctx, oldSessions[i].Token)
 		restoreRequire(t, e, "stale backup reproduces old BFF trust")
 	}
 	_, e = restored.AuthenticateAgent(ctx, credential.Secret)
@@ -442,15 +464,15 @@ func TestDedicatedPostgresWholeRestoreQuarantinesTrust(t *testing.T) {
 		t.Fatal("wrong reset command report")
 	}
 	for i, s := range []*Service{restoredStandard, restoredControl} {
-		if _, e = s.Authenticate(ctx, requestWithCookie(oldCookies[i])); !errors.Is(e, ErrUnauthenticated) {
+		if _, _, e = s.Authenticate(ctx, oldSessions[i].Token); !errors.Is(e, ErrUnauthenticated) {
 			t.Fatal("restored old BFF session accepted")
 		}
 		p := pending[i]
-		if _, e = s.callback(ctx, "keycloak", p.state, p.code, p.cookie.Value); !errors.Is(e, ErrUnauthenticated) {
+		if _, e = s.Callback(ctx, f.rows[0].ID, p.state, p.state, p.code); !errors.Is(e, ErrUnauthenticated) {
 			t.Fatal("restored old OIDC flow accepted")
 		}
 	}
-	if _, e = restoredControl.AuthenticateControlHandle(ctx, handle.Hash); !errors.Is(e, ErrUnauthenticated) {
+	if _, _, e = restoredControl.AuthenticateReference(ctx, handle.TokenHash); !errors.Is(e, ErrUnauthenticated) {
 		t.Fatal("old control handle accepted")
 	}
 	if _, e = restored.GatewayReference(ctx, gateway, host); e == nil {
@@ -470,16 +492,17 @@ func TestDedicatedPostgresWholeRestoreQuarantinesTrust(t *testing.T) {
 	// approved policy may reapply post-backup withdrawals, before starting HTTP.
 	for _, w := range policy {
 		var n int64
-		restoreRequire(t, target.Table("sys_users").Where("uuid=? AND enable=1", strings.TrimPrefix(w.Subject, "gva:")).Count(&n).Error, "stale account truth")
+		restoreRequire(t, target.Table("starter_accounts").Where("id=? AND enabled=TRUE", strings.TrimPrefix(w.Subject, "gva:")).Count(&n).Error, "stale account truth")
 		if n != 1 {
 			t.Fatal("backup did not expose stale account truth")
 		}
 	}
 	reconcile(target)
-	// First restored deployment HTTP startup: quarantine, new JWT key and all
-	// independent withdrawals are already in place. The positive new-key token
-	// prevents a blanket authentication failure from satisfying the old-token test.
-	restoreDefaultOff(t, c, c.Target, jwtOrigin, newKey, map[string]int{oldJWT: 401, issue(newKey): 200})
+	// Quarantine and independently approved withdrawals precede restored HTTP.
+	freshLogin, e := passwordauth.New(target, true).Login(ctx, "platform", newPassword)
+	restoreRequire(t, e, "fresh approved real opaque local login")
+	freshLocal := freshLogin.Token
+	restoreDefaultOff(t, c, c.Target, localOrigin, map[string]int{oldLocal: 401, freshLocal: 200})
 	for _, w := range policy {
 		switch w.Kind {
 		case "role", "membership":
@@ -488,15 +511,20 @@ func TestDedicatedPostgresWholeRestoreQuarantinesTrust(t *testing.T) {
 				t.Fatal("withdrawn authorization revived after recovery")
 			}
 		case "account":
-			if e := activeAccount(ctx, target, strings.TrimPrefix(w.Subject, "gva:")); !errors.Is(e, ErrUnauthenticated) {
+			var count int64
+			restoreRequire(t, target.Model(&identitystore.Account{}).Where("id=? AND enabled=TRUE", strings.TrimPrefix(w.Subject, "gva:")).Count(&count).Error, "withdrawn account check")
+			if count != 0 {
 				t.Fatal("withdrawn account revived")
 			}
 		case "binding":
-			s := auth(target, false, withdrawnIDP)
-			state, code, cookie := startCode(t, s, withdrawnIDP, "keycloak")
-			if _, e := s.callback(ctx, "keycloak", state, code, cookie.Value); !errors.Is(e, ErrUnauthenticated) {
-				t.Fatal("withdrawn exact binding revived")
+			s := auth(target, false)
+			start, e := s.Start(ctx, f.rows[1].ID, "login", "")
+			restoreRequire(t, e, "withdrawn identity flow")
+			code := f.code(start, 1)
+			if _, e = s.Callback(ctx, f.rows[1].ID, start.State, start.State, code); !errors.Is(e, ErrUnauthenticated) {
+				t.Fatal("withdrawn exact identity revived")
 			}
+
 		}
 	}
 	retained, e := restored.GetApplication(human, "alpha", app.ID)
@@ -510,19 +538,23 @@ func TestDedicatedPostgresWholeRestoreQuarantinesTrust(t *testing.T) {
 	appDataset.OwnerDSN = appDataset.AppDSN
 	appDB := restoreDB(t, appDataset)
 	restored = service(appDB)
-	restoredControl = auth(appDB, true, f)
+	restoredControl = auth(appDB, true)
 	var runtimeRole string
 	restoreRequire(t, appDB.Raw("SELECT current_user").Scan(&runtimeRole).Error, "minimum runtime role identity")
 	if runtimeRole != "app" {
 		t.Fatal("restored enabled runtime did not use app role")
 	}
-	freshCookie := login(t, restoredControl, f)
-	freshHandle, e := restoredControl.CaptureControlSession(ctx, requestWithCookie(freshCookie))
+	freshCookie := login(restoredControl, 0)
+	_, freshHandle, e := restoredControl.Authenticate(ctx, freshCookie.Token)
 	restoreRequire(t, e, "fresh control login")
-	freshReference := tunnel.SessionReference{Kind: "oidc", Reference: freshHandle.Hash, ExpiresAt: freshHandle.ExpiresAt}
+	freshReference := tunnel.SessionReference{Kind: "oidc", Reference: freshHandle.TokenHash, ExpiresAt: freshHandle.AbsoluteExpiresAt}
 	cert, ca, roots := restoreCertificate(t)
 	module, e := tunnel.NewModule(ctx, appDB, tunnel.ModuleOptions{ConsoleURL: console, ApplicationHosts: []string{host}, Capture: func(context.Context, *http.Request) (tunnel.SessionReference, error) { return freshReference, nil }, Verify: func(ctx context.Context, ref tunnel.SessionReference) (identity.Principal, error) {
-		return restoredControl.AuthenticateControlHandle(ctx, ref.Reference)
+		verified, _, e := restoredControl.AuthenticateReference(ctx, ref.Reference)
+		if e != nil {
+			return identity.Principal{}, e
+		}
+		return identity.FromContext(verified)
 	}})
 	restoreRequire(t, e, "restored module assembly")
 	t.Cleanup(func() {
@@ -614,7 +646,7 @@ func TestDedicatedPostgresWholeRestoreQuarantinesTrust(t *testing.T) {
 	if response.StatusCode != 200 || string(body) != "restored application" || response.Header.Get("X-Recovery-Proof") != "fresh-approved-WSS" {
 		t.Fatal("restored topology application not usable")
 	}
-	report := map[string]any{"format": "starter-tunnel-whole-restore/v1", "classification": "two independent PostgreSQL containers; real dump/restore and TLS/WSS; controlled signed OIDC, not Keycloak/isolation proof", "tables": len(before), "sourceRows": before, "restoredRows": after, "dumpSHA256": fmt.Sprintf("%x", sha256.Sum256(dump)), "policySHA256": hex.EncodeToString(policySHA[:]), "oldTrustRejected": []string{"standard session", "control session", "standard flow", "control flow", "control handle", "entry ticket", "gateway session", "machine credential", "pending enrollment", "JWT with new key"}, "approvedWithdrawals": []string{"role binding", "membership", "account", "exact external binding"}, "freshApprovedRegistrationWSSHTTP": true, "enabledRuntimeRole": "app"}
+	report := map[string]any{"format": "starter-tunnel-whole-restore/v1", "classification": "two independent PostgreSQL containers; real dump/restore and TLS/WSS; controlled signed OIDC, not Keycloak/isolation proof", "tables": len(before), "sourceRows": before, "restoredRows": after, "dumpSHA256": fmt.Sprintf("%x", sha256.Sum256(dump)), "policySHA256": hex.EncodeToString(policySHA[:]), "oldTrustRejected": []string{"standard session", "control session", "standard flow", "control flow", "control handle", "entry ticket", "gateway session", "machine credential", "pending enrollment", "opaque local session"}, "approvedWithdrawals": []string{"role binding", "membership", "account", "exact external identity"}, "freshApprovedRegistrationWSSHTTP": true, "enabledRuntimeRole": "app"}
 	reportRaw, e := json.MarshalIndent(report, "", "  ")
 	restoreRequire(t, e, "structured recovery result")
 	restoreRequire(t, os.WriteFile(filepath.Join(c.Directory, "recovery.json"), reportRaw, 0600), "recovery evidence")

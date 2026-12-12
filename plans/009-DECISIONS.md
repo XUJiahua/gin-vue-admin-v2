@@ -1923,3 +1923,35 @@ identity/gateway/grants/migration/browser checks first; freeze once integration
 converges, then bash scripts/verify.sh with dedicated PG and appropriate specialist
 commands/current CI. Mixed auth/schema/runtime/runner impact requires full local
 acceptance. Do not start full gates while replaying historical commits.
+
+
+MI03 interface detail: both auth services expose a trusted internal hash-reference
+entry which calls the same canonical verification implementation as raw-token
+HTTP authentication; no route accepts a hash. Capture requires the authenticated
+context's kind/hash and rechecks the matching Principal. References expire at the
+session absolute deadline, while canonical OIDC refresh retains its own short TTL.
+A finite standard/control auth_profile column onOIDC sessions/flows prevents a
+relabelled edge cookie or flow becoming a control grant even in one database.
+HTTP cookie names are fixed constants selected by deployment tunnel enablement,
+never caller/provider JSON. Local explicit header credentials still use canonical
+local sessions, and no restricted password-change session can launch a gateway.
+Quarantine clears sessions/flows/provider-check receipts and machine/gateway trust;
+provider secret encryption keys remain usable, not blindly replaced.
+
+MI07 fixture detail: the source-built acceptance-only tunnel fixture reuses canonical
+identityadmin/providers/passwordauth and testfixture seams. Offline bootstrap creates
+only its explicit local operator/tenant owners. Online provider testing uses the real
+owned Keycloak and exact deployment SSRF/CA policy. Real OIDC JIT is observed bare
+before explicit persona grants; no issuer/sub row is inserted by tooling. Separate
+owned contexts prepare edge personas before the original cold cache-clear/load.
+A platform-only persona proves no tenant bypass; a distinct tenant-owner governor
+performs audited role/member changes. Persona configuration is once-only and never
+reapplied after revocation. Main full/partial CI selection includes tunnel+release,
+while a partial diagnostic can never satisfy starter-gate.
+
+The finite advanced declaration now names access/identitystore/passwordauth/oidcauth/
+audit and has no extra module-specific encryption secret. The existing main OIDC
+vault secrets remain owned by main identity configuration and optional for local
+mode. The compiled exact declaration validator changes together with the JSON;
+unknown dependencies/secrets/hooks/budgets still fail closed. No published module
+version is claimed from the historical unmerged candidate.

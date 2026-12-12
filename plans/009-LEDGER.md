@@ -2704,3 +2704,12 @@ without legacy compatibility, and capability-specific OIDC remote revocation.
 MI01-MI09 scope/schema/permission/verification recorded inDECISIONS before work.
 Previous ef6 full/CI/32 acceptance remains historical; no new Source acceptance yet.
 No tests/services/resources started for this pre-rebase analysis.
+
+2026-12-12 main39 integration development (unfrozen): rebase completed on
+39ea2963756c69dece55c9cc8b1ae2e79090074e; recovered ref preserved. Canonical
+opaque/hash references, fixed OIDC session/flow purpose, explicit offline quarantine,
+current v4/spaces and source-built post-JIT fixture governance are in development.
+Targeted canonical auth/profile/reset/default-off/runtime checks passed. A broader
+service run exposed an erroneous test overlay deletion; corrected to the original
+resource-disable oracle and reran focused service checks successfully. No result is
+final Source evidence; no push/CI/full13/restore/visual acceptance is claimed yet.

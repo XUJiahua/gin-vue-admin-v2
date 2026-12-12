@@ -2,37 +2,27 @@
 import assert from 'node:assert/strict'
 import {TunnelBrowser} from './tunnel-browser.mjs'
 import {configureTunnelPresentation} from './tunnel-login.mjs'
-import {operatorIdPRequest} from './tunnel-idp-operator.mjs'
+import {changeTunnelRole} from './tunnel-governance.mjs'
 import {run} from './core.mjs'
 
 const modes=Object.freeze({role:403,membership:403,account:401,logout:401,expiry:401,database:503,provider:503})
 const status=page=>page.evaluate(async()=>{try{const r=await fetch('/?revocation-proof',{cache:'no-store'});await r.body.cancel();return r.status}catch{return null}})
 
-export async function administrator(h){
+export async function administrator(h,name='governor'){
  const context=await h.browser.newContext({locale:'zh-CN'})
  let transferred=false
  try{
   context.setDefaultTimeout(10000);await configureTunnelPresentation(context,h.c.origins)
   const admin=Object.assign(new TunnelBrowser(),h,{context,page:await context.newPage(),owned:[]})
-  await admin.login('operator');transferred=true;return admin
+  await admin.login(name);transferred=true;return admin
  }finally{if(!transferred)await context.close()}
 }
-async function role(admin,remove){
- return admin.page.evaluate(async remove=>{
-  const root='/api/starter/tenants/alpha/access',request=async(path,method='GET',body)=>{const r=await fetch(root+path,{method,...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});return {status:r.status,body:await r.json()}}
-  const listed=await request('/roles');if(listed.status!==200)return {stage:'list',status:listed.status}
-  const row=listed.body.data.roles.find(r=>r.name==='Business alice');if(!row)return {stage:'role missing',status:0}
-  const input={kind:'role',expectedRevision:listed.body.data.namespace.revision,role:Object.fromEntries(['id','name','description','enabled','deleted','version','permissions','administrative'].map(k=>[k,row[k]]))}
-  input.role.permissions={...row.permissions};if(remove)delete input.role.permissions['tunnel.applications.connect'];else input.role.permissions['tunnel.applications.connect']='own'
-  const preview=await request('/roles/preview','POST',input);if(preview.status!==200)return {stage:'preview',status:preview.status}
-  input.previewHash=preview.body.data.previewHash;const applied=await request('/roles/'+row.id,'PATCH',input);return {stage:'apply',status:applied.status}
- },remove)
-}
+const role=(admin,remove)=>changeTunnelRole(admin,'tunnel.applications.connect',remove)
 async function membership(admin,subject){
  return admin.page.evaluate(async subject=>{
   const root='/api/starter/tenants/alpha/members',listed=await fetch(root+'?limit=100&offset=0');if(listed.status!==200)return {stage:'list',status:listed.status}
-  const body=await listed.json(),row=body.data.find(r=>r.subject===subject);if(!row)return {stage:'member missing',status:0}
-  const changed=await fetch(root+'/'+encodeURIComponent(subject),{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:row.version,ackSharedPolicy:true})});return {stage:'apply',status:changed.status}
+  const body=await listed.json(),row=body.data.find(r=>r.accountId===subject.slice(4));if(!row)return {stage:'member missing',status:0}
+  const changed=await fetch(root+'/'+row.id,{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:row.version,assignmentVersion:row.assignmentVersion,enabled:false,reason:'Explicit live tunnel membership withdrawal'})});return {stage:'apply',status:changed.status}
  },subject)
 }
 async function expire(h){
@@ -41,19 +31,20 @@ async function expire(h){
  const n=Number((await h.resources.exec(pg,['psql','-X','-U','operator','-d','business','-At','-v','ON_ERROR_STOP=1'],{input:`WITH changed AS (UPDATE starter_tunnel_sessions SET expires_at=clock_timestamp()-interval '1 second' WHERE owner_id='${subject}' RETURNING 1) SELECT count(*) FROM changed;`})).toString().trim())
  assert.equal(n,2)
 }
-async function disableAccount(h){
- const auth=await operatorIdPRequest(h.resources,h.c.issuer,'/realms/master/protocol/openid-connect/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'password',client_id:'admin-cli',username:h.c.idpAdmin.username,password:h.c.idpAdmin.password}).toString()})
- assert.equal(auth.status,200)
- const target='/admin/realms/'+h.c.realm+'/users/'+h.c.people.alice.sub,headers={Authorization:'Bearer '+auth.body.access_token,'Content-Type':'application/json'}
- const current=await operatorIdPRequest(h.resources,h.c.issuer,target,{headers});assert.equal(current.status,200);assert.equal(current.body.id,h.c.people.alice.sub)
- const changed=await operatorIdPRequest(h.resources,h.c.issuer,target,{method:'PUT',headers,body:JSON.stringify({...current.body,enabled:false})});assert.equal(changed.status,204)
+async function disableAccount(h,admin){
+ const accountId=h.c.subjects.control.alice.slice(4)
+ const result=await admin.page.evaluate(async accountId=>{
+  const path='/api/starter/platform/accounts/'+accountId,r=await fetch(path);if(r.status!==200)return {stage:'read',status:r.status}
+  const body=await r.json(),changed=await fetch(path,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:false,version:body.data.version,reason:'Explicit local account revocation acceptance'})});return {stage:'apply',status:changed.status}
+ },accountId)
+ assert.deepEqual(result,{stage:'apply',status:200})
 }
 
 export async function liveRevocation(h,mode){
  assert.ok(Object.hasOwn(modes,mode))
  let admin,restore
  try{
-  if(['role','membership'].includes(mode))admin=await administrator(h)
+  if(['role','membership','account'].includes(mode))admin=await administrator(h,mode==='account'?'operator':'governor')
   await h.startStreams()
   for(const {page}of h.streams){
    await page.evaluate(()=>{const s=window.tunnelStreams;s.ws.addEventListener('close',()=>{s.wsClosedAt=Date.now()},{once:true});const previous=s.sse.onerror;s.sse.onerror=()=>{previous();if(!s.sseClosedAt){s.sseClosedAt=Date.now();s.sse.close()}}})
@@ -67,7 +58,7 @@ export async function liveRevocation(h,mode){
   switch(mode){
    case 'role':assert.deepEqual(await role(admin,true),{stage:'apply',status:200});restore=async()=>assert.deepEqual(await role(admin,false),{stage:'apply',status:200});break
    case 'membership':assert.deepEqual(await membership(admin,h.c.subjects.control.alice),{stage:'apply',status:200});break
-   case 'account':await disableAccount(h);break
+   case 'account':await disableAccount(h,admin);break
    case 'logout':assert.equal(await h.page.evaluate(async()=>{const r=await fetch('/api/starter/auth/logout',{method:'POST'});return r.status}),200);break
    case 'expiry':await expire(h);break
    case 'database':{

@@ -13,12 +13,12 @@ Cookie 按 hostname 隔离，换端口不构成隔离；中控与应用不能共
 
 ## 控制台身份 Cookie profile 的切换
 
-受信任 runtime 的有限 control profile 使用 `__Host-starter_control_session` 和
+受信任 runtime 的有限 control profile 使用 `__Host-starter_control_oidc` 和
 `__Host-starter_control_oidc_flow`（development 去掉 `__Host-`）。边缘 Starter
 保留标准 session/flow 名，网关使用独立保留名。profile 不从客户端选择。
-标准 profile 名称和原 hash 保持兼容；control 的 hash 加域前缀，改名旧 cookie/flow
-不能跨 profile 使用。已知但不属于当前 profile 的外部 session cookie 返回认证失败，
-不会回退到有效本地 JWT。这是对新增保留名的明确拒绝边界。
+标准与控制面分别使用主线固定 Cookie 名，数据库 session/flow 记录同时保存固定
+auth_profile。改名 Cookie/flow 不能跨 profile 使用。已知但不属于当前 profile 的
+外部 session cookie 返回认证失败，不会回退到有效本地 opaque session。这是对新增保留名的明确拒绝边界。
 
 每次启用/停用 control profile **之前**，操作本部署专用数据库，不操作边缘或其他任务：
 
@@ -31,12 +31,12 @@ Cookie 按 hostname 隔离，换端口不构成隔离；中控与应用不能共
    ```
 
 3. 检查结构化 revokedSessions/revokedFlows/auditId 和 gateway 结果。该命令在同一事务内删除
-   两个 profile 的所有本地 OIDC session、pending flow、隧道 entry 票据与网关 session
-   （包括本地 JWT 的加密引用）并写审计；任一步失败全部回滚。
+   所有本地 opaque/password_change/OIDC session、两个 profile 的 pending login/link flow、
+   未使用 provider check、隧道 entry 票据与网关 session 并写审计；任一步失败全部回滚。
    不删除外部绑定、账号、本地角色或 membership，不结束 IdP 的全局 SSO。
    设备、凭据与站点数据保留。运行命令前需已离线安装本版本迁移。
-4. 再切换 profile 并重启。登录/回调/退出入口清理实际存在的 inactive profile
-   session/flow Cookie；旧会话与在途 flow 必须重新登录，不能继续或通过改名恢复。
+4. 再切换 profile 并重启。显式新 SSO 登录/成功回调，以及拒绝跨 profile 的退出请求，
+   清理实际存在的 inactive profile session/flow Cookie；旧会话与在途 flow 必须重新登录，不能继续或通过改名恢复。
 5. 恢复备份使用下节独立的 `tunnel-restore-reset`，连同设备与注册材料一起失效；不要仅清用户会话后就启用恢复目标。
 
 `-ack-stopped` 是 operator 对停机事实的明确确认，不是进程探测。DB table lock 只能
@@ -53,8 +53,10 @@ Agent 不要求安装中控、数据库或 Vue。先校验整个发布清单，�
 1. 按 `tunnel-control.example.json` 修改中控的受信任配置，设置
    `STARTER_TUNNEL_CONFIG=/private/tunnel-control.json`。控制台公网 base 必须等于
    `STARTER_PUBLIC_URL`，应用主机名必须不同且证书正常。设备独立凭据不使用用户 token。
-2. 中控单独配置 OIDC client 与本地绑定/角色。设置独立随机32字节 base64 的
-   `STARTER_TUNNEL_SESSION_KEY`（secret 环境，不写 JSON）。仅启用时需要。
+2. 中控采用主线 local/mixed/oidc 身份治理：OIDC 提供方由在线检测及保存流程配置，
+   使用与边缘独立的 client、公网 callback、数据库、provider-secret/session vault key。
+   JIT 只创建裸账号，租户成员和逐 key 的 own/tenant 角色须显式治理；没有 Manager/profile
+   或旧 membership 数据范围兼容。网关只保留可信内部 session hash，不保存原 token。
    按显式离线迁移和 `tunnel-grants.sql` 授权，不扩默认 runtime grants。
 3. 每个边缘将 `tunnel-edge.example.json` 复制到本机，修改真实 controlURL、有限
    CIDR/host/ports；HTTPS 目标使用其内网证书名，正常验证 CA/SNI。公网 Host/Origin
@@ -72,7 +74,8 @@ Agent 不要求安装中控、数据库或 Vue。先校验整个发布清单，�
    轮换后先停旧 Agent、用新材料在新的私有路径注册，再显式更新 credentialFile
    并重启；撤销后的旧代次拒绝重连。Agent 自主出站 WSS，不开放公网入站。
 6. 边缘 Starter 使用自己的数据库、OIDC client、准确公网回调/Origin 与精确 issuer/sub
-   本地绑定。中控 connect 不授边缘业务权限；不按 email/username 或外部 role 自动绑定。
+   身份治理。默认 JIT 仅按验证后的精确 issuer/sub 创建裸账号，不授予租户权限；
+   中控 connect 不授边缘业务权限，不按 email/username 或外部 role 自动绑定。
 
 `Dockerfile.edge` 可在同一发布目录构建独立 scratch 镜像；私有 CA/配置与凭据由
 只读/可写的精确挂载提供。边缘仅需到中控和 IdP 的出站路由；不能用任意 IdP 反代
@@ -109,16 +112,18 @@ starterctl tunnel-restore-reset -driver pgsql -ack-stopped
 ```
 
 这与 profile 切换的 `identity-sessions-reset` 是不同命令。恢复命令在同一事务
-失效两个 profile 的 OIDC session/flow、全部 launch/gateway session、未删除
+失效全部本地/password_change/OIDC session、两个 profile 的 login/link flow、
+provider check、全部 launch/gateway session、未删除
 设备的运行凭据和注册材料，递增设备 generation/version，写三类审计。
 只输出行数与审计 ID；任何子步骤、计数溢出或审计失败均回滚。站点、应用、
 设备 ID、tenant/owner、目标与启停标记保留；不改 schema/default grants，
 不在启动/HTTP 自动执行，不接受 tenant/subject 等容易误解为范围的额外参数。
 
-还须在部署 secret 管理中更换 `STARTER_JWT_KEY`，防止恢复点之后的本地 JWT
-撤销记录丢失导致旧签名重新有效。数据库备份不能推断备份点之后的账号、
-绑定、role/membership 撤权；启用前按独立批准的最新账号/授权计划核对这些状态，
-不按邮箱或 IdP 角色自动补绑定。恢复命令不结束 IdP 的全局 SSO，也不代替该核对。
+不再采用本地 JWT 或依赖换签名 key 隔离旧会话。必须保留 provider-secret vault key 的
+可解密性；如独立轮换，按主线受控迁移流程重新加密，不能盲换 key 破坏提供方配置。
+数据库备份不能推断备份点之后的账号、外部身份、角色和成员撤权；启用前按独立批准的
+最新账号/授权计划核对这些状态，不按邮箱或 IdP 角色自动补绑定。恢复命令不结束
+IdP 的全局 SSO，也不代替该核对。
 
 核对成功后再配置、启用新中控；旧设备文件不能重连。每个设备须经有独立
 credential 权限的用户读取新版本、显式轮换并用新私有路径注册，清理旧材料。
@@ -136,7 +141,7 @@ node scripts/verify-tunnel-restore.mjs --artifact /absolute/release/manifest.jso
 迁移 checksum，再执行实际 release `starterctl tunnel-restore-reset`。
 恢复 oracle 使用受控签名 OIDC provider 检验标准/中控两种 session、flow 与
 可信 handle 的旧值拒绝；它不是新增真实 Keycloak 验收。实际 release starterd
-另验证旧 JWT 在新 signing key 下401、新 JWT200、默认关闭无机器入口且数据
+另验证旧 opaque 本地会话401、新批准本地会话200、默认关闭无机器入口且数据
 保留；显式重新批准后真 TLS/WSS 注册与 HTTP 访问仍可运行。真实 Keycloak、
 两个隔离边缘、容量及完整 required CI 分别报告，不能互相替代。
 
@@ -144,3 +149,17 @@ node scripts/verify-tunnel-restore.mjs --artifact /absolute/release/manifest.jso
 包含白名单结构化摘要。`testExit`、产品断言和逐资源 cleanup 状态独立，不用
 清理成功掩盖产品失败。CI 同时保留 push 与 PR 两个事件的必需运行，不主动
 取消尚未完成的旧运行。
+
+## 主线身份与撤权时效
+
+人类 API 和网关可信内部引用调用同一 canonical passwordauth/oidcauth 路径，保留
+实时账号/提供方状态、introspection 或短会话 refresh/CAS。网关引用的固定外层截止
+使用 session 的 absoluteExpiresAt，不把可续期的短 TTL 当成固定会话寿命。
+本地账号、租户/成员、角色/分配和 provider 停用以及退出仍按原 live lease 检查及时生效。
+支持 introspection 的提供方每次按主线验证；仅 refresh 的提供方可能直到短会话到期
+续期时才观察远端撤权，不能对这类远端变更承诺10秒。失败或不确定续期按主线拒绝，
+不回退旧身份。正式 Keycloak fixture 的 introspection 前提须由实际配置证明。
+
+本轮基线包含主线0012/0013，隧道原 SQL 字节移到0014，0015显式清除并重建临时
+网关信任记录以采用 opaque 会话类型，0016追加固定 OIDC profile 字段。旧身份数据库
+不受兼容迁移支持；按主线新 lineage 使用全新可丢弃开发库，不对旧任务数据库自动改写。

@@ -11,10 +11,8 @@ import (
 )
 
 func (r *Runtime) registerStarter(engine *gin.Engine, businessRoutes []routecontract.Route) error {
-	auth, admin, providers, e := r.identityServices()
-	if e != nil {
-		return e
-	}
+	auth, admin, providers := r.identity.auth, r.identity.admin, r.identity.providers
+
 	auth.Register(engine.Group(r.Config.System.RouterPrefix))
 	group := engine.Group(r.Config.System.RouterPrefix + "/starter")
 	group.Use(auth.Authentication(false))
@@ -29,6 +27,9 @@ func (r *Runtime) registerStarter(engine *gin.Engine, businessRoutes []routecont
 		enabled = append(enabled, "attachments")
 	}
 	enabled = append(enabled, r.Config.Starter.Modules...)
+	if r.Tunnel != nil {
+		enabled = append(enabled, "tunnel")
+	}
 	identityhttp.Register(group, admin, providers, identityhttp.NewLimiter(2*time.Second, 15).Middleware(), enabled, r.Log)
 	group.GET("/me", func(c *gin.Context) {
 		v, e := admin.Self(c.Request.Context())

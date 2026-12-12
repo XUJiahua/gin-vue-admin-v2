@@ -46,9 +46,9 @@ type Manifest struct {
 func Tunnel() Manifest {
 	return Manifest{
 		Format: Format, ID: "tunnel", Version: "1.0.0", BaseVersion: "1.0.0",
-		Dependencies: []string{"access", "externalauth", "audit"},
+		Dependencies: []string{"access", "identitystore", "passwordauth", "oidcauth", "audit"},
 		Entries:      []Entry{{"authenticated", "management"}, {"machine", "enroll"}, {"machine", "connect"}, {"virtualhost", "gateway"}},
-		Secrets:      []string{"STARTER_TUNNEL_SESSION_KEY"},
+		Secrets:      []string{},
 		Workers:      []string{"leases", "sessions", "status"},
 		Budget:       Budget{Edges: 2, Streams: 16, StreamsPerEdge: 8, BodyBytes: 32 << 20, HeaderBytes: 64 << 10, BufferBytesPerStream: 1 << 20, LeaseSeconds: 10, PendingRequests: 16, AdmissionMilliseconds: 2000},
 	}

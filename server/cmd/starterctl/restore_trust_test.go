@@ -42,9 +42,7 @@ func TestOfflineRestoredTrustCommandIsAtomicAndRequiresStoppedAcknowledgement(t 
 	if e = db.Create(&agent).Error; e != nil {
 		t.Fatal("agent fixture failed")
 	}
-	if e = db.Exec("INSERT INTO starter_oidc_sessions(token_hash,provider_id,binding_id,binding_generation,access_cipher,expires_at) VALUES(?,?,?,?,?,?)", strings.Repeat("a", 64), "fixture", "fixture", 1, "fixture-cipher", now.Add(time.Hour)).Error; e != nil {
-		t.Fatal("session fixture failed")
-	}
+	seedResetIdentity(t, db)
 	oldArgs, oldOut := os.Args, os.Stdout
 	t.Cleanup(func() { os.Args = oldArgs; os.Stdout = oldOut })
 	output, e := os.Create(filepath.Join(root, "report.json"))
@@ -63,7 +61,7 @@ func TestOfflineRestoredTrustCommandIsAtomicAndRequiresStoppedAcknowledgement(t 
 	unchanged := func() {
 		var count int64
 		var row tunnel.Agent
-		if db.Table("starter_oidc_sessions").Count(&count).Error != nil || count != 1 || db.Where("id=?", agent.ID).Take(&row).Error != nil || row.Generation != 2 || row.Version != 3 || row.CredentialHash == "" {
+		if db.Table("starter_sessions").Count(&count).Error != nil || count != 3 || db.Where("id=?", agent.ID).Take(&row).Error != nil || row.Generation != 2 || row.Version != 3 || row.CredentialHash == "" {
 			t.Fatal("failed quarantine partially committed")
 		}
 	}
@@ -94,7 +92,7 @@ func TestOfflineRestoredTrustCommandIsAtomicAndRequiresStoppedAcknowledgement(t 
 		t.Fatal("report seek failed")
 	}
 	var report restoreTrustReport
-	if e = json.NewDecoder(output).Decode(&report); e != nil || report.Format != "starter-tunnel-restore-reset/v1" || report.Identity.Sessions != 1 || report.Devices.Agents != 1 || report.Devices.Credentials != 1 || report.Devices.AuditID == "" {
+	if e = json.NewDecoder(output).Decode(&report); e != nil || report.Format != "starter-tunnel-restore-reset/v1" || report.Identity.Sessions != 3 || report.Devices.Agents != 1 || report.Devices.Credentials != 1 || report.Devices.AuditID == "" {
 		t.Fatal("structured restore reset report incomplete")
 	}
 	var after tunnel.Agent

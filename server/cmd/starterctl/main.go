@@ -23,10 +23,14 @@ import (
 )
 
 func run() error {
+	if len(os.Args) >= 2 && os.Args[1] == "advanced-check" {
+		return checkAdvanced(os.Args[2:], os.Stdout)
+	}
 	if len(os.Args) < 2 {
 		return fmt.Errorf("usage: starterctl init|audit-read|install|migrate|check|attachment-import-check|attachment-import-apply|customer-import-scan|customer-import-check|customer-import-apply -driver pgsql|sqlite (DSN from STARTER_DATABASE_DSN)")
 	}
 	flags := flag.NewFlagSet("starterctl", flag.ContinueOnError)
+	ackStopped := flags.Bool("ack-stopped", false, "acknowledge all deployment HTTP processes stopped before offline trust reset")
 	initUsername := flags.String("username", "", "first platform administrator local username (init only)")
 	initName := flags.String("display-name", "", "first platform administrator display name (init only)")
 	initEmail := flags.String("email", "", "optional first platform administrator display email (init only)")
@@ -45,13 +49,25 @@ func run() error {
 	}
 	command := os.Args[1]
 	switch command {
-	case "init", "install", "migrate", "check", "audit-read", "attachment-import-check", "attachment-import-apply", "customer-import-scan", "customer-import-check", "customer-import-apply":
+	case "identity-sessions-reset", "tunnel-restore-reset", "init", "install", "migrate", "check", "audit-read", "attachment-import-check", "attachment-import-apply", "customer-import-scan", "customer-import-check", "customer-import-apply":
 	default:
 		return fmt.Errorf("unknown or retired command; manage accounts, tenants and roles in the platform UI")
 	}
 
 	if flags.NArg() != 0 {
 		return fmt.Errorf("unexpected arguments")
+	}
+
+	if command == "identity-sessions-reset" || command == "tunnel-restore-reset" {
+		valid := true
+		flags.Visit(func(f *flag.Flag) {
+			if f.Name != "driver" && f.Name != "ack-stopped" {
+				valid = false
+			}
+		})
+		if !valid || !*ackStopped {
+			return fmt.Errorf("offline trust reset accepts only -driver and requires -ack-stopped after stopping deployment processes")
+		}
 	}
 
 	dsn := os.Getenv("STARTER_DATABASE_DSN")
@@ -80,6 +96,24 @@ func run() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	switch command {
+	case "tunnel-restore-reset":
+		if e := migrate.Check(ctx, db); e != nil {
+			return e
+		}
+		report, e := resetRestoredTrust(ctx, db, *ackStopped)
+		if e != nil {
+			return fmt.Errorf("restored tunnel trust reset failed")
+		}
+		return json.NewEncoder(os.Stdout).Encode(report)
+	case "identity-sessions-reset":
+		if e := migrate.Check(ctx, db); e != nil {
+			return e
+		}
+		report, e := resetDeploymentSessions(ctx, db, *ackStopped)
+		if e != nil {
+			return fmt.Errorf("identity session reset failed")
+		}
+		return json.NewEncoder(os.Stdout).Encode(report)
 	case "init":
 		if err := migrate.Check(ctx, db); err != nil {
 			return err
@@ -144,7 +178,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	if len(os.Args) > 1 && (os.Args[1] == "init" || os.Args[1] == "audit-read" || os.Args[1] == "attachment-import-check" || os.Args[1] == "attachment-import-apply" || os.Args[1] == "customer-import-scan" || os.Args[1] == "customer-import-check" || os.Args[1] == "customer-import-apply") {
+	if len(os.Args) > 1 && (os.Args[1] == "advanced-check" || os.Args[1] == "identity-sessions-reset" || os.Args[1] == "tunnel-restore-reset" || os.Args[1] == "init" || os.Args[1] == "audit-read" || os.Args[1] == "attachment-import-check" || os.Args[1] == "attachment-import-apply" || os.Args[1] == "customer-import-scan" || os.Args[1] == "customer-import-check" || os.Args[1] == "customer-import-apply") {
 		return
 	}
 	fmt.Println("starter operation completed")

@@ -37,7 +37,7 @@ try{
  await write(context,{source:{...source.dataset,instanceId:source.instanceId},target:{...target.dataset,instanceId:target.instanceId},directory,starterctl:releasePath(artifact,'starterctl'),sourceCommit:artifact.source.commit,buildId:artifact.buildId,sourceHash:artifact.source.sourceHash,starterdSHA256:artifact.manifest.files.starterd})
  await verifyFrozen(worktree,artifact.source)
  try{
-  const result=await run('go',['test','-json','-race','-count=1','./internal/starter/externalauth','-run','^TestDedicatedPostgresWholeRestoreQuarantinesTrust$'],{cwd:join(worktree,'server'),env:{...process.env,STARTER_TEST_POSTGRES_DSN:'',STARTER_TEST_TUNNEL_RESTORE_CONTEXT:context}})
+  const result=await run('go',['test','-json','-race','-count=1','./internal/starter/oidcauth','-run','^TestDedicatedPostgresWholeRestoreQuarantinesTrust$'],{cwd:join(worktree,'server'),env:{...process.env,STARTER_TEST_POSTGRES_DSN:'',STARTER_TEST_TUNNEL_RESTORE_CONTEXT:context}})
   await fs.writeFile(join(directory,'go-raw.jsonl'),result,{mode:0o600,flag:'wx'});summary.testExit=0;summary.rawSHA256=hash(result)
  }catch(e){const raw=Buffer.concat([e.stdout||Buffer.alloc(0),Buffer.from(String(e.cause||''))]);await fs.writeFile(join(directory,'go-raw.jsonl'),raw,{mode:0o600,flag:'wx'});summary.testExit=e.exitCode??null;summary.rawSHA256=hash(raw);throw e}
  const events=(await fs.readFile(join(directory,'go-raw.jsonl'),'utf8')).trim().split('\n').flatMap(line=>{try{return [JSON.parse(line)]}catch{return []}})

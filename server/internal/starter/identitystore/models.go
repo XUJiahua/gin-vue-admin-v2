@@ -191,6 +191,7 @@ type ExternalIdentity struct {
 func (ExternalIdentity) TableName() string { return "starter_external_identities" }
 
 type Session struct {
+	AuthProfile          string     `json:"-" gorm:"default:standard"`
 	TokenHash            string     `json:"-" gorm:"primaryKey"`
 	AccountID            string     `json:"-"`
 	Kind                 string     `json:"kind"`
@@ -213,6 +214,7 @@ type Session struct {
 func (Session) TableName() string { return "starter_sessions" }
 
 type Flow struct {
+	AuthProfile                string `gorm:"default:standard"`
 	StateHash                  string `gorm:"primaryKey"`
 	ProviderID                 string
 	ProviderVersion            int64

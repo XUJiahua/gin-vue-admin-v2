@@ -132,7 +132,7 @@ func (c *requestConn) Close() error {
 }
 func reservedCookie(name string) bool {
 	switch name {
-	case "__Host-starter_control_session", "starter_control_session", "__Host-starter_control_oidc_flow", "starter_control_oidc_flow", "__Host-starter_gateway", "starter_gateway", "x-token":
+	case "__Host-starter_control_oidc", "starter_control_oidc", "__Host-starter_control_oidc_flow", "starter_control_oidc_flow", "__Host-starter_gateway", "starter_gateway", "x-token":
 		return true
 	}
 	return false
