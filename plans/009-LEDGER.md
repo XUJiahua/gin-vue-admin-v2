@@ -2695,3 +2695,12 @@ that overly broad custom wait with native scrollIntoViewIfNeeded on both real
 drawers, which checks stable geometry before the existing keyboard action.
 No promise rejection is swallowed; the custom promise mechanism is removed.
 All initial/post-wait ID/description/zero-mutation and real selection checks stay.
+
+
+2026-12-12: Before latest-main rebase, fixed main39ea2963 and tunnel ef6a793f.
+Static analysis shows an identity-contract replacement, not a UI-only merge.
+The user explicitly chose new main account/tenant/member/role/assignment semantics
+without legacy compatibility, and capability-specific OIDC remote revocation.
+MI01-MI09 scope/schema/permission/verification recorded inDECISIONS before work.
+Previous ef6 full/CI/32 acceptance remains historical; no new Source acceptance yet.
+No tests/services/resources started for this pre-rebase analysis.

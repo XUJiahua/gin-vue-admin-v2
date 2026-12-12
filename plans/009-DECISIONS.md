@@ -1853,3 +1853,73 @@ not a claim that every callback or CSS animation is finished. The documented
 contract is https://playwright.dev/docs/actionability (press has no Stable check;
 scrollIntoViewIfNeeded does). No added options/deadline/force/loop or services.
 41e failure remains as a test-readiness implementation failure, not CI causality.
+
+
+### 2026-12-12 latest-main identity integration (before rebase)
+
+Fixed inputs: tunnel ef6a793f7ce05bf4c8485ab965224c796bc8e66a;
+origin/main 39ea2963756c69dece55c9cc8b1ae2e79090074e; common ancestor
+eff01b57f6d4a77cf9a967d0da818e11fb1e15d5. Read-only merge preview finds
+55 shared changed paths and32 final-tree conflicts; actual rebase conflicts may differ.
+
+The user explicitly selects the new main identity model without legacy
+compatibility, and supports all current provider capabilities with honest remote
+revocation latency. This supersedes the old membership-range/Manager/profile/JWT
+assumptions in009 and older task instructions. Enabled membership remains required;
+platform assignments never confer tenant business access. Per-key role ranges,
+required-key intersection, tenant/owner filtering, versions and transactional audit
+remain. Do not restore deleted localauth/externalauth or retire-guard exceptions.
+
+Scope: rebase the feature branch onto the fixed main, preserving a recovery ref;
+adapt the trusted gateway authentication interface to verified opaque local/OIDC
+session references; use the new identity services for each live check, including
+refresh/introspection as appropriate. Keep control/gateway/edge cookies isolated.
+The transport, device generations, registration and target policy remain separate
+from human identity. Do not infer cancellation causes or resume interrupted probes.
+
+Permissions: tenant membership+declared per-key ranges control sites/agents/apps;
+connect remains distinct from read/manage. Fixed tenant owner role gets only
+explicit installed catalog keys; no wildcard/admin shortcut or ambient role grant.
+JIT creates bare accounts only. Providers/roles/member governance follows main.
+No automatic old account/tenant/owner mapping or migration of old preview data.
+
+Schema impact: main0012_identity_tenancy and0013_provider_renewal_observation
+remain byte-identical. The unpublished tunnel0012 must move to a free later
+sequence. Preserve existing committed SQL checksums; any human-session storage
+constraint change uses a separately reviewed appended migration. Update catalog,
+minimum grants and complete restore inventory from the actual current stores;
+never retain a fictional29-table denominator or bypass nonempty replacement guard.
+Restore must quarantine all restored local/OIDC/gateway/machine trust before use;
+new main encryption/session keys replace old JWT-key-specific assumptions.
+
+Exclusions: no old-identity compatibility layer, data adoption/drop of existing
+operator databases, protocol/budget/retry changes, new agent/control platform,
+old resource cleanup, deployment or main push. Existing previews/evidence retain
+original Source/Build. Rebased Source needs its own acceptance.
+
+Numbered integration acceptance:
+MI01 fixed-main ancestor, feature/worktree isolated, recovery ref, no source drift.
+MI02 default-off preserves main routes/readiness and no tunnel worker/secret need.
+MI03 local opaque and all supportedOIDC modes verify through canonical live services;
+invalid/oldJWT/cross-host credentials fail, no external-cookie fallback.
+MI04 enabled membership, role/assignment changes, tenant/account/provider disable
+and logout stop affected access; tenant/owner/connect/transaction invariants hold.
+MI05 local governance revocation keeps original bounded detection. Remote IdP
+revocation follows introspection or short-session/refresh capability; no universal
+10-second remote guarantee for providers without introspection. Local provider
+and account disable are still immediate DB facts checked by tunnel revalidation.
+MI06 mainSQL immutable, unique migration sequences, fresh install/catalog/minimum
+DML and independent whole restore/quarantine tested against current schema.
+MI07 capabilitiesv4/spaces/new login/no-tenant flow and UI draft/keyboard/material
+handling preserve authorization and original13 identities; no weakened assertions.
+MI08 keyless full CI/partial-diagnostic guard and sanitized failure summaries stay;
+tunnel job/receipt/minimum/restore/nested/provenance/cleanup remain required.
+MI09 clean final candidate full verify plus applicable PG/Keycloak/strictTLS,
+tunnel13/current artifact visual and independent source review; historical green
+is not relabelled. Record command-level versus direct-case evidence separately.
+
+Verification sequence: development syntax/retired-contract/compiler and focused
+identity/gateway/grants/migration/browser checks first; freeze once integration
+converges, then bash scripts/verify.sh with dedicated PG and appropriate specialist
+commands/current CI. Mixed auth/schema/runtime/runner impact requires full local
+acceptance. Do not start full gates while replaying historical commits.
