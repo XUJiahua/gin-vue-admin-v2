@@ -8,7 +8,7 @@ test('tunnel readonly independent connect and no membership or platform bypass',
  const harness=await TunnelBrowser.connect(target,playwright.chromium,dirname(process.env.STARTER_E2E_TARGET))
  harness.caseKey='permissions'
  let status='failed'
- try{await harness.login();await harness.seedEdges();await harness.permissions();status='passed'}
+ try{await harness.login();await harness.seedEdges();await harness.isolation();await harness.permissions();status='passed'}
  finally{await harness.report(status);await harness.close()}
 })
 

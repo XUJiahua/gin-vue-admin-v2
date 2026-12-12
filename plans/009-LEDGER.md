@@ -2867,3 +2867,8 @@ not Keycloak/authentication. Local login had omitted the1440x1000 viewport setup
 previously hidden inside enterTunnelLogin. Restore that identical explicit test
 viewport in the local adapter only; rerun the affected original case. No product
 layout, deadline, auth or permission change. Previous0case origins error retained.
+
+The dependency survey also found that actual NIC/direct-access isolation lived
+only inside cold OIDC. Add it to the core permissions case too; keep all original
+isolation checks and make only the IdP positive depend on its actual presence.
+The completed28f build is retained but not used as evidence for this later delta.

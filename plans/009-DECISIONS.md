@@ -2112,3 +2112,8 @@ Verification: affected Node profile/setup/mount/receipt/CI tests; Go fixture uni
 checks; original targeted core permissions and OIDC cold; clean-candidate full
 verify plus applicable PG and both production suites, source review and normal CI.
 Keep all prior failed runs and source-specific evidence unchanged.
+
+Core isolation is exercised explicitly in its permissions case; its real NIC,
+direct-access rejection, own target/control positives remain. Only the IdP endpoint
+positive is conditional on the OIDC fixture actually owning that component. Core
+network isolation is not available solely as a side effect of the OIDC cold case.
