@@ -2790,3 +2790,30 @@ arrow restored by rebase; restore main's selector, preserving behavior assertion
 Public owned ZIP16602449322 SHA bcbb204cc42bfe84e48c111978856c08b2a9ef1ef268759f70101b851a5cdc4a
 verified. Provisioning CI line89 missing empty-state remains unexplained; current
 local same-source case passed. No readiness wait or product patch added on a guess.
+
+Latest main39 CI fa10:26jobs success/docs1skip/tunnel+gate failed. Formal13 has
+11passed/2failed/13cleanup success. Readonly first fails after click/page+POST200
+when destination navigation rejects; expiry fails in edge persona callback/public
+view preparation, before streams/expiry timing. Ordinary errors lack net code and
+specific wait type; failed persona's collected events were not copied to parent.
+No common cause or product behavior correction is proven.
+Retained-preview setup passed once13.842s. Fresh local same actualCI artifact
+Build14b438f0, empty subjects/new3PG/realm/browser, original login+seedEdges incl.
+prepareEdgePersonas passed once26.446s;5explicit JIT grants/2realWSS agents.
+All3owned contexts closed; exact new allocation destroyed/resources-removed and
+container/network selectors empty; all old previews retained. This is diagnostic
+common setup, not full13. Host resources and Node driver24.22.0 vsCI24.22.3 still
+differ; official Node archive transfer timed out and partial was not executed.
+NSS prerequisite was reverified through original preparer from this same task's
+signed public DATA; a prior empty incomplete own cache directory was archived,
+not a guard bypass. Add only MI12–15 reporting changes, retaining old failures.
+
+MI12–14 memory regression: unchanged old reporting implementation8pass/6fail
+of14/exit1; the same new test bytes after finite code/operation and collected-event
+propagation changes14/14/exit0. Actual old/new rawSHA respectively
+beb7ed431f2529e6a6b94e46bef184fdd82b117903a6e008b8b0e56a128bfd54 /
+fd024a4d6803a822a4dda2c2c3d4f07d0f35b8ba600990041cbce34dee492874.
+Only in-memory stubs/synthetic errors; no browser/socket/DB/network process.
+This validates privacy and reporting behavior, not a reproduction or repair of
+the two CI preparation failures. Existing15 reviewed Chromium codes plus closed
+target/unknown are observations only, never used for acceptance/control flow.

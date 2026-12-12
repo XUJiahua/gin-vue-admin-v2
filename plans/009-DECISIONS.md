@@ -2031,3 +2031,22 @@ CI48941509982 finite follow-up (main39 integration, test-only):
 - Provisioning's missing empty state at line89 remains UNKNOWN. The exact current
   case passes in local full verify; no product/router/test timing correction is
   justified solely from that remote assertion. Preserve the failed CI unchanged.
+
+CI48945066992 diagnosability follow-up after bounded local reproduction:
+- MI12: extend only existing finiteBrowserError with fixed operation and reviewed
+  browser-error-code enums, derived solely from the first bounded API error line.
+  Unknown values remain unknown; no raw message/URL/locator/body/header/identity
+  is serialized, no original error object or throw is changed.
+- MI13: persona failure propagates its already-collected existing HTTP events to
+  the parent report alongside attribution, before original context finally-close.
+  This is a point-in-time snapshot, not a promise that all observer jobs settled.
+  No added observer wait, new request, retry or deadline.
+- MI14: existing memory unit seam must prove code/operation distinction, unknown
+  and misleading-input redaction, target-closed without guessing its initiator,
+  original exception identity and event propagation through the actual helper.
+  Commands: node --test scripts/tunnel-attribution.test.mjs; node --check on the
+  two helpers and test; web lint:starter; fixed incremental two-axis review.
+- MI15: no permission/schema/production/browser-traffic/protocol/admission/resource
+  or case-identity change. After review use one normal stable feature push/current
+  workflow; never call the diagnostic addition a fix for either historical failure.
+  No repeated local preparation or full13/native/PG/preview/capacity required.

@@ -1,8 +1,17 @@
-// Acceptance-only observations. Never serialize browser URLs, titles or errors.
+// Acceptance-only observations. Never serialize browser URLs, titles or raw errors.
+const browserOperations=['page.goto','page.waitForURL','page.waitForEvent','locator.click','locator.waitFor','browserContext.waitForEvent']
+const browserErrorCodes=new Set(['ERR_ABORTED','ERR_CONNECTION_CLOSED','ERR_CONNECTION_RESET','ERR_CONNECTION_REFUSED','ERR_NAME_NOT_RESOLVED','ERR_TIMED_OUT','ERR_HTTP2_PROTOCOL_ERROR','ERR_SSL_PROTOCOL_ERROR','ERR_CERT_AUTHORITY_INVALID','ERR_CERT_COMMON_NAME_INVALID','ERR_CERT_DATE_INVALID','ERR_NETWORK_CHANGED','ERR_EMPTY_RESPONSE','ERR_HTTP_RESPONSE_CODE_FAILURE','ERR_TOO_MANY_REDIRECTS'])
 export function finiteBrowserError(error){
  const name=['TimeoutError','AssertionError','TypeError','SyntaxError','ReferenceError','Error'].includes(error?.name)?error.name:'other'
  const locations=[...String(error?.stack||'').matchAll(/\b(tunnel-browser\.mjs|tunnel-attribution\.mjs|tunnel-attribution\.spec\.js|application\.spec\.js|tunnel\.spec\.js):(\d+):(\d+)/g)].slice(0,8).map(([,file,line,column])=>({file,line:Number(line),column:Number(column)}))
- return {name,locations}
+ // Only the bounded first API error line may identify an operation/code.
+ // Call logs, locator text, URLs and arbitrary future codes are never exported.
+ const first=typeof error?.message==='string'?error.message.slice(0,512).split(/\r?\n/,1)[0]:''
+ const operation=browserOperations.find(value=>first.startsWith(value+':'))||'unknown'
+ const detail=operation==='unknown'?'':first.slice(operation.length+1).trimStart()
+ const code=/^net::(ERR_[A-Z_]+)(?=\s|$)/.exec(detail)?.[1]
+ const browserErrorCode=browserErrorCodes.has(code)?code:detail.startsWith('Target page, context or browser has been closed')?'TARGET_CLOSED':'unknown'
+ return {name,locations,operation,browserErrorCode}
 }
 export function routeClass(hash){
  const path=String(hash).replace(/^#/,'').split('?')[0]

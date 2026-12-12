@@ -54,7 +54,7 @@ export async function prepareEdgePersonas(h){
   }catch(error){
    const phase=operator?.phase||'edge-persona-context'
    h.phase=phase
-   if(operator)h.attribution.push(...operator.attribution)
+   if(operator){h.attribution.push(...operator.attribution);(h.events||=[]).push(...operator.events)}
    h.attribution.push({case:h.caseKey||'tunnel',pageKey,phase,status:'rejected',at:Date.now(),error:h.recordFailure(error,pageKey,phase)})
    throw error
   }finally{await context.close()}

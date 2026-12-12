@@ -10,7 +10,7 @@ test('attribution excludes raw browser errors and routes while retaining source 
  const error=Error('synthetic-sensitive-value')
  error.stack='TypeError: synthetic-sensitive-value\n at https://host.invalid/?private=value\n at /task/scripts/runtime-env/tunnel-browser.mjs:100:30'
  const safe=finiteBrowserError(error)
- assert.deepEqual(safe,{name:'Error',locations:[{file:'tunnel-browser.mjs',line:100,column:30}]})
+ assert.deepEqual(safe,{name:'Error',locations:[{file:'tunnel-browser.mjs',line:100,column:30}],operation:'unknown',browserErrorCode:'unknown'})
  assert.equal(JSON.stringify(safe).includes('synthetic-sensitive-value'),false)
  for(const hash of ['#/starter/tunnel/sites/synthetic-id?secret=synthetic','#/starter/tunnel/sites/other'])assert.equal(routeClass(hash),'tunnel-site')
  assert.equal(routeClass('#/starter/projects?tenant=synthetic'),'projects')
@@ -110,4 +110,44 @@ test('successful controller login leaves caller phase and original identity proo
  assert.equal(h.lastLocalIdentity.subject,h.c.subjects.control.alice)
  assert.deepEqual(h.attribution,[])
  assert.deepEqual(h.privateFailures,[])
+})
+
+// These observations never change the thrown error or the underlying wait.
+test('finite navigation code and operation preserve the original rejection without private text',async()=>{
+ const sentinel=Error('page.waitForURL: net::ERR_ABORTED at https://private.invalid/?credential=hidden')
+ const originalMessage=sentinel.message,originalStack=sentinel.stack,row={}
+ const observed=await observedResult(Promise.reject(sentinel),row,'destination')
+ assert.equal(observed.error,sentinel);assert.equal(sentinel.message,originalMessage);assert.equal(sentinel.stack,originalStack)
+ assert.equal(row.destination.error.operation,'page.waitForURL')
+ assert.equal(row.destination.error.browserErrorCode,'ERR_ABORTED')
+ assert.doesNotMatch(JSON.stringify(row),/private|credential|hidden|https:/)
+})
+test('URL wait and public view wait timeouts retain distinct API names without locators',()=>{
+ for(const operation of ['page.waitForURL','locator.waitFor']){
+  const error=Error(operation+': Timeout 10000ms exceeded.\nCall log: secret locator at https://private.invalid/?net::ERR_ABORTED');error.name='TimeoutError'
+  const safe=finiteBrowserError(error)
+  assert.equal(safe.name,'TimeoutError');assert.equal(safe.operation,operation);assert.equal(safe.browserErrorCode,'unknown')
+  assert.doesNotMatch(JSON.stringify(safe),/secret|private|Call log|https:/)
+ }
+})
+test('misleading, unknown or later-line error text never becomes an unbounded browser code',()=>{
+ for(const message of ['https://private.invalid/?error=net::ERR_ABORTED','ordinary remote body net::ERR_ABORTED','page.waitForURL: net::ERR_UNREVIEWED_CODE','page.waitForURL: ordinary body\nnet::ERR_ABORTED']){
+  const safe=finiteBrowserError(Error(message));assert.equal(safe.browserErrorCode,'unknown')
+  assert.equal(safe.operation,message.startsWith('page.waitForURL:')?'page.waitForURL':'unknown')
+  assert.doesNotMatch(JSON.stringify(safe),/private|ordinary|UNREVIEWED|https:/)
+ }
+})
+test('closed target is a fixed browser observation without an inferred initiator',()=>{
+ const safe=finiteBrowserError(Error('page.waitForURL: Target page, context or browser has been closed'))
+ assert.equal(safe.operation,'page.waitForURL');assert.equal(safe.browserErrorCode,'TARGET_CLOSED')
+ assert.equal(finiteBrowserError(Error('remote body Target page, context or browser has been closed')).browserErrorCode,'unknown')
+ assert.equal(Object.hasOwn(safe,'initiator'),false)
+})
+test('actual persona catch preserves already-collected HTTP events before owned close',async()=>{
+ const sentinel=Error('synthetic-private-persona'),{h,closed}=loginPhaseHarness()
+ const event={key:'a',kind:'http',path:'/assets/fixture.js',status:503,gatewayCode:'proxy_cancelled'}
+ h.events=[];h.login=async function(){this.events.push(event);throw sentinel}
+ await assert.rejects(prepareEdgePersonas(h),error=>error===sentinel)
+ assert.equal(closed(),true);assert.deepEqual(h.events,[event])
+ assert.equal(JSON.stringify(h.attribution).includes(sentinel.message),false)
 })
