@@ -1,0 +1,201 @@
+package tunnel
+
+import (
+	"context"
+	"errors"
+	"regexp"
+	"strings"
+
+	"gorm.io/gorm"
+)
+
+var ErrSchema = errors.New("tunnel offline schema/grants check failed")
+var schemaColumns = map[string][]string{
+	"starter_tunnel_sites":        {"id", "tenant_id", "owner_id", "title", "enabled", "deleted", "version", "created_at", "updated_at"},
+	"starter_tunnel_agents":       {"id", "tenant_id", "owner_id", "site_id", "title", "enabled", "deleted", "generation", "credential_hash", "version", "created_at", "updated_at"},
+	"starter_tunnel_applications": {"id", "tenant_id", "owner_id", "site_id", "title", "public_host", "public_hostname", "target_url", "enabled", "deleted", "version", "created_at", "updated_at"},
+	"starter_tunnel_enrollments":  {"token_hash", "tenant_id", "owner_id", "site_id", "agent_id", "generation", "consumed", "expires_at", "created_at"},
+	"starter_tunnel_tickets":      {"token_hash", "tenant_id", "owner_id", "application_id", "application_version", "public_host", "session_kind", "session_reference", "session_cipher", "session_expires_at", "consumed", "expires_at", "created_at"},
+	"starter_tunnel_sessions":     {"token_hash", "tenant_id", "owner_id", "application_id", "application_version", "public_host", "session_kind", "session_reference", "session_cipher", "session_expires_at", "expires_at", "created_at"},
+}
+
+type indexExpectation struct {
+	table, keys, predicate string
+	unique                 bool
+}
+
+var schemaIndexes = map[string]indexExpectation{
+	"starter_tunnel_sites_scope":     {"starter_tunnel_sites", "tenant_id,owner_id,id", "", false},
+	"starter_tunnel_agents_scope":    {"starter_tunnel_agents", "tenant_id,owner_id,id", "", false},
+	"starter_tunnel_apps_scope":      {"starter_tunnel_applications", "tenant_id,owner_id,id", "", false},
+	"starter_tunnel_active_agent":    {"starter_tunnel_agents", "site_id", "deleted=false", true},
+	"starter_tunnel_public_hostname": {"starter_tunnel_applications", "public_hostname", "deleted=false", true},
+	"starter_tunnel_credential":      {"starter_tunnel_agents", "credential_hash", "credential_hash<>''anddeleted=false", true},
+}
+
+// CheckSchema is read-only and called only by explicit enabled-module wiring.
+// Disabled base startup needs neither these table grants nor device secrets.
+func CheckSchema(ctx context.Context, db *gorm.DB) error {
+	if db == nil {
+		return ErrSchema
+	}
+	if db.Dialector.Name() == "postgres" {
+		var allowed bool
+		if e := db.WithContext(ctx).Raw("SELECT has_function_privilege(current_user, ?, 'EXECUTE')", quotaLockFunction).Scan(&allowed).Error; e != nil || !allowed {
+			return ErrSchema
+		}
+	}
+	for table, columns := range schemaColumns {
+		if db.Dialector.Name() == "postgres" {
+			privileges := []string{"SELECT", "INSERT", "UPDATE"}
+			switch table {
+			case "starter_tunnel_enrollments", "starter_tunnel_tickets", "starter_tunnel_sessions":
+				privileges = append(privileges, "DELETE")
+			}
+			// PostgreSQL comma privilege lists mean ANY privilege, not ALL. Check each.
+			for _, privilege := range privileges {
+				var allowed bool
+				if e := db.WithContext(ctx).Raw("SELECT has_table_privilege(current_user, CAST(? AS regclass), ?)", table, privilege).Scan(&allowed).Error; e != nil || !allowed {
+					return ErrSchema
+				}
+			}
+		}
+		rows, e := db.WithContext(ctx).Raw("SELECT " + strings.Join(columns, ",") + " FROM " + table + " LIMIT 0").Rows()
+		if e != nil {
+			return ErrSchema
+		}
+		rows.Close()
+	}
+	for name, want := range schemaIndexes {
+		if !checkIndex(ctx, db, name, want) {
+			return ErrSchema
+		}
+	}
+	return nil
+}
+
+// Only normalize the finite predicates emitted by this migration, not arbitrary
+// SQL. Any extra condition/operator/expression is an exact-comparison failure.
+var indexWhere = regexp.MustCompile(`(?i)\bWHERE\b`)
+
+func normalizedPredicate(s string) string {
+	var out strings.Builder
+	var quote byte
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if quote != 0 {
+			out.WriteByte(c)
+			if c == quote {
+				if i+1 < len(s) && s[i+1] == quote {
+					i++
+					out.WriteByte(s[i])
+				} else {
+					quote = 0
+				}
+			}
+			continue
+		}
+		if c == '\'' || c == '"' {
+			quote = c
+			out.WriteByte(c)
+			continue
+		}
+		if i+6 <= len(s) && strings.EqualFold(s[i:i+6], "::text") {
+			i += 5
+			continue
+		}
+		switch c {
+		case '(', ')', ' ', '\n', '\t', '\r':
+			continue
+		}
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		out.WriteByte(c)
+	}
+	return out.String()
+}
+func checkIndex(ctx context.Context, db *gorm.DB, name string, want indexExpectation) bool {
+	switch db.Dialector.Name() {
+	case "postgres":
+		var actual struct {
+			TableName, Keys, Predicate, Method string
+			IsUnique, Valid, NoInclude         bool
+		}
+		e := db.WithContext(ctx).Raw(`SELECT t.relname AS table_name,i.indisunique AS is_unique,
+   (i.indisvalid AND i.indisready) AS valid,am.amname AS method,
+   COALESCE(pg_get_expr(i.indpred,i.indrelid,true),'') AS predicate,
+   array_to_string(ARRAY(SELECT a.attname FROM unnest(i.indkey) WITH ORDINALITY AS k(attnum,ord)
+    JOIN pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=k.attnum
+    WHERE k.ord<=i.indnkeyatts ORDER BY k.ord),',') AS keys,
+   (i.indnatts=i.indnkeyatts) AS no_include
+   FROM pg_index i JOIN pg_class idx ON idx.oid=i.indexrelid
+   JOIN pg_namespace ns ON ns.oid=idx.relnamespace
+   JOIN pg_class t ON t.oid=i.indrelid JOIN pg_namespace tn ON tn.oid=t.relnamespace
+   JOIN pg_am am ON am.oid=idx.relam
+   WHERE ns.nspname=current_schema() AND tn.nspname=current_schema() AND idx.relname=?`, name).Scan(&actual).Error
+		if e != nil || actual.TableName != want.table || actual.Keys != want.keys || actual.IsUnique != want.unique || !actual.Valid || !actual.NoInclude || actual.Method != "btree" || normalizedPredicate(actual.Predicate) != want.predicate {
+			return false
+		}
+		// Reject DESC or nondefault NULL ordering as well as expression keys.
+		var options []struct{ Option int }
+		if e = db.WithContext(ctx).Raw(`SELECT unnest(i.indoption)::int AS option FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=current_schema() AND c.relname=?`, name).Scan(&options).Error; e != nil {
+			return false
+		}
+		for _, o := range options {
+			if o.Option != 0 {
+				return false
+			}
+		}
+		return true
+	case "sqlite":
+		var master struct{ TableName, SQL string }
+		if e := db.WithContext(ctx).Raw("SELECT tbl_name AS table_name,sql FROM sqlite_master WHERE type='index' AND name=?", name).Scan(&master).Error; e != nil || master.TableName != want.table {
+			return false
+		}
+		var list []struct {
+			Name            string
+			Unique, Partial int
+		}
+		if e := db.WithContext(ctx).Raw("PRAGMA index_list('" + want.table + "')").Scan(&list).Error; e != nil {
+			return false
+		}
+		found := false
+		for _, v := range list {
+			if v.Name == name {
+				found = true
+				if (v.Unique == 1) != want.unique || (v.Partial == 1) != (want.predicate != "") {
+					return false
+				}
+			}
+		}
+		if !found {
+			return false
+		}
+		var keys []struct {
+			Seqno, Cid, Desc, Key int
+			Name, Coll            string
+		}
+		if e := db.WithContext(ctx).Raw("PRAGMA index_xinfo('" + name + "')").Scan(&keys).Error; e != nil {
+			return false
+		}
+		names := []string{}
+		for _, k := range keys {
+			if k.Key == 1 {
+				if k.Cid < 0 || k.Desc != 0 || k.Coll != "BINARY" {
+					return false
+				}
+				names = append(names, k.Name)
+			}
+		}
+		if strings.Join(names, ",") != want.keys {
+			return false
+		}
+		predicate := ""
+		if at := indexWhere.FindStringIndex(master.SQL); at != nil {
+			predicate = master.SQL[at[1]:]
+		}
+		return normalizedPredicate(predicate) == want.predicate
+	}
+	return false
+}

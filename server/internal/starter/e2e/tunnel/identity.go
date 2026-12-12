@@ -1,0 +1,270 @@
+package main
+
+// Explicit disposable fixture commands. No production command imports this
+// package. OIDC personas require real JIT; core personas use canonical local
+// creation/password rotation. Both use the same audited governance matrix.
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"os"
+	"time"
+
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identityadmin"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identitystore"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/migrate"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/oidcclient"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/oidchttp"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/passwordauth"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/providers"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/testfixture"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+)
+
+type identityConfiguration struct {
+	Action          string          `json:"action"`
+	Component       string          `json:"component"`
+	Name            string          `json:"name"`
+	Issuer          string          `json:"issuer"`
+	ExternalSubject string          `json:"externalSubject"`
+	Operator        string          `json:"operator"`
+	ClientID        string          `json:"clientId"`
+	Policy          oidchttp.Policy `json:"policy"`
+}
+
+func identityFixture(c configuration) error {
+	in := c.Identity
+	if in == nil || !map[string]bool{"control": true, "a": true, "b": true}[in.Component] {
+		return errors.New("finite identity component required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	db, e := gorm.Open(postgres.Open(os.Getenv("STARTER_DATABASE_DSN")), &gorm.Config{Logger: logger.Discard})
+	if e != nil {
+		return e
+	}
+	pool, e := db.DB()
+	if e != nil {
+		return e
+	}
+	defer pool.Close()
+	pool.SetMaxOpenConns(2)
+	if e = migrate.Check(ctx, db); e != nil {
+		return e
+	}
+	catalog := modules.Catalog()
+	admin := identityadmin.New(db, catalog, "mixed", true)
+	switch in.Action {
+	case "bootstrap":
+		a, e := admin.Init(ctx, identityadmin.AccountInput{Username: "fixture.operator", DisplayName: "Disposable fixture operator", TemporaryPassword: os.Getenv("FIXTURE_TEMPORARY_PASSWORD"), Reason: "explicit owned tunnel fixture"})
+		if e != nil {
+			return e
+		}
+		local := passwordauth.New(db, true)
+		login, e := local.Login(ctx, "fixture.operator", os.Getenv("FIXTURE_TEMPORARY_PASSWORD"))
+		if e != nil {
+			return e
+		}
+		restricted, _, e := local.Authenticate(ctx, login.Token, true)
+		if e != nil {
+			return e
+		}
+		if e = local.ChangePassword(restricted, os.Getenv("FIXTURE_TEMPORARY_PASSWORD"), os.Getenv("FIXTURE_OPERATOR_PASSWORD")); e != nil {
+			return e
+		}
+		for _, tenant := range []string{"alpha", "beta"} {
+			if in.Component != "control" && tenant == "beta" {
+				continue
+			}
+			if _, e = testfixture.Bootstrap(ctx, db, catalog, tenant, nil, nil); e != nil {
+				return e
+			}
+		}
+		return json.NewEncoder(os.Stdout).Encode(map[string]any{"subject": "gva:" + a.ID})
+	case "provider":
+		if in.Issuer == "" || in.ClientID == "" {
+			return errors.New("explicit owned provider required")
+		}
+		local := passwordauth.New(db, true)
+		login, e := local.Login(ctx, "fixture.operator", os.Getenv("FIXTURE_OPERATOR_PASSWORD"))
+		if e != nil {
+			return e
+		}
+		actor, _, e := local.Authenticate(ctx, login.Token, false)
+		if e != nil {
+			return e
+		}
+		key, e := base64.StdEncoding.DecodeString(os.Getenv("STARTER_PROVIDER_SECRET_KEY"))
+		if e != nil {
+			return e
+		}
+		vault, e := identitystore.NewVault(key)
+		if e != nil {
+			return e
+		}
+		ps, e := providers.New(admin, vault, in.Policy)
+		if e != nil {
+			return e
+		}
+		checked, e := ps.Test(actor, providers.TestInput{Connection: oidcclient.Connection{Issuer: in.Issuer, ClientID: in.ClientID, ClientSecret: os.Getenv("FIXTURE_CLIENT_SECRET"), Scopes: []string{"openid", "profile", "email"}}})
+		if e != nil {
+			return e
+		}
+		provider, e := ps.Save(actor, checked.ProviderID, providers.SaveInput{CheckID: checked.CheckID, Name: "本任务 Keycloak", AllowJIT: true, DisplayNameClaim: "name", EmailClaim: "email", EmailVerifiedClaim: "email_verified", Reason: "explicit owned online provider setup"}, false)
+		if e != nil {
+			return e
+		}
+		if e = local.Logout(ctx, login.Token); e != nil {
+			return e
+		}
+		return json.NewEncoder(os.Stdout).Encode(map[string]any{"providerId": provider.ID, "checkMode": provider.SessionCheckMode})
+	case "persona", "local-persona":
+		if !map[string]bool{"alice": true, "reader": true, "manager": true, "connector": true, "foreignowner": true, "operator": true, "governor": true, "nomember": true, "unbound": true}[in.Name] {
+			return errors.New("finite persona required")
+		}
+		var accountID string
+		if in.Action == "local-persona" {
+			local := passwordauth.New(db, true)
+			login, err := local.Login(ctx, "fixture.operator", os.Getenv("FIXTURE_OPERATOR_PASSWORD"))
+			if err != nil {
+				return err
+			}
+			actor, _, err := local.Authenticate(ctx, login.Token, false)
+			if err != nil {
+				return err
+			}
+			created, err := admin.CreateAccount(actor, "", identityadmin.AccountInput{Username: "tunnel-" + in.Name, DisplayName: "Disposable " + in.Name, Reason: "explicit owned core tunnel persona"})
+			if err != nil {
+				return err
+			}
+			if err = local.Logout(ctx, login.Token); err != nil {
+				return err
+			}
+			restricted, err := local.Login(ctx, "tunnel-"+in.Name, created.TemporaryPassword)
+			if err != nil {
+				return err
+			}
+			person, _, err := local.Authenticate(ctx, restricted.Token, true)
+			if err != nil {
+				return err
+			}
+			if err = local.ChangePassword(person, created.TemporaryPassword, os.Getenv("FIXTURE_PERSONA_PASSWORD")); err != nil {
+				return err
+			}
+			accountID = created.ID
+		} else {
+			var external identitystore.ExternalIdentity
+			if e = db.WithContext(ctx).Where("issuer=? AND external_subject=? AND link_state='bound' AND authenticated_at IS NOT NULL", in.Issuer, in.ExternalSubject).Take(&external).Error; e != nil {
+				return e
+			}
+			if external.AccountID == nil {
+				return errors.New("real bare JIT identity required")
+			}
+			accountID = *external.AccountID
+		}
+		subject := "gva:" + accountID
+		// The operator calls this once after observing the bare account, never on an
+		// already governed account or as a way to undo a revocation during a case.
+		var count int64
+		if e = db.Model(&identitystore.Member{}).Where("account_id=?", accountID).Count(&count).Error; e != nil {
+			return e
+		}
+		if count != 0 {
+			return errors.New("persona already has membership")
+		}
+		if in.Name == "unbound" || in.Name == "nomember" {
+			return json.NewEncoder(os.Stdout).Encode(map[string]any{"subject": subject, "bare": true})
+		}
+		if in.Name == "operator" {
+			platform, e := testfixture.Bootstrap(ctx, db, catalog, "", nil, nil)
+			if e != nil {
+				return e
+			}
+			if e = testfixture.BindRole(ctx, db, catalog, "", subject, platform.AdminRole, true); e != nil {
+				return e
+			}
+		} else {
+			for _, tenant := range []string{"alpha", "beta"} {
+				if tenant == "beta" && (in.Component != "control" || in.Name != "alice") {
+					continue
+				}
+				var owner identitystore.Member
+				e = db.Raw(`SELECT m.* FROM starter_tenant_members m JOIN starter_tenant_assignments x ON x.member_id=m.id AND x.tenant_id=m.tenant_id JOIN starter_roles r ON r.id=x.role_id AND r.builtin_key='tenant_owner' WHERE m.tenant_id=? ORDER BY m.id LIMIT 1`, tenant).Scan(&owner).Error
+				if e != nil {
+					return e
+				}
+				if owner.ID == "" {
+					return errors.New("fixture owner missing")
+				}
+				actor := testfixture.Actor("gva:" + owner.AccountID)
+				if _, e = admin.AddMember(actor, tenant, identityadmin.AddMemberInput{AccountID: accountID, Reason: "explicit post-JIT fixture membership"}); e != nil {
+					return e
+				}
+				if in.Name == "governor" {
+					var role identitystore.Role
+					if e = db.Where("tenant_id=? AND builtin_key='tenant_owner'", tenant).Take(&role).Error; e != nil {
+						return e
+					}
+					if e = testfixture.BindRole(ctx, db, catalog, tenant, subject, role.ID, true); e != nil {
+						return e
+					}
+					continue
+				}
+				grants := map[string]string{}
+				read := "own"
+				if in.Name == "reader" || in.Name == "manager" || in.Component == "control" && in.Name == "connector" {
+					read = "tenant"
+				}
+				write := in.Name != "reader" && in.Name != "connector"
+				if in.Component == "control" {
+					for _, resource := range []string{"sites", "agents", "applications"} {
+						grants["tunnel."+resource+".read"] = read
+						if write {
+							for _, action := range []string{"create", "update", "delete"} {
+								scope := read
+								if action == "create" {
+									scope = "own"
+								}
+								grants["tunnel."+resource+"."+action] = scope
+							}
+						}
+					}
+					if write {
+						grants["tunnel.agents.credential"] = read
+						grants["tunnel.applications.probe"] = read
+					}
+					if in.Name != "reader" && in.Name != "manager" {
+						grants["tunnel.applications.connect"] = read
+					}
+				} else if in.Name != "connector" {
+					grants["projects.read"] = read
+					if write {
+						for _, action := range []string{"create", "update", "delete"} {
+							scope := read
+							if action == "create" {
+								scope = "own"
+							}
+							grants["projects."+action] = scope
+						}
+					}
+				}
+				if len(grants) > 0 {
+					role, e := testfixture.SetPermissions(ctx, db, catalog, tenant, subject, grants)
+					if e != nil {
+						return e
+					}
+					if e = db.Model(&role).Update("name", "Business "+in.Name).Error; e != nil {
+						return e
+					}
+				}
+			}
+		}
+		return json.NewEncoder(os.Stdout).Encode(map[string]any{"subject": subject, "bare": false})
+	default:
+		return errors.New("unknown identity fixture action")
+	}
+}

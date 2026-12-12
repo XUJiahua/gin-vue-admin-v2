@@ -1,0 +1,780 @@
+package tunnel
+
+import (
+	"bufio"
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/httpinput"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/identity"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/requestmeta"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/routecontract"
+	"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/tunnel/transportevent"
+	"github.com/google/uuid"
+	"github.com/rancher/remotedialer"
+	"gorm.io/gorm"
+)
+
+type ModuleEvent struct {
+	At                               time.Time
+	Kind, Reason, AgentID, RequestID string
+	Generation                       int64
+	Connection                       uint64
+	ContextState                     string
+	ProxyErrorClass                  string
+	RequestContextState              string
+	RootContextState                 string
+	LeaseState, LeaseReason          string
+	TransportOperation               string
+	SessionContextState              string
+	StreamContextState               string
+	ConnectionErrorClass             string
+	Authorization                    AuthorizationTimings
+	ProviderStatus                   int
+	ProviderProtocolCode             uint32
+	ProviderProtocol                 string
+	ProviderReused, ProviderIdle     bool
+	ProviderConnections              int32
+}
+
+type ModuleOptions struct {
+	Observe          func(ModuleEvent)
+	ConsoleURL       string
+	ApplicationHosts []string
+	UpstreamRoots    *x509.CertPool
+	Capture          func(context.Context, *http.Request) (SessionReference, error)
+	Verify           func(context.Context, SessionReference) (identity.Principal, error)
+}
+type activeRequest struct {
+	application, site, agent string
+	version, generation      int64
+	cancel                   context.CancelFunc
+}
+type activeDevice struct {
+	identity AgentIdentity
+	cancel   context.CancelFunc
+}
+
+type Module struct {
+	service         *Service
+	broker          *remotedialer.Server
+	devices         *Connections
+	options         ModuleOptions
+	root            context.Context
+	cancel          context.CancelFunc
+	mu              sync.Mutex
+	draining        bool
+	next            uint64
+	requests        map[uint64]activeRequest
+	deviceRequests  map[uint64]activeDevice
+	deviceGate      chan struct{}
+	perSite         map[string]int
+	capacityChanged chan struct{}
+	streams         chan struct{}
+	pending         chan struct{}
+	enrollment      chan struct{}
+	wg              sync.WaitGroup
+	closeOnce       sync.Once
+	closed          chan struct{}
+}
+type connectionKey struct{}
+
+// ConnectionContext must be installed by the owning HTTP server before serving.
+// Only that server can attach an owned socket; request headers cannot select one.
+func ConnectionContext(ctx context.Context, conn net.Conn) context.Context {
+	return context.WithValue(ctx, connectionKey{}, conn)
+}
+func ValidateTopology(console string, hosts []string) error {
+	if len(hosts) == 0 || len(hosts) > 64 {
+		return ErrInvalid
+	}
+	for _, host := range hosts {
+		if _, e := ValidateTarget("https://"+host, "http://approved.invalid", console, hosts); e != nil {
+			return e
+		}
+	}
+	return nil
+}
+func ValidateModuleOptions(options ModuleOptions) error {
+	if options.Capture == nil || options.Verify == nil {
+		return ErrInvalid
+	}
+	return ValidateTopology(options.ConsoleURL, options.ApplicationHosts)
+}
+
+func NewModule(ctx context.Context, db *gorm.DB, options ModuleOptions) (*Module, error) {
+	if e := ValidateModuleOptions(options); e != nil {
+		return nil, e
+	}
+	if e := CheckSchema(ctx, db); e != nil {
+		return nil, e
+	}
+	options.ApplicationHosts = append([]string(nil), options.ApplicationHosts...)
+	root, cancel := context.WithCancel(context.Background())
+	m := &Module{options: options, devices: NewConnections(), root: root, cancel: cancel, requests: map[uint64]activeRequest{}, deviceRequests: map[uint64]activeDevice{}, deviceGate: make(chan struct{}, 2), perSite: map[string]int{}, streams: make(chan struct{}, 16), pending: make(chan struct{}, pendingRequestLimit), enrollment: make(chan struct{}, 4), closed: make(chan struct{})}
+	m.service = NewService(db, ServiceOptions{ConsoleURL: options.ConsoleURL, AllowedHosts: options.ApplicationHosts, OnChange: m.changed})
+	m.broker = remotedialer.New(func(r *http.Request) (string, bool, error) {
+		secret, e := machineSecret(r)
+		if e != nil {
+			return "", false, nil
+		}
+		agent, e := m.service.AuthenticateAgent(r.Context(), secret)
+		if e != nil {
+			return "", false, nil
+		}
+		return machineKey(agent), true, nil
+	}, func(w http.ResponseWriter, r *http.Request, status int, e error) {
+		http.Error(w, "device channel rejected", status)
+	})
+	return m, nil
+}
+func (m *Module) ManagementRoutes() []routecontract.Route {
+	return Routes(m.service, HTTPOptions{Capture: m.options.Capture, Probe: m.probe, Status: m.agentStatus})
+}
+func (m *Module) Handler(console http.Handler) (http.Handler, error) {
+	u, e := originURL(m.options.ConsoleURL)
+	if e != nil {
+		return nil, e
+	}
+	return routecontract.TunnelHosts(u.Host, m.options.ApplicationHosts, console, http.HandlerFunc(m.enroll), http.HandlerFunc(m.connect), http.HandlerFunc(m.gateway))
+}
+func (m *Module) Ready(ctx context.Context) error {
+	m.mu.Lock()
+	draining := m.draining
+	m.mu.Unlock()
+	if draining {
+		return ErrDraining
+	}
+	return CheckSchema(ctx, m.service.db)
+}
+func (m *Module) Drain() {
+	m.mu.Lock()
+	m.draining = true
+	m.mu.Unlock()
+	m.cancel()
+	m.devices.Drain()
+}
+func (m *Module) Close(ctx context.Context) error {
+	m.closeOnce.Do(func() { m.Drain(); go func() { m.wg.Wait(); close(m.closed) }() })
+	select {
+	case <-m.closed:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+func (m *Module) begin(parent context.Context) (context.Context, func(), error) {
+	m.mu.Lock()
+	if m.draining {
+		m.mu.Unlock()
+		return nil, nil, ErrDraining
+	}
+	m.wg.Add(1)
+	m.mu.Unlock()
+	ctx, cancel := context.WithCancel(parent)
+	done := make(chan struct{})
+	stop := context.AfterFunc(m.root, func() { defer close(done); cancel() })
+	return ctx, func() {
+		if stop() {
+			close(done)
+		}
+		<-done
+		cancel()
+		m.wg.Done()
+	}, nil
+}
+func noStore(w http.ResponseWriter) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+}
+func gatewayFailure(w http.ResponseWriter, e error) {
+	noStore(w)
+	code, _ := transportevent.Classify(e)
+	code = authorizationClass(e, code)
+	if errors.Is(e, ErrCapacity) {
+		code = "capacity"
+	} else if errors.Is(e, ErrDeviceAuthentication) {
+		code = "agent_unavailable"
+	} else if errors.Is(e, ErrForbidden) {
+		code = "connect_forbidden"
+	} else if errors.Is(e, ErrGatewayAuthentication) {
+		code = "gateway_authentication"
+	}
+	w.Header().Set("X-Starter-Tunnel-Error", "gateway_"+code)
+	status, message := 503, "application unavailable"
+	switch {
+	case errors.Is(e, ErrGatewayAuthentication), errors.Is(e, identity.ErrUnauthenticated):
+		status, message = 401, "sign in through the control console"
+	case errors.Is(e, ErrForbidden):
+		status, message = 403, "application access denied"
+	case errors.Is(e, ErrCapacity):
+		status, message = 429, "tunnel capacity reached"
+	}
+	http.Error(w, message, status)
+}
+
+// The stage and correlation come only from this compiled gateway, never input.
+// A finite failure marker must not expose the underlying error or target.
+func (m *Module) gatewayReject(w http.ResponseWriter, e error, stage string) {
+	var failure *authorizationFailure
+	if errors.As(e, &failure) {
+		stage += "." + failure.phase
+	}
+	w.Header().Set("X-Starter-Tunnel-Stage", stage)
+	gatewayFailure(w, e)
+	if m.options.Observe != nil {
+		event := ModuleEvent{At: time.Now().UTC(), Kind: "gateway_rejected", Reason: stage + ":" + w.Header().Get("X-Starter-Tunnel-Error"), RequestID: w.Header().Get("X-Starter-Tunnel-Request-ID")}
+		if failure != nil {
+			event.ContextState, event.Authorization = failure.contextState, failure.timings
+			_, event.ProviderStatus, event.ProviderProtocolCode = providerDetails(e)
+			event.ProviderProtocol, event.ProviderReused, event.ProviderIdle, event.ProviderConnections = providerConnection(e)
+		}
+		m.options.Observe(event)
+	}
+}
+func headersWithinBudget(r *http.Request) bool {
+	n := len(r.Host) + len(r.RequestURI)
+	for key, values := range r.Header {
+		n += len(key)
+		for _, v := range values {
+			n += len(v)
+		}
+	}
+	return n <= 65536
+}
+
+// socketGuard joins only the callback for this request's owned frontend. Stop it
+// BEFORE normal context cleanup, so a successful response can still be flushed.
+func socketGuard(ctx context.Context, r *http.Request, clearDeadlines bool) (func(), error) {
+	conn, ok := r.Context().Value(connectionKey{}).(net.Conn)
+	if !ok {
+		return nil, ErrDraining
+	}
+	if e := remotedialer.BoundSocket(conn); e != nil {
+		return nil, e
+	}
+	if clearDeadlines {
+		if e := conn.SetDeadline(time.Time{}); e != nil {
+			return nil, e
+		}
+	}
+	done := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() { defer close(done); conn.Close() })
+	return func() {
+		if stop() {
+			close(done)
+		}
+		<-done
+	}, nil
+}
+func rejectMachineHints(r *http.Request) bool {
+	return r.URL.RawQuery != "" || r.Header.Get("Cookie") != "" || r.Header.Get("Origin") != "" || r.Header.Get("x-token") != "" || !headersWithinBudget(r)
+}
+func machineSecret(r *http.Request) (string, error) {
+	if rejectMachineHints(r) || len(r.Header.Values("Authorization")) != 1 {
+		return "", ErrDeviceAuthentication
+	}
+	secret, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok || !validToken(secret) {
+		return "", ErrDeviceAuthentication
+	}
+	return secret, nil
+}
+func machineKey(agent AgentIdentity) string {
+	return agent.AgentID + "." + strconv.FormatInt(agent.Generation, 10)
+}
+func (m *Module) enroll(w http.ResponseWriter, r *http.Request) {
+	noStore(w)
+	if rejectMachineHints(r) || r.Header.Get("Authorization") != "" {
+		http.Error(w, "device registration rejected", 401)
+		return
+	}
+	select {
+	case m.enrollment <- struct{}{}:
+		defer func() { <-m.enrollment }()
+	default:
+		gatewayFailure(w, ErrCapacity)
+		return
+	}
+	ctx, finish, e := m.begin(r.Context())
+	if e != nil {
+		gatewayFailure(w, e)
+		return
+	}
+	defer finish()
+	guard, e := socketGuard(ctx, r, false)
+	if e != nil {
+		gatewayFailure(w, e)
+		return
+	}
+	defer guard()
+	r.Body = http.MaxBytesReader(w, r.Body, 8192)
+	raw, e := io.ReadAll(r.Body)
+	if e != nil {
+		http.Error(w, "invalid enrollment", 400)
+		return
+	}
+	var body struct {
+		TenantID string `json:"tenantId"`
+		SiteID   string `json:"siteId"`
+		AgentID  string `json:"agentId"`
+		Token    string `json:"token"`
+	}
+	if httpinput.Decode(raw, &body) != nil {
+		http.Error(w, "invalid enrollment", 400)
+		return
+	}
+	credential, e := m.service.RegisterAgent(ctx, body.TenantID, body.SiteID, body.AgentID, body.Token)
+	if e != nil {
+		http.Error(w, "device registration rejected", 401)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(credential)
+}
+func (m *Module) connect(w http.ResponseWriter, r *http.Request) {
+	noStore(w)
+	select {
+	case m.deviceGate <- struct{}{}:
+		defer func() { <-m.deviceGate }()
+	default:
+		gatewayFailure(w, ErrCapacity)
+		return
+	}
+	secret, e := machineSecret(r)
+	if e != nil {
+		http.Error(w, "device channel rejected", 401)
+		return
+	}
+	agent, e := m.service.AuthenticateAgent(r.Context(), secret)
+	if e != nil {
+		http.Error(w, "device channel rejected", 401)
+		return
+	}
+	ctx, finish, e := m.begin(r.Context())
+	if e != nil {
+		gatewayFailure(w, e)
+		return
+	}
+	defer finish()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	owned, ok := r.Context().Value(connectionKey{}).(net.Conn)
+	if !ok {
+		gatewayFailure(w, ErrDraining)
+		return
+	}
+	detach, e := m.devices.Attach(agent.AgentID, agent.Generation, func() { cancel(); owned.Close() })
+	if e != nil {
+		gatewayFailure(w, ErrCapacity)
+		return
+	}
+	defer detach()
+	m.mu.Lock()
+	m.next++
+	deviceID := m.next
+	m.deviceRequests[deviceID] = activeDevice{identity: agent, cancel: cancel}
+	m.mu.Unlock()
+	defer func() { m.mu.Lock(); delete(m.deviceRequests, deviceID); m.mu.Unlock() }()
+	lease, e := NewLease(ctx, func(check context.Context) error {
+		current, e := m.service.AuthenticateAgent(check, secret)
+		if e != nil {
+			return e
+		}
+		if current != agent {
+			return ErrDeviceAuthentication
+		}
+		return nil
+	})
+	if e != nil {
+		gatewayFailure(w, e)
+		return
+	}
+	defer lease.Close()
+	guard, e := socketGuard(lease.Context(), r, true)
+	if e != nil {
+		gatewayFailure(w, e)
+		return
+	}
+	defer guard()
+	m.broker.ServeHTTP(w, r.WithContext(lease.Context()))
+	if m.options.Observe != nil {
+		m.options.Observe(ModuleEvent{At: time.Now().UTC(), Kind: "device_transport_ended", Reason: lease.Reason(), AgentID: agent.AgentID, Generation: agent.Generation, Connection: deviceID})
+	}
+}
+func (m *Module) currentAgent(ctx context.Context, app Application) (AgentIdentity, error) {
+	var row Agent
+	e := m.service.db.WithContext(ctx).Where("tenant_id = ? AND site_id = ? AND enabled = ? AND deleted = ? AND credential_hash <> ?", app.TenantID, app.SiteID, true, false, "").Take(&row).Error
+	if e != nil {
+		return AgentIdentity{}, ErrDeviceAuthentication
+	}
+	return AgentIdentity{TenantID: row.TenantID, SiteID: row.SiteID, AgentID: row.ID, Generation: row.Generation}, nil
+}
+func gatewayCookie(r *http.Request) (string, error) {
+	var token string
+	count := 0
+	for _, c := range r.Cookies() {
+		if c.Name == "__Host-starter_gateway" {
+			token = c.Value
+			count++
+		}
+	}
+	if count != 1 || !validToken(token) {
+		return "", ErrGatewayAuthentication
+	}
+	return token, nil
+}
+func (m *Module) authenticateGateway(ctx context.Context, token, host string) (context.Context, GatewayGrant, error) {
+	var timings AuthorizationTimings
+	start := time.Now()
+	ref, e := m.service.GatewayReference(ctx, token, host)
+	timings.ReferenceMS = milliseconds(start)
+	if e != nil {
+		return nil, GatewayGrant{}, authorizationError(ctx, "reference", timings, e)
+	}
+	start = time.Now()
+	principal, e := m.options.Verify(ctx, ref)
+	timings.VerificationMS = milliseconds(start)
+	if e != nil {
+		return nil, GatewayGrant{}, authorizationError(ctx, "control_session", timings, e)
+	}
+	authenticated := identity.WithPrincipal(ctx, principal)
+	start = time.Now()
+	grant, e := m.service.AuthorizeGateway(authenticated, token, host)
+	timings.DecisionMS = milliseconds(start)
+	if e != nil {
+		e = authorizationError(ctx, "decision", timings, e)
+	}
+	return authenticated, grant, e
+}
+func (m *Module) gateway(w http.ResponseWriter, r *http.Request) {
+	admissionDeadline := time.Now().Add(admissionWindow)
+	defer ownGatewayBody(w, r)()
+	noStore(w)
+	requestID := uuid.NewString()
+	w.Header().Set("X-Request-ID", requestID)
+	w.Header().Set("X-Starter-Tunnel-Request-ID", requestID)
+	if !headersWithinBudget(r) {
+		http.Error(w, "headers too large", 431)
+		return
+	}
+	ctx, finish, e := m.begin(r.Context())
+	if e != nil {
+		m.gatewayReject(w, e, "lifecycle")
+		return
+	}
+	defer finish()
+	// Cancellation/Drain closes and joins a queued request's own frontend too.
+	pendingGuard, e := socketGuard(ctx, r, false)
+	if e != nil {
+		m.gatewayReject(w, e, "pending_socket")
+		return
+	}
+	defer pendingGuard()
+	admission, cancelAdmission := context.WithDeadline(ctx, admissionDeadline)
+	defer cancelAdmission()
+	release, e := m.acquireGateway(admission)
+	if e != nil {
+		if admission.Err() != nil && ctx.Err() == nil {
+			e = ErrCapacity
+		}
+		m.gatewayReject(w, e, "global_admission")
+		return
+	}
+	defer release()
+	if r.URL.Path == "/_starter/entry" {
+		m.entry(admission, w, r)
+		return
+	}
+	token, e := gatewayCookie(r)
+	if e != nil {
+		m.gatewayReject(w, e, "gateway_cookie")
+		return
+	}
+	var grant GatewayGrant
+	var initial sync.Once
+	firstCheck := true
+	lease, e := NewLease(ctx, func(check context.Context) error {
+		if firstCheck {
+			firstCheck = false
+			var cancel context.CancelFunc
+			check, cancel = context.WithDeadline(check, admissionDeadline)
+			defer cancel()
+		}
+		_, current, e := m.authenticateGateway(check, token, r.Host)
+		if e == nil {
+			initial.Do(func() { grant = current })
+		}
+		return e
+	})
+	if e != nil {
+		m.gatewayReject(w, e, "initial_authorization")
+		return
+	}
+	defer lease.Close()
+	// Capture once: renewal checks are authorization only and never mutate the
+	// forwarding target. Application version changes end the lease instead.
+	app := grant.Application
+	agent, e := m.currentAgent(admission, app)
+	if e != nil || !m.broker.HasSession(machineKey(agent)) {
+		m.gatewayReject(w, ErrDeviceAuthentication, "device_binding")
+		return
+	}
+	waitContext, cancelWait := context.WithDeadline(lease.Context(), admissionDeadline)
+	defer cancelWait()
+	unwatch, e := m.watch(waitContext, app, agent, func() { m.cancelRequest(lease) })
+	if e != nil {
+		m.gatewayReject(w, e, "edge_admission")
+		return
+	}
+	defer unwatch()
+	// Fence a resource/session change committed between the initial check and
+	// watcher registration. The registered old-version watcher covers later commits.
+	fenceContext, cancelFence := context.WithDeadline(lease.Context(), admissionDeadline)
+	defer cancelFence()
+	_, fenced, e := m.authenticateGateway(fenceContext, token, r.Host)
+	if e != nil {
+		m.gatewayReject(w, e, "fence_authorization")
+		return
+	}
+	if fenced.Application.ID != app.ID || fenced.Application.Version != app.Version {
+		m.gatewayReject(w, ErrGatewayAuthentication, "application_version")
+		return
+	}
+	current, e := m.currentAgent(fenceContext, app)
+	if e != nil || current != agent {
+		m.gatewayReject(w, ErrDeviceAuthentication, "device_generation")
+		return
+	}
+	target, e := ValidateTarget("https://"+app.PublicHost, app.TargetURL, m.options.ConsoleURL, m.options.ApplicationHosts)
+	if e != nil {
+		m.gatewayReject(w, e, "target_configuration")
+		return
+	}
+	proxy, e := newApplicationProxy(target, m.broker.Dialer(machineKey(agent)), m.options.UpstreamRoots, m.proxyFailureObserver(requestID, r.Context(), lease))
+	if e != nil {
+		m.gatewayReject(w, e, "proxy_configuration")
+		return
+	}
+	guard, e := socketGuard(lease.Context(), r, true)
+	if e != nil {
+		m.gatewayReject(w, e, "proxy_socket")
+		return
+	}
+	defer guard()
+	if fenceContext.Err() != nil {
+		m.gatewayReject(w, ErrCapacity, "final_admission")
+		return
+	}
+	proxy.ServeHTTP(w, r.WithContext(lease.Context()))
+}
+func (m *Module) cancelRequest(lease *Lease) {
+	lease.mu.Lock()
+	lease.endLocked("resource_changed")
+	lease.mu.Unlock()
+}
+func (m *Module) entry(ctx context.Context, w http.ResponseWriter, r *http.Request) {
+	if r.Method != "GET" {
+		w.Header().Set("Allow", "GET")
+		w.WriteHeader(405)
+		return
+	}
+	token, e := EntryToken(r.URL.RequestURI())
+	if e != nil {
+		gatewayFailure(w, e)
+		return
+	}
+	check, cancel := context.WithTimeout(ctx, authorizationTimeout)
+	defer cancel()
+	ref, e := m.service.EntryReference(check, token, r.Host)
+	if e != nil {
+		gatewayFailure(w, e)
+		return
+	}
+	principal, e := m.options.Verify(check, ref)
+	if e != nil {
+		gatewayFailure(w, e)
+		return
+	}
+	secret, e := m.service.ConsumeEntry(identity.WithPrincipal(check, principal), token, r.Host)
+	if e != nil {
+		gatewayFailure(w, e)
+		return
+	}
+	http.SetCookie(w, &http.Cookie{Name: "__Host-starter_gateway", Value: secret, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode, MaxAge: 900})
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+func (m *Module) watch(ctx context.Context, app Application, agent AgentIdentity, cancel context.CancelFunc) (func(), error) {
+	// Only gateway callers that already own one of the global16 tokens wait.
+	// They allocate no transport buffer/socket until a per-edge slot is admitted.
+	wait, stop := context.WithTimeout(ctx, 2*time.Second)
+	defer stop()
+	for {
+		m.mu.Lock()
+		if m.draining {
+			m.mu.Unlock()
+			return nil, ErrDraining
+		}
+		if wait.Err() != nil {
+			m.mu.Unlock()
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			return nil, ErrCapacity
+		}
+		if len(m.requests) < 16 && m.perSite[app.SiteID] < 8 {
+			m.next++
+			id := m.next
+			m.requests[id] = activeRequest{application: app.ID, site: app.SiteID, agent: agent.AgentID, version: app.Version, generation: agent.Generation, cancel: cancel}
+			m.perSite[app.SiteID]++
+			m.mu.Unlock()
+			return func() {
+				m.mu.Lock()
+				defer m.mu.Unlock()
+				if current, ok := m.requests[id]; ok {
+					delete(m.requests, id)
+					m.perSite[current.site]--
+					if m.perSite[current.site] == 0 {
+						delete(m.perSite, current.site)
+					}
+					if m.capacityChanged != nil {
+						close(m.capacityChanged)
+						m.capacityChanged = nil
+					}
+				}
+			}, nil
+		}
+		if m.capacityChanged == nil {
+			m.capacityChanged = make(chan struct{})
+		}
+		changed := m.capacityChanged
+		m.mu.Unlock()
+		select {
+		case <-changed:
+		case <-m.root.Done():
+			return nil, ErrDraining
+		case <-wait.Done():
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			return nil, ErrCapacity
+		}
+	}
+}
+
+func (m *Module) changed(change Change) {
+	m.mu.Lock()
+	cancels := []context.CancelFunc{}
+	for _, r := range m.requests {
+		matches := change.Resource == "sites" && r.site == change.ID || change.Resource == "agents" && r.agent == change.ID && r.generation == change.Generation || change.Resource == "applications" && r.application == change.ID && r.version == change.Version
+		if matches {
+			cancels = append(cancels, r.cancel)
+		}
+	}
+	m.mu.Unlock()
+	for _, cancel := range cancels {
+		cancel()
+	}
+	if change.Resource == "agents" {
+		m.devices.Revoke(change.ID, change.Generation)
+	}
+	if change.Resource == "sites" {
+		m.mu.Lock()
+		devices := []AgentIdentity{}
+		for _, device := range m.deviceRequests {
+			if device.identity.SiteID == change.ID {
+				devices = append(devices, device.identity)
+			}
+		}
+		m.mu.Unlock()
+		for _, device := range devices {
+			m.devices.Revoke(device.AgentID, device.Generation)
+		}
+	}
+}
+func (m *Module) probe(ctx context.Context, app Application) (ProbeResult, error) {
+	requestID := requestmeta.From(ctx).RequestID
+	if requestID == "" {
+		requestID = uuid.NewString()
+	}
+	result := ProbeResult{RequestID: requestID, Code: "agent_offline"}
+	agent, e := m.currentAgent(ctx, app)
+	if e != nil || !m.broker.HasSession(machineKey(agent)) {
+		return result, nil
+	}
+	result.Online = true
+	target, e := ValidateTarget("https://"+app.PublicHost, app.TargetURL, m.options.ConsoleURL, m.options.ApplicationHosts)
+	if e != nil {
+		return result, e
+	}
+	check, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	u := target.UpstreamURL()
+	port := u.Port()
+	if port == "" {
+		port = "80"
+		if u.Scheme == "https" {
+			port = "443"
+		}
+	}
+	conn, e := m.broker.Dialer(machineKey(agent))(check, "tcp", net.JoinHostPort(u.Hostname(), port))
+	if e != nil {
+		result.Code = "target_unreachable"
+		return result, nil
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(2 * time.Second))
+	if u.Scheme == "https" {
+		secured := tls.Client(conn, &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: m.options.UpstreamRoots, ServerName: u.Hostname()})
+		if e = secured.HandshakeContext(check); e != nil {
+			result.Code = "target_tls_rejected"
+			return result, nil
+		}
+		conn = secured
+	}
+	if _, e = io.WriteString(conn, "HEAD / HTTP/1.1\r\nHost: "+app.PublicHost+"\r\nConnection: close\r\n\r\n"); e != nil {
+		result.Code = "target_unreachable"
+		return result, nil
+	}
+	response, e := http.ReadResponse(bufio.NewReader(io.LimitReader(conn, 65537)), &http.Request{Method: "HEAD"})
+	if e != nil {
+		result.Code = "target_http_unavailable"
+		return result, nil
+	}
+	response.Body.Close()
+	result.Reachable = true
+	result.Code = "target_reachable"
+	return result, nil
+}
+
+func (m *Module) agentStatus(ctx context.Context, agent Agent) (AgentStatus, error) {
+	if !agent.Enabled {
+		return AgentStatus{State: "disabled"}, nil
+	}
+	if agent.CredentialHash == "" {
+		return AgentStatus{State: "unregistered"}, nil
+	}
+	var enabled int64
+	if e := m.service.db.WithContext(ctx).Model(&Site{}).Where("id = ? AND tenant_id = ? AND enabled = ? AND deleted = ?", agent.SiteID, agent.TenantID, true, false).Count(&enabled).Error; e != nil {
+		return AgentStatus{}, e
+	}
+	if enabled != 1 {
+		return AgentStatus{State: "site_disabled"}, nil
+	}
+	id := AgentIdentity{TenantID: agent.TenantID, SiteID: agent.SiteID, AgentID: agent.ID, Generation: agent.Generation}
+	if m.broker.HasSession(machineKey(id)) {
+		return AgentStatus{Online: true, State: "online"}, nil
+	}
+	return AgentStatus{State: "offline"}, nil
+}

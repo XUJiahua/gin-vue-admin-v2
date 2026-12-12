@@ -55,6 +55,7 @@ export default ({ mode }) => {
       sourcemap: false, // 是否产出sourcemap.json
       outDir: outDir, // 产出目录
       target: 'es2015',
+      cssCodeSplit: false,
       rolldownOptions: {
         output: {
           entryFileNames: 'assets/087AC4D233B64EB0[name].[hash].js',

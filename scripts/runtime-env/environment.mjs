@@ -1,7 +1,9 @@
 import {encryptionKeyBytes} from './identity-contract.mjs'
 import {collectBuilds} from './retention.mjs'
+import {startTunnel,probeTunnel,stopTunnel,destroyTunnel} from './tunnel-environment.mjs'
 import {recordRuntimeFailure} from './runtime-failure.mjs'
 import {suites} from './suites.mjs'
+import {isTunnelSuite,tunnelProfile} from './tunnel-profile.mjs'
 import {startDocumented,probeDocumented} from './documented-dev.mjs'
 import {inspectOwned,removeOwned} from './containers.mjs'
 import {prepareTLS,resumeTLS,probeTLS,stopTLS,configureDatasetTLS,provisionTLSIdentity,writeTLSIdentity} from './tls.mjs'
@@ -54,6 +56,7 @@ export class Environment {
  }
  async operation(id,fn){if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id))fail('invalid instance UUID');return lock(join(this.root,'locks',id+'.lock'),async()=>fn(await this.select(id)))}
  async up(request){
+  if(request.fixture==='tunnel-restore'&&(request.mode!=='test'||request.prepareOnly!==true||!request.build||(request.targetKind!==undefined&&request.targetKind!=='artifact')||request.tls||request.reuseDataset||request.restoreBackup))fail('recovery fixture requires a supplied artifact and isolated prepare-only test Dataset')
   if((request.fixture==='readme'||request.targetKind==='readme-dev')&&(request.fixture!=='readme'||request.targetKind!=='readme-dev'))fail('README replay requires its explicit readme fixture')
   if((request.fixture?.startsWith('dev:')||request.targetKind==='dev-fixture')&&(request.fixture!=='dev:'+request.suite||request.targetKind!=='dev-fixture'||suites[request.suite]?.kind!=='dev-fixture'))fail('explicit suite-owned development fixture required')
   if(request.reuseDataset&&!request.replicaProof)fail('Dataset sharing is restricted to a verified replica test operation')
@@ -67,7 +70,8 @@ export class Environment {
   let descriptor=await this.registryLock(async()=>{
    const r=await this.registry(), prior=request.mode==='test'?null:r.instances.find(d=>d.worktree===worktree&&!d.destroyed&&d.mode!=='test')
    if(prior)return json(join(this.root,'instances',prior.instanceId,'environment.json'))
-   if(!(request.mode==='test'?['roles-basic','none','embedded-delivery','oidc-strict','readme'].includes(request.fixture)||request.fixture==='dev:'+request.suite&&suites[request.suite]?.kind==='dev-fixture'||/^module:[a-z][a-z0-9]{1,30}$/.test(request.fixture||''):['roles-basic','none'].includes(request.fixture)))fail('new up requires explicit --fixture roles-basic|none')
+   const tunnel=isTunnelSuite(request.suite)&&request.fixture===tunnelProfile(request.suite).fixture&&request.targetKind==='tunnel-topology'&&['test','preview'].includes(request.mode)
+   if(!tunnel&&!(request.mode==='test'?['roles-basic','none','embedded-delivery','oidc-strict','readme','tunnel-restore'].includes(request.fixture)||request.fixture==='dev:'+request.suite&&suites[request.suite]?.kind==='dev-fixture'||/^module:[a-z][a-z0-9]{1,30}$/.test(request.fixture||''):['roles-basic','none'].includes(request.fixture)))fail('new up requires explicit --fixture roles-basic|none or finite tunnel allocation')
    const used=r.instances.filter(d=>!d.destroyed).map(d=>d.slot)
    const port=request.slot?Number(request.slot):r.slots.find(p=>!used.includes(p))
    if(!r.slots.includes(port)||used.includes(port))fail('unknown or full slot')
@@ -85,9 +89,10 @@ export class Environment {
    if(d.state!=='allocated'&&request.tls!==undefined&&Boolean(request.tls)!==Boolean(d.tls))fail('existing TLS shape differs; up never silently changes identity configuration')
    if(d.state!=='allocated'&&request.build&&d.build&&(request.build.buildId!==d.build.buildId||request.build.artifactSHA256!==d.build.artifactSHA256))fail('existing Build differs; use explicit refresh')
    if(request.fixture&&request.fixture!==d.fixture)fail('needs-fixture-action: existing Dataset is never implicitly reset')
-   if(d.state==='ready'){if(d.targetKind==='readme-dev'){await probeDocumented(d);return d}if(d.targetKind==='dev-fixture'){await probeDev(d);return d}if(!await artifactAlive(d))fail('registered artifact process is gone; recover explicitly');await this.probe(d,d.build);return d}
+   if(d.state==='ready'){if(d.targetKind==='tunnel-topology'){await probeTunnel(this,d);return d}if(d.targetKind==='readme-dev'){await probeDocumented(d);return d}if(d.targetKind==='dev-fixture'){await probeDev(d);return d}if(!await artifactAlive(d))fail('registered artifact process is gone; recover explicitly');await this.probe(d,d.build);return d}
    if(d.state!=='allocated'&&d.state!=='stopped')fail('failed/interrupted allocation requires explicit diagnosis; no implicit reset')
    try {
+    if(request.targetKind==='tunnel-topology')return await startTunnel(this,d,request)
     if(request.targetKind==='readme-dev')return await startDocumented(this,d,request)
     if(request.targetKind==='dev-fixture')return await startDev(this,d,request)
     if(request.build&&!d.build){d.build=request.build;await this.save(d)}
@@ -100,10 +105,11 @@ export class Environment {
     if(request.prepareOnly){d.state='stopped';await this.save(d);return d}
     await this.start(d,d.build)
     return d
-   }catch(e){d.state='failed';d.error=e.message;await fs.writeFile(join(d.root,'failure-'+uuid()+'.log'),String(e.cause||e.stack),{mode:0o600});await this.save(d);throw e}
+   }catch(e){d.state='failed';d.error=e.message;await fs.writeFile(join(d.root,'failure-'+uuid()+'.log'),String(e.cause||e.stack),{mode:0o600});await this.save(d);e.instanceId=d.instanceId;e.allocationId=d.allocationId;throw e}
   })
  }
  async start(d,b){
+  if(d.fixture==='tunnel-restore')fail('recovery fixture is Dataset-only; application start refused')
   throwIfCancelled();await portFree(d.slot)
   const privateDir=join(d.root,'private');await fs.mkdir(privateDir,{recursive:true,mode:0o700})
   const file=join(privateDir,'runtime-env.json')
@@ -265,12 +271,13 @@ export class Environment {
  }
  runtimeProcesses(d){const unique=new Map();for(const process of [...(d.processes||[]),...(d.listenerProofs||[]).map(item=>item.process)])unique.set([process.pid,process.boot,process.start].join(':'),process);return [...unique.values()]}
  async runtimePortsFree(d){for(const port of [d.slot,...(['dev-fixture','readme-dev'].includes(d.targetKind)?[d.backendPort]:[]),...(d.tls?[d.tls.port]:[])]){for(let n=0;n<50;n++){try{await portFree(port);break}catch(error){if(n===49)throw error;await new Promise(r=>setTimeout(r,100))}}}}
- async stop(id){return this.cleanupOperation(id,async d=>{if(d.state==='destroyed'||d.cleanupJournal)return d;if(d.artifactContainer)await retireArtifact(this,d);if(d.tls)await stopTLS(this,d);for(const p of this.runtimeProcesses(d).toReversed())if(await alive(p))await stopProcess(p);if(d.process&&await alive(d.process))await stopProcess(d.process);await this.runtimePortsFree(d);d.process=null;d.state='stopped';d.readiness.local='not-ready';await this.save(d);return d})}
+ async stop(id){return this.cleanupOperation(id,async d=>{if(d.state==='destroyed'||d.cleanupJournal)return d;if(d.targetKind==='tunnel-topology'){await stopTunnel(this,d);return d}if(d.artifactContainer)await retireArtifact(this,d);if(d.tls)await stopTLS(this,d);for(const p of this.runtimeProcesses(d).toReversed())if(await alive(p))await stopProcess(p);if(d.process&&await alive(d.process))await stopProcess(d.process);await this.runtimePortsFree(d);d.process=null;d.state='stopped';d.readiness.local='not-ready';await this.save(d);return d})}
  async destroy(id,allocation,stoppedBefore){return this.cleanupOperation(id,async d=>{
   if(!allocation||d.allocationId!==allocation)fail('destroy requires exact expected allocation')
   if(stoppedBefore){if(d.state!=='stopped'||Date.parse(d.updatedAt)>stoppedBefore)fail('GC candidate changed; cleanup refused');await this.assertNoLiveRuntime(d)}
   if(d.state!=='destroyed'&&d.cleanupJournal?.stage!=='resources-removed'){
    d.cleanupJournal||={stage:'stopping',allocationId:allocation};if(d.cleanupJournal.allocationId!==allocation)fail('cleanup journal allocation mismatch');d.readiness.local='not-ready';await this.save(d)
+   if(d.targetKind==='tunnel-topology')await destroyTunnel(this,d)
    if(d.artifactContainer)await retireArtifact(this,d)
    if(d.tls)await stopTLS(this,d)
    if(d.process&&await alive(d.process))await stopProcess(d.process)

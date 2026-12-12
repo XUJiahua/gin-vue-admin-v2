@@ -13,6 +13,47 @@ const source='a'.repeat(40),suite='module:stocktasks',buildId=randomUUID(),sourc
 const full10={app:3,'frontend-integration':27,presentation:1,roles:4,workorders:5,'admin-boundary':4,members:4,attachments:4,provisioning:2,customers:4}
 // Current 008 producer adds safe-error mocks, administrative write faults and product experience.
 const full11={...full10,'frontend-integration':30,roles:5,members:5,'product-experience':13}
+test('failed attempt diagnostics retain only the exact spec location and finite class',()=>{
+ const raw={suites:[{specs:[{file:'generated.spec.js',tests:[{results:[{retry:0,status:'timedOut',duration:30000,error:{message:'private selector/token/body',stack:'private stack',location:{file:'/owned/source/web/tests/generated.spec.js',line:211,column:19}}}]}]}]}]}
+ const attempt=caseResults(raw)[0].attempts[0]
+ assert.deepEqual(attempt,{retry:0,status:'timedOut',duration:30000,failure:{kind:'timeout',location:{file:'generated.spec.js',line:211,column:19}}})
+ assert.ok(!JSON.stringify(attempt).includes('private'))
+})
+test('foreign or invalid failure locations stay unknown; successful attempts are unchanged',()=>{
+ const wrap=result=>({suites:[{specs:[{file:'generated.spec.js',tests:[{results:[result]}]}]}]})
+ for(const location of [{file:'/foreign/secret.txt',line:1,column:1},{file:'generated.spec.js',line:0,column:1},{file:'generated.spec.js',line:1,column:1000001},null]){
+  const attempt=caseResults(wrap({retry:0,status:'failed',error:{name:'untrusted-error-name',message:'sensitive payload',location}}))[0].attempts[0]
+  assert.deepEqual(attempt.failure,{kind:'unknown',location:null})
+ }
+ assert.deepEqual(caseResults(wrap({retry:0,status:'passed',duration:1,error:{message:'unused'}}))[0].attempts[0],{retry:0,status:'passed',duration:1})
+})
+test('a generic test timeout retains the reported same-spec blocked action location',()=>{
+ const result={retry:0,status:'timedOut',error:{message:'Test timeout exceeded'},errors:[{location:{file:'/private/helper.js',line:1,column:1}},{message:'private locator',location:{file:'/owned/web/tests/generated.spec.js',line:222,column:7}}]}
+ const raw={suites:[{specs:[{file:'generated.spec.js',tests:[{results:[result]}]}]}]}
+ assert.deepEqual(caseResults(raw)[0].attempts[0].failure,{kind:'timeout',location:{file:'generated.spec.js',line:222,column:7}})
+})
+test('same-spec framework action states expose only finite enums without private text',()=>{
+ const examples=[['element(s) not found','not-found'],['Received: hidden','not-visible'],['element is not enabled','not-enabled'],['subtree intercepts pointer events','pointer-blocked'],['element is not stable','unstable'],['element was detached','detached'],['strict mode violation','ambiguous']]
+ for(const [message,expected] of examples){
+  const error={message:message+' private-cookie https://private.invalid/secret',location:{file:'/owned/generated.spec.js',line:211,column:27}}
+  const raw={specs:[{file:'generated.spec.js',tests:[{results:[{status:'failed',error}]}]}]}
+  const failure=caseResults(raw)[0].attempts[0].failure
+  assert.equal(failure.actionState,expected);assert.deepEqual(failure.location,{file:'generated.spec.js',line:211,column:27})
+  assert.ok(!JSON.stringify(failure).includes('private'))
+ }
+})
+test('action state never comes from a foreign or unlocated error or successful result',()=>{
+ for(const result of [{status:'failed',error:{message:'Received: hidden',location:{file:'foreign.spec.js',line:1,column:1}}},{status:'failed',error:{message:'element(s) not found'}},{status:'passed',error:{message:'Received: hidden',location:{file:'generated.spec.js',line:1,column:1}}}]){
+  const raw={specs:[{file:'generated.spec.js',tests:[{results:[result]}]}]}
+  assert.equal(caseResults(raw)[0].attempts[0].failure?.actionState,undefined)
+ }
+})
+test('bounded secondary action state preserves the primary timeout kind and original errors',()=>{
+ const result={status:'timedOut',error:{message:'Test timeout exceeded'},errors:[{message:'element was detached',location:{file:'generated.spec.js',line:212,column:1}}]},before=JSON.stringify(result)
+ const raw={specs:[{file:'generated.spec.js',tests:[{results:[result]}]}]}
+ assert.deepEqual(caseResults(raw)[0].attempts[0].failure,{kind:'timeout',location:{file:'generated.spec.js',line:212,column:1},actionState:'detached'})
+ assert.equal(JSON.stringify(result),before)
+})
 async function fixture(request={[suite]:2}){
  const home=await fs.mkdtemp(join(tmpdir(),'ci-suite-')),records={}
  const write=async(p,v)=>{await fs.mkdir(join(p,'..'),{recursive:true});const bytes=JSON.stringify(v);await fs.writeFile(p,bytes);return sha(bytes)}
@@ -39,6 +80,12 @@ test('legitimate artifact stocktasks explicit Build shape passes',()=>withFixtur
 test('legitimate complete full10 dev fixtures explicitly null Builds pass',()=>withFixture(async f=>{const r=await f.check();assert.equal(r.suites.length,10);assert.equal(r.suites.reduce((n,s)=>n+s.caseCount,0),58);assert.ok(r.suites.every(s=>s.attempts.every(a=>a.buildId===null&&a.artifactSHA256===null)))},full10))
 test('current full11 producer preserves all76 dev cases and explicit null Builds',()=>withFixture(async f=>{const r=await f.check();assert.equal(r.suites.length,11);assert.equal(r.suites.reduce((n,s)=>n+s.caseCount,0),76);assert.deepEqual(Object.fromEntries(r.suites.map(s=>[s.suite,s.caseCount])),full11);assert.ok(r.suites.every(s=>s.attempts.every(a=>a.buildId===null&&a.artifactSHA256===null)))},full11))
 test('legitimate OIDC5 dev fixture explicitly null Build passes',()=>withFixture(async f=>assert.equal((await f.check()).suites[0].caseCount,5),{oidc:5}))
+test('complete core tunnel11 artifact receipts bind Source Build binary and discovery',()=>withFixture(async f=>{
+ const report=await f.check({buildId,sourceHash,artifactSHA256})
+ assert.deepEqual(Object.fromEntries(report.suites.map(s=>[s.suite,s.caseCount])),{tunnel:11,'tunnel-oidc':9})
+ for(const wrong of [{buildId:randomUUID(),sourceHash,artifactSHA256},{buildId,sourceHash:'e'.repeat(64),artifactSHA256},{buildId,sourceHash,artifactSHA256:'e'.repeat(64)}])await assert.rejects(f.check(wrong),/mismatch/)
+ await f.write(join(f.dir,'selection.json'),{...f.selection,selected:f.selection.selected.slice(0,-1)});await assert.rejects(f.check(),/selection/)
+},{tunnel:11,'tunnel-oidc':9}))
 test('dev Source fingerprint can differ from embedded snapshot but remains required and bound',()=>withFixture(async f=>{
  for(const a of f.attempts){const p=join(a.path,'result.json'),r=await f.read(p);r.source.sourceHash='e'.repeat(64);await f.write(p,r)}
  f.index.results=f.index.results.map(r=>({...r,source:{...r.source,sourceHash:'e'.repeat(64)}}));await f.write(join(f.root,'index.json'),f.index)

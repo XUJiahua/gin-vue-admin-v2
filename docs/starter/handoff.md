@@ -8,7 +8,7 @@
 
 - #1–#13、#15、#16、#19、#20 已合并。#19 提供统一业务应用，#20 提供独立运行时与受限本地 RBAC。
 - [该 main 的实际 CI](https://github.com/XUJiahua/gin-vue-admin-v2/actions/runs/47656515587)：**14/14 成功**。main 受保护，必须通过 starter-gate。
-- 工具链：Go 1.26.10+、Node 24、pnpm 10.34.8；唯一当前锁为 pnpm-lock.yaml。
+- 工具链：Go 1.27.2+、Node 24、pnpm 10.34.8；唯一当前锁为 pnpm-lock.yaml。
 - 已有项目、工单、客户、私有附件、成员、角色与授权 UI。导航静态声明，服务端实时授权。
 - starterd 独立运行并嵌入 Vue；starterdev + Vite 用于开发。旧后台聚合器、Casbin/active-role、动态菜单、插件及旧在线生成/MCP 产品已退役。
 - 当前生成 bundle/基础格式 v3、策略 tenant-permissions-v1；有限 CRUD 生成，8 文件精确重放，固定 28 + 独立 14 角色断言。两当前下游共 84 项。

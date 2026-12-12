@@ -122,6 +122,22 @@ func readConfig(env func(string) string) (runtimeConfig, error) {
 	if test != "1" || r.Server.Starter.Auth.EffectiveMode() != "local" {
 		r.Server.Starter.OIDC.PublicBaseURL = r.PublicURL + "/api"
 	}
+	if file := env("STARTER_TUNNEL_CONFIG"); file != "" {
+		f, e := os.Open(file)
+		if e != nil {
+			return r, fmt.Errorf("tunnel config unavailable")
+		}
+		defer f.Close()
+		data, e := io.ReadAll(io.LimitReader(f, 32769))
+		if e != nil || len(data) > 32768 {
+			return r, fmt.Errorf("tunnel config exceeds 32 KiB")
+		}
+		dec := json.NewDecoder(strings.NewReader(string(data)))
+		dec.DisallowUnknownFields()
+		if dec.Decode(&r.Server.Starter.Tunnel) != nil || dec.Decode(new(any)) != io.EOF {
+			return r, fmt.Errorf("invalid tunnel config")
+		}
+	}
 	if err = r.Server.ValidateStarter(); err != nil {
 		return r, err
 	}

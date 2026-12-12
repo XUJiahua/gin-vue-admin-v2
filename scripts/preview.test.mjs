@@ -82,6 +82,20 @@ test('snapshot includes dirty/new files, excludes ignored/secrets, refuses symli
 test('private root refuses symlink and world readable directory',async t=>{
  const p=await temp(t),open=join(p,'open');await fs.mkdir(open,{mode:0o755});await fs.chmod(open,0o755);await assert.rejects(privateRoot(open));await fs.symlink(p,join(p,'link'));await assert.rejects(privateRoot(join(p,'link')))
 })
+test('recovery Dataset selects fixed PG17 while ordinary fixtures retain PG16',async()=>{
+ const {datasetFixtureProfile}=await import('./runtime-env/dataset.mjs')
+ for(const mode of ['test','preview'])assert.deepEqual(datasetFixtureProfile(mode,'none'),{imageKey:'postgres16',purpose:'baseline-dataset',seed:false})
+ assert.deepEqual(datasetFixtureProfile('test','roles-basic'),{imageKey:'postgres16',purpose:'baseline-dataset',seed:true})
+ assert.deepEqual(datasetFixtureProfile('test','tunnel-restore'),{imageKey:'postgres',purpose:'tunnel-restore-dataset',seed:false})
+ for(const [mode,fixture] of [['preview','tunnel-restore'],['test','postgres:latest'],['test','unknown']])assert.throws(()=>datasetFixtureProfile(mode,fixture),/unknown explicit fixture/)
+})
+test('recovery fixture refuses nonisolated allocations and application start before side effects',async t=>{
+ const p=await temp(t),root=join(p,'never-created'),env=new Environment(root)
+ const valid={mode:'test',fixture:'tunnel-restore',prepareOnly:true,build:{verified:true}}
+ for(const extra of [{mode:'preview'},{prepareOnly:false},{build:null},{targetKind:'tunnel-topology'},{tls:true},{reuseDataset:{}},{restoreBackup:{}}])await assert.rejects(env.up({...valid,...extra}),/isolated prepare-only/)
+ await assert.rejects(env.start({fixture:'tunnel-restore'},{}),/Dataset-only/)
+ assert.equal(await fs.stat(root).then(()=>true,()=>false),false)
+})
 test('main checkout and unknown slots are rejected without starting a process',async t=>{
  const p=await temp(t),repo=join(p,'repo'),root=join(p,'registry');await fs.mkdir(repo)
  await run('git',['init','-q'],{cwd:repo});await fs.mkdir(root,{mode:0o700});const env=new Environment(root)
@@ -221,6 +235,20 @@ test('exact Docker absence never swallows daemon, permission, network or differe
  assert.equal(absentInspect({...error('error: no such object: '+selector),stdout:Buffer.from('network partial response')},selector),false)
 })
 
+test('cold fixed official PostgreSQL image accepts only its exact Docker familiar-name absence',async()=>{
+ const {fixtureImageMissing}=await import('./runtime-env/tunnel-images.mjs')
+ const pin='58b1ad1807d86ca43d0e37fded9f0a899a7ab8763fa9576a63059a52de223e1b',reference='docker.io/library/postgres@sha256:'+pin
+ const error=cause=>({exitCode:1,stdout:Buffer.from('[]\n'),cause})
+ const absent='Error response from daemon: No such image: postgres@sha256:'+pin
+ assert.equal(fixtureImageMissing(error(absent),reference),true)
+ assert.equal(fixtureImageMissing(error('Error response from daemon: No such image: '+reference),reference),true)
+ for(const cause of [absent+'0',absent+'\ndaemon disconnected',absent.replace(pin,'0'.repeat(64)),'permission denied','network failure: '+absent])assert.equal(fixtureImageMissing(error(cause),reference),false)
+ assert.equal(fixtureImageMissing({...error(absent),stdout:Buffer.from('null')},reference),false)
+ assert.equal(fixtureImageMissing({...error(absent),exitCode:125},reference),false)
+ assert.equal(fixtureImageMissing(error(absent),'quay.io/keycloak/keycloak@sha256:'+pin),false)
+ assert.equal(fixtureImageMissing(error(absent),'docker.io/library/postgres@sha256:'+'0'.repeat(64)),false)
+})
+
 test('private case checkout reproduces artifact modes without changing the secret umask',async t=>{
  const {checkoutSource}=await import('./runtime-env/source.mjs'),p=await temp(t),repo=join(p,'repo');await fs.mkdir(repo)
  for(const args of [['init','-q'],['config','user.email','preview@example.invalid'],['config','user.name','Preview']])await run('git',args,{cwd:repo})
@@ -347,7 +375,7 @@ test('a real concurrent source edit after copy begins rejects the entire snapsho
 test('artifact mode restoration refuses an extra parent path before touching outside files',async t=>{
  const {loadArtifact}=await import('./runtime-env/artifact.mjs'),{write}=await import('./runtime-env/core.mjs'),p=await temp(t),release=join(p,'release'),outside=join(p,'outside');await fs.mkdir(release);await fs.writeFile(outside,'outside marker',{mode:0o600});await fs.chmod(outside,0o600)
  const source={format:'starter-source/v1',commit:'a'.repeat(40),dirty:false,sourceDateEpoch:1,files:[],sourceHash:hash('[]')},manifest={format:'starter-release/v1',revision:source.commit,sourceDateEpoch:1,buildId:'11111111-1111-1111-1111-111111111111',sourceHash:source.sourceHash,files:{},modes:{}}
- for(const name of ['starterd','starterctl','assets.json','runtime-grants.sql','source.json','e2e-fixture.py','starter_fixture.py']){const bytes=name==='source.json'?JSON.stringify(source):'fixture bytes';await fs.writeFile(join(release,name),bytes);manifest.files[name]=hash(bytes);manifest.modes[name]=['starterd','starterctl'].includes(name)?0o755:0o644}
+ for(const name of ['starterd','starterctl','starteredge','starteredge-version.json','tunnel.json','tunnel-grants.sql','tunnel-control.example.json','tunnel-edge.example.json','assets.json','runtime-grants.sql','source.json','e2e-fixture.py','starter_fixture.py']){const bytes=name==='source.json'?JSON.stringify(source):'fixture bytes';await fs.writeFile(join(release,name),bytes);manifest.files[name]=hash(bytes);manifest.modes[name]=['starterd','starterctl','starteredge'].includes(name)?0o755:0o644}
  manifest.modes['../outside']=0o777;const path=join(release,'manifest.json');await write(path,manifest)
  await assert.rejects(loadArtifact(path,{ignoreModes:true}),/mode inventory/)
  await assert.rejects(run(process.execPath,['scripts/verify-artifact.mjs','--restore-modes',path]));assert.equal((await fs.stat(outside)).mode&0o777,0o600)
@@ -357,7 +385,7 @@ test('artifact mode restoration refuses an extra parent path before touching out
 
 test('all actual CI needs including release/strict TLS reject failure cancelled skipped and missing',async()=>{
  const {requireAllNeeds}=await import('./require-starter-gates.mjs'),workflow=await fs.readFile('.github/workflows/ci.yaml','utf8'),gate=workflow.split('\n  starter-gate:')[1],jobs=gate.match(/\n    needs: \[([^\]]+)\]/)[1].split(',').map(s=>s.trim())
- assert.equal(new Set(jobs).size,jobs.length);assert.ok(jobs.includes('release'));assert.ok(jobs.includes('strict-tls'));assert.ok(gate.includes('STARTER_GATE_NEEDS: ${{ toJSON(needs) }}'));assert.ok(gate.includes('run: node scripts/require-starter-gates.mjs'))
+ assert.equal(new Set(jobs).size,jobs.length);assert.ok(jobs.includes('release'));assert.ok(jobs.includes('strict-tls'));assert.ok(jobs.includes('tunnel'));assert.ok(gate.includes('STARTER_GATE_NEEDS: ${{ toJSON(needs) }}'));assert.ok(gate.includes('run: node scripts/require-starter-gates.mjs'))
  const declared=[...workflow.split('\njobs:\n')[1].matchAll(/^  ([a-z][a-z0-9-]*):$/gm)].map(match=>match[1]).filter(id=>id!=='starter-gate');assert.deepEqual([...jobs].sort(),declared.sort(),'gate needs must include every declared verification job')
  const {inventory}=await import('./require-starter-gates.mjs')
  const all=Object.fromEntries(jobs.map(id=>[id,{result:id==='docs'?'skipped':'success',...(id==='changes'?{outputs:{lane:'full'}}:{})}]))
@@ -401,6 +429,8 @@ test('default-product fault cases retain explicit serialized classification with
  assert.ok(caseResults({...raw,specs:raw.specs.map(spec=>({...spec,tests:[{projectName:'presentation',results:[]}]}))}).every(row=>row.networkMode==='mocked'))
  const internal=caseResults({specs:[{title:'PX09 fault-injected-live committed create with internal 500 locks the draft against replay',tests:[{projectName:'product-experience',results:[]}]}]})
  assert.equal(internal[0].networkMode,'fault-injected-live')
+ const uploads=caseResults({specs:['unknown upload locks new uploads and stops the remaining files until outcome review','leaving attachments while an upload is pending stops the remaining queue'].map(title=>({title,tests:[{projectName:'attachments',results:[]}]}))})
+ assert.ok(uploads.every(row=>row.networkMode==='fault-injected-live'))
 })
 
 test('upload fault regressions retain fault provenance while workspace navigation stays live',async()=>{

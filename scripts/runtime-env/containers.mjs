@@ -17,7 +17,7 @@ export async function removeOwned(resource){if(!await inspectOwned(resource,{all
 export async function startOwned({name,allocationId,managerId,args,env,record,task='starter-preview'}) {
  const resource={name,allocationId,managerId,task}
  await record(resource)
- resource.id=(await run('docker',['run','-d','--name',name,'--label','task='+task,'--label','starter.allocation='+allocationId,'--label','starter.manager='+managerId,...args],{env})).toString().trim()
+ resource.id=(await run('docker',['run','-d','--name',name,'--label','task='+task,'--label','purpose=baseline-process','--label','starter.allocation='+allocationId,'--label','starter.manager='+managerId,...args],{env})).toString().trim()
  await record(resource);await inspectOwned(resource);return resource
 }
 

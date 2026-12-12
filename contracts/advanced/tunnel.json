@@ -1,0 +1,48 @@
+{
+  "format": "starter-advanced/v1",
+  "id": "tunnel",
+  "version": "1.0.0",
+  "baseVersion": "1.0.0",
+  "dependencies": [
+    "access",
+    "identitystore",
+    "passwordauth",
+    "oidcauth",
+    "audit"
+  ],
+  "entries": [
+    {
+      "kind": "authenticated",
+      "name": "management"
+    },
+    {
+      "kind": "machine",
+      "name": "enroll"
+    },
+    {
+      "kind": "machine",
+      "name": "connect"
+    },
+    {
+      "kind": "virtualhost",
+      "name": "gateway"
+    }
+  ],
+  "secrets": [],
+  "workers": [
+    "leases",
+    "sessions",
+    "status"
+  ],
+  "budget": {
+    "edges": 2,
+    "streams": 16,
+    "streamsPerEdge": 8,
+    "bodyBytes": 33554432,
+    "headerBytes": 65536,
+    "bufferBytesPerStream": 1048576,
+    "leaseSeconds": 10,
+    "pendingRequests": 16,
+    "admissionMilliseconds": 2000
+  }
+}

@@ -48,7 +48,7 @@ def integrate(repo, name):
     source=registry.read_text().replace('"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules/workorders"','"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules/workorders"\n"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules/'+name+'"')
     source=source.replace('name != "workorders" || seen[name]','(name != "workorders" && name != "'+name+'") || seen[name]')
     source=source.replace('case "workorders":','case "'+name+'":\nroutes=append(routes,'+name+'.Routes('+name+'.New(db))...)\ncase "workorders":')
-    source=source.replace('catalog.Modules = append(catalog.Modules, workorders.Spec)','catalog.Modules = append(catalog.Modules, workorders.Spec, '+name+'.Spec)')
+    source=source.replace('catalog.Modules = append(catalog.Modules, workorders.Spec, tunnel.Spec)','catalog.Modules = append(catalog.Modules, workorders.Spec, tunnel.Spec, '+name+'.Spec)')
     registry.write_text(source)
     for path in ['server/config/starter.go','server/cmd/starterd/config.go']:
         p=repo/path;s=p.read_text().replace('name != "workorders" || seen[name]','(name != "workorders" && name != "'+name+'") || seen[name]').replace('Modules: []string{"workorders"}','Modules: []string{"workorders", "'+name+'"}');p.write_text(s)
@@ -137,7 +137,9 @@ def application(tmp, reports, generator, verifier, source_sha, foundation, targe
     def domain(who='actor',**extra):
         fixture={**env,'STARTER_FIXTURE_SUBJECT':subjects[who],'STARTER_FIXTURE_INPUT':json.dumps(manifest['acceptance']['create']),**extra}
         return json.loads(run(['go','run','./cmd/evolutionfixture'],cwd=repo/'server',env=fixture))
-    row=domain();peer=domain('peer');assert row['ownerId']==subjects['actor'] and peer['ownerId']==subjects['peer']
+    created=domain();peer=domain('peer');assert created['ownerId']==subjects['actor'] and peer['ownerId']==subjects['peer']
+    row=domain(STARTER_FIXTURE_MODE='get',STARTER_FIXTURE_ID=created['id'])
+    assert row=={**created,'owner':{'name':'actor','former':False}}
     with sqlite3.connect(db) as conn:
         ledger=conn.execute('SELECT version,checksum FROM starter_v2_schema_migrations ORDER BY version').fetchall();audits=conn.execute('SELECT * FROM starter_audit_events ORDER BY id').fetchall()
     evolve_business(repo,module,'Enabled' if setup['shape']=='inventory' else 'Urgent','enabled' if setup['shape']=='inventory' else 'urgent',seq+1)
@@ -149,7 +151,9 @@ def application(tmp, reports, generator, verifier, source_sha, foundation, targe
     assert domain(STARTER_FIXTURE_MODE='activate',STARTER_FIXTURE_ID=peer['id'])=={'error':'not-found'}
     assert domain(STARTER_FIXTURE_MODE='activate',STARTER_FIXTURE_ID=row['id'],STARTER_FIXTURE_AUDIT_FAULT='1')=={'error':'storage'}
     assert domain(STARTER_FIXTURE_MODE='get',STARTER_FIXTURE_ID=row['id'])==row
-    active=domain(STARTER_FIXTURE_MODE='activate',STARTER_FIXTURE_ID=row['id']);assert active['version']==2
+    active_write=domain(STARTER_FIXTURE_MODE='activate',STARTER_FIXTURE_ID=row['id']);assert active_write['version']==2
+    active=domain(STARTER_FIXTURE_MODE='get',STARTER_FIXTURE_ID=row['id'])
+    assert active=={**active_write,'owner':row['owner']}
     assert domain(STARTER_FIXTURE_MODE='activate',STARTER_FIXTURE_ID=row['id'])=={'error':'conflict'}
     app.git(repo,'fetch',str(foundation),target_sha);review=app.check_upgrade(repo,target_sha)
     app.git(repo,'-c','user.name=Starter CI','-c','user.email=starter-ci@example.invalid','merge','--no-edit',target_sha)

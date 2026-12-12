@@ -1,6 +1,6 @@
 # 操作手册
 
-工具链 Go1.26.10+、Node24、corepack/pnpm10.34.8、Python3、Playwright Chromium。
+工具链 Go1.27.2+、Node24、corepack/pnpm10.34.8、Python3、Playwright Chromium。
 从根 README 的全新临时 SQLite 流程开始；生产是嵌入UI的starterd，见 [生产交付](production-delivery.md)。
 
 ## 当前 schema 与明确授权

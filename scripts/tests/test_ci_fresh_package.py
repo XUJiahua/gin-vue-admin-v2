@@ -94,6 +94,27 @@ class StageLogging(unittest.TestCase):
    self.assertEqual(stopped.returncode,1)
    self.assertTrue(all(b'MUST_NOT_EXECUTE' not in p.read_bytes() for p in state.glob('oracles/ci-stage-*/stage.log')))
 class PublicStageSummary(unittest.TestCase):
+ def test_failed_timing_stage_survives_private_command_wrapper(self):
+  with tempfile.TemporaryDirectory(prefix='ci-summary-stage-') as directory:
+   Path(directory).chmod(0o700)
+   event={'format':'starter-stage/v1','event':'end','stage':'preview-tests','status':'failed','exitCode':7,'private':'DO_NOT_EXPORT'}
+   command=('printf \'%s\\n\' \''+json.dumps(event)+'\'\nexit 7\n').encode()
+   result=subprocess.run(['bash','scripts/ci-step.sh'],input=command,cwd=SOURCE,env={**os.environ,'STARTER_PREVIEW_HOME':directory},capture_output=True)
+   self.assertEqual(result.returncode,7)
+   self.assertEqual(json.loads(result.stdout.splitlines()[0]).get('failedStage'),'preview-tests')
+   self.assertNotIn(b'DO_NOT_EXPORT',result.stdout+result.stderr)
+ def test_failed_stage_rejects_unknown_names_malformed_records_and_success(self):
+  spec=importlib.util.spec_from_file_location('stage_summary',SOURCE/'scripts/ci-stage-summary.py')
+  stage=importlib.util.module_from_spec(spec);spec.loader.exec_module(stage)
+  with tempfile.TemporaryDirectory(prefix='ci-summary-finite-') as directory:
+   path=Path(directory)
+   base={'format':'starter-stage/v1','event':'end','stage':'preview-tests','status':'failed','exitCode':1}
+   for change in [{'stage':'PRIVATE_TARGET'},{'event':'start'},{'status':'passed'},{'exitCode':0},{'format':'foreign'},{'stage':['preview-tests']}]:
+    (path/'stage.log').write_text(json.dumps({**base,**change})+'\n')
+    self.assertNotIn('failedStage',stage.summary(path,1))
+   (path/'stage.log').write_text('not JSON\n'+json.dumps(base)+'\n'+json.dumps([])+'\n')
+   self.assertEqual(stage.summary(path,1).get('failedStage'),'preview-tests')
+   self.assertNotIn('failedStage',stage.summary(path,0))
  def test_real_assertion_failure_is_useful_bounded_and_private(self):
   with tempfile.TemporaryDirectory(prefix='ci-summary-') as directory:
    state=Path(directory);state.chmod(0o700)

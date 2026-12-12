@@ -1,12 +1,14 @@
 #!/usr/bin/env node
-import { setup } from './preview-setup.mjs'
-import { timed } from './runtime-env/timing.mjs'
+import {setup} from './preview-setup.mjs'
+import {timed} from './runtime-env/timing.mjs'
+import {nativeBrowserTemp} from './runtime-env/native-browser-temp.mjs'
 import {datasetPrivate} from './runtime-env/state.mjs'
 import { parseArgs } from 'node:util'
 import * as fs from 'node:fs/promises'
 import { join,resolve } from 'node:path'
 import { selectSuites,suites,moduleSuite,suiteDirectory } from './runtime-env/suites.mjs'
 import { Environment,describe } from './runtime-env/environment.mjs'
+import {isTunnelSuite,tunnelProfile} from './runtime-env/tunnel-profile.mjs'
 import { home,uuid,run,write,json,hash,fail,installCancellation,withCleanup } from './runtime-env/core.mjs'
 import { build as buildArtifact } from './runtime-env/build.mjs'
 import {prepareBrowserSource,releaseBrowserSource} from './runtime-env/browser.mjs'
@@ -55,7 +57,7 @@ async function main(){
  let failed=false,devSourceRef,browserSourceRef
  async function prepare(suite){
   const embedded=definitions[suite].kind==='artifact'
-  const d=await timed('fixture-prepare','preparation',()=>manager.prepareRun(embedded?artifact:sourceCommit,embedded?(definitions[suite].module?'module:'+definitions[suite].module:'embedded-delivery'):'dev:'+suite,{worktree,clean:true,targetKind:embedded?'artifact':'dev-fixture',build:embedded?artifact:undefined,suite,runId,devSourceRef:embedded?undefined:devSourceRef}))
+  const d=await timed('fixture-prepare','preparation',()=>manager.prepareRun(embedded?artifact:sourceCommit,isTunnelSuite(suite)?tunnelProfile(suite).fixture:embedded?(definitions[suite].module?'module:'+definitions[suite].module:'embedded-delivery'):'dev:'+suite,{worktree,clean:true,targetKind:isTunnelSuite(suite)?'tunnel-topology':embedded?'artifact':'dev-fixture',build:embedded?artifact:undefined,suite,runId,devSourceRef:embedded?undefined:devSourceRef}))
   if(d.devSourceRef)devSourceRef=d.devSourceRef
   return d
  }
@@ -65,9 +67,9 @@ async function main(){
   await write(target,describe(d))
   const runtime=embedded?{}:await json(d.privateEnvironmentFile)
   const testEnv=d.testEnvironmentFile?await json(d.testEnvironmentFile):{}
-  const env={...process.env,...runtime,...testEnv,STARTER_E2E_SUITE:suite,STARTER_E2E_TARGET:target,...(embedded?{STARTER_E2E_PERSONAS:datasetPrivate(d.dataset,'personas.json'),...(definitions[suite].module?{STARTER_E2E_MODULE_FILES:JSON.stringify(definitions[suite].files)}:{})}:{})}
+  const env={...process.env,...runtime,...testEnv,...(embedded?{}:{TMPDIR:await nativeBrowserTemp(manager.root)}),STARTER_E2E_SUITE:suite,STARTER_E2E_TARGET:target,...(embedded?{STARTER_E2E_PERSONAS:datasetPrivate(d.dataset,'personas.json'),...(definitions[suite].module?{STARTER_E2E_MODULE_FILES:JSON.stringify(definitions[suite].files)}:{})}:{})}
   const web=embedded?join(browserSourceRef.directory,'source/web'):join(d.devDirectory,'source/web')
-  const config=embedded?['--config=playwright.artifact.config.js']:[]
+  const config=embedded?['--config='+ (isTunnelSuite(suite)?'playwright.tunnel.config.js':'playwright.artifact.config.js')]:[]
   return {env,web,args:['pnpm','exec','playwright','test',...config,'--project='+suite,...extra]}
  }
  try{
@@ -98,7 +100,7 @@ async function main(){
       if(suite==='embedded')await prepareEmbeddedSamples(d)
       const extra=selection?[selection.file,'--grep',escapeCaseTitle(selection.title)+'$']:[]
       const command=await playwright(d,suite,evidence,[...extra,'--retries=0','--reporter=json','--output',join(evidence,'browser')])
-      logSecrets=secretValues({...command.env,...await json(d.privateEnvironmentFile)})
+      logSecrets= isTunnelSuite(suite)?[]:secretValues({...command.env,...await json(d.privateEnvironmentFile)})
       result.command=['corepack',...command.args];result.status='failed'
       const raw=await timed('case-execution','test',()=>run('corepack',command.args,{cwd:command.web,env:command.env}))
       await fs.writeFile(join(evidence,'raw-result.json'),raw,{mode:0o600});result.rawSHA256=hash(raw)
@@ -118,7 +120,7 @@ async function main(){
        result.fixture={version:closed.dataset?.fixtureVersion,codeSHA256:closed.dataset?.fixtureCodeSHA256||null,planHashes:closed.dataset?.planHashes||[]}
        result.datasetDataSHA256=closed.dataset?.dataSHA256||null
        result.privateServiceLogs=closed.dataset?.logEvidence||[]
-       try{result.rawLogs=await publishServiceLogs(d,evidence,logSecrets);result.evidenceStatus='passed'}catch(e){result.evidenceStatus='failed';result.evidenceError=e.message;result.status='failed';failed=true}
+       try{result.rawLogs=isTunnelSuite(suite)?(closed.tunnel.logEvidence||[]).map(({key,sha256,bytes})=>({key,sha256,bytes,classification:'private original only; never published as raw log'})):await publishServiceLogs(d,evidence,logSecrets);result.evidenceStatus='passed'}catch(e){result.evidenceStatus='failed';result.evidenceError=e.message;result.status='failed';failed=true}
       }
       await write(join(evidence,'result.json'),result);await secureEvidence(evidence);results.push(result)
       console.log(JSON.stringify({suite,caseId:result.selectedCase,status:result.status,cleanup:result.cleanup,evidence}))

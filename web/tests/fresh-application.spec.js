@@ -24,10 +24,12 @@ test('fresh embedded application discovers generated module and performs domain 
   await expect(page.getByRole('dialog')).toBeHidden()
   const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: '3', exact: true }) })
   await row.getByRole('link').click()
+  let commands = 0
+  page.on('request', request => { if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/activate')) commands++ })
   const activated = page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/activate'))
   await page.getByRole('complementary').getByRole('button', { name: '启用库存任务', exact: true }).click()
   const response = await activated
-  expect(response.status()).toBe(200)
+  expect(response.status()).toBe(200); expect(commands).toBe(1)
   expect((await response.json()).data.enabled).toBe(true)
   await expect(row.getByRole('cell', { name: '是', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '关闭详情', exact: true }).click()

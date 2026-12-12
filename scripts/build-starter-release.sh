@@ -55,6 +55,19 @@ asset_hash=$(sha256sum "$out/assets.json" | cut -d' ' -f1)
 meta_package=github.com/flipped-aurora/gin-vue-admin/server/internal/starter/buildmeta
 (cd server && go build -trimpath -buildvcs=false -ldflags="-s -w -buildid= -X main.revision=$revision -X $meta_package.Revision=$revision -X $meta_package.BuildID=$STARTER_BUILD_ID -X $meta_package.SourceHash=$STARTER_SOURCE_HASH -X $meta_package.AssetManifestHash=$asset_hash" -o "$out/starterd" ./cmd/starterd)
 (cd server && go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o "$out/starterctl" ./cmd/starterctl)
+(cd server && go build -trimpath -buildvcs=false -ldflags="-s -w -buildid= -X main.revision=$revision" -o "$out/starteredge" ./cmd/starteredge)
+# Acceptance-only fixture is never copied into the production runtime image.
+(cd server && go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o "$out/tunnel-fixture" ./internal/starter/e2e/tunnel)
+"$out/starteredge" version > "$out/starteredge-version.json"
+"$out/starterctl" advanced-check -manifest "$PWD/contracts/advanced/tunnel.json" > "$out/advanced-check.json"
+cp contracts/advanced/tunnel.json "$out/tunnel.json"
+cp deploy/starter/tunnel-control.example.json deploy/starter/tunnel-edge.example.json deploy/starter/tunnel-grants.sql deploy/starter/Dockerfile.edge "$out/"
+cp docs/starter/tunnel.md "$out/TUNNEL.md"
+cp docs/starter/advanced-modules.md "$out/ADVANCED-MODULES.md"
+cp server/third_party/remotedialer/LICENSE "$out/remotedialer-LICENSE"
+cp server/third_party/remotedialer/PATCHES-starter.md "$out/remotedialer-PATCHES-starter.md"
+cp contracts/advanced/remotedialer-provenance.json "$out/remotedialer-provenance.json"
+cp contracts/advanced/remotedialer-starter-patches.json "$out/remotedialer-starter-patches.json"
 cp LICENSE "$out/LICENSE"
 python3 scripts/go-release-licenses.py
 cp scripts/e2e-fixture.py "$out/e2e-fixture.py"
@@ -85,7 +98,7 @@ out=Path(os.environ['OUT'])
 manifest={'format':'starter-release/v1','fixtureStorage':'private-dataset/v1','revision':os.environ['REVISION'],'sourceDateEpoch':int(os.environ['SOURCE_DATE_EPOCH']),'buildId':os.environ['STARTER_BUILD_ID'],'sourceHash':os.environ['STARTER_SOURCE_HASH'],'toolchain':{k:__import__('subprocess').check_output(cmd,cwd=wd,text=True).strip() for k,cmd,wd in [('go',['go','version'],'server'),('node',['node','--version'],'web'),('pnpm',['corepack','pnpm','--version'],'web')]},'lockSHA256':hashlib.sha256(Path('web/pnpm-lock.yaml').read_bytes()).hexdigest(),'target':'linux/amd64','files':{},'modes':{},'migrations':{}}
 for p in sorted(out.iterdir()):
     if p.is_file() and p.name not in ('manifest.json','SHA256SUMS'):
-        mode=0o755 if p.name in ['starterd','starterctl'] else 0o644
+        mode=0o755 if p.name in ['starterd','starterctl','starteredge','tunnel-fixture'] else 0o644
         p.chmod(mode);manifest['modes'][p.name]=mode;manifest['files'][p.name]=hashlib.sha256(p.read_bytes()).hexdigest()
 for p in sorted(Path('server/internal/starter/migrate/sql').rglob('*.sql')):manifest['migrations'][str(p.relative_to('server/internal/starter/migrate/sql'))]=hashlib.sha256(p.read_bytes()).hexdigest()
 (out/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')

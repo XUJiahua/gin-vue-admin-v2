@@ -8,6 +8,11 @@ import (
 
 // The catalog check probes columns without loading people, tokens or secrets.
 func (r *Runtime) starterReady(ctx context.Context) error {
+	if r.Tunnel != nil {
+		if e := r.Tunnel.Ready(ctx); e != nil {
+			return e
+		}
+	}
 	db := r.DB.WithContext(ctx)
 	connection, e := db.DB()
 	if e != nil {

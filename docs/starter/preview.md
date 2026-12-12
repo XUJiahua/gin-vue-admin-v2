@@ -2,7 +2,7 @@
 
 Preview runs the real embedded Vue/starterd release with an exclusive PostgreSQL
 Dataset and the existing application roles. It never deploys or changes public DNS.
-The manager requires Linux, Node24, Go1.26.10+, pnpm10.34.8, Docker, flock,
+The manager requires Linux, Node24, Go1.27.2+, pnpm10.34.8, Docker, flock,
 Python3, tar, OpenSSL, curl and the normal frontend/build toolchain.
 
 Use an isolated linked Git worktree. Create an owned0700 persistent state directory

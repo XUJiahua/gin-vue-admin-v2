@@ -109,7 +109,7 @@ def replace_once(text, old, new):
     return text.replace(old, new, 1)
 
 
-SUPPORTED_WIRING = {'server/internal/starter/modules/registry.go': '524d457fbf5f99907e5926b4600128734b0f9a12aafa8a7f3183be9339fc0368', 'server/config/starter.go': 'ec9e8534ba91c5426a90c14ba41efbeca1a793ba8af5e00417ab4a21b55eeb33', 'server/cmd/starterd/config.go': '692f7c6af2c55d1b6759cf0e6e37d4135c1473a8c34ae8b53cbd179802f219fc', 'web/src/starter/modules/index.js': 'a94a0b0931dcf4f7b987d92393091b037d68b6910c764ae43646aa4422394e6b', 'deploy/starter/runtime-grants.sql': '0114902a91a9c49963e1ad33302f9e6a2339c982e43385929b25073f5e37b584'}
+SUPPORTED_WIRING = {'server/internal/starter/modules/registry.go': 'bc065bf59edef84c90d1d27c7c56144da5de8639f08c7712fc84d1484b08d12e', 'server/config/starter.go': '25ac872e7b2262cbca1ee650a15bb2f25ed2b75ec6dd58f3edb433995c8f1680', 'server/cmd/starterd/config.go': '7b2140fb35d6d5987fdddef73a39538435e4c4382acb81abf451dbc39e899925', 'web/src/starter/modules/index.js': '3d1c544a6e80a49be6d769d663ce914770a2cf27e009fd92744f5959d433a985', 'deploy/starter/runtime-grants.sql': '0114902a91a9c49963e1ad33302f9e6a2339c982e43385929b25073f5e37b584'}
 
 
 def wiring(repo, name, base=None):
@@ -124,7 +124,7 @@ def wiring(repo, name, base=None):
     text = replace_once(text, '"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules/workorders"', '"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules/workorders"\n"github.com/flipped-aurora/gin-vue-admin/server/internal/starter/modules/' + name + '"')
     text = replace_once(text, 'name != "workorders" || seen[name]', f'(name != "workorders" && name != "{name}") || seen[name]')
     text = replace_once(text, 'case "workorders":', f'case "{name}":\nroutes = append(routes, {name}.Routes({name}.New(db))...)\ncase "workorders":')
-    text = replace_once(text, 'catalog.Modules = append(catalog.Modules, workorders.Spec)', f'catalog.Modules = append(catalog.Modules, workorders.Spec, {name}.Spec)')
+    text = replace_once(text, 'catalog.Modules = append(catalog.Modules, workorders.Spec, tunnel.Spec)', f'catalog.Modules = append(catalog.Modules, workorders.Spec, tunnel.Spec, {name}.Spec)')
     edits[path] = subprocess.check_output(['gofmt'], input=text.encode())
     path = 'server/config/starter.go'
     text = replace_once(read(path).decode(), 'name != "workorders" || seen[name]', f'(name != "workorders" && name != "{name}") || seen[name]')

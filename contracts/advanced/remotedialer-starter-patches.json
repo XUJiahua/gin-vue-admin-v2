@@ -1,0 +1,103 @@
+{
+  "format": "starter-remotedialer-patches/v1",
+  "sourceCommit": "405d6e542a67555f04196eacc0b1cab51480a813",
+  "sourceReceiptSHA256": "2587f7d5fcf1248ee7449fe441e87aa7a3593e4dd2d86d8a84867dcf91653464",
+  "protocol": "starter-tunnel/1",
+  "files": [
+    {
+      "path": "PATCHES-starter.md",
+      "beforeSHA256": null,
+      "afterSHA256": "81199b4ce167447adb55bf5c50f04e0eae06fa4cb8c42b68f3de19b1b5f07752",
+      "reason": "Separate source-preserving local patch description and limitations."
+    },
+    {
+      "path": "client_dialer.go",
+      "beforeSHA256": "fd288dc57aa69cdcac55c240cb7f0f4b04c0156b612d57c5f9b44d00980dcf76",
+      "afterSHA256": "9a3e920cac50f9d45b10312bf75fcf16db608fe6c3cc573af84292adbaaef76c",
+      "reason": "Close and join only the admitted target socket on stream cancellation; unblock both pipe copies."
+    },
+    {
+      "path": "connection.go",
+      "beforeSHA256": "feab2907080f86ea195a5b57ad70790316392663dc3efece0ddb5cf143c9c338",
+      "afterSHA256": "84e318b5ec5318ccbaf1ff600d3238243eb88fbfd4321c872f16d0cf2974120e",
+      "reason": "Bounded chunk/window writes, per-stream serialization/cancellation, deadline locking and nonblocking controls."
+    },
+    {
+      "path": "message.go",
+      "beforeSHA256": "6cca89ba8fd4c31a14dcd065e5bdc18619ff56b556aed82b34e758ecd5b64a84",
+      "afterSHA256": "ae36bf916df8d865a84d731cbaa0b50226e1b995c75866d830823f29734f2edf",
+      "reason": "Bounded decode/encode and fixed WindowAck control; reject unsupported capabilities before allocation."
+    },
+    {
+      "path": "readbuffer.go",
+      "beforeSHA256": "f946895a62f3b710d82346800e78ad52c13d6e473bffbc1665fdd6e67bfc2b91",
+      "afterSHA256": "6e9f85c7acbf9cfa81b6bb9d8cab19f046478dd0c62dd1e7eef187b8e3c8e51b",
+      "reason": "Fixed ring, hard overflow, locked deadlines and explicit graceful EOF versus cancellation."
+    },
+    {
+      "path": "server.go",
+      "beforeSHA256": "08dc609730c51bf1b1afd70deefe9695d24d3df2e545a729a59191643588ca05",
+      "afterSHA256": "6c42dac341ab7b7cddae2d431fed5c45de4a31db8e0de2a2f315532f75279968",
+      "reason": "Require fixed negotiated protocol version request/response; no implicit old-peer compatibility."
+    },
+    {
+      "path": "session.go",
+      "beforeSHA256": "d708be78490e4474e476d6bbd9b12ec2c6622d08bbe5e02f944d7b32cd7a0128",
+      "afterSHA256": "79a7a781fadf90056451706520ce1090eb37a576e7c224a907a2e4e560ed0573",
+      "reason": "Finite stream admission before allocation, context dial without background waiters, scoped joined close. One cancellation-aware sender CONNECT allocation/submission gate preserves strict peer ID order. Remove legacy environment autoactivation of payload debug; exported false-default variable retained."
+    },
+    {
+      "path": "session_serve.go",
+      "beforeSHA256": "ce547ab5bb9e2bf7775d27838546493fe845de72dc7bd8f342f0139e97ee43b4",
+      "afterSHA256": "d8b65dc9a80a5a1cc922fb53e550b4988a7ce201ea0ce2d6e635418e28f0f231",
+      "reason": "Reader only bounded parse/enqueue; no synchronous network writes or HA peer maps."
+    },
+    {
+      "path": "session_sync.go",
+      "beforeSHA256": "bafcd48922ba9b35f38e05507497b4ad459aa78980ff40dbc0795b5be3ba18a0",
+      "afterSHA256": "362a427d03d3f1fc2ad39a1384f993691943a97055a1afe52a60ef2681d97357",
+      "reason": "Bound sync IDs/count/order before allocation."
+    },
+    {
+      "path": "starter_bounds_test.go",
+      "beforeSHA256": null,
+      "afterSHA256": "6e2893a94b0eebe382548c69342eb9fe4057ae06c4a7ee0aea76f3bde8d944c1",
+      "reason": "Real WSS malformed/partial/slow-stream/32MiB/cancel/capacity and deadline/queue regressions. Actual WSS concurrent legal Dial submission-order barrier; test-only observation, no manufactured IDs. Finite actual WSS ordinary-log canary and separate legacy-env flag counterexamples; no payload output. Separate actual DATA-negative and incoming Error-text debug exposure child; mutex-protected private capture."
+    },
+    {
+      "path": "starter_limits.go",
+      "beforeSHA256": null,
+      "afterSHA256": "b9995583301d9db0ccf5e4071f4a2325878c7a94c5abd1473e43acb572cc0cd7",
+      "reason": "Fixed reviewed profile/error/resource/socket constants, no arbitrary tuning hooks."
+    },
+    {
+      "path": "starter_socket_linux_test.go",
+      "beforeSHA256": null,
+      "afterSHA256": "31ebd727c91f9838ef216b95cdae2db004ba71307a7a12a206a170c63b3b3ccc",
+      "reason": "Actual Linux effective SO_RCVBUF/SO_SNDBUF accounting; no cross-platform claim."
+    },
+    {
+      "path": "window.go",
+      "beforeSHA256": null,
+      "afterSHA256": "2aea087ddd3486437ce2055cd1c105b01dcbe141ab030db65d3ee1be11101a78",
+      "reason": "Fixed cumulative send credit and coalesced consumed-byte acknowledgement."
+    },
+    {
+      "path": "wsconn.go",
+      "beforeSHA256": "e569fbc02dbc30e5bac4322be1538b5e2f5651f4179e0daed2c2e8919f7ab29f",
+      "afterSHA256": "b6a64d47dd52a0e7f6d3eb2cd6e9938b5d09fe2a066a278b99cce7623ca6d90b",
+      "reason": "One bounded writer/control queue, writer-owned deadlines, frame bounds/watchdog and explicit abort/join."
+    },
+    {
+      "path": "wsconn_patch_test.go",
+      "beforeSHA256": "f80c1bf5fd1b9759ad87a59f55e40f55bdb802cf55a41a8e274f51df03c7f518",
+      "afterSHA256": "f88aadccc142f19be9fae93d5eee70c3f0dc47125bf7921e3f050deabf541353",
+      "reason": "Cleanup newly owned writers only; retain original heartbeat/deadline workload and assertions."
+    }
+  ],
+  "testCommands": [
+    "go test -race -count=1 ./...",
+    "go vet ./..."
+  ],
+  "evidenceLedger": "plans/009-LEDGER.md"
+}

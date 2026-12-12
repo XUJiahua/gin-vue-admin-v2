@@ -17,7 +17,7 @@ import (
 func (s *Service) live(ctx context.Context, tx *gorm.DB, hash string) (identitystore.Session, identitystore.ExternalIdentity, error) {
 	var row identitystore.Session
 	var i identitystore.ExternalIdentity
-	e := tx.WithContext(ctx).Table("starter_sessions s").Select("s.*").Joins("JOIN starter_accounts a ON a.id=s.account_id AND a.enabled=TRUE AND a.deleted_at IS NULL").Joins("JOIN starter_external_identities i ON i.id=s.external_identity_id AND i.account_id=s.account_id AND i.link_state='bound' AND i.provider_id=s.provider_id").Joins("JOIN starter_oidc_providers p ON p.id=s.provider_id AND p.issuer=i.issuer AND p.enabled=TRUE AND p.auth_revision=s.provider_auth_revision AND p.session_check_mode=s.oidc_check_mode").Where("s.token_hash=? AND s.kind='oidc' AND s.absolute_expires_at>?", hash, identitystore.Now()).Take(&row).Error
+	e := tx.WithContext(ctx).Table("starter_sessions s").Select("s.*").Joins("JOIN starter_accounts a ON a.id=s.account_id AND a.enabled=TRUE AND a.deleted_at IS NULL").Joins("JOIN starter_external_identities i ON i.id=s.external_identity_id AND i.account_id=s.account_id AND i.link_state='bound' AND i.provider_id=s.provider_id").Joins("JOIN starter_oidc_providers p ON p.id=s.provider_id AND p.issuer=i.issuer AND p.enabled=TRUE AND p.auth_revision=s.provider_auth_revision AND p.session_check_mode=s.oidc_check_mode").Where("s.auth_profile=?", s.profile).Where("s.token_hash=? AND s.kind='oidc' AND s.absolute_expires_at>?", hash, identitystore.Now()).Take(&row).Error
 	if e != nil {
 		if errors.Is(e, gorm.ErrRecordNotFound) {
 			return row, i, ErrUnauthenticated
@@ -32,11 +32,21 @@ func (s *Service) live(ctx context.Context, tx *gorm.DB, hash string) (identitys
 
 // The HTTP boundary checks Origin before invoking this on cookie-auth writes.
 func (s *Service) Authenticate(ctx context.Context, raw string) (context.Context, identitystore.Session, error) {
+	if !opaque.MatchString(raw) {
+		return ctx, identitystore.Session{}, ErrUnauthenticated
+	}
+	return s.AuthenticateReference(ctx, passwordauth.Hash(raw))
+}
+
+// AuthenticateReference is for an already captured trusted runtime reference,
+// not an HTTP credential. It shares every live/refresh/introspection check.
+func (s *Service) AuthenticateReference(ctx context.Context, hash string) (context.Context, identitystore.Session, error) {
 	var empty identitystore.Session
-	if s.mode == "local" || !opaque.MatchString(raw) {
+	if s.mode == "local" || !identitystore.ValidSessionHash(hash) {
 		return ctx, empty, ErrUnauthenticated
 	}
-	row, external, e := s.live(ctx, s.db, passwordauth.Hash(raw))
+
+	row, external, e := s.live(ctx, s.db, hash)
 	if e != nil {
 		return ctx, empty, e
 	}
@@ -85,7 +95,7 @@ func (s *Service) Authenticate(ctx context.Context, raw string) (context.Context
 	return externalContext(ctx, row), row, nil
 }
 func (s *Service) revoke(ctx context.Context, hash string) {
-	_ = s.db.WithContext(context.WithoutCancel(ctx)).Where("token_hash=? AND kind='oidc'", hash).Delete(&identitystore.Session{}).Error
+	_ = s.db.WithContext(context.WithoutCancel(ctx)).Where("auth_profile=?", s.profile).Where("token_hash=? AND kind='oidc'", hash).Delete(&identitystore.Session{}).Error
 }
 func (s *Service) refresh(ctx context.Context, original identitystore.Session) error {
 	lease, e := passwordauth.Random()
@@ -240,7 +250,7 @@ func (s *Service) Logout(ctx context.Context, raw string) error {
 	}
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var row identitystore.Session
-		e := tx.Where("token_hash=? AND kind='oidc'", passwordauth.Hash(raw)).Take(&row).Error
+		e := tx.Where("auth_profile=?", s.profile).Where("token_hash=? AND kind='oidc'", passwordauth.Hash(raw)).Take(&row).Error
 		if errors.Is(e, gorm.ErrRecordNotFound) {
 			return nil
 		}

@@ -8,11 +8,15 @@ import { home,buildHome,privateRoot,run,installCancellation,uuid } from './runti
 import { budget,stateBudget } from './runtime-env/build.mjs'
 import {selectSuites,suites} from './runtime-env/suites.mjs'
 import {absentInspect} from './runtime-env/containers.mjs'
+import {fixtureImageReference,fixtureImageMissing} from './runtime-env/tunnel-images.mjs'
 import {browserBase,browserImage,prepareBrowserImage} from './runtime-env/browser-image.mjs'
+import {isTunnelSuite,tunnelProfile} from './runtime-env/tunnel-profile.mjs'
 
 export function requiredImages(raw){
  const selected=selectSuites(raw),images=new Set()
  for(const name of selected){
+  if(isTunnelSuite(name)){for(const key of tunnelProfile(name).images)images.add(fixtureImageReference(key));continue}
+  if(name==='tunnel-restore'){images.add(fixtureImageReference('postgres'));continue}
   if(name!=='smoke'&&(suites[name]?.kind==='artifact'||name.startsWith('module:')))images.add('postgres@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a')
   if(['oidc','oidc-embedded'].includes(name))images.add('quay.io/keycloak/keycloak@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43')
   if(name==='oidc-embedded')images.add(process.env.STARTER_PREVIEW_BROWSER_IMAGE||browserBase)
@@ -26,7 +30,7 @@ export async function checkImages(raw,{prepare=false,execute=run,signal,log,chec
   const inspect=async()=>JSON.parse(await execute('docker',['image','inspect',image],{signal:AbortSignal.any([...(signal?[signal]:[]),AbortSignal.timeout(15000)])}))[0]
   let info
   try{info=await inspect()}catch(error){
-   if(!absentInspect(error,image,'image'))throw new Error('image inspection failed: '+image,{cause:error})
+   if(!absentInspect(error,image,'image')&&!fixtureImageMissing(error,image))throw new Error('image inspection failed: '+image,{cause:error})
    if(!prepare)throw new Error('required image missing: '+image+'; explicitly run preview-setup --suite SELECTION --prepare-images')
    try{await execute('docker',['pull',image],{...(log!==undefined?{log}:{}),signal:AbortSignal.any([...(signal?[signal]:[]),AbortSignal.timeout(120000)])});info=await inspect()}
    catch(cause){throw new Error('bounded image preparation failed: '+image,{cause})}

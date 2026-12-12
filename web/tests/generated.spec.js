@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises'
 // Row actions live in a per-record menu whose trigger names the record. `force` dispatches
 // real DOM clicks for controls under another instance's modal backdrop.
 async function rowAction(page, scope, name, action, force = false) {
-  const trigger = scope.getByRole('button', { name: `“${name}”的更多操作`, exact: true }).filter({ visible: true })
+  const trigger = scope.getByRole('button', { name: `“${name}”的更多操作`, exact: true, includeHidden: force }).filter({ visible: true })
   const controls = await trigger.getAttribute('aria-controls')
   expect(controls).toBeTruthy()
   if (force) await trigger.evaluate((button) => button.click()); else await trigger.click()
@@ -205,12 +205,22 @@ test('two generated instances in one Vue app isolate description IDs through lif
   for (const [value, caption] of [[initial.first, firstCaption], [initial.second, secondCaption]]) {
     expect(value).toMatchObject({ ownId: value.id, ownText: caption, resolvedText: caption, resolvesOwn: true, occurrences: 1 })
   }
-  // Two modal editors are open; the top one keeps keyboard focus, so drive the lower editor's own
-  // select through its real click handlers instead of keyboard input.
-  const firstCombo = firstDialog.getByRole('combobox', { name: '状态', includeHidden: true })
-  await firstCombo.evaluate((input) => input.closest('.el-select__wrapper').click())
-  const firstList = page.locator(`[id="${await firstCombo.getAttribute('aria-controls')}"]`)
-  await firstList.getByRole('option', { name: '已关闭', exact: true, includeHidden: true }).evaluate((option) => option.click())
+  // press() does not wait for stable geometry. Reuse the native stability check
+  // for these moving drawers without coupling to unrelated field animations.
+  await firstDialog.scrollIntoViewIfNeeded()
+  await secondDialog.scrollIntoViewIfNeeded()
+  expect(await relation(a)).toEqual(initial.first)
+  expect(await relation(b)).toEqual(initial.second)
+  expect(mutations).toBe(0)
+  const firstStatus = firstDialog.getByRole('combobox', { name: '状态', includeHidden: true })
+  await firstStatus.press('Enter')
+  const popupId = await firstStatus.getAttribute('aria-controls')
+  expect(popupId).toBeTruthy()
+  const firstList = page.locator(`[id="${popupId}"]`)
+  await expect(firstList).toBeVisible()
+  const closedOption = firstList.getByRole('option', { name: '已关闭', exact: true })
+  await expect(closedOption).toBeEnabled()
+  await closedOption.click()
   await expect.poll(() => relation(a)).toMatchObject({ id: null, ownId: null })
   await expect.poll(() => relation(b)).toEqual(initial.second)
   expect(await page.evaluate((id) => document.getElementById(id) === null, initial.first.id)).toBe(true)
