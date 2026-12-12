@@ -4,6 +4,11 @@
 
 平台和租户权限独立；角色为权限→范围，只能授出自己拥有的权限/范围，不能修改自己的分配。登录不会隐式授予业务访问。支持 local/oidc/mixed、多身份提供方在线配置、首次 OIDC 登录建裸账号。完整规则见 [身份设计](docs/starter/identity-design.md)。生产是嵌入 Vue 的 starterd，本地是 starterdev + Vite。
 
+可选的[边缘隧道](docs/starter/tunnel.md)让用户从统一入口访问已有内网 HTTP/HTTPS 应用。
+内网站点运行独立 `starteredge` Agent，主动出站连接中控；目标应用无需安装 Starter，
+核心功能无需 Keycloak。模块默认关闭，部署人员显式配置域名/TLS、迁移、权限与 Agent 后使用。
+公网控制台和应用入口使用 HTTPS，Agent 到内网目标可使用 HTTP 或 HTTPS。
+
 ## 本地启动
 
 要求 Go 1.26.10+、Node 24、pnpm 10.34.8、Python 3。仅操作全新临时 SQLite 数据库，从仓库根用 bash 执行：
@@ -45,6 +50,7 @@ OIDC/mixed 开发另设 STARTER_AUTH_MODE、两个独立 base64 32 字节 STARTE
 - [架构](docs/starter/architecture.md)、[OIDC](docs/starter/oidc.md)：会话、租户和 IdP 边界。
 - [离线生成](docs/starter/generator.md)：manifest、精确重放、固定 28 项与独立 14 项角色断言。
 - [生产交付](docs/starter/production-delivery.md)、[底座演进](docs/starter/evolution.md)。
+- [边缘隧道使用与运维](docs/starter/tunnel.md)：建站点、注册 Agent、访问应用、HTTPS 边界和目标登录适配。
 - [贡献规则](CONTRIBUTING.md)与[Agent 规则](AGENTS.md)。
 
 验证：`bash scripts/verify.sh`；使用已安装的 Playwright Chromium，不在探测时下载安装。PostgreSQL、Keycloak、无 introspection OP、下游安装、delivery/evolution 另跑适用专项。最终固定候选 SHA 的完整 CI/starter-gate 与独立源码评审仍必需。
