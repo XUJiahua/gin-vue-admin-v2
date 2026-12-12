@@ -64,12 +64,22 @@ export class TunnelBrowser {
   await this.browser.close()
  }
  async login(name='alice'){
-  assert.ok(Object.hasOwn(this.c.people,name));await enterTunnelLogin(this.context,this.page,this.c.origins.control+'/#/login')
-  await this.page.locator('#username').fill(this.c.people[name].username);await this.page.locator('#password').fill(this.c.people[name].password);await this.page.locator('#kc-login').click()
-  await this.controlCallback()
-  const me=await acceptJITPersona(this,'control',name,this.page)
-  this.lastLocalIdentity={person:name,subject:'gva:'+me.account.id,tenantRoles:me.tenantRoles}
-  this.steps.push({step:'real controller Keycloak login '+name,passed:true})
+  assert.ok(Object.hasOwn(this.c.people,name))
+  let phase='controller-login-entry'
+  try{
+   await enterTunnelLogin(this.context,this.page,this.c.origins.control+'/#/login')
+   phase='controller-login-username';await this.page.locator('#username').fill(this.c.people[name].username)
+   phase='controller-login-password';await this.page.locator('#password').fill(this.c.people[name].password)
+   phase='controller-login-submit';await this.page.locator('#kc-login').click()
+   phase='controller-login-callback';await this.controlCallback()
+   phase='controller-login-persona';const me=await acceptJITPersona(this,'control',name,this.page)
+   this.lastLocalIdentity={person:name,subject:'gva:'+me.account.id,tenantRoles:me.tenantRoles}
+   this.steps.push({step:'real controller Keycloak login '+name,passed:true})
+  }catch(error){
+   this.phase=phase
+   this.attribution.push({case:this.caseKey||'tunnel',pageKey:'control',phase,status:'rejected',at:Date.now(),error:this.recordFailure(error,'control',phase)})
+   throw error
+  }
  }
  async controlCallback(){
   const row={case:this.caseKey||'tunnel',pageKey:'control',phase:'control-callback-public-view',at:Date.now(),status:'pending'};this.attribution.push(row)

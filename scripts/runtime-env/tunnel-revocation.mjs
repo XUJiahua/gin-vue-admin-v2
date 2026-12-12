@@ -27,8 +27,11 @@ async function membership(admin,subject){
 }
 async function expire(h){
  const subject=h.c.subjects.control.alice;assert.match(subject,/^gva:[a-f0-9-]{36}$/)
+ const applications=h.streams.map(({key})=>h.sites[key].applications.find(app=>app.transport)?.id)
+ assert.equal(applications.length,2);assert.equal(new Set(applications).size,2)
+ for(const id of applications)assert.match(id,/^[a-f0-9-]{36}$/)
  const pg=h.d.tunnel.containers.find(r=>r.key==='pg-control')
- const n=Number((await h.resources.exec(pg,['psql','-X','-U','operator','-d','business','-At','-v','ON_ERROR_STOP=1'],{input:`WITH changed AS (UPDATE starter_tunnel_sessions SET expires_at=clock_timestamp()-interval '1 second' WHERE owner_id='${subject}' RETURNING 1) SELECT count(*) FROM changed;`})).toString().trim())
+ const n=Number((await h.resources.exec(pg,['psql','-X','-U','operator','-d','business','-At','-v','ON_ERROR_STOP=1'],{input:`WITH changed AS (UPDATE starter_tunnel_sessions SET expires_at=clock_timestamp()-interval '1 second' WHERE tenant_id='alpha' AND owner_id='${subject}' AND application_id IN (${applications.map(id=>"'"+id+"'").join(',')}) AND expires_at>clock_timestamp() RETURNING 1) SELECT count(*) FROM changed;`})).toString().trim())
  assert.equal(n,2)
 }
 async function disableAccount(h,admin){

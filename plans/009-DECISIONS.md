@@ -2003,3 +2003,16 @@ No production/authorization/runner/schema/budget change. Verify the original nam
 module-quality case and the existing rich qualitytasks default group (12 declared
 cases), lint and source review. The passed5c fullverify remains5c evidence; its
 executed files and implementation bytes are unchanged, not relabelled to newSHA.
+
+After CI48934503641: original readonly case passes locally once (no reproduction),
+UI failure remains unknown before connector preparation completes; never attribute
+these to old503 or declare them fixed. Add only finite controller-login phase and
+error-class/source-position attribution at existing awaits, preserving the original
+error, deadline and workflow; propagate an owned persona context's failure before
+its finally close. Verify failure identity/privacy/parent propagation with existing
+in-memory attribution units, not a new browser or protocol probe.
+Original expiry case locally reproduces4!=2 after35s live streams. Expire only the
+two current transport application sessions for the exact owner and alpha tenant,
+not the additional non-stream sessions created during explicit persona preparation.
+Keep exact two-row assertion and original both-stream/new-request10s oracle.
+No product cancellation/auth/deadline/budget/schema changes.

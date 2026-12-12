@@ -37,19 +37,26 @@ export async function acceptJITPersona(h,key,name,page){
 export async function prepareEdgePersonas(h){
  for(const name of ['alice','connector']){
   const context=await h.browser.newContext({locale:'zh-CN'})
-  let operator
+  let operator,pageKey='control'
   try{
    const {configureTunnelPresentation}=await import('./tunnel-login.mjs');await configureTunnelPresentation(context,h.c.origins);context.setDefaultTimeout(10000)
    operator=Object.assign(new h.constructor(),h,{context,page:await context.newPage(),owned:[],events:[],responseObservers:[],steps:[],attribution:[],privateFailures:[]})
-   await operator.login(name)
+   operator.phase='controller-login-entry';await operator.login(name)
    for(const key of name==='alice'?['a','b']:['a']){
+    pageKey=key+'-application';operator.phase='edge-persona-launch'
     const page=await operator.launch(key,false,{probe:false})
-    await page.getByRole('button',{name:'使用 本任务 Keycloak 登录',exact:true}).click()
-    await page.waitForURL(u=>u.origin===h.c.origins[key]&&!u.pathname.includes('/callback')&&!u.hash.startsWith('#/login'))
+    operator.phase='edge-persona-sso-entry';await page.getByRole('button',{name:'使用 本任务 Keycloak 登录',exact:true}).click()
+    operator.phase='edge-persona-callback';await page.waitForURL(u=>u.origin===h.c.origins[key]&&!u.pathname.includes('/callback')&&!u.hash.startsWith('#/login'))
     await page.getByRole('main').getByRole('heading',{name:'工作台',exact:true}).waitFor()
-    await acceptJITPersona(operator,key,name,page)
+    operator.phase='edge-persona-governance';await acceptJITPersona(operator,key,name,page)
    }
    h.steps.push(...operator.steps.filter(step=>step.implicitTenantGrants===false))
+  }catch(error){
+   const phase=operator?.phase||'edge-persona-context'
+   h.phase=phase
+   if(operator)h.attribution.push(...operator.attribution)
+   h.attribution.push({case:h.caseKey||'tunnel',pageKey,phase,status:'rejected',at:Date.now(),error:h.recordFailure(error,pageKey,phase)})
+   throw error
   }finally{await context.close()}
  }
 }

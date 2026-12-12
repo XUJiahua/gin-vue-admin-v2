@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {finiteBrowserError,routeClass,observedResult} from './runtime-env/tunnel-attribution.mjs'
 import {EventEmitter} from 'node:events'
 import {TunnelBrowser} from './runtime-env/tunnel-browser.mjs'
+import {prepareEdgePersonas} from './runtime-env/tunnel-personas.mjs'
 import {createTunnelHandlerJobs} from '../web/tests/fixtures/tunnel-handler-jobs.js'
 
 test('attribution excludes raw browser errors and routes while retaining source locations',()=>{
@@ -71,4 +72,42 @@ test('focused fixture joins in-progress cleanup rejection once and retains it ac
  const result=await joined
  assert.equal(result.pending,0);assert.equal(result.rejected,1)
  assert.equal((await jobs.join()).rejected,1)
+})
+
+function loginPhaseHarness(failure) {
+ const id='00000000-0000-4000-8000-000000000003'
+ let closed=false
+ const page={setViewportSize:async()=>{},goto:async()=>{},getByRole:()=>({click:async()=>{}}),locator:selector=>({fill:async()=>{if(selector==='#username'&&failure)throw failure},click:async()=>{}}),evaluate:async()=>({status:200,body:{data:{account:{id},tenantRoles:[]}}})}
+ const context={clearCookies:async()=>{},addInitScript:async()=>{},setDefaultTimeout:()=>{},newPage:async()=>page,close:async()=>{closed=true}}
+ const h=Object.assign(new TunnelBrowser(),{context,page,steps:[],caseKey:'memory-only',phase:'caller-phase',c:{people:{alice:{username:'synthetic-private-user',password:'synthetic-private-password'}},subjects:{control:{alice:'gva:'+id}},origins:{control:'https://control.fixture.test',a:'https://a.fixture.test',b:'https://b.fixture.test'}},browser:{newContext:async()=>context}})
+ h.controlCallback=async()=>{}
+ return {h,closed:()=>closed}
+}
+test('actual controller login failure preserves error and exposes only finite phase',async()=>{
+ const sentinel=Error('synthetic-private-failure https://private.invalid/?credential=hidden');sentinel.name='TimeoutError'
+ const {h}=loginPhaseHarness(sentinel)
+ await assert.rejects(h.login(),error=>error===sentinel)
+ assert.equal(h.phase,'controller-login-username')
+ assert.equal(h.attribution.at(-1).phase,'controller-login-username')
+ assert.equal(h.attribution.at(-1).error.name,'TimeoutError')
+ assert.equal(JSON.stringify(h.attribution).includes('synthetic-private'),false)
+ assert.equal(JSON.stringify(h.attribution).includes('private.invalid'),false)
+ assert.equal(h.privateFailures[0].stack.includes(sentinel.message),true)
+})
+test('owned persona failure propagates finite attribution and closes before rejection',async()=>{
+ const sentinel=Error('synthetic-private-persona')
+ const {h,closed}=loginPhaseHarness(sentinel)
+ await assert.rejects(prepareEdgePersonas(h),error=>error===sentinel)
+ assert.equal(closed(),true)
+ assert.equal(h.phase,'controller-login-username')
+ assert.equal(h.attribution.at(-1).phase,'controller-login-username')
+ assert.equal(JSON.stringify(h.attribution).includes(sentinel.message),false)
+})
+test('successful controller login leaves caller phase and original identity proof intact',async()=>{
+ const {h}=loginPhaseHarness()
+ await h.login()
+ assert.equal(h.phase,'caller-phase')
+ assert.equal(h.lastLocalIdentity.subject,h.c.subjects.control.alice)
+ assert.deepEqual(h.attribution,[])
+ assert.deepEqual(h.privateFailures,[])
 })

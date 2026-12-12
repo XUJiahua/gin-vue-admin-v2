@@ -2763,3 +2763,20 @@ heading ambiguous (line82, DTO field name undefined) and module-quality back cli
 timeout (line259, decorative arrow excluded from accessible name). Public ZIP
 digests verified; no private log/key/decryption used. Correct only these two test
 selectors/expected field, preserving every original behavior/safety assertion.
+
+beea rich qualitytasks actual12/retry0/pass/cleanup success with unmodified generated
+files; original module-quality clipboard case actual1/retry0/pass/cleanup success.
+Read-only/platform original case actual1 passes locally, so priorCI failure is not
+retrospectively explained. One attempted short-manager tunnel setup stopped before
+any case because its signed-browser-package cache was not prepared; retained as
+environment failure, then used the already prepared original manager for the actual
+case (no guard bypass or copied provenance).
+Original expiry beea case actual1 reproduced4!=2, both edges first live35s; cleanup
+succeeded. Additional non-stream preparation sessions explain the broad fixture
+query count. Restrict to owner+alpha+two distinct transport appIDs and live rows,
+keep exact2/10s/new401. No runtime lease behavior changed.
+Controller/persona finite phase propagation in the existing9unit attribution seam:
+old implementation7pass2fail/exit1, new implementation9pass/exit0. Same test bytes,
+no browser/socket/network/Go started; private sentinel stays private, exact exception
+identity and original successful caller phase remain. Unknown CI login/UI causes
+remain unknown; diagnostic fields are not a product fix.
