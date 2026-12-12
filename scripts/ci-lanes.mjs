@@ -4,7 +4,11 @@ import {readFileSync,appendFileSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
 import {inventory,PARTIAL_NOTICE} from './require-starter-gates.mjs'
 const git=(...args)=>execFileSync('git',args,{maxBuffer:16*1024*1024})
-export const docsPaths=['README.md','docs/starter/ci-throughput.md','docs/starter/handoff.md']
+export const docsPaths=[
+ 'README.md','docs/starter/ci-throughput.md','docs/starter/handoff.md',
+ 'docs/starter/README.md','docs/starter/architecture.md','docs/starter/operations.md',
+ 'docs/starter/production-delivery.md','docs/starter/advanced-modules.md','docs/starter/tunnel.md',
+]
 export function classify(base,head){
  if(!/^[a-f0-9]{40}$/.test(base)||/^0+$/.test(base)||!/^[a-f0-9]{40}$/.test(head))return {lane:'full',reason:'invalid base/head'}
  try{

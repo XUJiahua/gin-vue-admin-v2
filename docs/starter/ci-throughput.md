@@ -6,10 +6,17 @@ PR text does not start verification. Feature pushes rely on their PR check; manu
 runs always require full verification. There is no paths-ignore required-check gap.
 
 The `changes` job validates event base/head and classifies their real Git diff.
-Only added/modified ordinary UTF8 `README.md`, `docs/starter/handoff.md` and this
-file can select docs. Everything else, including workflow, scripts, contracts,
-locks, source, unknown paths, rename/delete/mode changes, missing base or classifier
-errors requires full verification. The docs job independently repeats classification
+Only added/modified ordinary UTF8 files in this finite list can select docs:
+root `README.md`; and `docs/starter/{README,architecture,operations,production-delivery,advanced-modules,tunnel,handoff,ci-throughput}.md`.
+This includes ordinary user/deployment guides; it is not a wildcard for Markdown
+or the docs directory. Everything else, including workflow, scripts, contracts,
+locks, source, `AGENT.MD`/`AGENTS.md`, contribution/security rules, task `plans/`,
+unknown paths, rename/delete/mode changes, missing base or classifier errors requires
+full verification. Mixing any such change with a guide still selects full.
+Record scope/results for an ordinary documentation task in its PR description;
+changing task contracts or execution ledgers in `plans/` is a separate full-lane change.
+The classifier itself is outside the list and always requires full verification.
+The docs job independently repeats classification
 and checks whitespace. Its gate reports business verification as not executed.
 
 Full DAG: backend, PostgreSQL, frontend, Keycloak, generator, access boundaries,
