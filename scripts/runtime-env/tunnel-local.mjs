@@ -1,6 +1,7 @@
 // Canonical local UI login. No issued token is fabricated or installed by a test.
 export async function enterLocalTunnelLogin(h,page,name){
  const origin=h.c.origins.control
+ await page.setViewportSize({width:1440,height:1000})
  await page.evaluate(origin=>{if(location.origin===origin)localStorage.removeItem('token')},origin)
  await page.goto('about:blank')
  await page.goto(origin+'/#/login')

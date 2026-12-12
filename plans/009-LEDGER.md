@@ -2859,3 +2859,11 @@ keep missing-image/daemon negatives. First fresh core attempt executed0business
 cases: probeTunnel referenced the old global origins name after profile extraction;
 its14normal containers and7networks were actually destroyed. Fix that lookup to
 its descriptor origins; do not misclassify it as the old CI IdP failure.
+
+Core1bd target: actual one case failed/cleanup success after real local Alice
+login; no external providers/IdP process, all five mount negatives and14normal
+components initialized. Exact failure was seedEdges desktop business-nav lookup,
+not Keycloak/authentication. Local login had omitted the1440x1000 viewport setup
+previously hidden inside enterTunnelLogin. Restore that identical explicit test
+viewport in the local adapter only; rerun the affected original case. No product
+layout, deadline, auth or permission change. Previous0case origins error retained.
