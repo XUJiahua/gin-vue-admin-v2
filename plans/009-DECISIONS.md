@@ -1964,3 +1964,10 @@ the single existing pinned remotedialer local patch, with the exact existing
 whole-tree provenance verifier before reading its license/notice texts. The
 release inventory covers all four shipped Go executables. This is build metadata
 integration, no transport/product behavior change and no arbitrary replacement.
+
+The Keycloak fixture online provider requests only openid/profile/email, matching
+main's standard provider defaults and this fixture's proven introspection mode.
+Do not request offline_access when the isolated realm has not granted offline token
+capability. This does not change product provider scope configuration or refresh-only
+support; the existing generic OP/canonical-reference tests exercise that separate
+capability. No IdP role/permission is granted merely to make this fixture pass.

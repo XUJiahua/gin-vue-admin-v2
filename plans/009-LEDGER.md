@@ -2720,3 +2720,11 @@ checkout retained. No product runtime started. Spec source review found the orig
 delivery oracle's main-only24 inventory omitted six optional tunnel stores. Both
 integration gaps are corrected narrowly with refusal/whole-tree provenance and
 original default-off DML checks retained. New candidate/evidence still pending.
+
+f0 immutable build passed (32 manifest files including licenses). Its first original
+UI case actually executed once and failed before any tunnel management step: real
+Keycloak CODE_TO_TOKEN_ERROR not_allowed, exact fixed reason matched offline tokens
+not allowed for user/client. The fixture had unnecessarily requested offline_access
+although it requires introspection. Correct only its requested scopes to main's
+standard three, retain callback/identity/10s assertions. Original failure and full
+cleanup retained; no transport/product fix or blanket rerun inferred.

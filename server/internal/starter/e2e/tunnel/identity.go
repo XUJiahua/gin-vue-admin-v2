@@ -109,7 +109,7 @@ func identityFixture(c configuration) error {
 		if e != nil {
 			return e
 		}
-		checked, e := ps.Test(actor, providers.TestInput{Connection: oidcclient.Connection{Issuer: in.Issuer, ClientID: in.ClientID, ClientSecret: os.Getenv("FIXTURE_CLIENT_SECRET"), Scopes: []string{"openid", "profile", "email", "offline_access"}}})
+		checked, e := ps.Test(actor, providers.TestInput{Connection: oidcclient.Connection{Issuer: in.Issuer, ClientID: in.ClientID, ClientSecret: os.Getenv("FIXTURE_CLIENT_SECRET"), Scopes: []string{"openid", "profile", "email"}}})
 		if e != nil {
 			return e
 		}
