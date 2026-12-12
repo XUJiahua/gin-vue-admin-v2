@@ -26,6 +26,23 @@
 
 Migration 0012 replaces old identity tables only when all existing application data is empty; otherwise it refuses. Rebuild old disposable development databases. Historical migration bytes remain unchanged. Business imports still require explicit tenant/owner and hash proofs.
 
+## 可选边缘隧道的启用与使用
+
+隧道默认关闭。部署人员先核发布清单与 `starterctl advanced-check`，在停机窗口用
+operator 执行离线迁移、基础 runtime grants 和独立 `tunnel-grants.sql`，再配置
+`STARTER_TUNNEL_CONFIG`、公网域名及 TLS。新启用/停用控制台身份 profile 前，须按
+[隧道手册](tunnel.md)执行停机确认和显式会话重置；恢复备份另走独立信任隔离流程。
+普通应用启动和 HTTP 请求不代做迁移、授权或清理。
+
+租户授权人员按动作分配站点/设备/应用管理、设备凭据、应用探测和连接权限。
+维护人员在“边缘隧道”创建站点、设备及应用，运维在对应内网使用一次性注册材料
+注册并运行 `starteredge`；普通用户选择空间、进入获授权站点，点击“打开应用”。
+站点当前只允许一个未删除 Agent，应用可有多个；设备在线后仍须单独探测目标。
+完整步骤、配置示例、轮换/撤销和登录兼容边界见[使用与运维](tunnel.md)。
+
+目标可以是已有 HTTP/HTTPS 服务，不需另装 Starter；核心不要求 Keycloak。
+公网入口用 HTTPS，私网目标可用 HTTP；目标应用自己的登录与业务权限仍独立检查。
+
 ## 验证时机
 
 默认执行节奏见根 `AGENTS.md` 的 Default execution workflow：开发期间运行受影响检查与已知失败复现，

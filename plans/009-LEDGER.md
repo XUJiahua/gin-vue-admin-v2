@@ -2887,3 +2887,24 @@ After this fixture-only correction use the actual UI case once, then current
 OIDC9 and root full verify/explicit PG. Keep629 ten passing cases source-specific
 and document unchanged-call-site impact, rather than rerunning that unaffected
 local matrix; final normal CI must still run both complete suites on final HEAD.
+
+## MI24–MI29 user documentation (documentation only)
+
+User requested documentation after the human preview/HTTPS/target-application
+discussion. Scope and exclusions were recorded in DECISIONS before the edits.
+Root README, document hub, architecture, operations, production delivery, advanced
+module entry and tunnel guide now explain the optional/default-off feature,
+operator-to-user workflow, one-Agent/multiple-application model, existing targets,
+public HTTPS/private HTTP-or-HTTPS, separate CA files and independent target login.
+Authorization/x-token filtering and the resulting header-only target-auth limit
+are documented, not bypassed. No permission/schema/runtime/CI change.
+
+Documentation checks: git diff --check exit0; seven user documents,62 relative
+links/anchors and fenced blocks checked; source consistency checked against
+permission dependencies, Agent HTTPS validation, target protocol validation,
+Cookie/header filtering, Agent uniqueness and CA config fields. All changed files
+are Markdown; no task preview credential, instance or ephemeral URL is included.
+Runtime/full-suite tests NOT RUN for this documentation-only delta, per the
+repository matrix. Existing008 runtime/CI evidence and retained human preview stay
+bound to008; they are not renamed as tests of the documentation commit. No preview
+restart, new CI, Ready/merge/deploy or resource cleanup is part of this edit.

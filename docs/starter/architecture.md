@@ -23,3 +23,21 @@ tenant/owner 条件在分页前生效，无权限 403，范围外单条 404，�
 离线 checksummed 迁移只追加，生产启动只检查不建表/seed。0012 替换旧身份表，已有任意应用数据时拒绝，开发旧库重建；不兼容接管旧模型、不改历史 SQL 字节、不伪造 ledger。业务导入仍须显式 tenant/owner 和哈希证明。详见 [schema](schema-lineage.md)。
 
 撤权下次授权检查生效，已通过检查的并发请求可能完成，无跨 HTTP/DB/IdP 线性 fencing。前端在 web/src/starter/modules 代码声明路由/导航，v4 capabilities 决定展示；隐藏导航不构成授权，epoch/视图保护、未知写入不自动重试仍保留。
+
+## 可选边缘隧道
+
+显式启用后，`starterd` 同时承载隧道管理与应用网关；每个内网站点的独立
+`starteredge` 主动出站建立 WSS 通道，按本机批准的 CIDR/host/ports 访问目标。
+当前每个站点对应一个未删除 Agent，可有多个应用。目标是已有 HTTP/HTTPS 服务，
+无需运行另一套 Starter；验收中的边缘 Starter 只是验证独立业务身份的示例。
+
+浏览器到控制台/应用公网入口使用 HTTPS；TLS 可在可信部署入口终结。
+中控到 Agent 的通道使用 WSS；Agent 到目标应用可为 HTTP 或正常验证 CA/SNI 的 HTTPS。
+HTTP 目标的最后一段仍是明文，须在本机或适当受保护的内网使用。
+
+中控使用主线 local/oidc/mixed 及实时成员、逐键 own/tenant 授权，不依赖 Keycloak。
+管理、设备凭据、探测与连接分别授权；connect 不授目标业务权限。控制台、网关、
+目标应用会话独立，应用与控制台须使用不同 hostname。现有代理过滤
+`Authorization`/`x-token` 和身份提示头，保留符合策略的目标 Cookie；只依赖这些
+被过滤头的目标认证需要单独适配，不能假定目标本地令牌会自动透传。
+安装、操作与具体兼容边界见[隧道手册](tunnel.md)。

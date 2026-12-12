@@ -7,8 +7,27 @@
 不要求安装 Nginx；可信代理规则仍需按实际入口配置。详见 [部署入口](../../deploy/README.md)。
 
 `starterd` 是独立的生产业务进程。固定 production、PG、/api、header-only 本地 opaque 会话、
-嵌入前端、所有Starter模块，不加载上游开发启动器、管理员工具、HTTP迁移或默认账号。
+嵌入前端及已启用Starter模块，不加载上游开发启动器、管理员工具、HTTP迁移或默认账号。
 只读schema检查通过才监听；离线操作继续使用 `starterctl` 与独立owner凭据。
+
+## 可选隧道部署
+
+隧道默认关闭；`make image` 不会自动启用、配置公网路由或部署内网 Agent。
+启用时先按[隧道手册](tunnel.md)完成声明检查、离线迁移、独立 grants 和控制台身份
+profile 切换的停机/重置要求，再挂载受信任 `STARTER_TUNNEL_CONFIG`。
+发布目录提供 `starteredge`、版本/SHA 清单及
+`tunnel-control.example.json`、`tunnel-edge.example.json`。
+
+部署通常是一个中控部署、每个内网站点一个独立 Agent，以及已有目标应用。
+Agent 无需安装数据库、Vue 或另一套 Starter；目标应用无需由 Starter 生成。
+多实例中控/HA 并非这份部署说明的承诺，须另按实际拓扑验证连接归属和容量。
+
+控制台与每个应用的公网入口使用不同 hostname 的 HTTPS，入口代理需保留实际
+Host/Origin 并支持 WSS/WS/SSE 和流式传输。TLS 可以在部署入口终结；不要求
+`starterd` 或每个内网应用自行终结公网 TLS。Agent 主动出站连接中控，内网目标
+可为 HTTP 或 HTTPS；后者正常验证 CA/SNI，自有 CA 显式配置，不能跳过证书验证。
+HTTP 目标的 Agent 到应用这一段仍是明文。目标自身登录方式及公网 base/回调
+需另核对，尤其是网关过滤 `Authorization`/`x-token` 的适配限制，见[目标应用登录](tunnel.md#目标应用与独立登录)。
 
 ## 构建与运行
 

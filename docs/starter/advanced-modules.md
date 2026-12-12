@@ -27,8 +27,10 @@ starterctl advanced-check -manifest /absolute/release/tunnel.json
 不接受任意文件、脚本、匿名路由或生命周期 hook。
 
 实施顺序为：声明验证 → 全量配置预检 → 显式离线迁移 → 最小 DB grants →
-离线账号/本地角色与成员审批 → 显式启用 → Ready → 管理和数据流验证。
+空库首位管理员离线初始化及在线账号/成员/逐键角色授权 → 显式启用 → Ready → 管理和数据流验证。
 所有预检须在启动 worker 前完成。默认关闭不能请求 IdP、要求设备 secret 或暴露机器/代理入口。
+核心隧道可用主线本地 opaque 会话，不要求 Keycloak；目标应用无需安装 Starter，
+其独立登录与认证头适配、HTTPS 边界及用户操作见[隧道手册](tunnel.md)。
 管理 API 使用既有可信认证与 AuthorizeAll 单快照；机器、虚拟 host 接入分别审查，
 不扩大普通 CRUD routecontract 或生成安装器权限。
 
