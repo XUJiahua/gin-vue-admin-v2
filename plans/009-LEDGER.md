@@ -2872,3 +2872,18 @@ The dependency survey also found that actual NIC/direct-access isolation lived
 only inside cold OIDC. Add it to the core permissions case too; keep all original
 isolation checks and make only the IdP positive depend on its actual presence.
 The completed28f build is retained but not used as evidence for this later delta.
+
+Fixed629 full core suite naturally completed11unique/actual1/retry0,10pass+1UI
+fixture failure,11cleanup success, all14normal containers+7networks per allocation
+matched exact removed receipts; no IdP exists. Six local revocations, capacity and
+reconnect passed. Original run/index remain failed. The UI failure's exact owned
+pg-control log hash matched and reported starter_sessions_check2: main0012 local
+sessions require absolute_expires_at=expires_at, whereas the old OIDC-only SQL
+used two volatile clock_timestamp calls. Replace only these two calls with the
+same statement_timestamp instant, retaining the equality constraint, actual
+DB expiry, exact one affected session,401/lock/draft assertions and all deadlines.
+PostgreSQL17 function semantics: https://www.postgresql.org/docs/17/functions-datetime.html#FUNCTIONS-DATETIME-CURRENT
+After this fixture-only correction use the actual UI case once, then current
+OIDC9 and root full verify/explicit PG. Keep629 ten passing cases source-specific
+and document unchanged-call-site impact, rather than rerunning that unaffected
+local matrix; final normal CI must still run both complete suites on final HEAD.

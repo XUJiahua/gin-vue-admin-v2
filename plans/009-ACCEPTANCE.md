@@ -65,7 +65,8 @@ PG命令显式读取私有race DSN，不能把未设DSN的SQLite结果记为PG�
 - `node scripts/test-e2e.mjs --suite oidc-embedded --artifact /absolute/release/manifest.json`
 - `python3 scripts/verify-tunnel-grants.py --out /absolute/new-private-report`
 - `node scripts/verify-tunnel-restore.mjs --artifact /absolute/release/manifest.json`
-- `node scripts/test-e2e.mjs --suite tunnel,tunnel-oidc --artifact /absolute/release/manifest.json`
+- `node scripts/test-e2e.mjs --suite tunnel --artifact /absolute/release/manifest.json`
+- `node scripts/test-e2e.mjs --suite tunnel-oidc --artifact /absolute/release/manifest.json`
 - `python3 scripts/verify-delivery.py`（STARTER_RELEASE_DIR为同Source制品）
 - `python3 scripts/verify-fresh-application.py --out /absolute/new-private-fixture`
 - `python3 scripts/verify-fresh-runtime.py --fixture /absolute/the-owned-fixture`
