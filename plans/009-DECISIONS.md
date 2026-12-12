@@ -2117,25 +2117,3 @@ Core isolation is exercised explicitly in its permissions case; its real NIC,
 direct-access rejection, own target/control positives remain. Only the IdP endpoint
 positive is conditional on the OIDC fixture actually owning that component. Core
 network isolation is not available solely as a side effect of the OIDC cold case.
-
-## MI24–MI29: user and operator documentation for the optional tunnel
-
-User request: make the new capability discoverable and explain actual usage after
-the preview discussion. Documentation only; no product, configuration, permission,
-schema, test, CI policy or active preview changes. Permission/schema impact: none.
-
-- MI24: link the optional capability from root README and the Starter document hub.
-- MI25: describe deployment operator, tenant authorization, site maintenance and
-  ordinary-user flow; one Agent per site and multiple approved applications.
-- MI26: separate public HTTPS/WSS from HTTP-or-HTTPS private targets, including
-  CA validation, hostname isolation and the plaintext private HTTP segment.
-- MI27: existing applications need no Starter installation; Keycloak is an OIDC
-  integration fixture, not a core dependency. Document independent target login
-  and the current Authorization/x-token filtering limitation without changing it.
-- MI28: connect architecture, operations and production delivery to the existing
-  enable/grants/register/rotate/revoke/restore guide; retain stop/profile/reset
-  preconditions and default-off behaviour. Do not publish task credentials/URLs.
-- MI29: acceptance is accurate navigation, source-backed wording, relative links
-  and diff checks. Use the repository documentation-only verification matrix;
-  no runtime/full-suite rerun. Keep008 runtime/CI evidence and the live preview
-  bound to their original Source; this documentation is not a new runtime pass.
