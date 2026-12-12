@@ -43,8 +43,8 @@
 ## 分母和分类
 
 既有frontend-integration保留27个身份；生成固定28与独立14角色验收不改分母。
-新tunnel保持原4个身份，另列7种撤权、capacity与reconnect，共13个身份；
-独立whole-PG restore与minimum grants各有自己的命令/分母，不替代上述13。
+当前按MI16–23拆为核心`tunnel`11项（本地会话）与`tunnel-oidc`8项（真实Keycloak）；原13行为保留，另加6项本地撤权。历史13身份/结果保持原Source，不重命名转授；
+独立whole-PG restore与minimum grants各有自己的命令/分母，不替代两套19项。
 受控OIDC或loopback协议只能支持相应层；Keycloak/bridge与容量必须用其真实case。
 网络、DB与IdP不是同一原子事务；撤权窗口以实际计时给出。采样Go goroutine不等于
 连续高水，384结论须同时引用静态有限生命周期/真实join回归和实际采样。
@@ -65,7 +65,7 @@ PG命令显式读取私有race DSN，不能把未设DSN的SQLite结果记为PG�
 - `node scripts/test-e2e.mjs --suite oidc-embedded --artifact /absolute/release/manifest.json`
 - `python3 scripts/verify-tunnel-grants.py --out /absolute/new-private-report`
 - `node scripts/verify-tunnel-restore.mjs --artifact /absolute/release/manifest.json`
-- `node scripts/test-e2e.mjs --suite tunnel --artifact /absolute/release/manifest.json`
+- `node scripts/test-e2e.mjs --suite tunnel,tunnel-oidc --artifact /absolute/release/manifest.json`
 - `python3 scripts/verify-delivery.py`（STARTER_RELEASE_DIR为同Source制品）
 - `python3 scripts/verify-fresh-application.py --out /absolute/new-private-fixture`
 - `python3 scripts/verify-fresh-runtime.py --fixture /absolute/the-owned-fixture`

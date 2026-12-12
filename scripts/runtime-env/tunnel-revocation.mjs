@@ -20,9 +20,9 @@ export async function administrator(h,name='governor'){
 const role=(admin,remove)=>changeTunnelRole(admin,'tunnel.applications.connect',remove)
 async function membership(admin,subject){
  return admin.page.evaluate(async subject=>{
-  const root='/api/starter/tenants/alpha/members',listed=await fetch(root+'?limit=100&offset=0');if(listed.status!==200)return {stage:'list',status:listed.status}
+  const root='/api/starter/tenants/alpha/members',listed=await fetch(root+'?limit=100&offset=0',{headers:{'x-token':localStorage.getItem('token')||''}});if(listed.status!==200)return {stage:'list',status:listed.status}
   const body=await listed.json(),row=body.data.find(r=>r.accountId===subject.slice(4));if(!row)return {stage:'member missing',status:0}
-  const changed=await fetch(root+'/'+row.id,{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:row.version,assignmentVersion:row.assignmentVersion,enabled:false,reason:'Explicit live tunnel membership withdrawal'})});return {stage:'apply',status:changed.status}
+  const changed=await fetch(root+'/'+row.id,{method:'DELETE',headers:{'Content-Type':'application/json','x-token':localStorage.getItem('token')||''},body:JSON.stringify({version:row.version,assignmentVersion:row.assignmentVersion,enabled:false,reason:'Explicit live tunnel membership withdrawal'})});return {stage:'apply',status:changed.status}
  },subject)
 }
 async function expire(h){
@@ -37,8 +37,8 @@ async function expire(h){
 async function disableAccount(h,admin){
  const accountId=h.c.subjects.control.alice.slice(4)
  const result=await admin.page.evaluate(async accountId=>{
-  const path='/api/starter/platform/accounts/'+accountId,r=await fetch(path);if(r.status!==200)return {stage:'read',status:r.status}
-  const body=await r.json(),changed=await fetch(path,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:false,version:body.data.version,reason:'Explicit local account revocation acceptance'})});return {stage:'apply',status:changed.status}
+  const path='/api/starter/platform/accounts/'+accountId,r=await fetch(path,{headers:{'x-token':localStorage.getItem('token')||''}});if(r.status!==200)return {stage:'read',status:r.status}
+  const body=await r.json(),changed=await fetch(path,{method:'PATCH',headers:{'Content-Type':'application/json','x-token':localStorage.getItem('token')||''},body:JSON.stringify({enabled:false,version:body.data.version,reason:'Explicit local account revocation acceptance'})});return {stage:'apply',status:changed.status}
  },accountId)
  assert.deepEqual(result,{stage:'apply',status:200})
 }
@@ -62,7 +62,7 @@ export async function liveRevocation(h,mode){
    case 'role':assert.deepEqual(await role(admin,true),{stage:'apply',status:200});restore=async()=>assert.deepEqual(await role(admin,false),{stage:'apply',status:200});break
    case 'membership':assert.deepEqual(await membership(admin,h.c.subjects.control.alice),{stage:'apply',status:200});break
    case 'account':await disableAccount(h,admin);break
-   case 'logout':assert.equal(await h.page.evaluate(async()=>{const r=await fetch('/api/starter/auth/logout',{method:'POST'});return r.status}),200);break
+   case 'logout':assert.equal(await h.page.evaluate(async()=>{const r=await fetch('/api/starter/auth/logout',{method:'POST',headers:{'x-token':localStorage.getItem('token')||''}});return r.status}),200);break
    case 'expiry':await expire(h);break
    case 'database':{
     const pg=h.d.tunnel.containers.find(r=>r.key==='pg-control'),sql=statement=>h.resources.exec(pg,['psql','-X','-U','operator','-d','business','-At','-v','ON_ERROR_STOP=1'],{input:statement})

@@ -14,7 +14,7 @@ export async function verifyMountNegatives(resources,materials,network,postgresE
  const cases=[
   {name:'whole-private-root',component:'browser',error:'actual Docker mount differs from plan',change:bindings=>{bindings.find(b=>b.target==='/fixture').source=join(d.root,'private/tunnel')}},
   {name:'copied-foreign-key',component:'browser',error:'foreign private material fingerprint',material:'leaf-key:edge-a'},
-  {name:'copied-ca-signer',component:'browser',error:'foreign private material fingerprint',material:'operator:signer-idp'},
+  {name:'copied-ca-signer',component:'browser',error:'foreign private material fingerprint',material:'operator:signer-front'},
   {name:'foreign-owner-dsn',component:'browser',error:'actual environment contains foreign resource',foreignEnvironment:true},
   {name:'foreign-pg-data',component:'pg-a',error:'actual Docker mount differs from plan',change:bindings=>{bindings.find(b=>b.target==='/var/lib/postgresql/data').source=join(d.root,'private/tunnel-data/pg-control')}}
  ]

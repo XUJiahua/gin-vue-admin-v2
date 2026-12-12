@@ -1,0 +1,36 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {requiredImages} from './preview-setup.mjs'
+import {selectSuites} from './runtime-env/suites.mjs'
+import {fixtureImageReference} from './runtime-env/tunnel-images.mjs'
+
+test('core tunnel requires only PG and browser, with no external identity image',()=>{
+ assert.deepEqual(requiredImages('tunnel'),['postgres','browser'].map(fixtureImageReference))
+})
+test('real OIDC tunnel remains an explicit independent suite with its IdP',()=>{
+ assert.deepEqual(selectSuites('tunnel,tunnel-oidc'),['tunnel','tunnel-oidc'])
+ assert.deepEqual(requiredImages('tunnel-oidc'),['postgres','keycloak','browser'].map(fixtureImageReference))
+})
+
+import {tunnelProfile,tunnelFixtureProfile,isTunnelSuite} from './runtime-env/tunnel-profile.mjs'
+import {componentFilePolicy,requiredComponentFiles} from './runtime-env/tunnel-mounts.mjs'
+test('only the two finite profiles resolve and historical OIDC allocation keeps its shape',()=>{
+ assert.equal(tunnelProfile('tunnel').fixture,'tunnel-local/v1')
+ assert.equal(tunnelFixtureProfile('tunnel/v1').authentication,'oidc')
+ assert.equal(tunnelFixtureProfile('tunnel-local/v1').components.length,14)
+ assert.equal(tunnelFixtureProfile('tunnel/v1').components.length,15)
+ for(const name of ['local','oidc','tunnel-other',undefined,'__proto__']){
+  assert.equal(isTunnelSuite(name),false)
+  assert.throws(()=>tunnelProfile(name),/explicit/)
+  assert.throws(()=>tunnelFixtureProfile(name),/unknown/)
+ }
+})
+test('core compartment policy requires its TLS and code while refusing all IdP files',()=>{
+ for(const component of ['browser','starter-control','starter-a','starter-b']){
+  assert.ok(requiredComponentFiles(component,'local').includes('tls/ca.crt'))
+  for(const name of ['oidc.json','idp-ca.crt','tls/idp-ca.crt'])assert.equal(componentFilePolicy(component,name,'local'),null)
+ }
+ assert.deepEqual(requiredComponentFiles('idp','local'),[])
+ assert.ok(requiredComponentFiles('starter-a','oidc').includes('oidc.json'))
+ assert.ok(requiredComponentFiles('idp','oidc').includes('realm.json'))
+})

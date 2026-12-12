@@ -3,13 +3,15 @@
 import * as fs from 'node:fs/promises'
 import {join} from 'node:path'
 import {run,write,hash,fail} from './core.mjs'
+import {tunnelFixtureProfile} from './tunnel-profile.mjs'
 import {TunnelMounts} from './tunnel-mounts.mjs'
 
 export class TunnelMaterials {
  constructor(d){this.d=d;this.operator=join(d.root,'private/tunnel/operator');this.boundary=new TunnelMounts(d,this.operator,join(d.root,'private/tunnel-components'))}
  async initialize(names){
   await fs.mkdir(this.operator,{recursive:true,mode:0o700})
-  for(const component of ['browser','idp','starter-control','starter-a','starter-b','pg-control','pg-a','pg-b','agent-a','agent-b','front','edge-tls-a','edge-tls-b','echo-a','echo-b'])await fs.mkdir(this.directory(component),{recursive:true,mode:0o700})
+  const oidc=tunnelFixtureProfile(this.d.fixture||'tunnel/v1').authentication==='oidc'
+  for(const component of tunnelFixtureProfile(this.d.fixture||'tunnel/v1').components)await fs.mkdir(this.directory(component),{recursive:true,mode:0o700})
   for(const [key,dns]of Object.entries(names)){
    const directory=join(this.operator,'certificates',key),configuration=join(this.operator,'certificate-'+key+'.json')
    await write(configuration,{mode:'certificates',directory,names:dns})
@@ -20,20 +22,20 @@ export class TunnelMaterials {
    await this.boundary.origin('leaf:'+key,'public','public',join(directory,'server.crt'))
    await this.boundary.origin('leaf-key:'+key,owner,'leaf-key',join(directory,'server.key'))
   }
-  for(const [id,keys]of [['browser',['front','idp']],['upstream',['edge-a','edge-b']]]){
+  for(const [id,keys]of [['browser',oidc?['front','idp']:['front']],['upstream',['edge-a','edge-b']]]){
    const path=join(this.operator,'trust-'+id+'.crt'),bytes=Buffer.concat(await Promise.all(keys.map(key=>fs.readFile(this.boundary.materials.get('ca:'+key).path))))
    await fs.writeFile(path,bytes,{mode:0o644});await this.boundary.origin('bundle:'+id,'public','public',path)
   }
   const helper=join(this.d.worktree,'scripts/runtime-env/fetch-trusted.mjs')
   await this.boundary.origin('source:fetch-trusted','public','source',helper)
   const aptVerifier=join(this.d.worktree,'scripts/runtime-env/browser-apt-verify.cjs');await this.boundary.origin('source:browser-apt-verify','public','source',aptVerifier);await this.stage('browser','browser-apt-verify.cjs','source:browser-apt-verify')
-  for(const [path,id]of [['tls/front-ca.crt','ca:front'],['tls/idp-ca.crt','ca:idp'],['tls/ca.crt','bundle:browser'],['fetch-trusted.mjs','source:fetch-trusted']])await this.stage('browser',path,id)
+  for(const [path,id]of [['tls/front-ca.crt','ca:front'],...(oidc?[['tls/idp-ca.crt','ca:idp']]:[]),['tls/ca.crt','bundle:browser'],['fetch-trusted.mjs','source:fetch-trusted']])await this.stage('browser',path,id)
   for(const key of ['control','a','b']){
-   await this.stage('starter-'+key,'tls/ca.crt','ca:pg-'+key);await this.stage('starter-'+key,'idp-ca.crt','ca:idp')
+   await this.stage('starter-'+key,'tls/ca.crt','ca:pg-'+key);if(oidc)await this.stage('starter-'+key,'idp-ca.crt','ca:idp')
    for(const [path,id]of [['tls/ca.crt','ca:pg-'+key],['tls/server.crt','leaf:pg-'+key],['tls/server.key','leaf-key:pg-'+key]])await this.stage('pg-'+key,path,id)
   }
   await this.stage('starter-control','upstream-ca.crt','bundle:upstream')
-  for(const component of ['idp','front','edge-tls-a','edge-tls-b']){
+  for(const component of [...(oidc?['idp']:[]),'front','edge-tls-a','edge-tls-b']){
    const key=component.startsWith('edge-tls-')?'edge-'+component.slice('edge-tls-'.length):component
    await this.stage(component,'tls/server.crt','leaf:'+key);await this.stage(component,'tls/server.key','leaf-key:'+key)
   }

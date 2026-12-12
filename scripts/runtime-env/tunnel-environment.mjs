@@ -1,3 +1,4 @@
+import {tunnelProfile,tunnelFixtureProfile,isTunnelSuite} from './tunnel-profile.mjs'
 import {fixtureOwner,fixtureContainerUser} from './tunnel-identity.mjs'
 import {verifyTunnelSource} from './tunnel-source.mjs'
 // The finite009 Environment/Dataset/Process adapter. No host network path.
@@ -16,8 +17,8 @@ import {operatorIdPRequest} from './tunnel-idp-operator.mjs'
 import {verifyMountNegatives} from './tunnel-mount-negatives.mjs'
 
 const random=()=>randomBytes(32).toString('hex')
-const origins=Object.freeze({control:'https://control.tunnel.test:8443',a:'https://edge-a.tunnel.test:8443',b:'https://edge-b.tunnel.test:8443',streamA:'https://stream-a.tunnel.test:8443',streamB:'https://stream-b.tunnel.test:8443',idp:'https://idp.tunnel.test:8443'})
-const hosts=Object.values(origins).filter(value=>value!==origins.idp).map(value=>new URL(value).host)
+const allOrigins=Object.freeze({control:'https://control.tunnel.test:8443',a:'https://edge-a.tunnel.test:8443',b:'https://edge-b.tunnel.test:8443',streamA:'https://stream-a.tunnel.test:8443',streamB:'https://stream-b.tunnel.test:8443',idp:'https://idp.tunnel.test:8443'})
+const hosts=Object.values(allOrigins).filter(value=>value!==allOrigins.idp).map(value=>new URL(value).host)
 const hostNames=hosts.map(value=>value.split(':')[0])
 const owner=fixtureOwner()
 const common=key=>['--user',fixtureContainerUser(key,owner),'--cap-drop=ALL','--security-opt=no-new-privileges','--pids-limit=128','--cpus=1','--tmpfs',`/tmp:rw,size=64m,uid=${owner.uid},gid=${owner.gid},mode=0700`]
@@ -38,30 +39,36 @@ async function seedDatabase(resources,ref,key,ownerDSN,credentials){
  return result.subject
 }
 export async function startTunnel(manager,d,request){
- if(d.tunnel||!['preview','test'].includes(d.mode)||request.suite!=='tunnel'||request.fixture!=='tunnel/v1')fail('fresh finite tunnel allocation required')
- d.targetKind='tunnel-topology';d.tunnel={format:'starter-tunnel-topology/v1',runtimeOwner:owner,phase:'source',networks:[],containers:[],origins,cleanup:[]};await manager.save(d)
+ if(d.tunnel||!['preview','test'].includes(d.mode)||!isTunnelSuite(request.suite)||request.fixture!==tunnelProfile(request.suite).fixture)fail('fresh finite tunnel allocation required')
+ const profile=tunnelProfile(request.suite),oidc=profile.authentication==='oidc',origins=oidc?allOrigins:Object.fromEntries(Object.entries(allOrigins).filter(([key])=>key!=='idp'))
+ d.targetKind='tunnel-topology';d.tunnel={format:'starter-tunnel-topology/v1',runtimeOwner:owner,authentication:profile.authentication,phase:'source',networks:[],containers:[],origins,cleanup:[]};await manager.save(d)
  const resources=new TunnelResources(manager,d),privateRoot=join(d.root,'private/tunnel')
  await fs.mkdir(privateRoot,{recursive:true,mode:0o700})
  if(!d.build){await fs.mkdir(join(d.root,'builds'),{mode:0o700});d.build=await buildArtifact(manager.root,d.worktree,join(d.root,'builds'),{clean:true})}
  const b=await loadArtifact(releasePath(d.build,'manifest.json'))
  d.tunnel.fixtureSource=await verifyTunnelSource(d.worktree,b.source)
  if(!b.manifest.files['tunnel-fixture']||!b.source.files.some(file=>file.path==='server/internal/starter/e2e/tunnel/main.go'))fail('pinned release needs source-built tunnel acceptance fixture')
- d.build={...d.build,...b};d.source={commit:b.source.commit,sourceHash:b.source.sourceHash,dirty:false};d.dataset={datasetId:uuid(),fixtureVersion:'tunnel/v1',path:join(d.root,'datasets')};await manager.save(d)
- const images={};for(const name of ['postgres','keycloak','browser'])images[name]=await verifyTunnelImage(d.worktree,name)
+ d.build={...d.build,...b};d.source={commit:b.source.commit,sourceHash:b.source.sourceHash,dirty:false};d.dataset={datasetId:uuid(),fixtureVersion:profile.fixture,path:join(d.root,'datasets')};await manager.save(d)
+ const images={};for(const name of profile.images)images[name]=await verifyTunnelImage(d.worktree,name)
  d.tunnel.publicAPT=await checkedBrowserAPT(manager.root);d.tunnel.images=images;d.tunnel.phase='networks';await manager.save(d)
  const networks={};for(const key of ['public','control','edge-a','edge-b','egress-a','egress-b','browser-setup'])networks[key]=await resources.network(key,{internal:key!=='public'})
  const materials=new TunnelMaterials(d);resources.materials=materials
- await materials.initialize({front:hostNames,idp:['idp.tunnel.test'],'edge-a':['app-a.internal'],'edge-b':['app-b.internal'],'pg-control':['pg-control','localhost','127.0.0.1'],'pg-a':['pg-a','localhost','127.0.0.1'],'pg-b':['pg-b','localhost','127.0.0.1']})
+ await materials.initialize({front:hostNames,...(oidc?{idp:['idp.tunnel.test']}:{}),'edge-a':['app-a.internal'],'edge-b':['app-b.internal'],'pg-control':['pg-control','localhost','127.0.0.1'],'pg-a':['pg-a','localhost','127.0.0.1'],'pg-b':['pg-b','localhost','127.0.0.1']})
  const people={};for(const name of ['alice','reader','manager','connector','foreignowner','operator','nomember','unbound','governor'])people[name]={sub:uuid(),username:'tunnel-'+name,password:random()}
- const realm='tunnel-'+d.dataset.datasetId,realmId=uuid(),issuer=origins.idp+'/realms/'+realm
- const clients={};for(const key of ['control','a','b'])clients[key]={id:uuid(),clientId:'starter-tunnel-'+key,secret:random(),origin:origins[key],providerId:uuid()}
+ const config={runtimeEnvironments:{},format:'starter-tunnel-private/v1',authentication:profile.authentication,instanceId:d.instanceId,allocationId:d.allocationId,source:d.source,buildId:b.buildId,origins,people,clients:{},databases:{},subjects:{control:{},a:{},b:{}},fixtureOperators:{}}
+ if(oidc){
+ Object.assign(config,{realm:'tunnel-'+d.dataset.datasetId,realmId:uuid(),idpAdmin:{username:'task-admin',password:random()}})
+ const {realm,realmId}=config,issuer=origins.idp+'/realms/'+realm;config.issuer=issuer
+ const clients=config.clients;for(const key of ['control','a','b'])clients[key]={id:uuid(),clientId:'starter-tunnel-'+key,secret:random(),origin:origins[key],providerId:uuid()}
  for(const [key,client]of Object.entries(clients))materials.secret('oidc-client:'+key,'starter-'+key,client.secret)
  const templates=join(d.worktree,'server/internal/starter/e2e/keycloak'),realmConfig=await json(join(templates,'realm.json')),clientTemplate=(await json(join(templates,'clients.json')))[0]
  Object.assign(realmConfig,{realm,id:realmId,sslRequired:'all',clients:Object.values(clients).map(client=>({...clientTemplate,id:client.id,clientId:client.clientId,secret:client.secret,redirectUris:[client.origin+'/api/starter/auth/oidc/'+client.providerId+'/callback'],webOrigins:[client.origin],protocolMappers:clientTemplate.protocolMappers.map(mapper=>({...mapper,config:{...mapper.config,'included.client.audience':client.clientId}}))})),users:Object.entries(people).map(([name,p])=>({id:p.sub,username:p.username,firstName:'Tunnel',lastName:name,email:name+'@tunnel.invalid',emailVerified:true,enabled:true,realmRoles:name==='unbound'?['starter-admin']:[],credentials:[{type:'password',value:p.password,temporary:false}]}))})
  await materials.config('idp','realm.json','realm:idp',realmConfig,'realm')
- const config={runtimeEnvironments:{},format:'starter-tunnel-private/v1',instanceId:d.instanceId,allocationId:d.allocationId,source:d.source,buildId:b.buildId,origins,issuer,realm,realmId,people,clients,databases:{},subjects:{control:{},a:{},b:{}},fixtureOperators:{},idpAdmin:{username:'task-admin',password:random()}}
+
  materials.secret('idp-admin-password','idp',config.idpAdmin.password)
  for(const [name,person]of Object.entries(people))materials.secret('idp-user:'+name,'idp',person.password)
+ }
+ if(!oidc)for(const [name,person]of Object.entries(people))materials.secret('local-persona:'+name,'operator',person.password)
  const databaseInputs={},postgresEnvironments={}
  for(const key of ['control','a','b']){
   const passwords={operator:random(),owner:random(),app:random()},ownerDSN=dsn('owner',passwords.owner,'127.0.0.1'),appDSN=dsn('app',passwords.app,'pg-'+key)
@@ -87,11 +94,19 @@ export async function startTunnel(manager,d,request){
   for(const name of ['runtime-grants.sql',...(key==='control'?['tunnel-grants.sql']:[])])await resources.exec(ref,['psql','-X','-U','operator','-d','business','-v','ON_ERROR_STOP=1','-v','app_role=app'],{input:await fs.readFile(releasePath(b,name))})
   config.databases[key]={containerId:ref.id,dataDirectory,ownerDSN,appDSN,systemIdentifier:(await sql('SELECT system_identifier FROM pg_control_system();')).toString().trim(),objectIdentity:(await sql("SELECT datname||':'||oid FROM pg_database WHERE datname='business' UNION ALL SELECT rolname||':'||oid FROM pg_roles WHERE rolname IN ('owner','app') ORDER BY 1;")).toString()}
   config.fixtureOperators[key]={temporary:random(),password:random()};config.fixtureOperators[key].subject=await seedDatabase(resources,ref,key,ownerDSN,config.fixtureOperators[key]);delete config.fixtureOperators[key].temporary
+  if(!oidc)for(const name of key==='control'?Object.keys(people):['alice','connector']){
+   const person=people[name],result=JSON.parse(await resources.exec(ref,['/release/tunnel-fixture','-identity-stdin'],{environment:{STARTER_DATABASE_DSN:ownerDSN,FIXTURE_OPERATOR_PASSWORD:config.fixtureOperators[key].password,FIXTURE_PERSONA_PASSWORD:person.password},input:JSON.stringify({mode:'identity',identity:{action:'local-persona',component:key,name}})}))
+   if(!/^gva:[a-f0-9-]{36}$/.test(result.subject))fail('local fixture persona identity missing')
+   config.subjects[key][name]=result.subject
+  }
   await write(join(privateRoot,'config.json'),config)
  }
+ let idp,authHeaders
+ if(oidc){
  d.tunnel.phase='idp';await manager.save(d)
- const idp=await resources.container('idp',{image:images.keycloak.reference,network:networks.public,offset:7,aliases:['idp.tunnel.test'],environmentResources:{KC_BOOTSTRAP_ADMIN_PASSWORD:'idp-admin-password'},environment:{KC_BOOTSTRAP_ADMIN_USERNAME:config.idpAdmin.username,KC_BOOTSTRAP_ADMIN_PASSWORD:config.idpAdmin.password},args:[...common('idp'),'--memory=1g','--pids-limit=512'],command:['start','--import-realm','--hostname='+origins.idp,'--http-enabled=false','--http-host=0.0.0.0','--https-port=8443','--https-certificate-file=/fixture/tls/server.crt','--https-certificate-key-file=/fixture/tls/server.key']})
+ idp=await resources.container('idp',{image:images.keycloak.reference,network:networks.public,offset:7,aliases:['idp.tunnel.test'],environmentResources:{KC_BOOTSTRAP_ADMIN_PASSWORD:'idp-admin-password'},environment:{KC_BOOTSTRAP_ADMIN_USERNAME:config.idpAdmin.username,KC_BOOTSTRAP_ADMIN_PASSWORD:config.idpAdmin.password},args:[...common('idp'),'--memory=1g','--pids-limit=512'],command:['start','--import-realm','--hostname='+origins.idp,'--http-enabled=false','--http-host=0.0.0.0','--https-port=8443','--https-certificate-file=/fixture/tls/server.crt','--https-certificate-key-file=/fixture/tls/server.key']})
  for(const key of ['a','b'])await resources.connect(idp,networks['egress-'+key],7,['idp.tunnel.test'])
+ }
  d.tunnel.phase='browser-setup';await manager.save(d)
  await portFree(cdp)
  const browserArtifacts=join(d.root,'browser-artifacts');d.tunnel.browserArtifacts=browserArtifacts
@@ -106,7 +121,7 @@ export HOME=/tmp/tunnel-browser
 mkdir -p "$HOME/.pki/nssdb"
 certutil -N -d "sql:$HOME/.pki/nssdb" --empty-password
 certutil -A -d "sql:$HOME/.pki/nssdb" -n tunnel-front -t 'C,,' -i /fixture/tls/front-ca.crt
-certutil -A -d "sql:$HOME/.pki/nssdb" -n tunnel-idp -t 'C,,' -i /fixture/tls/idp-ca.crt
+${oidc?`certutil -A -d "sql:$HOME/.pki/nssdb" -n tunnel-idp -t 'C,,' -i /fixture/tls/idp-ca.crt`:''}
 chown -R ${owner.uid}:${owner.gid} "$HOME"
 setup_phase nss_ready
 touch /tmp/nss-ready
@@ -137,32 +152,47 @@ exec setpriv --reuid=${owner.uid} --regid=${owner.gid} --clear-groups --bounding
  await readiness(resources,browser,async()=>{const response=await fetch(`http://127.0.0.1:${cdp}/json/version`,{signal:AbortSignal.timeout(1000)});return response.status===200},60)
  await resources.identity(browser,'ready')
  d.tunnel.browserEndpoint=`http://127.0.0.1:${cdp}`
+ if(oidc){
+ const {issuer,realm,realmId,clients}=config
  await readiness(resources,idp,async()=>{const r=await tunnelIdPRequest(resources,issuer,issuer+'/.well-known/openid-configuration');return r.status===200&&r.body.issuer===issuer},180)
  const auth=await tunnelIdPRequest(resources,issuer,'/realms/master/protocol/openid-connect/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'password',client_id:'admin-cli',username:config.idpAdmin.username,password:config.idpAdmin.password}).toString()})
  if(auth.status!==200||!auth.body.access_token)fail('owned IdP administrative identity unavailable')
- const authHeaders={Authorization:'Bearer '+auth.body.access_token},actualRealm=await tunnelIdPRequest(resources,issuer,'/admin/realms/'+realm,{headers:authHeaders})
+ authHeaders={Authorization:'Bearer '+auth.body.access_token};const actualRealm=await tunnelIdPRequest(resources,issuer,'/admin/realms/'+realm,{headers:authHeaders})
  if(actualRealm.status!==200||actualRealm.body.id!==realmId)fail('fresh owned realm identity mismatch')
  for(const client of Object.values(clients)){
   const r=await tunnelIdPRequest(resources,issuer,'/admin/realms/'+realm+'/clients?clientId='+encodeURIComponent(client.clientId),{headers:authHeaders}),actual=r.body?.[0]
   if(r.status!==200||r.body.length!==1||actual.id!==client.id||actual.publicClient||actual.directAccessGrantsEnabled||JSON.stringify(actual.redirectUris)!==JSON.stringify([client.origin+'/api/starter/auth/oidc/'+client.providerId+'/callback'])||JSON.stringify(actual.webOrigins)!==JSON.stringify([client.origin]))fail('independent client identity/callback/Origin mismatch')
  }
  d.tunnel.identityProof={realmId,clients:Object.fromEntries(Object.entries(clients).map(([k,v])=>[k,{id:v.id,clientId:v.clientId,origin:v.origin}])),issuer}
+ }else{
+  const subjects=Object.values(config.subjects).flatMap(group=>Object.values(group))
+  if(new Set(subjects).size!==subjects.length)fail('core accounts must be independently created per database')
+  const providerCounts={}
+  for(const key of ['control','a','b']){
+   const ref=d.tunnel.containers.find(ref=>ref.key==='pg-'+key)
+   providerCounts[key]=Number((await resources.exec(ref,['psql','-X','-U','operator','-d','business','-At','-v','ON_ERROR_STOP=1'],{input:'SELECT count(*) FROM starter_oidc_providers;'})).toString().trim())
+   if(providerCounts[key]!==0)fail('core fixture must have no external providers')
+  }
+  d.tunnel.identityProof={authentication:'local',subjectsIndependent:true,providerCounts,accountCount:subjects.length}
+ }
  d.tunnel.phase='production-processes';await manager.save(d)
  for(const key of ['control','a','b']){
-  const network=networks[key==='control'?'control':'edge-'+key],env={STARTER_LISTEN:resources.ip(network,3)+':8080',STARTER_PUBLIC_URL:origins[key],STARTER_DATABASE_DSN:config.databases[key].appDSN,STARTER_OBSERVE_TOKEN:random(),STARTER_AUTH_MODE:'mixed',STARTER_OIDC_CONFIG:'/fixture/oidc.json',STARTER_PROVIDER_SECRET_KEY:randomBytes(32).toString('base64'),STARTER_SESSION_KEY:randomBytes(32).toString('base64'),SSL_CERT_FILE:'/fixture/idp-ca.crt',STARTER_PREVIEW_INSTANCE:d.instanceId}
-  const policy={allowedHttpsPorts:[8443],allowedPrivateTargets:[{host:'idp.tunnel.test',port:8443,cidrs:[networks.public.subnet,...(key==='control'?[]:[networks['egress-'+key].subnet])]}]}
-  await materials.config('starter-'+key,'oidc.json','config:oidc-'+key,{'provider-secret-key-env':'STARTER_PROVIDER_SECRET_KEY','session-key-env':'STARTER_SESSION_KEY',ssrf:policy})
+  const network=networks[key==='control'?'control':'edge-'+key],env={STARTER_LISTEN:resources.ip(network,3)+':8080',STARTER_PUBLIC_URL:origins[key],STARTER_DATABASE_DSN:config.databases[key].appDSN,STARTER_OBSERVE_TOKEN:random(),STARTER_AUTH_MODE:oidc?'mixed':'local',...(oidc?{STARTER_OIDC_CONFIG:'/fixture/oidc.json',STARTER_PROVIDER_SECRET_KEY:randomBytes(32).toString('base64'),STARTER_SESSION_KEY:randomBytes(32).toString('base64'),SSL_CERT_FILE:'/fixture/idp-ca.crt'}:{}),STARTER_PREVIEW_INSTANCE:d.instanceId}
+  const policy=oidc?{allowedHttpsPorts:[8443],allowedPrivateTargets:[{host:'idp.tunnel.test',port:8443,cidrs:[networks.public.subnet,...(key==='control'?[]:[networks['egress-'+key].subnet])]}]}:null
+  if(oidc)await materials.config('starter-'+key,'oidc.json','config:oidc-'+key,{'provider-secret-key-env':'STARTER_PROVIDER_SECRET_KEY','session-key-env':'STARTER_SESSION_KEY',ssrf:policy})
   if(key==='control'){
    Object.assign(env,{STARTER_TUNNEL_CONFIG:'/fixture/tunnel.json'})
    await materials.config('starter-control','tunnel.json','config:control',{enabled:true,consoleURL:origins.control,applicationHosts:hosts.filter(host=>host!==new URL(origins.control).host),upstreamCAFile:'/fixture/upstream-ca.crt'})
   }
   const environmentResources={STARTER_DATABASE_DSN:'db-app:'+key}
-  for(const name of ['STARTER_OBSERVE_TOKEN','STARTER_PROVIDER_SECRET_KEY','STARTER_SESSION_KEY']){const id='runtime:'+key+':'+name;materials.secret(id,'starter-'+key,env[name]);environmentResources[name]=id}
+  for(const name of ['STARTER_OBSERVE_TOKEN',...(oidc?['STARTER_PROVIDER_SECRET_KEY','STARTER_SESSION_KEY']:[])]){const id='runtime:'+key+':'+name;materials.secret(id,'starter-'+key,env[name]);environmentResources[name]=id}
   config.runtimeEnvironments[key]=env;await write(join(privateRoot,'config.json'),config)
   const ref=await resources.container('starter-'+key,{image:images.postgres.reference,network,offset:3,aliases:['starter-'+key],environment:env,environmentResources,args:[...common('starter-'+key),...noAnonymousPGVolume,'--memory=256m','--entrypoint','sh'],command:['-c','trap "exit 0" TERM INT; while [ ! -e /tmp/start-app ]; do sleep .1; done; exec /release/starterd']})
   await resources.connect(ref,networks[key==='control'?'public':'egress-'+key],3)
   await resources.exec(ref,['touch','/tmp/start-app'])
   await readiness(resources,ref,async()=>{const r=JSON.parse(await resources.exec(ref,['/release/tunnel-fixture','-probe-stdin'],{input:JSON.stringify({mode:'probe',targets:[env.STARTER_LISTEN]})}));return r.probes[0].connected})
+  if(oidc){
+  const {issuer,realm,clients}=config
   const provider=JSON.parse(await resources.exec(ref,['/release/tunnel-fixture','-identity-stdin'],{environment:{FIXTURE_OPERATOR_PASSWORD:config.fixtureOperators[key].password,FIXTURE_CLIENT_SECRET:clients[key].secret},input:JSON.stringify({mode:'identity',identity:{action:'provider',component:key,issuer,clientId:clients[key].clientId,policy}})}))
   if(!/^[a-f0-9-]{36}$/.test(provider.providerId)||provider.checkMode!=='introspection')fail('real Keycloak online provider configuration incomplete')
   clients[key].providerId=provider.providerId;clients[key].checkMode=provider.checkMode
@@ -171,7 +201,7 @@ exec setpriv --reuid=${owner.uid} --regid=${owner.gid} --clear-groups --bounding
   const changed=await tunnelIdPRequest(resources,issuer,clientPath,{method:'PUT',headers:{...authHeaders,'Content-Type':'application/json'},body:JSON.stringify({...current.body,redirectUris:[origins[key]+'/api/starter/auth/oidc/'+provider.providerId+'/callback'],webOrigins:[origins[key]]})})
   if(changed.status!==204)fail('owned exact provider callback registration failed')
   await write(join(privateRoot,'config.json'),config)
-
+  }
  }
  await materials.config('front','front.json','config:front',{mode:'frontend',listen:'0.0.0.0:8443',directory:'/fixture/tls',hosts,backend:'http://'+resources.ip(networks.control,3)+':8080'})
  await portFree(d.slot)
@@ -209,6 +239,7 @@ export async function probeTunnel(manager,d){
 }
 
 async function proveRealmBeforeRetirement(manager,d,config){
+ if(tunnelFixtureProfile(d.fixture).authentication==='local')return
  if(!d.tunnel.identityProof)return // Before successful discovery: fresh exclusive intent only.
  const resources=new TunnelResources(manager,d),idp=d.tunnel.containers.find(item=>item.key==='idp'),actual=await resources.inspectContainer(idp,{allowAbsent:true})
  const proof=d.tunnel.realmRetirementProof

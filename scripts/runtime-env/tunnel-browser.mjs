@@ -10,6 +10,8 @@ import {json,write,fail,run} from './core.mjs'
 import {enterTunnelLogin,configureTunnelPresentation,waitForTunnelControlCallback} from './tunnel-login.mjs'
 import {changeTunnelRole} from './tunnel-governance.mjs'
 import {acceptJITPersona,prepareEdgePersonas} from './tunnel-personas.mjs'
+import {tunnelFixtureProfile} from './tunnel-profile.mjs'
+import {enterLocalTunnelLogin,humanRequest} from './tunnel-local.mjs'
 import {openPageTabs} from '../../web/tests/helpers/shell.js'
 import {finiteBrowserError,viewObservation,observeLaunch,observedResult} from './tunnel-attribution.mjs'
 
@@ -22,15 +24,18 @@ export class TunnelBrowser {
  attribution=[]
  privateFailures=[]
  static async connect(target,chromium,evidence){
-  if(target.mode!=='test'||target.state!=='ready'||target.targetKind!=='tunnel-topology'||target.dataset?.fixtureVersion!=='tunnel/v1')fail('fresh owned tunnel test Dataset required')
+  if(target.mode!=='test'||target.state!=='ready'||target.targetKind!=='tunnel-topology'||!['tunnel/v1','tunnel-local/v1'].includes(target.dataset?.fixtureVersion))fail('fresh owned tunnel test Dataset required')
   const manager=new Environment(),d=await manager.select(target.instanceId)
   for(const key of ['instanceId','allocationId','managerId','task','runId'])assert.equal(d[key],target[key])
   assert.equal(d.source.sourceHash,target.source.sourceHash);assert.equal(d.build.buildId,target.build.buildId)
   assert.equal(d.tunnel.browserEndpoint,`http://127.0.0.1:${d.slot+200}`)
-  assert.equal(d.tunnel.preflights.length,15);assert.equal(d.tunnel.beforeLoginMaterialProof.length,15);assert.equal(d.tunnel.preflightNegatives.length,5)
+  const profile=tunnelFixtureProfile(d.fixture)
+  assert.deepEqual(d.tunnel.containers.map(r=>r.key).sort(),[...profile.components].sort())
+  assert.equal(d.tunnel.preflights.length,profile.components.length);assert.equal(d.tunnel.beforeLoginMaterialProof.length,profile.components.length);assert.equal(d.tunnel.preflightNegatives.length,5)
   for(const ref of d.tunnel.containers)assert.ok(d.tunnel.processIdentityProofs.some(proof=>proof.containerId===ref.id&&proof.component===ref.key&&proof.phase==='started'))
   assert.ok(d.tunnel.processIdentityProofs.some(proof=>proof.component==='browser'&&proof.phase==='ready'))
   const c=await json(join(d.root,'private/tunnel/config.json'))
+  assert.equal(c.authentication||'oidc',profile.authentication)
   assert.equal(c.instanceId,d.instanceId);assert.equal(c.allocationId,d.allocationId);assert.equal(c.buildId,d.build.buildId)
   const resources=new TunnelResources(manager,d)
   for(const ref of d.tunnel.containers){assert.equal((await resources.inspectContainer(ref)).State.Running,true);await resources.endpoints(ref)}
@@ -53,7 +58,7 @@ export class TunnelBrowser {
    }
   }catch{deviceState={status:'unavailable'}}
   await write(join(this.evidence,'tunnel-browser-private-errors.json'),this.privateFailures)
-  await write(join(this.evidence,'tunnel-browser.json'),{format:'starter-tunnel-browser/v1',status,phase:this.phase||null,source:this.d.source,buildId:this.d.build.buildId,artifactSHA256:this.d.build.artifactSHA256,instanceId:this.d.instanceId,datasetId:this.d.dataset.datasetId,classification:'real task bridge networks + Keycloak + production embedded browser',lastLocalIdentity:this.lastLocalIdentity||null,deviceState,steps:this.steps,events:this.events,coldObservations:this.coldObservations||[],attribution:this.attribution})}
+  await write(join(this.evidence,'tunnel-browser.json'),{format:'starter-tunnel-browser/v1',status,phase:this.phase||null,source:this.d.source,buildId:this.d.build.buildId,artifactSHA256:this.d.build.artifactSHA256,instanceId:this.d.instanceId,datasetId:this.d.dataset.datasetId,classification:this.c.authentication==='local'?'real task bridge networks + canonical local sessions + production embedded browser':'real task bridge networks + Keycloak + production embedded browser',lastLocalIdentity:this.lastLocalIdentity||null,deviceState,steps:this.steps,events:this.events,coldObservations:this.coldObservations||[],attribution:this.attribution})}
  recordFailure(error,pageKey,phase){
   this.privateFailures.push({case:this.caseKey||'tunnel',pageKey,phase,at:Date.now(),stack:String(error?.stack||error)})
   return finiteBrowserError(error)
@@ -67,6 +72,12 @@ export class TunnelBrowser {
   assert.ok(Object.hasOwn(this.c.people,name))
   let phase='controller-login-entry'
   try{
+   if(this.c.authentication==='local'){
+    await enterLocalTunnelLogin(this,this.page,'control',name)
+    const providers=await humanRequest(this.page,'/api/starter/auth/providers');assert.equal(providers.status,200);assert.equal(providers.body.data.mode,'local');assert.deepEqual(providers.body.data.providers,[])
+    const me=await humanRequest(this.page,'/api/starter/me');assert.equal(me.status,200);assert.equal('gva:'+me.body.data.account.id,this.c.subjects.control[name])
+    this.lastLocalIdentity={person:name,subject:'gva:'+me.body.data.account.id,tenantRoles:me.body.data.tenantRoles};this.steps.push({step:'real controller local password login '+name,passed:true});return
+   }
    await enterTunnelLogin(this.context,this.page,this.c.origins.control+'/#/login')
    phase='controller-login-username';await this.page.locator('#username').fill(this.c.people[name].username)
    phase='controller-login-password';await this.page.locator('#password').fill(this.c.people[name].password)
@@ -117,7 +128,6 @@ export class TunnelBrowser {
    this.steps.push({step:'UI approved enrollment, cleared dialog/native focus, standalone real WSS '+key,passed:true,generation:material.generation})
   }
   await write(join(this.evidence,'tunnel-resource-ids.json'),this.sites)
-  await prepareEdgePersonas(this)
  }
  async launch(key,transport,{probe=true}={}){
   const f=this.sites[key],app=f.applications.find(a=>a.transport===transport),origin=this.c.origins[transport?(key==='a'?'streamA':'streamB'):key]
@@ -173,6 +183,7 @@ export class TunnelBrowser {
   Object.assign(row,await viewObservation(page));this.coldObservations.push(row)
  }
  async coldBootstrap(){
+  assert.notEqual(this.c.authentication,'local');await prepareEdgePersonas(this)
   const cdp=await this.context.newCDPSession(this.page);await cdp.send('Network.clearBrowserCache');await cdp.detach()
   await this.startStreams()
   const pages=[];for(const key of ['a','b']){const page=await this.launch(key,false);await page.getByRole('button',{name:'使用 本任务 Keycloak 登录',exact:true}).waitFor();await this.observeCold(key,page,'first login control visible');pages.push({key,page})}
@@ -205,7 +216,7 @@ export class TunnelBrowser {
  }
  async permissions(){
   const site=this.sites.a,app=site.applications.find(a=>!a.transport)
-  const request=async(path,method='GET',body)=>this.page.evaluate(async({path,method,body})=>{const r=await fetch('/api/starter/tenants/'+path,{method,...(body===undefined?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});return {status:r.status,body:await r.json()}},{path,method,body})
+  const request=(path,method='GET',body)=>humanRequest(this.page,'/api/starter/tenants/'+path,method,body)
   for(const name of ['reader','manager','foreignowner','nomember','operator']){
    await this.login(name)
    const list=await request('alpha/tunnel/sites?limit=1&offset=0')
@@ -234,8 +245,9 @@ export class TunnelBrowser {
   }
   await this.login('connector')
   const edge=await this.launch('a',false,{probe:false})
-  await edge.getByRole('button',{name:'使用 本任务 Keycloak 登录',exact:true}).click();await edge.waitForURL(u=>u.origin===this.c.origins.a&&!u.pathname.includes('/callback')&&!u.hash.startsWith('#/login'))
-  const denied=await edge.evaluate(async()=>{const me=await fetch('/api/starter/me'),read=await fetch('/api/starter/tenants/alpha/projects'),write=await fetch('/api/starter/tenants/alpha/projects',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:'control connect does not grant edge write'})});return {meStatus:me.status,me:await me.json(),read:read.status,write:write.status}})
+  await enterLocalTunnelLogin(this,edge,'a','connector')
+  const me=await humanRequest(edge,'/api/starter/me'),read=await humanRequest(edge,'/api/starter/tenants/alpha/projects'),written=await humanRequest(edge,'/api/starter/tenants/alpha/projects','POST',{title:'control connect does not grant edge write'})
+  const denied={meStatus:me.status,me:me.body,read:read.status,write:written.status}
   assert.equal(denied.meStatus,200);assert.equal('gva:'+denied.me.data.account.id,this.c.subjects.a.connector);assert.equal(denied.read,403);assert.equal(denied.write,403)
   this.steps.push({step:'positive control connect with independent edge local binding but zero business permissions',passed:true})
  }
@@ -275,7 +287,7 @@ export class TunnelBrowser {
   await page.goto(base+'/'+listHash)
   // Return state is module-local history state; canonical tenant URL stays stable.
   for(let i=0;i<19;i++){
-   const created=await page.evaluate(async(i)=>{const r=await fetch('/api/starter/tenants/alpha/tunnel/sites',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:'分页站点 '+i,enabled:true})});return {status:r.status,body:await r.json()}},i)
+   const created=await page.evaluate(async(i)=>{const r=await fetch('/api/starter/tenants/alpha/tunnel/sites',{method:'POST',headers:{'Content-Type':'application/json','x-token':localStorage.getItem('token')||''},body:JSON.stringify({title:'分页站点 '+i,enabled:true})});return {status:r.status,body:await r.json()}},i)
    assert.equal(created.status,200);assert.equal(created.body.code,0)
   }
   await page.getByRole('button',{name:'刷新站点',exact:true}).click()
@@ -337,7 +349,7 @@ export class TunnelBrowser {
   await page.locator('.tunnel-editor').getByRole('button',{name:'取消',exact:true}).click();await page.waitForFunction(()=>document.activeElement?.textContent?.trim()==='编辑应用')
   this.steps.push({step:'visible target example accepts origin syntax; application Cancel restores invoker',passed:true})
   const agentPath='/api/starter/tenants/alpha/tunnel/agents/'+site.agent.id
-  const readAgent=()=>page.evaluate(async(path)=>{const r=await fetch(path);return {status:r.status,body:await r.json()}},agentPath)
+  const readAgent=()=>page.evaluate(async(path)=>{const r=await fetch(path,{headers:{'x-token':localStorage.getItem('token')||''}});return {status:r.status,body:await r.json()}},agentPath)
   const before=await readAgent();assert.equal(before.status,200)
   await this.checkpoint('before lost rotation response')
   const cdp=await this.context.newCDPSession(page);let lostStatus,resolveLoss;const lost=new Promise(resolve=>{resolveLoss=resolve})
@@ -382,7 +394,7 @@ export class TunnelBrowser {
   await page.getByRole('button',{name:'刷新权限',exact:true}).click();await page.waitForFunction(()=>[...document.querySelectorAll('.tunnel-editor button')].some(b=>b.textContent.trim()==='保存应用'&&!b.disabled));await page.locator('.tunnel-editor').getByRole('button',{name:'取消',exact:true}).click()
   await this.checkpoint('before real frontend502 with healthy context')
   await appCard.getByRole('button',{name:'编辑应用',exact:true}).click();await page.getByRole('textbox',{name:'应用名称',exact:true}).fill(app.title+' 本地快照失败草稿')
-  const fingerprint=await page.evaluate(async()=>{const r=await fetch('/api/starter/capabilities');return (await r.json()).data.fingerprint})
+  const fingerprint=await page.evaluate(async()=>{const r=await fetch('/api/starter/capabilities',{headers:{'x-token':localStorage.getItem('token')||''}});return (await r.json()).data.fingerprint})
   const controller=this.d.tunnel.containers.find(ref=>ref.key==='starter-control'),readCDP=await this.context.newCDPSession(page),paused=[],attempted=[],recordAttempt=request=>{if(['POST','PATCH','DELETE'].includes(request.method())&&new URL(request.url()).pathname.startsWith('/api/starter/tenants/alpha/tunnel/'))attempted.push('write')}
   let bothPaused,stopAttempted=false,continuedReads=false;const readsHeld=new Promise(resolve=>{bothPaused=resolve})
   readCDP.on('Fetch.requestPaused',event=>{paused.push(event.requestId);if(paused.length===2)bothPaused()});page.on('request',recordAttempt)
@@ -406,7 +418,7 @@ export class TunnelBrowser {
   try{
    const readyDeadline=Date.now()+10000
    await bounded((async()=>{while(Date.now()<readyDeadline){const ready=await page.evaluate(async remaining=>{try{return (await fetch('/readyz',{cache:'no-store',signal:AbortSignal.timeout(remaining)})).status===200}catch{return false}},Math.max(1,readyDeadline-Date.now()));if(ready)return;await page.waitForTimeout(Math.min(250,Math.max(1,readyDeadline-Date.now())))}throw new Error('restarted controller did not become ready')})(),'actual restarted controller readiness')
-   const healthy=await page.evaluate(async()=>{const [me,caps]=await Promise.all(['/api/starter/me','/api/starter/capabilities'].map(async path=>{const r=await fetch(path);return {status:r.status,body:r.headers.get('content-type')?.includes('application/json')?await r.json():null}}));return {me,caps}})
+   const healthy=await page.evaluate(async()=>{const [me,caps]=await Promise.all(['/api/starter/me','/api/starter/capabilities'].map(async path=>{const r=await fetch(path,{headers:{'x-token':localStorage.getItem('token')||''}});return {status:r.status,body:r.headers.get('content-type')?.includes('application/json')?await r.json():null}}));return {me,caps}})
    assert.equal(healthy.me.status,200);assert.equal('gva:'+healthy.me.body.data.account.id,this.c.subjects.control.alice);assert.equal(healthy.caps.status,200);assert.equal(healthy.caps.body.data.fingerprint,fingerprint)
    assert.equal(await page.getByRole('button',{name:'刷新详情',exact:true}).isDisabled(),false);assert.equal(await page.locator('.tunnel-editor').evaluate(el=>!!el.closest('[inert]')),false)
    const save=page.locator('.tunnel-editor').getByRole('button',{name:'保存应用',exact:true});assert.equal(await save.isDisabled(),true);const box=await save.boundingBox();assert.ok(box);await page.mouse.click(box.x+box.width/2,box.y+box.height/2);await page.getByRole('textbox',{name:'应用名称',exact:true}).press('Enter');await page.locator('.tunnel-editor').dispatchEvent('submit');assert.deepEqual(attempted,[])
@@ -432,7 +444,7 @@ export class TunnelBrowser {
    assert.deepEqual(await changeRole(true),{stage:'apply',status:200})
    const refreshed=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/starter/capabilities');await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await refreshed
    await page.locator('.tunnel-editor').waitFor({state:'detached'});assert.equal(await page.getByRole('button',{name:'编辑应用',exact:true}).count(),0)
-   const denied=await page.evaluate(async({id,version,app})=>{const r=await fetch('/api/starter/tenants/alpha/tunnel/applications/'+id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({version,title:'must be denied',enabled:true,publicHost:app.publicHost,targetURL:app.targetURL})});return r.status},{id:app.id,version:app.version,app})
+   const denied=await page.evaluate(async({id,version,app})=>{const r=await fetch('/api/starter/tenants/alpha/tunnel/applications/'+id,{method:'PATCH',headers:{'Content-Type':'application/json','x-token':localStorage.getItem('token')||''},body:JSON.stringify({version,title:'must be denied',enabled:true,publicHost:app.publicHost,targetURL:app.targetURL})});return r.status},{id:app.id,version:app.version,app})
    assert.equal(denied,403)
    assert.deepEqual(await changeRole(false),{stage:'apply',status:200});const restored=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/starter/capabilities');await page.getByRole('button',{name:'刷新权限',exact:true}).click();await restored
    await appCard.getByRole('button',{name:'编辑应用',exact:true}).waitFor();assert.equal(await page.locator('.tunnel-editor').count(),0)
@@ -441,11 +453,13 @@ export class TunnelBrowser {
   await this.checkpoint('before real session expiry')
   await appCard.getByRole('button',{name:'编辑应用',exact:true}).click();await page.getByRole('textbox',{name:'应用名称',exact:true}).fill(app.title+' 过期会话草稿')
   const uuid=this.c.subjects.control.alice.slice(4);assert.match(uuid,/^[a-f0-9-]{36}$/)
-  const cookies=(await this.context.cookies(base)).filter(cookie=>cookie.name==='__Host-starter_control_oidc');assert.equal(cookies.length,1);assert.match(cookies[0].value,/^[A-Za-z0-9_-]{43}$/)
-  const sessionHash=createHash('sha256').update(cookies[0].value).digest('hex')
-  const pg=this.d.tunnel.containers.find(ref=>ref.key==='pg-control'),expired=Number((await this.resources.exec(pg,['psql','-X','-U','operator','-d','business','-At','-v','ON_ERROR_STOP=1'],{input:`WITH changed AS (UPDATE starter_sessions SET absolute_expires_at=clock_timestamp()-interval '1 second', expires_at=clock_timestamp()-interval '1 second' WHERE account_id='${uuid}' AND token_hash='${sessionHash}' AND kind='oidc' AND auth_profile='control' RETURNING 1) SELECT count(*) FROM changed;`})).toString().trim())
+  const local=this.c.authentication==='local'
+  const token=local?await page.evaluate(()=>localStorage.getItem('token')):(await this.context.cookies(base)).find(cookie=>cookie.name==='__Host-starter_control_oidc')?.value
+  assert.match(token,/^[A-Za-z0-9_-]{43}$/)
+  const sessionHash=createHash('sha256').update(token).digest('hex'),kind=local?'local':'oidc'
+  const pg=this.d.tunnel.containers.find(ref=>ref.key==='pg-control'),expired=Number((await this.resources.exec(pg,['psql','-X','-U','operator','-d','business','-At','-v','ON_ERROR_STOP=1'],{input:`WITH changed AS (UPDATE starter_sessions SET absolute_expires_at=clock_timestamp()-interval '1 second', expires_at=clock_timestamp()-interval '1 second' WHERE account_id='${uuid}' AND token_hash='${sessionHash}' AND kind='${kind}'${local?'':" AND auth_profile='control'"} RETURNING 1) SELECT count(*) FROM changed;`})).toString().trim())
   assert.equal(expired,1);await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.waitForURL(u=>u.hash.startsWith('#/login'));assert.equal(await page.locator('.tunnel-editor').count(),0)
-  assert.equal(await page.evaluate(async()=>{const r=await fetch('/api/starter/tenants/alpha/tunnel/sites');return r.status}),401)
+  assert.equal(await page.evaluate(async()=>{const r=await fetch('/api/starter/tenants/alpha/tunnel/sites',{headers:{'x-token':localStorage.getItem('token')||''}});return r.status}),401)
   this.steps.push({step:'fault-injected live DB session expiry preserves global identity lock and removes editor; no fallback',passed:true,expiredSessions:expired})
  }
  async isolation(){

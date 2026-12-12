@@ -80,12 +80,12 @@ test('legitimate artifact stocktasks explicit Build shape passes',()=>withFixtur
 test('legitimate complete full10 dev fixtures explicitly null Builds pass',()=>withFixture(async f=>{const r=await f.check();assert.equal(r.suites.length,10);assert.equal(r.suites.reduce((n,s)=>n+s.caseCount,0),58);assert.ok(r.suites.every(s=>s.attempts.every(a=>a.buildId===null&&a.artifactSHA256===null)))},full10))
 test('current full11 producer preserves all76 dev cases and explicit null Builds',()=>withFixture(async f=>{const r=await f.check();assert.equal(r.suites.length,11);assert.equal(r.suites.reduce((n,s)=>n+s.caseCount,0),76);assert.deepEqual(Object.fromEntries(r.suites.map(s=>[s.suite,s.caseCount])),full11);assert.ok(r.suites.every(s=>s.attempts.every(a=>a.buildId===null&&a.artifactSHA256===null)))},full11))
 test('legitimate OIDC5 dev fixture explicitly null Build passes',()=>withFixture(async f=>assert.equal((await f.check()).suites[0].caseCount,5),{oidc:5}))
-test('complete tunnel13 artifact receipts bind Source Build binary and discovery',()=>withFixture(async f=>{
+test('complete core tunnel11 artifact receipts bind Source Build binary and discovery',()=>withFixture(async f=>{
  const report=await f.check({buildId,sourceHash,artifactSHA256})
- assert.equal(report.suites[0].suite,'tunnel');assert.equal(report.suites[0].caseCount,13)
+ assert.deepEqual(Object.fromEntries(report.suites.map(s=>[s.suite,s.caseCount])),{tunnel:11,'tunnel-oidc':8})
  for(const wrong of [{buildId:randomUUID(),sourceHash,artifactSHA256},{buildId,sourceHash:'e'.repeat(64),artifactSHA256},{buildId,sourceHash,artifactSHA256:'e'.repeat(64)}])await assert.rejects(f.check(wrong),/mismatch/)
- await f.write(join(f.dir,'selection.json'),{...f.selection,selected:f.selection.selected.slice(0,12)});await assert.rejects(f.check(),/selection/)
-},{tunnel:13}))
+ await f.write(join(f.dir,'selection.json'),{...f.selection,selected:f.selection.selected.slice(0,-1)});await assert.rejects(f.check(),/selection/)
+},{tunnel:11,'tunnel-oidc':8}))
 test('dev Source fingerprint can differ from embedded snapshot but remains required and bound',()=>withFixture(async f=>{
  for(const a of f.attempts){const p=join(a.path,'result.json'),r=await f.read(p);r.source.sourceHash='e'.repeat(64);await f.write(p,r)}
  f.index.results=f.index.results.map(r=>({...r,source:{...r.source,sourceHash:'e'.repeat(64)}}));await f.write(join(f.root,'index.json'),f.index)

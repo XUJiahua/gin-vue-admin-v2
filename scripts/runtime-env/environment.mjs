@@ -3,6 +3,7 @@ import {collectBuilds} from './retention.mjs'
 import {startTunnel,probeTunnel,stopTunnel,destroyTunnel} from './tunnel-environment.mjs'
 import {recordRuntimeFailure} from './runtime-failure.mjs'
 import {suites} from './suites.mjs'
+import {isTunnelSuite,tunnelProfile} from './tunnel-profile.mjs'
 import {startDocumented,probeDocumented} from './documented-dev.mjs'
 import {inspectOwned,removeOwned} from './containers.mjs'
 import {prepareTLS,resumeTLS,probeTLS,stopTLS,configureDatasetTLS,provisionTLSIdentity,writeTLSIdentity} from './tls.mjs'
@@ -69,7 +70,7 @@ export class Environment {
   let descriptor=await this.registryLock(async()=>{
    const r=await this.registry(), prior=request.mode==='test'?null:r.instances.find(d=>d.worktree===worktree&&!d.destroyed&&d.mode!=='test')
    if(prior)return json(join(this.root,'instances',prior.instanceId,'environment.json'))
-   const tunnel=request.fixture==='tunnel/v1'&&request.suite==='tunnel'&&request.targetKind==='tunnel-topology'&&['test','preview'].includes(request.mode)
+   const tunnel=isTunnelSuite(request.suite)&&request.fixture===tunnelProfile(request.suite).fixture&&request.targetKind==='tunnel-topology'&&['test','preview'].includes(request.mode)
    if(!tunnel&&!(request.mode==='test'?['roles-basic','none','embedded-delivery','oidc-strict','readme','tunnel-restore'].includes(request.fixture)||request.fixture==='dev:'+request.suite&&suites[request.suite]?.kind==='dev-fixture'||/^module:[a-z][a-z0-9]{1,30}$/.test(request.fixture||''):['roles-basic','none'].includes(request.fixture)))fail('new up requires explicit --fixture roles-basic|none or finite tunnel allocation')
    const used=r.instances.filter(d=>!d.destroyed).map(d=>d.slot)
    const port=request.slot?Number(request.slot):r.slots.find(p=>!used.includes(p))

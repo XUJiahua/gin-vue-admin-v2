@@ -2824,3 +2824,25 @@ first15tests14pass/1fail, then regex-only correction15/15pass/exit0. Unknown
 HTTP3/future code still withheld. Red/green actual rawSHA respectively
 8254c157226e5f225c1b4eecbb2892f4e1ae93a5a0a0a2b43f911bf9ca77f6b2 /
 e4b70b943db5400b1ecb375a63e3232fe4f585b76969267ec93e6cb99346f8a4 . No browser/network/protocol or product change.
+
+
+MI16–23 development starts from4f988ab0, per user request to remove Keycloak from
+core tunnel prerequisites. Latest CI48956281916 remains12pass/1fail, all cleanup:
+five permission personas passed, final connector control username fill timed out.
+No root cause/behaviour fix inferred. Local earlier original common preparation
+passed but did not reproduce this final six-account permission transition.
+The change separates test dependencies, retaining mandatory OIDC evidence.
+
+Development checks: setup/dependency regression first failed2/2 against the old
+core image dependency and missing explicit OIDC suite; after separation passed.
+Affected initial133-node run132pass/1metadata-test failure: its old fixed slice12
+no longer removed a core11 case; corrected to truncate relative to actual length,
+retaining the complete-discovery negative, not changing the receipt guard.
+Next affected63-node run passed, covering both19-case receipts, profile mismatch,
+IdP-free material policy and CI/DAG/image selection. Fixture Go package compiles;
+web lint passed. These are development evidence, not full production suite results.
+Additional surveyed coupling: common preview setup probes Docker even for native
+Go/Vite dev suites whose requiredImages is empty. That preflight dependency is a
+separate shared-runner concern; this change does not weaken its checks or expand
+scope into all baseline suites. Real PG/Chromium/isolated networks in core are
+intentional acceptance dependencies. Core registration no longer invokes RP JIT.

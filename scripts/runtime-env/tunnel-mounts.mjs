@@ -30,12 +30,13 @@ function policies(){
  return policies
 }
 const filePolicies=policies()
-export function componentFilePolicy(component,name){
+export function componentFilePolicy(component,name,authentication='oidc'){
+ if(authentication==='local'&&(component==='idp'||name==='idp-ca.crt'||name==='tls/idp-ca.crt'||name==='oidc.json'))return null
  if(!componentKeys.has(component))return null
  if(component.startsWith('pg-')){const key=component.slice(3);if(new RegExp('^'+key+'-(account-[a-z]+|access-(alpha|beta))\\.json$').test(name))return 'seed:'+component+':'+name}
  return filePolicies[component]?.[name]||null
 }
-export const requiredComponentFiles=component=>Object.keys(filePolicies[component]||{}).filter(name=>name!=='enrollment.json')
+export const requiredComponentFiles=(component,authentication='oidc')=>Object.keys(filePolicies[component]||{}).filter(name=>name!=='enrollment.json'&&componentFilePolicy(component,name,authentication))
 function privateOwner(component,id){
  if(id==='realm:idp')return component==='idp'
  if(id.startsWith('enrollment:'))return component==='agent-'+id.slice('enrollment:'.length)
@@ -82,7 +83,7 @@ export class TunnelMounts {
  }
  directory(component){if(!componentKeys.has(component))fail('unknown fixture component');return join(this.componentRoot,component)}
  async stage(component,name,id){
-  if(componentFilePolicy(component,name)!==id||name.split('/').some(part=>!part||part==='.'||part==='..'))fail('unreviewed component file')
+  if(componentFilePolicy(component,name,this.d.tunnel.authentication||'oidc')!==id||name.split('/').some(part=>!part||part==='.'||part==='..'))fail('unreviewed component file')
   const material=this.materials.get(id)
   if(!material||material.kind==='operator'||privateKinds.has(material.kind)&&!privateOwner(component,id)||!['public','source'].includes(material.kind)&&material.owner!==component)fail('foreign private material source')
   const bytes=await fs.readFile(material.path);if(hash(bytes)!==material.sha256)fail('material origin changed')
@@ -101,7 +102,7 @@ export class TunnelMounts {
    if(s.isDirectory()){if(s.mode&0o077)fail('component directory must be private');for(const name of await fs.readdir(path))await walk(join(path,name));return}
    if(!s.isFile()||s.size>2*1024**2)fail('invalid component material file')
    const expected=this.staged.get(path),name=relative(directory,path),material=expected&&this.materials.get(expected.id)
-   if(!expected||expected.component!==component||componentFilePolicy(component,name)!==expected.id||!material)fail('unknown component material')
+   if(!expected||expected.component!==component||componentFilePolicy(component,name,this.d.tunnel.authentication||'oidc')!==expected.id||!material)fail('unknown component material')
    const bytes=await fs.readFile(path)
    for(const other of this.materials.values())if(privateKinds.has(other.kind)&&other.owner!==component&&hash(bytes)===other.sha256)fail('foreign private material fingerprint')
    // The provider necessarily imports each RP's own client secret; this sole
@@ -111,7 +112,7 @@ export class TunnelMounts {
    seen.push({name,id:expected.id,owner:material.owner,kind:material.kind,uid:s.uid,gid:s.gid,mode:s.mode&0o777,sha256:material.sha256})
   }
   await walk(directory)
-  for(const name of requiredComponentFiles(component))if(!seen.some(file=>file.name===name))fail('required component material missing')
+  for(const name of requiredComponentFiles(component,this.d.tunnel.authentication||'oidc'))if(!seen.some(file=>file.name===name))fail('required component material missing')
   for(const [path,entry]of this.staged)if(entry.component===component&&!seen.some(file=>join(directory,file.name)===path))fail('component material disappeared')
   return seen
  }

@@ -1,5 +1,6 @@
 // Real restart/rotation oracle on exactly one fresh task-owned topology.
 import assert from 'node:assert/strict'
+import {humanRequest} from './tunnel-local.mjs'
 import * as fs from 'node:fs/promises'
 import * as https from 'node:https'
 import {join} from 'node:path'
@@ -7,7 +8,7 @@ import {randomBytes} from 'node:crypto'
 import {run,write} from './core.mjs'
 
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
-async function management(h,path,method='GET',body){return h.page.evaluate(async({path,method,body})=>{const response=await fetch('/api/starter/tenants/alpha/tunnel/'+path,{method,...(body===undefined?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});return {status:response.status,body:await response.json()}},{path,method,body})}
+async function management(h,path,method='GET',body){return humanRequest(h.page,'/api/starter/tenants/alpha/tunnel/'+path,method,body)}
 async function online(h,key,expected=true){
  const id=h.sites[key].agent.id,deadline=Date.now()+10000
  for(;;){const result=await management(h,'agents/'+id+'/status');assert.equal(result.status,200);if(result.body.data.online===expected)return result.body.data;if(Date.now()>=deadline)assert.fail('real device readiness did not reach expected state');await wait(100)}

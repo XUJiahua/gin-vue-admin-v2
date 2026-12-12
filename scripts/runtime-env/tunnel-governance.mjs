@@ -2,7 +2,7 @@
 // namespace revisions, Manager/profile privileges or private permission writes.
 export async function changeTunnelRole(admin,key,remove,restoreRange='own'){
  return admin.page.evaluate(async({key,remove,restoreRange})=>{
-  const root='/api/starter/tenants/alpha',request=async(path,method='GET',body)=>{const r=await fetch(root+path,{method,...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});return {status:r.status,body:await r.json()}}
+  const root='/api/starter/tenants/alpha',request=async(path,method='GET',body)=>{const r=await fetch(root+path,{method,headers:{'x-token':localStorage.getItem('token')||''},...(body?{headers:{'Content-Type':'application/json','x-token':localStorage.getItem('token')||''},body:JSON.stringify(body)}:{})});return {status:r.status,body:await r.json()}}
   const listed=await request('/roles');if(listed.status!==200)return {stage:'list',status:listed.status}
   const row=listed.body.data.find(role=>role.name==='Business alice');if(!row)return {stage:'role missing',status:0}
   const input={name:row.name,description:row.description,enabled:row.enabled,version:row.version,permissions:{...row.permissions},reason:'Explicit live tunnel acceptance role change'}

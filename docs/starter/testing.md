@@ -292,3 +292,22 @@ workflow 中的 `ci-step.sh` 包装也原样保留；失败只发布脱敏摘要
 本任务容器为原生 Linux/ARM64，CI runner为AMD64；Go race与Linux `/proc`/flock/tmpfs按原生命令执行，release仍由原脚本构建linux/amd64。运行前另用Go生成最小linux/amd64 ELF并成功执行，验证Docker Desktop已有兼容能力；没有注册新的binfmt或修改宿主。这个架构差异须随结果披露，不能声称与托管runner完全一致。
 
 退出前先在每个lane执行既有cleanup，保留私有失败证据。随后从 `owner.json` 读取完整ID，分别检查 `docker inspect`/`docker network inspect`/`docker image inspect` 的精确ID和 `starter.identity-ci-owner` 标签，才停止这个 `--rm` runner、删除其网络与唯一的 `$task_owner:runner` tag。不要prune，不删除无本任务标签的基础镜像。快照目录只在核对精确真实路径、owner记录且容器已不存在后删除；不能用通配符清理。凭据与原始诊断在复制出容器时保持目录0700、文件0600，不进入提交或PR。
+
+
+### 隧道核心与 OIDC 集成分开验收
+
+`tunnel` 使用真实本地密码登录与主线 opaque 会话，11项覆盖独立连接权限、
+界面与材料、六种本地撤权/故障、容量及重连。其专属拓扑没有 Keycloak、provider、
+realm/client，也不要求 Keycloak 镜像；本地身份仍经账号创建、首次改密和实时治理。
+`tunnel-oidc` 的8项保留真实双端冷启动/OIDC/cookie及七种撤权/故障。
+两个 suite 在 CI 是独立必需 job、独立完整 discovery/receipt，不互为前置，任一失败仍阻止交付。
+设备注册不隐式登录边缘人员；仅真实冷启动专项明确完成 RP 身份准备后再清缓存/施加载荷。
+
+```bash
+node scripts/test-e2e.mjs --suite tunnel --artifact /absolute/release/manifest.json
+node scripts/test-e2e.mjs --suite tunnel-oidc --artifact /absolute/release/manifest.json
+```
+
+PG 最小权限和整库恢复继续独立报告；已存在 `tunnel/v1` OIDC 预览按原身份清理/保留，
+新默认 preview 是本地核心，显式 `preview-tunnel ... --suite tunnel-oidc` 才创建 OIDC 拓扑。
+此拆分不声称修复历史 IdP/浏览器偶发失败，不延长撤权截止或移除业务断言。

@@ -2056,3 +2056,57 @@ contains a digit. Permit canonical digits in the bounded token parser, while the
 unchanged finite whitelist still decides which values are reportable. Unknown
 HTTP3/future strings remain unknown. Add a memory-only HTTP2-positive/future-code
 negative regression; no HTTP2 behavior/configuration or network test is changed.
+
+
+## MI16–MI23: core tunnel acceptance independent of an external IdP
+
+User direction: core tunnel functionality does not require Keycloak. Separate the
+core and OIDC acceptance dependencies; do not delete security assertions or claim
+that the historical IdP username timeout has been fixed.
+
+- MI16: `tunnel` becomes the canonical-local core suite (11 cases: permissions,
+  UI, cancellation, six local governance/session/database revocations, capacity,
+  reconnect). `tunnel-oidc` independently retains cold dual-RP bootstrap and all
+  seven existing OIDC-backed revocation cases (8). All 13 historical behaviours
+  remain mapped; six core local-session revocation variants are additional coverage.
+- MI17: the core allocation creates no Keycloak process/provider/realm/client and
+  requires no Keycloak image, readiness, admin request or retirement. It uses the
+  existing passwordauth opaque session and online identityadmin fixture operations,
+  never JWT, injected identity, roles from request hints or a test auth bypass.
+- MI18: local personas are explicit disposable accounts, mandatory initial password
+  rotation and the same tenant/owner/per-key governance matrix. No production auth,
+  schema, migration, permission matrix or HTTP/session behaviour changes.
+- MI19: device registration no longer prepares edge human identities. Only the cold
+  OIDC case explicitly prepares the two RPs before its cache/load intervention.
+  Core permissions authenticate the edge with its independent local account;
+  control connect must still confer zero edge read/write permissions.
+- MI20: UI/session expiry, admin governance and manual acceptance requests use the
+  actual session kind. Local headers come only from the UI's issued opaque token
+  on the same origin; never add headers to arbitrary gateway/upstream requests.
+  Preserve exact identity, forbidden writes, single POST, audit and 10s local
+  revocation/stream deadlines. No timeout increase, retries or oracle relaxation.
+- MI21: both suites use the existing Environment, immutable artifact and exact
+  owned cleanup/material provenance. Fixed local/OIDC profiles are validated before
+  allocation. Historical `tunnel/v1` previews retain their OIDC shape and lifecycle;
+  no active preview, lease or unrelated resource is changed.
+- MI22: CI runs core and OIDC as separate required jobs/receipts; no shared job
+  prerequisite on IdP success. Keep Source/Build/discovery/attempt/raw/index/cleanup
+  validation and the full inventory/DAG, adding the OIDC job explicitly.
+- MI23: check nearby unnecessary dependencies: IdP image/readiness/retirement,
+  seedEdges implicit persona preparation, OIDC-only raw-fetch/cookie assumptions,
+  CI job/receipt attribution. Keep real PG, browser, device registration and network
+  isolation where they exercise the core contract; do not create a generic fixture
+  framework or redesign the runtime/transport/cancellation machinery.
+
+Numbered acceptance: (1) core discovers exactly11 and OIDC8; (2) setup core excludes
+IdP image and live core proves no IdP/provider while real local session works;
+(3) original readonly/tenant/owner/connect matrix retained; (4) cold and seven
+OIDC revocations retained; (5) six core revocations keep actual10s stream evidence;
+(6) exact cleanup for both profiles and old previews; (7) both required jobs and
+complete independent receipts; (8) all product/auth/SQL bytes unchanged outside
+acceptance-only fixture commands. Permission/schema impact: none in production;
+fixture account creation is operator-owned disposable governance only.
+Verification: affected Node profile/setup/mount/receipt/CI tests; Go fixture unit
+checks; original targeted core permissions and OIDC cold; clean-candidate full
+verify plus applicable PG and both production suites, source review and normal CI.
+Keep all prior failed runs and source-specific evidence unchanged.

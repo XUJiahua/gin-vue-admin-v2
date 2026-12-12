@@ -4,16 +4,6 @@ import {dirname} from 'node:path'
 import {TunnelBrowser} from '../../scripts/runtime-env/tunnel-browser.mjs'
 const target=JSON.parse(readFileSync(process.env.STARTER_E2E_TARGET,'utf8'))
 
-test('tunnel isolated dual Keycloak cold bootstrap with existing WS SSE and32MiB upload',async({playwright},testInfo)=>{
- const harness=await TunnelBrowser.connect(target,playwright.chromium,dirname(process.env.STARTER_E2E_TARGET))
- harness.caseKey='cold'
- let status='failed'
- try{await harness.login();await harness.seedEdges();await harness.isolation();await harness.coldBootstrap();status='passed'}
- finally{await harness.report(status);await harness.close()}
- testInfo.annotations.push({type:'classification',description:'real isolated bridge/independent Keycloak/embedded UI; remaining tunnel acceptance cases separate'})
-})
-
-
 test('tunnel readonly independent connect and no membership or platform bypass',async({playwright})=>{
  const harness=await TunnelBrowser.connect(target,playwright.chromium,dirname(process.env.STARTER_E2E_TARGET))
  harness.caseKey='permissions'
@@ -37,8 +27,8 @@ test('tunnel bounded canceled requests preserve independent live authorization a
  finally{await harness.report(status);await harness.close()}
 })
 
-// New cases keep the original four identities and their separate denominator.
-for(const mode of ['role','membership','account','logout','expiry','database','provider']){
+// Core is independent of OIDC; the separate OIDC suite retains its seven modes.
+for(const mode of ['role','membership','account','logout','expiry','database']){
  test('tunnel live '+mode+' revocation ends both edge WS SSE within10s',async({playwright})=>{
   const harness=await TunnelBrowser.connect(target,playwright.chromium,dirname(process.env.STARTER_E2E_TARGET))
   const {liveRevocation}=await import('../../scripts/runtime-env/tunnel-revocation.mjs')

@@ -1553,7 +1553,7 @@ jobs:
       - name: Verify source provenance and finite mount negatives
         run: |
           python3 scripts/verify-tunnel-provenance.py
-          node --test scripts/tunnel-mounts.test.mjs scripts/tunnel-subnets.test.mjs scripts/browser-apt.test.mjs scripts/tunnel-source.test.mjs scripts/tunnel-identity.test.mjs scripts/tunnel-attribution.test.mjs
+          node --test scripts/tunnel-mounts.test.mjs scripts/tunnel-subnets.test.mjs scripts/browser-apt.test.mjs scripts/tunnel-source.test.mjs scripts/tunnel-identity.test.mjs scripts/tunnel-attribution.test.mjs scripts/tunnel-profiles.test.mjs
           node scripts/verify-browser-apt-install.mjs
       - name: Preserve nested remotedialer race and vet checks
         working-directory: server/third_party/remotedialer
@@ -1564,7 +1564,7 @@ jobs:
         run: python3 scripts/verify-tunnel-grants.py --out "$STARTER_PREVIEW_HOME/tunnel-minimum"
       - name: Independent whole PostgreSQL restore and offline trust quarantine
         run: node scripts/verify-tunnel-restore.mjs --artifact "$RUNNER_TEMP/shared-release/manifest.json"
-      - name: Real isolated tunnel and independent Keycloak browser suite
+      - name: Core tunnel with canonical local sessions and no Keycloak
         run: node scripts/test-e2e.mjs --suite tunnel --artifact "$RUNNER_TEMP/shared-release/manifest.json"
       - name: Independently require complete declared suite receipts
         run: node scripts/ci-suite-evidence.mjs --fixture "$RUNNER_TEMP/tunnel-artifact.json" --source "$(git rev-parse HEAD)" --suite tunnel --match-build --out "$RUNNER_TEMP/tunnel-suite-evidence.json"
@@ -1589,9 +1589,65 @@ jobs:
             ${{ runner.temp }}/starter-preview-state/oracles/tunnel-restore-*/recovery.json
             ${{ runner.temp }}/starter-preview-state/ci-cleanup-result.json
 
+  tunnel-oidc:
+    needs: [changes, release]
+    if: needs.changes.outputs.lane == 'full' || contains(needs.changes.outputs.jobs, ',tunnel-oidc,')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: |
+            server/go.sum
+            server/third_party/remotedialer/go.sum
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: ./.github/actions/preview-setup
+        with:
+          image-suites: tunnel-oidc
+      - name: Prepare finite signed browser NSS dependencies
+        run: node scripts/prepare-browser-apt.mjs
+      - uses: actions/download-artifact@v4
+        with:
+          name: starter-shared-embedded
+          path: ${{ runner.temp }}/shared-release
+      - run: node scripts/verify-artifact.mjs --restore-modes --source "$(git rev-parse HEAD)" "$RUNNER_TEMP/shared-release/manifest.json" > "$RUNNER_TEMP/tunnel-artifact.json"
+      - name: Real independent Keycloak cold bootstrap and OIDC lease revocations
+        run: node scripts/test-e2e.mjs --suite tunnel-oidc --artifact "$RUNNER_TEMP/shared-release/manifest.json"
+      - name: Independently require complete declared suite receipts
+        run: node scripts/ci-suite-evidence.mjs --fixture "$RUNNER_TEMP/tunnel-artifact.json" --source "$(git rev-parse HEAD)" --suite tunnel-oidc --match-build --out "$RUNNER_TEMP/tunnel-oidc-suite-evidence.json"
+      - uses: ./.github/actions/preview-cleanup
+        if: always()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tunnel-oidc-owned-structured-results
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/tunnel-oidc-suite-evidence.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/public-service-*.log
+            ${{ runner.temp }}/starter-preview-state/runs/**/index.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/result.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/tunnel-browser.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/tunnel-interface-proof.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/tunnel-capacity-*.json
+            ${{ runner.temp }}/starter-preview-state/runs/**/ordinary-ui-source-*.png
+            ${{ runner.temp }}/starter-preview-state/tunnel-minimum/summary.json
+            ${{ runner.temp }}/starter-preview-state/oracles/tunnel-restore-*/summary.json
+            ${{ runner.temp }}/starter-preview-state/oracles/tunnel-restore-*/recovery.json
+            ${{ runner.temp }}/starter-preview-state/ci-cleanup-result.json
+
   starter-gate:
     if: always()
-    needs: [changes, docs, release, preview-manager, strict-tls, tunnel, backend, postgres, frontend, keycloak, generated, admin-boundary, members, attachments, provisioning, customers, delivery, evolution, dependencies, module-quality, default-shape, fresh-prepare, fresh-runtime, fresh-verify, fresh-postgres, fresh-dependencies, fresh-oidc, fresh-retention]
+    needs: [changes, docs, release, preview-manager, strict-tls, tunnel, tunnel-oidc, backend, postgres, frontend, keycloak, generated, admin-boundary, members, attachments, provisioning, customers, delivery, evolution, dependencies, module-quality, default-shape, fresh-prepare, fresh-runtime, fresh-verify, fresh-postgres, fresh-dependencies, fresh-oidc, fresh-retention]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

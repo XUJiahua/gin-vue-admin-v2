@@ -5,6 +5,7 @@
     "preview-manager",
     "strict-tls",
     "tunnel",
+    "tunnel-oidc",
     "backend",
     "postgres",
     "frontend",
@@ -63,6 +64,9 @@
       "fresh-prepare"
     ],
     "tunnel": [
+      "release"
+    ],
+    "tunnel-oidc": [
       "release"
     ]
   }

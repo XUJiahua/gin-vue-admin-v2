@@ -1,7 +1,8 @@
 package main
 
 // Explicit disposable fixture commands. No production command imports this
-// package. Users arrive through real OIDC JIT before persona grants are applied.
+// package. OIDC personas require real JIT; core personas use canonical local
+// creation/password rotation. Both use the same audited governance matrix.
 import (
 	"context"
 	"encoding/base64"
@@ -121,22 +122,55 @@ func identityFixture(c configuration) error {
 			return e
 		}
 		return json.NewEncoder(os.Stdout).Encode(map[string]any{"providerId": provider.ID, "checkMode": provider.SessionCheckMode})
-	case "persona":
+	case "persona", "local-persona":
 		if !map[string]bool{"alice": true, "reader": true, "manager": true, "connector": true, "foreignowner": true, "operator": true, "governor": true, "nomember": true, "unbound": true}[in.Name] {
 			return errors.New("finite persona required")
 		}
-		var external identitystore.ExternalIdentity
-		if e = db.WithContext(ctx).Where("issuer=? AND external_subject=? AND link_state='bound' AND authenticated_at IS NOT NULL", in.Issuer, in.ExternalSubject).Take(&external).Error; e != nil {
-			return e
+		var accountID string
+		if in.Action == "local-persona" {
+			local := passwordauth.New(db, true)
+			login, err := local.Login(ctx, "fixture.operator", os.Getenv("FIXTURE_OPERATOR_PASSWORD"))
+			if err != nil {
+				return err
+			}
+			actor, _, err := local.Authenticate(ctx, login.Token, false)
+			if err != nil {
+				return err
+			}
+			created, err := admin.CreateAccount(actor, "", identityadmin.AccountInput{Username: "tunnel-" + in.Name, DisplayName: "Disposable " + in.Name, Reason: "explicit owned core tunnel persona"})
+			if err != nil {
+				return err
+			}
+			if err = local.Logout(ctx, login.Token); err != nil {
+				return err
+			}
+			restricted, err := local.Login(ctx, "tunnel-"+in.Name, created.TemporaryPassword)
+			if err != nil {
+				return err
+			}
+			person, _, err := local.Authenticate(ctx, restricted.Token, true)
+			if err != nil {
+				return err
+			}
+			if err = local.ChangePassword(person, created.TemporaryPassword, os.Getenv("FIXTURE_PERSONA_PASSWORD")); err != nil {
+				return err
+			}
+			accountID = created.ID
+		} else {
+			var external identitystore.ExternalIdentity
+			if e = db.WithContext(ctx).Where("issuer=? AND external_subject=? AND link_state='bound' AND authenticated_at IS NOT NULL", in.Issuer, in.ExternalSubject).Take(&external).Error; e != nil {
+				return e
+			}
+			if external.AccountID == nil {
+				return errors.New("real bare JIT identity required")
+			}
+			accountID = *external.AccountID
 		}
-		if external.AccountID == nil {
-			return errors.New("real bare JIT identity required")
-		}
-		subject := "gva:" + *external.AccountID
+		subject := "gva:" + accountID
 		// The operator calls this once after observing the bare account, never on an
 		// already governed account or as a way to undo a revocation during a case.
 		var count int64
-		if e = db.Model(&identitystore.Member{}).Where("account_id=?", *external.AccountID).Count(&count).Error; e != nil {
+		if e = db.Model(&identitystore.Member{}).Where("account_id=?", accountID).Count(&count).Error; e != nil {
 			return e
 		}
 		if count != 0 {
@@ -167,7 +201,7 @@ func identityFixture(c configuration) error {
 					return errors.New("fixture owner missing")
 				}
 				actor := testfixture.Actor("gva:" + owner.AccountID)
-				if _, e = admin.AddMember(actor, tenant, identityadmin.AddMemberInput{AccountID: *external.AccountID, Reason: "explicit post-JIT fixture membership"}); e != nil {
+				if _, e = admin.AddMember(actor, tenant, identityadmin.AddMemberInput{AccountID: accountID, Reason: "explicit post-JIT fixture membership"}); e != nil {
 					return e
 				}
 				if in.Name == "governor" {
