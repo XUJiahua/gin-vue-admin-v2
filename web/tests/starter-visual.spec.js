@@ -256,7 +256,7 @@ test('fault-injected-live clipboard denial and malformed display values retain e
   await paste.focus(); await page.keyboard.press('Control+v'); await expect(paste).toHaveValue(record.id)
   await page.getByRole('dialog').getByRole('button', { name: '取消', exact: true }).click()
   await page.getByRole('dialog').filter({ has: page.getByRole('button', { name: '继续编辑', exact: true }) }).getByRole('button', { name: '离开', exact: true }).click()
-  await page.getByRole('link', { name: '← 返回工单列表', exact: true }).click()
+  await page.getByRole('link', { name: '返回工单列表', exact: true }).click()
   const longID = 'long-id-'.repeat(40)
   await page.route('**/api/starter/tenants/*/workorders*', async (route) => {
     const live = await route.fetch(), body = await live.json()

@@ -1992,3 +1992,14 @@ selected by the SHA256 of its own validated opaque cookie. Other owned preparati
 contexts can legitimately create additional sessions for the same account; do not
 expire all account sessions or relax the exact one-row assertion. Cookie value and
 hash remain private and are never included in the browser report.
+
+CI48934503641 exposed two presentation-only test seams against main's shared
+detail UI. Constructor fixture's DTO declares title, not name; require the exact
+created title before awaiting its actual detail heading, then retain caption and
+neutral-tone checks. The shared mobile back link renders its arrow aria-hidden;
+use the unchanged main accessible name, not decorative arrow text. All clipboard
+denial, selection, native copy/paste, CRUD and malformed identifier assertions stay.
+No production/authorization/runner/schema/budget change. Verify the original named
+module-quality case and the existing rich qualitytasks default group (12 declared
+cases), lint and source review. The passed5c fullverify remains5c evidence; its
+executed files and implementation bytes are unchanged, not relabelled to newSHA.

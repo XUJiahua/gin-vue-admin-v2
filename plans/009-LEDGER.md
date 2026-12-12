@@ -2754,3 +2754,12 @@ the original401/login/editor-removal assertions. No session service behavior cha
 this immutable starterd fixture uses exactly __Host-starter_control_oidc, not its
 development-only unprefixed name. Correct that fixed name; do not accept aliases.
 No 974 UI run was started and its build is not runtime acceptance.
+
+5c fullverify completed exit0/1523.78s with explicit disposable PG, clean/unchanged
+and source removed. Its59result records contain94actual cases (frontend36 in one
+record); all11dev suites and generated verification passed. Earlier path-failure
+attempt remains failure/0browsercases. RemoteCI48934503641 reported rich constructor
+heading ambiguous (line82, DTO field name undefined) and module-quality back click
+timeout (line259, decorative arrow excluded from accessible name). Public ZIP
+digests verified; no private log/key/decryption used. Correct only these two test
+selectors/expected field, preserving every original behavior/safety assertion.
