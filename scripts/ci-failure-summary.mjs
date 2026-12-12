@@ -6,7 +6,7 @@ import {constants} from 'node:fs'
 import {join,resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {hash,json} from './runtime-env/core.mjs'
-import {publicFailureText,secretValues} from './runtime-env/evidence.mjs'
+import {publicFailureText,publicSummaryLine,secretValues} from './runtime-env/evidence.mjs'
 
 export function failureSummaries(raw,suite,secrets=[]){
  const rows=[]
@@ -75,7 +75,7 @@ export async function publishFailureSummaries(root,output=console.log,environmen
     bytes=await handle.readFile()
    }finally{await handle.close()}
    if(bytes.length>32*1024**2||hash(bytes)!==result.rawSHA256)throw Error('invalid summary result')
-   for(const row of failureSummaries(JSON.parse(bytes),result.suite,secrets))emit(JSON.stringify(row))
+   for(const row of failureSummaries(JSON.parse(bytes),result.suite,secrets))emit(publicSummaryLine(row))
   }catch{emit('CI failure summary unavailable for an attempt; private evidence retained.')}
  }
 }
