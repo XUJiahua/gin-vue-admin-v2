@@ -24,3 +24,11 @@ for(const mode of ['role','membership','account','logout','expiry','database','p
  })
 }
 
+
+test('tunnel OIDC independent edge identity after control connect has no business permissions',async({playwright})=>{
+ const harness=await TunnelBrowser.connect(target,playwright.chromium,dirname(process.env.STARTER_E2E_TARGET))
+ harness.caseKey='independent-edge-identity'
+ let status='failed'
+ try{await harness.login();await harness.seedEdges();await harness.independentEdgeIdentity();status='passed'}
+ finally{await harness.report(status);await harness.close()}
+})

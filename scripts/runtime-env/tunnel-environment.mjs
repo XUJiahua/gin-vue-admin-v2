@@ -232,7 +232,7 @@ export async function probeTunnel(manager,d){
  for(const ref of d.tunnel.containers){const c=await resources.inspectContainer(ref);if(!c.State.Running)fail('owned tunnel component is stopped');await resources.endpoints(ref)}
  await resources.published(browser,'9223/tcp',d.slot+200)
  await resources.published(d.tunnel.containers.find(item=>item.key==='front'),'8443/tcp',d.slot)
- const r=JSON.parse(await resources.exec(browser,['node','/fixture/fetch-trusted.mjs'],{environment:{NODE_EXTRA_CA_CERTS:'/fixture/tls/ca.crt'},input:JSON.stringify({url:origins.control+'/__starter/preview',options:{}})})),m=r.body
+ const r=JSON.parse(await resources.exec(browser,['node','/fixture/fetch-trusted.mjs'],{environment:{NODE_EXTRA_CA_CERTS:'/fixture/tls/ca.crt'},input:JSON.stringify({url:d.tunnel.origins.control+'/__starter/preview',options:{}})})),m=r.body
  if(r.status!==200||m.instanceId!==d.instanceId||m.buildId!==d.build.buildId||m.sourceHash!==d.build.source.sourceHash||m.revision!==d.build.source.commit||m.assetManifestHash!==d.build.manifest.files['assets.json'])fail('actual control process Build/Source identity mismatch')
  d.tunnel.controlBuildProof=m;await manager.save(d)
  return 'processes-ready; agents require explicit approved registration'

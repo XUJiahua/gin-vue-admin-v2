@@ -73,7 +73,7 @@ export class TunnelBrowser {
   let phase='controller-login-entry'
   try{
    if(this.c.authentication==='local'){
-    await enterLocalTunnelLogin(this,this.page,'control',name)
+    await enterLocalTunnelLogin(this,this.page,name)
     const providers=await humanRequest(this.page,'/api/starter/auth/providers');assert.equal(providers.status,200);assert.equal(providers.body.data.mode,'local');assert.deepEqual(providers.body.data.providers,[])
     const me=await humanRequest(this.page,'/api/starter/me');assert.equal(me.status,200);assert.equal('gva:'+me.body.data.account.id,this.c.subjects.control[name])
     this.lastLocalIdentity={person:name,subject:'gva:'+me.body.data.account.id,tenantRoles:me.body.data.tenantRoles};this.steps.push({step:'real controller local password login '+name,passed:true});return
@@ -245,9 +245,23 @@ export class TunnelBrowser {
   }
   await this.login('connector')
   const edge=await this.launch('a',false,{probe:false})
-  await enterLocalTunnelLogin(this,edge,'a','connector')
-  const me=await humanRequest(edge,'/api/starter/me'),read=await humanRequest(edge,'/api/starter/tenants/alpha/projects'),written=await humanRequest(edge,'/api/starter/tenants/alpha/projects','POST',{title:'control connect does not grant edge write'})
-  const denied={meStatus:me.status,me:me.body,read:read.status,write:written.status}
+  const anonymous=await edge.evaluate(async()=>{
+   const statuses=[]
+   for(const [path,method]of [['/api/starter/me','GET'],['/api/starter/tenants/alpha/projects','GET'],['/api/starter/tenants/alpha/projects','POST']]){
+    const r=await fetch(path,{method,...(method==='POST'?{headers:{'Content-Type':'application/json'},body:JSON.stringify({title:'control identity must not transfer'})}:{})});statuses.push(r.status)
+   }
+   return statuses
+  })
+  assert.deepEqual(anonymous,[401,401,401])
+  this.steps.push({step:'positive control connect never authenticates the independent edge application',passed:true})
+ }
+ async independentEdgeIdentity(){
+  assert.notEqual(this.c.authentication,'local')
+  await prepareEdgePersonas(this,'connect')
+  await this.login('connector')
+  const edge=await this.launch('a',false,{probe:false})
+  await edge.getByRole('button',{name:'使用 本任务 Keycloak 登录',exact:true}).click();await edge.waitForURL(u=>u.origin===this.c.origins.a&&!u.pathname.includes('/callback')&&!u.hash.startsWith('#/login'))
+  const denied=await edge.evaluate(async()=>{const me=await fetch('/api/starter/me'),read=await fetch('/api/starter/tenants/alpha/projects'),write=await fetch('/api/starter/tenants/alpha/projects',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:'control connect does not grant edge write'})});return {meStatus:me.status,me:await me.json(),read:read.status,write:write.status}})
   assert.equal(denied.meStatus,200);assert.equal('gva:'+denied.me.data.account.id,this.c.subjects.a.connector);assert.equal(denied.read,403);assert.equal(denied.write,403)
   this.steps.push({step:'positive control connect with independent edge local binding but zero business permissions',passed:true})
  }

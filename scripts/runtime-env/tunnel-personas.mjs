@@ -34,8 +34,9 @@ export async function acceptJITPersona(h,key,name,page){
 
 // Populate only the identities needed by the original edge cases, in separate
 // contexts before the cold case clears its browser cache and starts its load.
-export async function prepareEdgePersonas(h){
- for(const name of ['alice','connector']){
+export async function prepareEdgePersonas(h,purpose='cold'){
+ assert.ok(['cold','connect'].includes(purpose))
+ for(const name of purpose==='cold'?['alice']:['connector']){
   const context=await h.browser.newContext({locale:'zh-CN'})
   let operator,pageKey='control'
   try{

@@ -2067,7 +2067,7 @@ that the historical IdP username timeout has been fixed.
 - MI16: `tunnel` becomes the canonical-local core suite (11 cases: permissions,
   UI, cancellation, six local governance/session/database revocations, capacity,
   reconnect). `tunnel-oidc` independently retains cold dual-RP bootstrap and all
-  seven existing OIDC-backed revocation cases (8). All 13 historical behaviours
+  seven existing OIDC-backed revocation cases plus isolated independent-edge-identity (9). All 13 historical behaviours
   remain mapped; six core local-session revocation variants are additional coverage.
 - MI17: the core allocation creates no Keycloak process/provider/realm/client and
   requires no Keycloak image, readiness, admin request or retirement. It uses the
@@ -2077,9 +2077,11 @@ that the historical IdP username timeout has been fixed.
   rotation and the same tenant/owner/per-key governance matrix. No production auth,
   schema, migration, permission matrix or HTTP/session behaviour changes.
 - MI19: device registration no longer prepares edge human identities. Only the cold
-  OIDC case explicitly prepares the two RPs before its cache/load intervention.
-  Core permissions authenticate the edge with its independent local account;
-  control connect must still confer zero edge read/write permissions.
+  OIDC case explicitly prepares the two RPs before its cache/load intervention; the separate identity case
+  prepares only its own connector RP.
+  Core permissions prove that control connect never authenticates the edge. The
+  independent edge identity200/read403/write403 remains in its own OIDC case;
+  gateway stripping of Authorization/x-token is unchanged.
 - MI20: UI/session expiry, admin governance and manual acceptance requests use the
   actual session kind. Local headers come only from the UI's issued opaque token
   on the same origin; never add headers to arbitrary gateway/upstream requests.
@@ -2098,7 +2100,7 @@ that the historical IdP username timeout has been fixed.
   isolation where they exercise the core contract; do not create a generic fixture
   framework or redesign the runtime/transport/cancellation machinery.
 
-Numbered acceptance: (1) core discovers exactly11 and OIDC8; (2) setup core excludes
+Numbered acceptance: (1) core discovers exactly11 and OIDC9; (2) setup core excludes
 IdP image and live core proves no IdP/provider while real local session works;
 (3) original readonly/tenant/owner/connect matrix retained; (4) cold and seven
 OIDC revocations retained; (5) six core revocations keep actual10s stream evidence;

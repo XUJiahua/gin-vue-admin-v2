@@ -2846,3 +2846,16 @@ Go/Vite dev suites whose requiredImages is empty. That preflight dependency is a
 separate shared-runner concern; this change does not weaken its checks or expand
 scope into all baseline suites. Real PG/Chromium/isolated networks in core are
 intentional acceptance dependencies. Core registration no longer invokes RP JIT.
+
+Review correction before any push: the proxy deliberately strips x-token, so a
+Starter edge cannot use local header authentication through that gateway. Do not
+relax that filtering. Split the old readonly/connect case's two responsibilities:
+core retains the five-persona control permissions and verifies edge401 without
+identity transfer; OIDC gets a separate real connector identity200/read403/write403
+case. Total is core11/OIDC9, with every old assertion retained. Cold prepares only
+Alice's two RPs; the new independent identity case prepares only connector/A.
+Original preflight test still expected Keycloak for core; update its image set and
+keep missing-image/daemon negatives. First fresh core attempt executed0business
+cases: probeTunnel referenced the old global origins name after profile extraction;
+its14normal containers and7networks were actually destroyed. Fix that lookup to
+its descriptor origins; do not misclassify it as the old CI IdP failure.

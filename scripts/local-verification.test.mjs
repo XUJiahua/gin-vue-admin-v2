@@ -192,7 +192,8 @@ test('preflight requires only images for selected suites; missing images never p
  assert.deepEqual(requiredImages('embedded,module:stocktasks'),['postgres@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a'])
  assert.deepEqual(requiredImages('oidc-embedded').slice(0,2),['postgres@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a','quay.io/keycloak/keycloak@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43'])
  const {fixtureImageReference}=await import('./runtime-env/tunnel-images.mjs')
- assert.deepEqual(requiredImages('tunnel'),['postgres','keycloak','browser'].map(fixtureImageReference))
+ assert.deepEqual(requiredImages('tunnel'),['postgres','browser'].map(fixtureImageReference))
+ assert.deepEqual(requiredImages('tunnel-oidc'),['postgres','keycloak','browser'].map(fixtureImageReference))
  assert.throws(()=>requiredImages('unknown'),/unknown/)
  const calls=[],missing=image=>Object.assign(new Error('docker failed'),{exitCode:1,stdout:Buffer.from('[]'),cause:'Error: No such image: '+image})
  const execute=async(name,args)=>{calls.push(args);throw missing(args.at(-1))}
